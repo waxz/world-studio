@@ -3,8 +3,8 @@ included in the file so it opens offline; --cdn loads it from the web instead).
 
 Charts: per joint, the angle (target, simulated, the real robot where the command replays the reference), the speed,
 the torque (what the PD asked, what the motor gave, the joint-side torque a sensor would read, what following the
-target exactly needs by Pinocchio), the Pinocchio - MuJoCo residual; and per command the closest approach of the
-robot's own shapes (Pinocchio + Coal) and the largest self-contact force (MuJoCo). Each finding is marked at its time.
+target exactly needs by Pinocchio), the Pinocchio - simulator residual; and per command the closest approach of the
+robot's own shapes (Pinocchio + Coal) and the largest self-contact force (the simulator). Each finding is marked at its time.
 Arrays are stored as int16 with a scale per joint (about 1e-4 of their range).
 """
 
@@ -84,7 +84,7 @@ def _payload(dr) -> dict:
     if "lo" in env:  # in the simulated angle's frame, like every angle on the charts
         env["lo"] = (np.asarray(env["lo"]) + dr.shift).tolist()
         env["hi"] = (np.asarray(env["hi"]) + dr.shift).tolist()
-    return {"joints": model.names, "lower": model.lower.tolist(), "upper": model.upper.tolist(),
+    return {"simulator": {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}[dr.spec.simulator], "joints": model.names, "lower": model.lower.tolist(), "upper": model.upper.tolist(),
             "placeholder": [j.placeholder for j in model.joints], "effort": act["effort_limit"].tolist(),
             "stop_margin": dr.spec.checks.stop_margin, "clearance_warn": dr.spec.checks.clearance_warn * 1e3,
             "contact_force": dr.spec.checks.contact_force, "env": env, "commands": cmds}
@@ -131,6 +131,17 @@ def _verdict(o) -> str:
 def write(dr, path: Path, cdn: bool = False) -> Path:
     s, m, a, summ = dr.spec, dr.model, dr.act, dr.summary
     info = next((o.sim["info"] for o in dr.outcomes if o.sim), {})
+    simname = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}[s.simulator]
+    if s.simulator == "isaac":
+        engine = (f"Isaac Sim {info.get('isaacsim', '')}, PhysX TGS, articulation solver iterations "
+                  f"{info.get('solver_iterations')}, self-collisions {'on' if info.get('self_collisions') else 'off'}")
+        coll = (f"; PhysX: {info.get('filtered_pairs', 0)} link pairs filtered (the pairs skipped above)"
+                + (f"; links without &lt;inertial&gt; given 1 g: {', '.join(info.get('massless_links', []))}"
+                   if info.get("massless_links") else "")) if info else ""
+    else:
+        engine = f"MuJoCo {info.get('mujoco', '')}, integrator {info.get('integrator', '–')}"
+        coll = (f"; MuJoCo: {info.get('collision_geoms')} geoms, parent-child pairs filtered, "
+                f"{len(info.get('start_pairs', []))} pairs touching at the start excluded") if info else ""
     verdicts = [o for o in dr.outcomes if o.checks and o.checks["verdict"] is not None]
     passed = sum(1 for o in verdicts if o.checks["verdict"]["pass"])
     # ---- summary
@@ -145,7 +156,7 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
                      _verdict(o),
                      _f(float(np.nanmax(res["rms"])), 4) if res else "–"])
     summary = _table(["command", "length", "must find", "step 3: Pinocchio on the targets", "step 6: simulation",
-                      "verdict", "Pinocchio − MuJoCo, N m rms (worst joint)"], rows, "sum")
+                      "verdict", f"Pinocchio − {simname}, N m rms (worst joint)"], rows, "sum")
     # ---- joints: model + actuator + start
     jr = []
     for i, j in enumerate(summ["joints"]):
@@ -161,18 +172,20 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
     mass_mj = info.get("mass")
     facts = [
         ("Robot", f"{html.escape(Path(summ['source']).name)} <span class='muted small'>{html.escape(summ['source'])}</span>"),
-        ("Mass", f"{summ['mass']:.3f} kg (Pinocchio)" + (f", {mass_mj:.3f} kg compiled in MuJoCo {info.get('mujoco', '')}" if mass_mj else "")),
+        ("Mass", f"{summ['mass']:.3f} kg (Pinocchio)" + (f", {mass_mj:.3f} kg in {simname}" if mass_mj else "")),
         ("Base", f"fixed {s.robot.base_height:g} m above {'the ground' if s.robot.ground else 'nothing (no ground)'}; root link {html.escape(summ['root'])}"),
-        ("Simulation", f"{s.simulator}, dt {s.dt * 1e3:g} ms, gravity {s.gravity}, integrator {info.get('integrator', '–')}"),
-        ("Actuator", f"{html.escape(a['name'])}: PD on the encoder angle, DC-motor torque-speed line, torque delay "
-                     f"{a['delay_steps']} steps ({a['delay_steps'] * s.dt * 1e3:g} ms), bias convention {a['bias_convention']}"),
+        ("Simulation", f"{engine}, dt {s.dt * 1e3:g} ms, gravity {s.gravity}"),
+        ("Actuator", f"{html.escape(a['name'])}: " + (
+            f"explicit (Isaac Lab's DCMotor / PACE's PaceDCMotor): PD on the encoder angle, DC-motor torque-speed line, "
+            f"torque delay {a['delay_steps']} steps ({a['delay_steps'] * s.dt * 1e3:g} ms)" if a["kind"] == "pd_dc_motor" else
+            "implicit (Isaac Lab's ImplicitActuator): the simulator's joint drive, kp and kd, max force the effort limit")
+            + f", bias convention {a['bias_convention']}"),
         ("Start", f"{s.initial.joints if isinstance(s.initial.joints, str) else 'set per joint'} pose, {s.initial.start}"
                   + (f" over {s.initial.ramp:g} s" if s.initial.start == "ramp" else "") + f", then {s.initial.hold:g} s still at the first target"),
         ("Collision", f"{summ['collision_shapes']} shapes, {summ['collision_pairs']} pairs checked by Pinocchio + Coal "
                       f"({len(summ['pairs_skipped'])} skipped: same body or joined by a joint"
                       + (f", {len(dr.start_overlaps)} overlap in the start pose" if dr.start_overlaps else "") + ")"
-                      + (f"; MuJoCo: {info.get('collision_geoms')} geoms, parent-child pairs filtered, "
-                         f"{len(info.get('start_pairs', []))} pairs touching at the start excluded" if info else "")),
+                      + coll),
     ]
     if s.reference is not None:
         env = dr.env
@@ -187,7 +200,7 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
     plotly = ('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>' if cdn else
               f"<script>{_plotly_js()}</script>")
     data = json.dumps(_payload(dr), separators=(",", ":"), default=float)
-    title = html.escape(f"Dry-run {s.name}")
+    title = html.escape(f"Dry-run {s.name} · {simname}")
     page = TEMPLATE.replace("{{title}}", title).replace("{{plotly}}", plotly).replace("{{data}}", data) \
         .replace("{{summary}}", summary).replace("{{joints}}", joints).replace("{{facts}}", facts_html) \
         .replace("{{headline}}", (f"{passed} of {len(verdicts)} commands as expected" if verdicts else "no expectations given")
@@ -236,7 +249,10 @@ ul.f{margin:6px 0;padding-left:18px} ul.f li{margin:2px 0}
 <p class="small muted">"must find": the problems a command was made to cause (a positive control) or nothing (it must pass); a
 solid chip was expected, a dashed one is an extra finding. Step 3 checks the targets on the model alone (as if the joints
 followed them exactly); step 6 is what happened in the simulation. The last column is the cross-check of the simulator
-against Pinocchio's inverse dynamics on the simulated motion (0 when both read the same masses and axes).</p>
+against Pinocchio's inverse dynamics on the simulated motion: 0 when both read the same masses and axes, in MuJoCo with
+the explicit actuator. PhysX does not report the torques of joint friction and of the stops, so in Isaac Sim they stay in
+it (about the friction, and the whole stop torque where a joint is held at its stop); an implicit drive's torque is
+an estimate (Isaac Lab's), so its residual is larger too.</p>
 <h2>Robot, actuator, start <span class="step">steps 1, 4 and 5</span></h2>
 <div class="facts">{{facts}}</div>
 {{joints}}
@@ -255,7 +271,7 @@ function unpack(p){ if(!p) return null; const raw=atob(p.b), n=p.n, cols=p.lo.le
   const buf=new Int16Array(new Uint8Array([...raw].map(c=>c.charCodeAt(0))).buffer);
   const out=[]; for(let j=0;j<cols;j++){ const a=new Array(n); for(let k=0;k<n;k++){ const v=buf[j*n+k];
     a[k]= v===-32768? null : p.lo[j]+(v+32500)*p.s[j]; } out.push(a);} return p.one? out[0] : out; }
-const Q = {angle:"angle (rad)", error:"target − angle (rad)", speed:"speed (rad/s)", torque:"torque (N m)", residual:"Pinocchio − MuJoCo (N m)"};
+const Q = {angle:"angle (rad)", error:"target − angle (rad)", speed:"speed (rad/s)", torque:"torque (N m)", residual:"Pinocchio − "+D.simulator+" (N m)"};
 let cur = {cmd:0, q:"angle", range:null};
 const sel = document.getElementById("cmd");
 D.commands.forEach((c,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=c.name; sel.appendChild(o); });
@@ -322,7 +338,7 @@ function draw(){
   const t2=[]; const l2={grid:{rows:1,columns:2,pattern:"independent",xgap:0.08},height:320,margin:{l:55,r:10,t:70,b:40},paper_bgcolor:bg,plot_bgcolor:bg,
     font:{color:fg,size:11},legend:{orientation:"h",y:1,yanchor:"top",yref:"container",x:0},shapes:[],annotations:[
      {xref:"x domain",yref:"y domain",x:0,y:1.02,yanchor:"bottom",text:"<b>closest approach of the robot's own shapes (mm), Pinocchio + Coal</b>",showarrow:false,xanchor:"left"},
-     {xref:"x2 domain",yref:"y2 domain",x:0,y:1.02,yanchor:"bottom",text:"<b>largest self-contact force (N), MuJoCo</b>",showarrow:false,xanchor:"left"}],
+     {xref:"x2 domain",yref:"y2 domain",x:0,y:1.02,yanchor:"bottom",text:"<b>largest self-contact force (N), "+D.simulator+"</b>",showarrow:false,xanchor:"left"}],
     xaxis:{gridcolor:line,zerolinecolor:line,range:xr||undefined,title:{text:"time (s)"}},yaxis:{gridcolor:line,zerolinecolor:line},
     xaxis2:{gridcolor:line,zerolinecolor:line,matches:"x",title:{text:"time (s)"}},yaxis2:{gridcolor:line,zerolinecolor:line}};
   if(c.pre_clear) t2.push({x:c.pre_clear.t,y:c.pre_clear.d,text:c.pre_clear.pair,type:"scattergl",mode:"lines",name:"along the targets",line:{color:C.target,dash:"dash",width:1.2},hovertemplate:"%{y:.1f} mm %{text}<extra></extra>"});
@@ -338,7 +354,7 @@ function draw(){
   h+="<div>Step 3 (Pinocchio on the targets): "+(c.findings.length?"<ul class='f'>"+li(c.findings)+"</ul>":"<span class='muted'>nothing</span>")+"</div>";
   if(c.sim) h+="<div>Step 6 (simulation): "+(fs.length?"<ul class='f'>"+li(fs)+"</ul>":"<span class='muted'>nothing</span>")+
      ((c.warnings||[]).length?"<div class='muted'>"+c.warnings.map(esc).join("; ")+"</div>":"")+"</div>";
-  if(c.contacts&&c.contacts.length) h+="<div class='muted'>MuJoCo contacts: "+c.contacts.map(x=>esc(x.bodies.join(" / "))+" "+x.force.toFixed(0)+" N").join("; ")+"</div>";
+  if(c.contacts&&c.contacts.length) h+="<div class='muted'>"+D.simulator+" contacts: "+c.contacts.map(x=>esc(x.bodies.join(" / "))+" "+x.force.toFixed(0)+" N").join("; ")+"</div>";
   h+="<div class='muted'>The grey dotted lines are the limits (joint stops that are real, effort, speed); the shaded band is the reference's recorded range. Time 0 is the start of the command; before it, the way from the start pose.</div>";
   document.getElementById("info").innerHTML=h;
 }

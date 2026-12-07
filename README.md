@@ -60,14 +60,15 @@ The Checks tab, step by step, for one robot or all of them:
 
 ### Dry-run joint commands before the real robot
 
-`studio dryrun SPEC` runs joint commands on the robot hung by a fixed base in MuJoCo. It uses an actuator model: PD on
-the encoder angle, a DC motor's torque-speed line, a torque delay, and armature, damping and friction per joint. It
+`studio dryrun SPEC` runs joint commands on the robot hung by a fixed base in MuJoCo or Isaac Sim (`--simulator isaac`).
+It uses an actuator model: PACE's PaceDCMotor (PD on the encoder angle, Isaac Lab's DCMotor torque-speed clip, a torque
+delay) or Isaac Lab's implicit PD, with armature, damping and friction per joint. It
 reports what would go wrong on the real robot: a joint at its stop, a command beyond a limit, the torque limit, speed,
 self-collision, or going beyond what the robot did in a reference recording. Before the simulator, Pinocchio and Coal
 check the targets on the model. After it, Pinocchio's inverse dynamics cross-check the simulated motion. Positive
 controls made from the model's limits and efforts show that each check fires. The result is an HTML report with
 per-joint charts. Replaying the real PACE commands on ANYmal D gives the same angles as the Isaac Lab dry-run (0.02
-degrees RMS) and 1.07 degrees from the real robot; see [docs/dryrun.md](docs/dryrun.md).
+degrees RMS in MuJoCo, 0.004 in Isaac Sim) and 1.06 to 1.07 degrees from the real robot; see [docs/dryrun.md](docs/dryrun.md).
 
 ![Dry-run report: the real PACE commands replayed on ANYmal D, target, simulated and real angles](docs/images/dryrun.jpg)
 

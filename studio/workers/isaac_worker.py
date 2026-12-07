@@ -1033,6 +1033,22 @@ class IsaacWorker(SimWorker, ContactLimits):
         return {"poses": self._poses(), "time": self.dyn.t if self.dyn else 0.0, "joints": joints,
                 "contacts": self.dyn.contacts if self.dyn else [], "unstable": not ok}
 
+    def dryrun(self, msg: dict) -> dict:
+        """One command on the robot alone, on a stage of its own (studio/dryrun, studio/workers/dryrun_isaac.py).
+        The scene's PhysX copy is rebuilt afterwards, so the studio's collision checks go on as before."""
+        if APP is None:
+            raise NotImplementedError("the dry-run needs Isaac Sim: set accept_eula = true under [simulators.isaac]")
+        from studio.workers.dryrun_isaac import run
+
+        state = {"attached": PhysxContacts.attached}
+        try:
+            return run(msg, convert_urdf, state)
+        finally:
+            PhysxContacts.attached = state["attached"]
+            self.dyn = None
+            self.physx = (PhysxContacts(self.robots, self._index, ground=self._ground, shapes=self.shapes)
+                          if self.robots else None)
+
     def free_range(self, element: str, joint: str, steps: int = 180) -> dict:
         if self.physx is not None:
             return self.sweep_range(element, joint, steps)

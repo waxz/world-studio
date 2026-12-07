@@ -9,10 +9,12 @@ One YAML spec (spec.py) drives seven steps; `studio dryrun SPEC` runs them all a
                   from the model's limits and efforts, each with the problems the checks must find
   3. precheck.py  the targets on the model alone (Pinocchio): beyond limits, too fast, the torque the motion needs
                   (RNEA + armature, damping, friction) against the motor, clearance (Coal)
-  4. actuator.py  the actuator: PD on the encoder angle, DC-motor torque-speed line, torque delay (PACE's
-                  PaceDCMotor); armature, damping and friction per joint; or a PACE model file
+  4. actuator.py  the actuator: PD on the encoder angle, Isaac Lab's DC-motor torque-speed clip, torque delay (PACE's
+                  PaceDCMotor), or Isaac Lab's implicit PD in the solver; armature, damping and friction per joint;
+                  or a PACE model file
   5. commands.py  the start: all zero, the URDF's zero, or set per joint; a ramp to the first target, a jump, or placed
-  6. run.py       each command in the simulator (studio/workers/dryrun_mujoco.py in the MuJoCo worker, recorded as
+  6. run.py       each command in the simulator (studio/workers/dryrun_mujoco.py in the MuJoCo worker, or
+                  dryrun_isaac.py in the Isaac worker, Isaac Sim / PhysX; recorded as
      analyze.py   PACE records: the state before each step); checks; Pinocchio's inverse dynamics on the simulated
                   motion against the simulator's torques (a cross-check of the two models)
   7. report.py    one HTML file: tables and plotly charts per joint and command

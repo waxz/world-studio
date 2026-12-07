@@ -58,9 +58,17 @@ class RobotSpec(_Strict):
 
 
 class ActuatorSpec(_Strict):
-    """A PD controller in the encoder frame, a DC motor's torque-speed limit and a torque delay (PACE's PaceDCMotor),
-    plus the joint's own armature, viscous damping and Coulomb friction, which the simulator applies."""
-    kind: Literal["pd_dc_motor"] = "pd_dc_motor"
+    """How the joints are driven, as Isaac Lab models actuators, plus the joint's own armature, viscous damping and
+    Coulomb friction, which the simulator applies.
+
+      pd_dc_motor  explicit (Isaac Lab's DCMotor; with encoder bias and torque delay, PACE's PaceDCMotor): the PD
+                   torque is computed every step (studio/dryrun/actuator.py), clipped by the DC motor's torque-speed
+                   line and the effort limit, delayed, and applied as a joint torque. Without `saturation`, a flat
+                   effort limit (IdealPDActuator)
+      implicit     Isaac Lab's ImplicitActuator: the simulator's own joint drive does the PD inside its solver (PhysX
+                   drive stiffness kp, damping kd, max force = effort limit; MuJoCo: a position actuator, kp and kv,
+                   force range +-effort). No torque-speed line, no delay; the encoder bias shifts the target."""
+    kind: Literal["pd_dc_motor", "implicit"] = "pd_dc_motor"
     kp: PerJoint = 85.0  # N m/rad
     kd: PerJoint = 0.6  # N m s/rad
     effort_limit: PerJoint | None = None  # N m; None: the URDF's effort limit
@@ -74,6 +82,17 @@ class ActuatorSpec(_Strict):
     bias_convention: Literal["released", "q_plus_bias"] = "released"  # released: encoder = q - bias
     from_file: str | None = None  # a PACE model file (pace_repro / pace_safety JSON): fills the joint parameters
     name: str = ""
+
+
+class PhysicsSpec(_Strict):
+    """Simulator settings. MuJoCo: the integrator (Euler, implicitfast, implicit, RK4). Isaac (PhysX): the
+    articulation's solver iterations (Isaac Lab's ANYmal: 4 position, 0 velocity), self-collisions, and the joints'
+    velocity limit in PhysX (None: unlimited, as MuJoCo; PhysX would otherwise clamp at the URDF's velocity)."""
+    integrator: Literal["Euler", "implicitfast", "implicit", "RK4"] = "Euler"
+    position_iterations: int = 4
+    velocity_iterations: int = 0
+    self_collisions: bool = True
+    joint_velocity_limit: PerJoint | None = None
 
 
 class InitialSpec(_Strict):
@@ -127,7 +146,8 @@ class DryRunSpec(_Strict):
     joints: Literal["all"] | list[str] = "all"
     dt: float = 0.0025
     gravity: list[float] = Field(default_factory=lambda: [0.0, 0.0, -9.81])
-    simulator: Literal["mujoco"] = "mujoco"
+    simulator: Literal["mujoco", "isaac"] = "mujoco"
+    physics: PhysicsSpec = Field(default_factory=PhysicsSpec)
     actuator: ActuatorSpec = Field(default_factory=ActuatorSpec)
     initial: InitialSpec = Field(default_factory=InitialSpec)
     commands: list[CommandSpec] = Field(default_factory=list)
@@ -190,4 +210,14 @@ def actuator_arrays(act: ActuatorSpec, joints: list[str], urdf_effort: np.ndarra
     out["delay_steps"] = int(a["delay_steps"])
     out["bias_convention"] = a["bias_convention"]
     out["name"] = name
+    out["kind"] = act.kind
+    out["notes"] = []
+    if act.kind == "implicit":
+        if out["delay_steps"] and not act.from_file:
+            raise ValueError("an implicit actuator has no delay (the solver applies the drive): use pd_dc_motor")
+        if out["delay_steps"]:
+            out["notes"].append(f"the model file's delay ({out['delay_steps']} steps) is not used: an implicit "
+                                f"actuator has none")
+            out["delay_steps"] = 0
+        out["saturation"] = np.full(len(joints), np.inf)  # the drive has a max force only
     return out

@@ -5,8 +5,9 @@ Runs inside the MuJoCo worker (mujoco and numpy only); the studio sends the arra
 
 model: urdf (prepared: absolute paths), joints (names, the order of every array), dt, gravity, base_height, ground,
        integrator, armature / damping / friction (per joint; MuJoCo's dof_armature, dof_damping, dof_frictionloss)
-actuator: kp, kd, effort_limit, saturation, velocity_limit, delay_steps, encoder_bias, bias_convention
-          (studio/dryrun/actuator.py, the torque goes into qfrc_applied)
+actuator: kind, kp, kd, effort_limit, saturation, velocity_limit, delay_steps, encoder_bias, bias_convention
+          pd_dc_motor: studio/dryrun/actuator.py, the torque goes into qfrc_applied; implicit: a position actuator
+          per joint (kp, kv = kd, force range +-effort), its force recorded as tau
 
 Recording follows PACE's data_collection.py: sample k is the state before step k, when target k is sent. Arrays:
 q (the angle the encoder records), q_sim (the simulated angle, for limits and collisions), dq, tau_pd, tau_clip, tau
@@ -69,6 +70,12 @@ def compile_model(cfg: dict):
             world.worldbody.add_geom(name="ground", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
         for a, b in exclude:
             world.add_exclude(bodyname1=a, bodyname2=b)
+        if cfg.get("implicit"):  # Isaac Lab's ImplicitActuator here: a position actuator per joint, the PD inside
+            for name, kp, kd, eff in zip(cfg["joints"], *cfg["implicit"]):  # the step (implicit in kv with implicitfast)
+                world.add_actuator(name=f"drive/{name}", target=f"robot/{name}", trntype=mujoco.mjtTrn.mjTRN_JOINT,
+                                   gaintype=mujoco.mjtGain.mjGAIN_FIXED, gainprm=[kp] + [0] * 9,
+                                   biastype=mujoco.mjtBias.mjBIAS_AFFINE, biasprm=[0, -kp, -kd] + [0] * 7,
+                                   forcelimited=1, forcerange=[-eff, eff])
         return world.compile(), source_mass, warnings
 
     m, source_mass, warnings = make([])
@@ -114,7 +121,12 @@ def run(msg: dict) -> dict:
     nj = len(model["joints"])
     enc_offset, shift = frames(act["encoder_bias"], act["bias_convention"])
     start_sim = np.asarray(msg["start"], float) + shift
-    m, qadr, dadr, info, ground = compile_model({**model, "start_sim": start_sim.round(9).tolist()})
+    implicit = act.get("kind") == "implicit"
+    cfg = {**model, "start_sim": start_sim.round(9).tolist()}
+    if implicit:
+        cfg["implicit"] = [np.broadcast_to(np.asarray(act[k], float), (nj,)).tolist() for k in ("kp", "kd", "effort_limit")]
+    m, qadr, dadr, info, ground = compile_model(cfg)
+    act_ids = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"drive/{n}") for n in model["joints"]] if implicit else []
     m.dof_armature[dadr] = model["armature"]
     m.dof_damping[dadr] = model["damping"]
     m.dof_frictionloss[dadr] = model["friction"]
@@ -137,10 +149,15 @@ def run(msg: dict) -> dict:
         q, dq = d.qpos[qadr].copy(), d.qvel[dadr].copy()
         rec["q_sim"][k], rec["dq"][k] = q, dq
         tau_pd, tau_clip, tau = motor(targets[k], q, dq)
-        rec["tau_pd"][k], rec["tau_clip"][k], rec["tau"][k] = tau_pd, tau_clip, tau
         d.qfrc_applied[:] = 0
-        d.qfrc_applied[dadr] = tau
+        if implicit:  # the drive's target in the simulated frame; its torque is what the actuator gave in the step
+            d.ctrl[act_ids] = targets[k] - enc_offset
+        else:
+            d.qfrc_applied[dadr] = tau
         mujoco.mj_step(m, d)
+        if implicit:
+            tau_clip = tau = d.actuator_force[act_ids].copy()
+        rec["tau_pd"][k], rec["tau_clip"][k], rec["tau"][k] = tau_pd, tau_clip, tau
         rec["dq_next"][k] = d.qvel[dadr]
         # constraint torques of this step (the efc_* arrays are the step's): Coulomb friction, joint stops
         for r in range(d.nefc):

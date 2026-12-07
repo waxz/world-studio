@@ -17,6 +17,8 @@ from studio.dryrun.actuator import frames
 from studio.dryrun.model import RobotModel
 from studio.dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joint
 
+SIM_NAME = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}
+
 
 @dataclass
 class Outcome:
@@ -56,8 +58,10 @@ class DryRun:
             self.log(f"[1 model] placeholder limits (not stops): {', '.join(ph)}")
         self.speed_limit = (per_joint(s.checks.max_speed, names) if s.checks.max_speed is not None
                             else self.act["velocity_limit"].copy())
-        self.log(f"[4 actuator] {self.act['name']}: kp {self.act['kp'].mean():g}, kd {self.act['kd'].mean():g}, effort "
+        self.log(f"[4 actuator] {self.act['name']}, {self.act['kind']} in {SIM_NAME[s.simulator]}: kp {self.act['kp'].mean():g}, kd {self.act['kd'].mean():g}, effort "
                  f"{self.act['effort_limit'].max():g} N m, delay {self.act['delay_steps']} steps")
+        for note in self.act.get("notes", []):
+            self.log(f"[4 actuator] note: {note}")
         self.log(f"[5 start] {s.initial.joints if isinstance(s.initial.joints, str) else 'set'} pose, "
                  f"{s.initial.start}" + (f" {s.initial.ramp:g} s" if s.initial.start == "ramp" else ""))
         self.specs = list(s.commands)
@@ -94,10 +98,27 @@ class DryRun:
         return {"op": "dryrun",
                 "model": {"urdf": str(self.model.urdf), "joints": self.model.names, "dt": s.dt, "gravity": s.gravity,
                           "base_height": s.robot.base_height, "ground": s.robot.ground,
-                          "armature": a["armature"], "damping": a["damping"], "friction": a["friction"]},
-                "actuator": {k: a[k] for k in ("kp", "kd", "effort_limit", "saturation", "velocity_limit",
+                          "armature": a["armature"], "damping": a["damping"], "friction": a["friction"],
+                          "integrator": s.physics.integrator, "physics": self._physics(),
+                          "filter_pairs": self._filter_pairs()},
+                "actuator": {k: a[k] for k in ("kind", "kp", "kd", "effort_limit", "saturation", "velocity_limit",
                                                "delay_steps", "encoder_bias", "bias_convention")},
                 "start": cmd.start, "targets": cmd.targets}
+
+    def _filter_pairs(self) -> list[list[str]]:
+        """Pairs of links the checks leave out (Pinocchio's rule): for a simulator that would collide them."""
+        out = set()
+        for a, b, _ in self.model.pairs_skipped:
+            la, lb = self.model.body_of(a), self.model.body_of(b)
+            if la != lb:
+                out.add(tuple(sorted((la, lb))))
+        return [list(p) for p in sorted(out)]
+
+    def _physics(self) -> dict:
+        p = self.spec.physics
+        lim = None if p.joint_velocity_limit is None else per_joint(p.joint_velocity_limit, self.model.names).tolist()
+        return {"position_iterations": p.position_iterations, "velocity_iterations": p.velocity_iterations,
+                "self_collisions": p.self_collisions, "joint_velocity_limit": lim}
 
     def simulate(self, client) -> None:
         s = self.spec
@@ -134,7 +155,7 @@ class DryRun:
             tag = "" if v is None else (" PASS" if v["pass"] else f" FAIL (missed {', '.join(v['missed']) or '-'}"
                                                                    f"{'; found ' + ', '.join(v['extra']) if not v['expect'] and v['extra'] else ''})")
             self.log(f"[6 simulate] {o.cmd.name}: {len(o.cmd.t)} steps in {time.perf_counter() - t0:.1f} s; found: "
-                     f"{', '.join(o.checks['found']) or 'nothing'}{tag}; Pinocchio vs MuJoCo residual "
+                     f"{', '.join(o.checks['found']) or 'nothing'}{tag}; Pinocchio vs {SIM_NAME[s.simulator]} residual "
                      f"{np.nanmax(o.checks['cross']['rms']):.3f} N m rms")
 
     # ---- saving ----------------------------------------------------------------------------------------------------
@@ -166,21 +187,23 @@ class DryRun:
 
 
 def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = False, only: list[str] | None = None,
-             report: bool = True, log=print, cdn: bool = False) -> int:
+             report: bool = True, log=print, cdn: bool = False, simulator: str | None = None) -> int:
     from studio.config import load_config
     from studio.dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     spec = load(spec_path)
-    if only:
-        spec.commands = [c for c in spec.commands if c.name in only]
+    if simulator:
+        spec.simulator = simulator
     dr = DryRun(spec, log=log)
     dr.prepare(with_controls or spec.controls)
+    if only:
+        dr.cmds = [c for c in dr.cmds if c.name in only]
     dr.precheck()
     cfg = cfg or load_config(None)[0]
     with WorkerClient.from_config(cfg, spec.simulator) as client:
         dr.simulate(client)
-    folder = Path(out or f"dryrun-{spec.name}").expanduser()
+    folder = Path(out or f"dryrun-{spec.name}-{spec.simulator}").expanduser()
     dr.save(folder)
     if report:
         from studio.dryrun.report import write

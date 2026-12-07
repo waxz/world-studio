@@ -144,3 +144,84 @@ commands:
 
     html = write(dr, tmp_path / "out" / "report.html", cdn=True)
     assert "control_stall_j1" in html.read_text()
+
+
+# ---- Isaac: Isaac Lab's actuator and the dry-run in Isaac Sim ----------------------------------------------------
+import os  # noqa: E402
+import subprocess  # noqa: E402
+
+ISAAC_PY = Path(os.environ.get("STUDIO_TEST_ISAAC_PYTHON", "~/.venv-isaac/bin/python")).expanduser()
+needs_isaac_physx = pytest.mark.skipif(not (ISAAC_PY.exists() and os.environ.get("STUDIO_TEST_ISAAC_PHYSX")),
+                                       reason="Isaac Sim tests: set STUDIO_TEST_ISAAC_PHYSX=1 (and the EULA)")
+
+LAB_CHECK = """
+import sys, numpy as np, torch
+sys.path.insert(0, sys.argv[1])
+from isaaclab.actuators import DCMotor, DCMotorCfg
+from isaaclab.utils.types import ArticulationActions
+from studio.dryrun.actuator import DCMotorPD
+cfg = DCMotorCfg(joint_names_expr=[".*"], saturation_effort=140.0, actuator_effort_limit=89.0,
+                 actuator_velocity_limit=8.5, stiffness=85.0, damping=0.6)
+lab = DCMotor(cfg, joint_names=["a", "b", "c"], joint_ids=slice(None), num_envs=1, device="cpu", stiffness=85.0,
+              damping=0.6)
+mine = DCMotorPD([85.0] * 3, [0.6] * 3, [89.0] * 3, [140.0] * 3, [8.5] * 3)
+rng, worst = np.random.default_rng(0), 0.0
+for _ in range(500):
+    tgt, q, dq = rng.uniform(-3, 3, 3), rng.uniform(-3, 3, 3), rng.uniform(-25, 25, 3)
+    a = ArticulationActions(joint_positions=torch.tensor(tgt[None]), joint_velocities=torch.zeros(1, 3),
+                            joint_efforts=torch.zeros(1, 3))
+    out = lab.compute(a, torch.tensor(q[None]), torch.tensor(dq[None])).joint_efforts.numpy()[0]
+    mine.reset()
+    worst = max(worst, float(np.abs(out - mine(tgt, q, dq)[1]).max()))
+print(worst)
+"""
+
+
+@pytest.mark.skipif(not ISAAC_PY.exists(), reason=f"no Isaac venv at {ISAAC_PY}")
+def test_actuator_is_isaac_labs_dc_motor():
+    """The explicit actuator is Isaac Lab's DCMotor (beyond the no-load speed too), in the venv that has Isaac Lab."""
+    r = subprocess.run([str(ISAAC_PY), "-c", LAB_CHECK, str(Path(__file__).parents[1])], capture_output=True,
+                       text=True, timeout=300, env={**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES"})
+    if "No module named 'isaaclab'" in r.stderr:
+        pytest.skip("Isaac Lab is not installed in the Isaac venv")
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert float(r.stdout.strip().splitlines()[-1]) < 1e-4  # float32 in Isaac Lab
+
+
+@needs_isaac_physx
+@pytest.mark.parametrize("kind", ["pd_dc_motor", "implicit"])
+def test_dryrun_in_isaac(arm, tmp_path, kind):
+    from studio.config import AppConfig, SimulatorConfig
+    from studio.dryrun.run import DryRun
+    from studio.dryrun.spec import load
+    from studio.worker_client import WorkerClient
+
+    (tmp_path / "spec.yaml").write_text(f"""
+name: arm
+simulator: isaac
+robot: {{urdf: {arm}, base_height: 1.0}}
+dt: 0.002
+actuator: {{kind: {kind}, kp: 60.0, kd: 1.0, armature: 0.01, damping: 0.5, friction: 0.05}}
+initial: {{joints: zero, start: ramp, ramp: 0.5, hold: 0.2}}
+controls: true
+commands:
+  - {{name: gentle, kind: sine, frequency: 0.5, duration: 2.0, offset: 0.0, amplitude: 0.2, expect: []}}
+""")
+    spec = load(tmp_path / "spec.yaml")
+    dr = DryRun(spec, log=lambda *a: None)
+    dr.prepare(True)
+    dr.precheck()
+    cfg = AppConfig(simulators={"mujoco": SimulatorConfig(), "isaac": SimulatorConfig(python=str(ISAAC_PY),
+                                                                                       accept_eula=True)})
+    with WorkerClient.from_config(cfg, "isaac") as client:
+        dr.simulate(client)
+    by = {o.cmd.name: o for o in dr.outcomes}
+    for o in dr.outcomes:
+        assert o.error is None, o.error
+        if kind == "implicit" and o.cmd.name.startswith("control_torque"):
+            continue  # an implicit drive's torque is not reported: the torque check reads Isaac Lab's estimate
+        assert o.checks["verdict"]["pass"], (o.cmd.name, o.checks["findings"])
+    info = by["gentle"].sim["info"]
+    assert info["mass"] == pytest.approx(8.0, abs=1e-3)  # the USD's masses: the URDF's
+    # away from the stops the residual is the joint friction PhysX keeps in its solver (0.05 N m here)
+    assert np.nanmax(by["gentle"].checks["cross"]["rms"]) < 0.2

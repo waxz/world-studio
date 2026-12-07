@@ -1,12 +1,14 @@
 """Step 4, the actuator: a PD controller on the encoder's angle, a DC motor's torque-speed limit and a torque delay.
 numpy only: the simulator's worker runs it in its own venv, and the studio uses it to explain a run.
 
-This is PACE's PaceDCMotor (Isaac Lab's DCMotor with an encoder bias and a delay on the torque):
+This is PACE's PaceDCMotor (Isaac Lab's DCMotor with an encoder bias and a delay on the torque), the "pd_dc_motor"
+actuator; tests/test_dryrun.py checks it against Isaac Lab's own class when Isaac Lab is installed:
 
     q_enc = q + enc_offset                                  the angle the encoder reports
     tau_pd = kp (q* - q_enc) - kd dq                        "computed" torque
-    tau_max = clip(sat (1 - dq/v_max), 0, effort)            the DC motor's torque-speed line, capped at the effort
-    tau_min = clip(sat (-1 - dq/v_max), -effort, 0)          limit (sat = inf: a flat +-effort)
+    v = clip(dq, +-v_max (1 + effort/sat))                  where the line meets the effort limit
+    tau_max = min(sat (1 - v/v_max), effort)                the DC motor's four-quadrant torque-speed line, capped
+    tau_min = max(sat (-1 - v/v_max), -effort)              at the effort limit (sat = inf: a flat +-effort)
     tau_clip = clip(tau_pd, tau_min, tau_max)               "applied" torque
     tau = tau_clip from delay_steps steps ago               what the joint gets (the first value until the buffer fills)
 
@@ -46,12 +48,16 @@ class DCMotorPD:
         self.buf = []
 
     def limits(self, dq: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        with np.errstate(invalid="ignore"):  # sat = inf: inf * (1 - v/vmax) is inf, or nan when v = vmax
-            hi = self.sat * (1.0 - dq / self.vmax)
-            lo = self.sat * (-1.0 - dq / self.vmax)
-        hi = np.where(np.isfinite(self.sat), hi, self.effort)
-        lo = np.where(np.isfinite(self.sat), lo, -self.effort)
-        return np.clip(lo, -self.effort, 0.0), np.clip(hi, 0.0, self.effort)
+        """(lowest, highest) torque at this speed: Isaac Lab's DCMotor._clip_effort (the same in Isaac Lab 2 and 3).
+        The speed is first clipped to where the line meets the effort limit, so beyond the no-load speed the motor
+        brakes (the upper bound goes negative, down to -effort); without a stall torque, a flat +-effort
+        (IdealPDActuator)."""
+        flat = ~np.isfinite(self.sat)
+        sat = np.where(flat, 1.0, self.sat)
+        v = np.clip(dq, -self.vmax * (1 + self.effort / sat), self.vmax * (1 + self.effort / sat))
+        hi = np.minimum(sat * (1.0 - v / self.vmax), self.effort)
+        lo = np.maximum(sat * (-1.0 - v / self.vmax), -self.effort)
+        return np.where(flat, -self.effort, lo), np.where(flat, self.effort, hi)
 
     def __call__(self, target: np.ndarray, q: np.ndarray, dq: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(tau_pd, tau_clip, tau): before the limits, after them, after the delay."""

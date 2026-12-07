@@ -233,7 +233,7 @@ def _dryrun(args) -> int:
 
     cfg, _ = load_config(args.config)
     return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
-                    cdn=args.cdn)
+                    cdn=args.cdn, simulator=args.simulator)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -291,6 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("spec", help="the dry-run spec (YAML), e.g. examples/dryrun/anymal_d_pace.yaml")
     y.add_argument("-o", "--out", help="output folder (default dryrun-<name>): one .npz per command, result.json, "
                                        "report.html")
+    y.add_argument("--simulator", choices=["mujoco", "isaac"], help="run in this simulator (default: the spec's)")
     y.add_argument("--controls", action="store_true",
                    help="also run the positive controls made from the model (as `controls: true` in the spec)")
     y.add_argument("--only", action="append", metavar="NAME", help="run only this command (repeat)")

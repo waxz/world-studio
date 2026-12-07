@@ -2,7 +2,8 @@
 
 Checks (kind: what it means):
   nan            the simulation blew up
-  contact        two of the robot's own bodies pressed together (MuJoCo's contact force above checks.contact_force),
+  contact        two of the robot's own bodies pressed together (the simulator's contact force above
+                 checks.contact_force),
                  or their shapes overlap along the simulated angles (Pinocchio + Coal)
   joint_limit    a joint at its stop (within checks.stop_margin of a real limit) or beyond it
   command_limit  a target beyond a real limit
@@ -17,7 +18,8 @@ Placeholder limits (wider than checks.placeholder_limit both ways) are no stops 
 Cross-check: Pinocchio's RNEA on the simulated motion against the torques the simulator applied,
     RNEA(q, dq, ddq) + armature ddq  =  tau - damping dq' + friction + stop          (dq' the speed after the step)
 which holds for MuJoCo's semi-implicit Euler step when both read the same masses, inertias and axes. The residual
-says how far the simulator's model is from the URDF's (contacts left out).
+says how far the simulator's model is from the URDF's (contacts left out). PhysX does not report the torques of joint
+friction and of the stops apart (`friction_in_solver`): there they stay in the residual (about the fitted friction).
 """
 
 from __future__ import annotations
@@ -51,7 +53,10 @@ def at_limit(sim: dict, dt: float, window: float) -> np.ndarray:
 
 
 def joint_side(sim: dict, act: dict) -> np.ndarray:
-    """What a torque sensor at the joint reads: the motor's torque less damping and Coulomb friction."""
+    """What a torque sensor at the joint reads: the motor's torque less damping and Coulomb friction (the simulator's
+    friction torque where it reports it, MuJoCo; else the model's friction against the speed, PhysX)."""
+    if sim["info"].get("friction_in_solver"):
+        return sim["tau"] - act["damping"] * sim["dq_next"] - act["friction"] * np.sign(sim["dq_next"])
     return sim["tau"] - act["damping"] * sim["dq_next"] + sim["friction"]
 
 
@@ -86,7 +91,7 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
     for c in sim["contacts"]:
         if c["force"] > checks.contact_force:
             add("contact", "", c["first"], f"{c['bodies'][0]} and {c['bodies'][1]} touch for {c['steps'] * dt:.3f} s, "
-                                           f"up to {c['force']:.0f} N, {c['depth'] * 1e3:.1f} mm deep (MuJoCo)")
+                                           f"up to {c['force']:.0f} N, {c['depth'] * 1e3:.1f} mm deep ({sim['info'].get('simulator', 'mujoco')})")
     clear = model.clearance(q, checks.clearance_stride)
     if len(clear["min"]) and clear["min"].min() < 0:
         k = int(np.argmin(clear["min"]))
