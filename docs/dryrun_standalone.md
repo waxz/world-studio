@@ -185,6 +185,13 @@ The files move with `git mv`, so their history follows. Each step keeps the suit
      `dryrun run --on mujoco --analyze` in a venv with `dryrun[mujoco,analysis]` only and `studio dryrun` give the
      same findings, verdicts (10/10), precheck, reference allowance and residuals, and the same arrays. `dryrun
      analyze` of the studio's folder gives its `analysis.json` again.
+   - then the report for the decision before the robot: the readiness per command (not / with care / ready) with
+     its reasons; risks besides the findings (tracking, drift, the error left at the end, the margins to torque,
+     speed and stops, clearance); a risk checklist and the command's make per command; a robot card; the robot
+     from three viewpoints in `media/`, played with the charts (a cursor on every chart; hovering a chart moves the
+     picture); `dryrun gif --view`; `dryrun export` (csv, json, npz, PACE's .pt) and `studio/dryrun/player.py`,
+     which plays an export in the studio's 3D view as an external robot program;
+   - the finish defaults to `initial`: after the stop the joints go back to the pose held before the command.
 4. **The motorlab backend.** Plus `examples/damiao_arm6/`, the 6-joint arm's spec and motor file. It is tested
    against motor-driver's fake Damiao adapter on a pty, so no motors are needed in CI.
 5. **The studio adapter.** `studio dryrun` becomes the wrapper; the old `studio/dryrun` code goes away; the docs

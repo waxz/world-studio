@@ -39,7 +39,8 @@ dryrun run spec.yaml --on mujoco -o runs/sim            # 1. run and record, in 
 dryrun analyze runs/sim                                 # 2. the checks: analysis.json, report.html
 dryrun run spec.yaml --on hardware --after runs/sim -o runs/robot   # 3. the robot, after a passing 2
 dryrun analyze runs/robot                               # 4. the robot's run through the same checks
-dryrun gif runs/robot                                   # NAME.gif per command (MuJoCo, offscreen)
+dryrun gif runs/robot [--view side]                     # NAME.gif per command (MuJoCo, offscreen)
+dryrun export runs/sim --format csv,json,npz,pt         # the run's joint angles as files (export/)
 dryrun run spec.yaml --analyze                          # 1 and 2 at once, folder dryrun-NAME-SIMULATOR
 dryrun emulate spec.yaml --port 5555                    # the spec's robot in MuJoCo, real time, behind TCP
 dryrun curve preview spec.yaml -o curves.html           # the commands as the simulator gets them
@@ -53,11 +54,35 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
   controls run too.
 - **Analyze.** It reads the folder and the spec (the copy in `result.json`, or `--spec`) and writes:
   - `analysis.json`: per command, the precheck on the targets, the findings (joint stop, command beyond a limit, the
-    torque limit, speed, self-contact, outside the reference's range), the verdict against `expect`, and the
-    Pinocchio cross-check's residual;
-  - `report.html` (`--no-report` to skip).
+    torque limit, speed, self-contact, outside the reference's range), the risks and margins (below), the verdict
+    against `expect`, the Pinocchio cross-check's residual, and the readiness for the robot;
+  - `media/`: the robot as it moved, from three viewpoints (three_quarter, front, side; `--views`), one JPEG of all
+    frames per command and view (needs `[mujoco]`; `--no-media` skips it);
+  - `report.html` (`--no-report` to skip), next to `media/`: keep the folder together.
 
   A command whose spec changed since the run is not analysed. The exit code is 1 when an expectation is not met.
+- **Readiness.** Per command, from its run:
+  - *not for the robot*: it failed, the safety monitor would stop it, or a serious finding (nan, contact,
+    joint_limit, command_limit, torque); the gate refuses it;
+  - *with care*: another finding (speed, range), or a risk: tracking (the angle more than `checks.tracking_error`
+    from its target in the command), drift (the error's mean over `checks.drift_window` above `checks.drift`: a slow
+    offset, e.g. gravity against a low kp), settle (still `checks.settle_error` off at the end), torque or speed above
+    `checks.margin` of the limit, within `checks.limit_margin` of a real stop, shapes closer than
+    `checks.clearance_warn`;
+  - *ready* otherwise. Commands with `expect` (the positive controls) are made to fail and are counted apart.
+- **The report** says it first (a banner and a table per command), then one command at a time: the robot from three
+  viewpoints and the charts per joint, moving together (play, scrub, or hover a chart: the picture follows; the
+  charts' cursor follows the picture), the command's risk checklist with its worst values, how the command is made
+  (its settings, the targets' range, peak speed, acceleration and torque), then the robot (mass, links, joints,
+  collision shapes, the actuator per joint, the start, stop and finish) and what each check means on the robot.
+- **Stop and finish.** After the command the joints are brought to rest (`stop`), then taken back to the pose held
+  before the command (`finish: {pose: initial}`, the default) and held there: each run ends where its command
+  started. `finish: {pose: none}` ends where the stop leaves them.
+- **Export.** `dryrun export FOLDER` writes each command's whole run as `export/NAME.csv` (time, phase, the URDF
+  joint angles), `.json` (the same and the targets), `.npz`, and `.pt` with PACE's names (time, dof_pos,
+  des_dof_pos, joint_names). robot_studio plays a `.json`, `.csv` or `.npz` in its 3D view:
+  `python -m studio.dryrun.player PROJECT --robot ID export/NAME.json --loop`, a robot program for a robot element
+  with `control: external` (an external controller entry, so the web app needs no change).
 - **The gate.** `--on hardware` first reads the simulator run's folder (`--after`, default `dryrun-NAME-SIMULATOR`):
   - in `result.json`, every command with the same hash (command, start, stop, finish, joints, dt), completed, with
     no error and no safety trip;

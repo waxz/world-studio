@@ -94,7 +94,8 @@ class DryRun(Analysis):
 
 
 def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = False, only: list[str] | None = None,
-             report: bool = True, log=print, cdn: bool = False, simulator: str | None = None, gif: bool = False) -> int:
+             report: bool = True, log=print, cdn: bool = False, simulator: str | None = None, gif: bool = False,
+             media: bool = True) -> int:
     from studio.config import load_config
     from dryrun.spec import load
     from studio.worker_client import WorkerClient
@@ -112,13 +113,22 @@ def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = Fa
         dr.simulate(client)
     folder = Path(out or f"dryrun-{spec.name}-{spec.simulator}").expanduser()
     dr.save(folder)
-    if report:
-        log(f"[7 report] {dr.report(folder, cdn=cdn)}")
+    _report(dr, spec_path, folder, cfg, report, media, cdn, log)
     if gif:
         from studio.dryrun.render import render_folder
 
         render_folder(spec_path, folder, cfg, only, log=log)
     return dr.log_verdicts()
+
+
+def _report(dr, spec_path, folder, cfg, report, media, cdn, log) -> None:
+    if not report:
+        return
+    if media:
+        from studio.dryrun.render import media_folder
+
+        media_folder(spec_path, folder, cfg, log=log)
+    log(f"[7 report] {dr.report(folder, cdn=cdn)}")
 
 
 # ---- on the real robot ------------------------------------------------------------------------------------------
@@ -153,7 +163,7 @@ def start_emulator(cfg, conf: dict, folder: Path, port: int = 0, log=print) -> t
 
 def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | None = None, yes: bool = False,
                   force: bool = False, after: str | None = None, report: bool = True, log=print, cdn: bool = False,
-                  gif: bool = False) -> int:
+                  gif: bool = False, media: bool = True) -> int:
     """The spec's commands on the real robot (spec `hardware`), each as in the dry-run: approach, hold, settle, the
     operator's go, the command, the finish; the safety monitor stops the run (damping) at its first trip."""
     from dryrun.spec import load
@@ -240,8 +250,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         if emu is not None:
             emu.terminate()
     dr.save(folder)
-    if report:
-        log(f"[7 report] {dr.report(folder, cdn=cdn)}")
+    _report(dr, spec_path, folder, cfg, report, media, cdn, log)
     if gif:
         from studio.dryrun.render import render_folder
 

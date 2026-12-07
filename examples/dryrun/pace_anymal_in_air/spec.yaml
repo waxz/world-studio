@@ -63,10 +63,10 @@ commands:
                                     # too (41 N m); the robot's measured torque, another quantity, at 28 N m
 
 # 5. After the command: the recording ends with it, at 2 Hz, the knees at 6 rad/s. The stop brings the joints to rest
-#    (no jump in speed, no harder than the command itself: 0.14 s, 0.41 rad on) and holds them there. The monitor's
-#    limits on every tick.
+#    (no jump in speed, no harder than the command itself: 0.14 s, 0.41 rad on) and holds them there; the finish
+#    takes them back to the start pose (all zero) in 2 s and holds them. The monitor's limits on every tick.
 stop: {max_accel: null, hold: 0.5}
-finish: {pose: none}
+finish: {pose: initial, time: 2.0, hold: 0.5}
 safety:
   max_tracking_error: 0.8           # rad (the real robot lagged up to 0.53)
   max_target_step: 0.25             # rad between ticks (the first step is 0.12)

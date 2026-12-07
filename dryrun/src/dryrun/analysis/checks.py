@@ -185,3 +185,110 @@ def as_sim(out: dict, act: dict) -> dict:
                 "info": {"simulator": "hardware", "friction_in_solver": True,
                          "measured_torque": bool(np.isfinite(out["tau"]).any())}})
     return sim
+
+
+# ---- risks: what to watch on the robot ------------------------------------------------------------------------------
+RISK_TEXT = {
+    "tracking": "the angle lags or overshoots its target by more than checks.tracking_error during the command",
+    "drift": "a slow offset of the angle from its target (the error's mean over checks.drift_window s): gravity, "
+             "friction or a low kp; on the robot it may add up with a calibration error",
+    "settle": "at the end of the run the joint is still checks.settle_error or more from its last target",
+    "torque_margin": "the motor's torque above checks.margin of its effort limit",
+    "speed_margin": "the speed above checks.margin of its limit",
+    "limit_margin": "within checks.limit_margin of a real joint stop",
+    "clearance": "two of the robot's own shapes closer than checks.clearance_warn",
+}
+
+
+def _moving_mean(x: np.ndarray, w: int) -> np.ndarray:
+    """Mean over the w samples around each (columns apart; NaN where any is missing)."""
+    if w <= 1 or len(x) < w:
+        return x.copy()
+    c = np.cumsum(np.vstack([np.zeros((1, x.shape[1])), x]), 0)
+    m = (c[w:] - c[:-w]) / w
+    pad = w // 2
+    return np.vstack([np.full((pad, x.shape[1]), np.nan), m, np.full((len(x) - len(m) - pad, x.shape[1]), np.nan)])
+
+
+def risks(cmd, sim: dict, model, act: dict, checks, speed_limit: np.ndarray, enc_offset) -> dict:
+    """The margins of one run and the risks they show, per joint. The angles against the targets in the controller's
+    frame (the encoder angle, as on the robot): the error during the command (lag, overshoot), its slow part (drift:
+    an offset that stays, e.g. gravity against a low kp), and what is left at the end of the run (after the stop and
+    the finish). The torque, speed and position against their limits over the whole run."""
+    names = model.names
+    t = cmd.t
+    dt = float(np.median(np.diff(t))) if len(t) > 1 else 1.0
+    q = sim.get("q_enc", sim["q_sim"] + np.asarray(enc_offset, float))
+    err = cmd.targets - q
+    rec = (sim["phase"] == 4) if "phase" in sim else (t >= 0)
+    e_rec = np.where(rec[:, None], err, np.nan)
+    with np.errstate(all="ignore"):
+        track_max = np.nanmax(np.abs(e_rec), 0) if rec.any() else np.zeros(len(names))
+        track_rms = np.sqrt(np.nanmean(e_rec ** 2, 0)) if rec.any() else np.zeros(len(names))
+        slow = _moving_mean(e_rec, max(1, int(round(checks.drift_window / dt))))
+        drift = np.nanmax(np.abs(slow), 0) if np.isfinite(slow).any() else np.zeros(len(names))
+    drift = np.nan_to_num(drift)
+    final = np.abs(err[-1]) if len(err) else np.zeros(len(names))
+    tau = np.abs(sim.get("tau", np.zeros_like(q)))
+    torque_frac = np.nanmax(tau, 0) / np.maximum(act["effort_limit"], 1e-9)
+    speed_frac = np.nanmax(np.abs(sim["dq"]), 0) / np.maximum(np.asarray(speed_limit, float), 1e-9)
+    real = np.array([not j.placeholder for j in model.joints])
+    qa = sim["q_sim"]
+    to_stop = np.where(real, np.minimum(np.nanmin(qa - model.lower, 0), np.nanmin(model.upper - qa, 0)), np.inf)
+    items = []
+
+    def add(kind, joint, k, text):
+        items.append({"kind": kind, "level": "caution", "joint": joint,
+                      "t": float(t[k]) if k is not None else None, "text": text})
+
+    for i, n in enumerate(names):
+        if track_max[i] > checks.tracking_error:
+            k = int(np.nanargmax(np.abs(e_rec[:, i])))
+            add("tracking", n, k, f"{n} {track_max[i]:.3f} rad from its target (rms {track_rms[i]:.3f}), above "
+                                  f"{checks.tracking_error:g}")
+        if drift[i] > checks.drift:
+            k = int(np.nanargmax(np.abs(np.nan_to_num(slow[:, i]))))
+            add("drift", n, k, f"{n} offset from its target by {slow[k, i]:+.3f} rad on average over "
+                               f"{checks.drift_window:g} s, above {checks.drift:g}")
+        if final[i] > checks.settle_error:
+            add("settle", n, len(t) - 1, f"{n} ends {err[-1, i]:+.3f} rad from its last target")
+        if torque_frac[i] > checks.margin:
+            k = int(np.nanargmax(tau[:, i]))
+            add("torque_margin", n, k, f"{n} at {np.nanmax(tau[:, i]):.1f} N m, {torque_frac[i] * 100:.0f} % of its "
+                                       f"{act['effort_limit'][i]:g} N m")
+        if speed_frac[i] > checks.margin:
+            k = int(np.nanargmax(np.abs(sim["dq"][:, i])))
+            add("speed_margin", n, k, f"{n} at {np.nanmax(np.abs(sim['dq'][:, i])):.2f} rad/s, "
+                                      f"{speed_frac[i] * 100:.0f} % of its limit")
+        if real[i] and to_stop[i] < checks.limit_margin:
+            k = int(np.nanargmin(np.minimum(qa[:, i] - model.lower[i], model.upper[i] - qa[:, i])))
+            add("limit_margin", n, k, f"{n} {max(to_stop[i], 0) * 1e3:.0f} mrad from its stop")
+    return {"items": items, "tracking_max": track_max, "tracking_rms": track_rms, "drift": drift, "final_error": final,
+            "torque_frac": torque_frac, "speed_frac": speed_frac, "to_stop": to_stop, "error": err, "slow": slow}
+
+
+def readiness(error: str | None, sim: dict | None, found: list, risk_items: list, warnings: list,
+              control: bool) -> dict:
+    """Is this command safe to run on the robot, from its simulated run: not (it failed, the monitor would stop it,
+    or a serious finding), with care (other findings, risks), or yes."""
+    from dryrun.session import SERIOUS
+
+    stop = []
+    if error:
+        stop.append(error)
+    if sim is not None:
+        if sim.get("trips"):
+            stop.append(f"the safety monitor stops it: {sim['trips'][0]['text']}")
+        if sim.get("completed") is False:
+            stop.append(f"did not complete ({sim.get('abort')})")
+    serious = sorted(SERIOUS & set(found or []))
+    if serious:
+        stop.append("found " + ", ".join(serious))
+    care = sorted(set(found or []) - SERIOUS)
+    reasons = list(stop)
+    if not stop:
+        reasons = ([f"found {', '.join(care)}"] if care else []) + [r["text"] for r in risk_items] + list(warnings or [])
+    status = "no" if stop else ("care" if reasons else "yes")
+    return {"status": status, "reasons": reasons, "control": control,
+            "text": {"no": "not for the robot", "care": "can run, with care", "yes": "ready for the robot"}[status]
+            + (" (a positive control: made to fail)" if control else "")}

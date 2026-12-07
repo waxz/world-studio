@@ -4,7 +4,8 @@
     dryrun run SPEC --on mujoco | isaac      in that simulator
     dryrun run SPEC --on hardware            on the robot (spec `hardware`), after a passing analysed simulator run
     dryrun analyze FOLDER                    the checks on a run: analysis.json and report.html ([analysis])
-    dryrun gif FOLDER                        each command of a run drawn as NAME.gif ([mujoco])
+    dryrun gif FOLDER [--view side]          each command of a run drawn as NAME.gif ([mujoco])
+    dryrun export FOLDER [--format csv,json] the run's joint angles as files (for the studio's player, PACE's .pt)
     dryrun curve fit FILE | preview SPEC     fit a wave to a recording; chart a spec's commands ([analysis])
     dryrun emulate SPEC [--port 5555]        the spec's robot in MuJoCo, in real time, behind the TCP protocol
 
@@ -45,7 +46,7 @@ def _run(a) -> int:
     if a.analyze and s.results:
         from dryrun.analysis.analyze import main as analyze
 
-        code = max(code, analyze(s.out, a.spec, report=not a.no_report, cdn=a.cdn))
+        code = max(code, analyze(s.out, a.spec, report=not a.no_report, cdn=a.cdn, media=not a.no_media))
     if a.gif and s.results:
         from dryrun.analysis.render import render_folder
 
@@ -56,14 +57,22 @@ def _run(a) -> int:
 def _analyze(a) -> int:
     from dryrun.analysis.analyze import main
 
-    return main(a.folder, a.spec, report=not a.no_report, cdn=a.cdn)
+    return main(a.folder, a.spec, report=not a.no_report, cdn=a.cdn, media=not a.no_media,
+                views=a.views.split(",") if a.views else None)
 
 
 def _gif(a) -> int:
     from dryrun.analysis.render import render_folder
 
     size = tuple(int(x) for x in a.size.lower().split("x"))
-    return 0 if render_folder(a.folder, a.spec, a.only, fps=a.fps, size=size, phases=a.phases) else 1
+    view = a.view if "," not in a.view else tuple(float(x) for x in a.view.split(","))
+    return 0 if render_folder(a.folder, a.spec, a.only, fps=a.fps, size=size, phases=a.phases, view=view) else 1
+
+
+def _export(a) -> int:
+    from dryrun.analysis.export import export_folder
+
+    return 0 if export_folder(a.folder, a.spec, a.format.split(","), a.only, a.out) else 1
 
 
 def _emulate(a) -> int:
@@ -98,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--analyze", action="store_true", help="analyse the run right after (dryrun analyze)")
     r.add_argument("--no-report", action="store_true", help="with --analyze: no report.html")
     r.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    r.add_argument("--no-media", action="store_true", help="with --analyze: no pictures in the report")
     r.add_argument("--gif", action="store_true", help="draw each command as NAME.gif after the run (dryrun gif)")
     r.set_defaults(func=_run)
     y = sub.add_parser("analyze", help="the checks on a run's folder: analysis.json and report.html")
@@ -105,6 +115,9 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--spec", help="the spec (default: the one in result.json)")
     y.add_argument("--no-report", action="store_true", help="no report.html")
     y.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    y.add_argument("--no-media", action="store_true", help="no pictures in the report (they need MuJoCo)")
+    y.add_argument("--views", help="the report's viewpoints, comma separated (default three_quarter,front,side; "
+                                   "also top)")
     y.set_defaults(func=_analyze)
     g = sub.add_parser("gif", help="each command of a run drawn as NAME.gif (MuJoCo, offscreen)")
     g.add_argument("folder", help="the run's folder")
@@ -114,7 +127,16 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--size", default="480x360", help="WIDTHxHEIGHT (default 480x360)")
     g.add_argument("--phases", choices=["all", "record"], default="all",
                    help="the whole run (default), or the command alone")
+    g.add_argument("--view", default="three_quarter",
+                   help="three_quarter (NAME.gif), front, side, top (NAME_VIEW.gif), or azimuth,elevation in degrees")
     g.set_defaults(func=_gif)
+    x = sub.add_parser("export", help="a run's joint angles as files: csv, json, npz, pt (PACE's names)")
+    x.add_argument("folder", help="the run's folder")
+    x.add_argument("--spec", help="the spec (default: the one in result.json)")
+    x.add_argument("--format", default="csv,json", help="comma separated: csv, json, npz, pt (default csv,json)")
+    x.add_argument("--only", action="append", metavar="NAME", help="only this command (repeat)")
+    x.add_argument("-o", "--out", help="the folder (default FOLDER/export)")
+    x.set_defaults(func=_export)
     from dryrun.analysis.curve import add_parser as add_curve
 
     add_curve(sub)

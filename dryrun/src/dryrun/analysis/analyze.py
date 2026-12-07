@@ -196,7 +196,23 @@ class Analysis:
             o.pre = precheck.precheck(o.cmd, self.model, self.act, s.gravity, s.checks, self.speed_limit, self.enc_offset)
         o.checks = checks.check(o.cmd, o.sim, self.model, self.act, s.checks, self.env, self.enc_offset,
                                 self.speed_limit, s.gravity)
+        o.checks["risks"] = checks.risks(o.cmd, o.sim, self.model, self.act, s.checks, o.checks["speed_limit"],
+                                         self.enc_offset)
         return o.checks
+
+    def readiness(self, o: Outcome) -> dict:
+        c = o.checks
+        return checks.readiness(o.error, o.sim, c["found"] if c else [], c["risks"]["items"] if c else [],
+                                c["warnings"] if c else [], o.cmd.name.startswith("control_") or bool(o.cmd.expect))
+
+    def overall(self) -> dict:
+        """The commands meant for the robot (not the positive controls) together: the worst of them."""
+        rs = [self.readiness(o) for o in self.outcomes]
+        mine = [r for r in rs if not r["control"]] or rs
+        order = {"no": 0, "care": 1, "yes": 2}
+        worst = min((r["status"] for r in mine), key=order.get, default="no")
+        return {"status": worst, "commands": len(mine), "controls": len(rs) - len(mine),
+                "counts": {k: sum(r["status"] == k for r in mine) for k in order}}
 
     def log_check(self, o: Outcome, tag: str = "[6 simulate]", wall: float | None = None) -> None:
         v = o.checks["verdict"]
@@ -212,6 +228,15 @@ class Analysis:
                 if o.error or (o.checks and o.checks["verdict"] and not o.checks["verdict"]["pass"])]
 
     def log_verdicts(self) -> int:
+        ov = self.overall()
+        n = ov["counts"]
+        self.log(f"for the robot: {n['yes']} ready, {n['care']} with care, {n['no']} not"
+                 + (f" ({ov['controls']} positive controls apart)" if ov["controls"] else ""))
+        for o in self.outcomes:
+            r = self.readiness(o)
+            if r["status"] != "yes" and not r["control"]:
+                self.log(f"  {r['status'].upper():4s} {o.cmd.name}: " + "; ".join(r["reasons"][:4])
+                         + (f"; {len(r['reasons']) - 4} more" if len(r["reasons"]) > 4 else ""))
         verdicts = [o.checks["verdict"] for o in self.outcomes if o.checks and o.checks["verdict"] is not None]
         failed = self.failed()
         if verdicts:
@@ -296,7 +321,12 @@ class Analysis:
                         "note": o.cmd.note, "error": o.error, "precheck": o.pre["findings"],
                         "found": c["found"] if c else None, "findings": c["findings"] if c else None,
                         "warnings": c["warnings"] if c else None, "verdict": c["verdict"] if c else None,
-                        "residual_rms": c["cross"]["rms"].tolist() if c else None})
+                        "residual_rms": c["cross"]["rms"].tolist() if c else None,
+                        "risks": c["risks"]["items"] if c else None,
+                        "margins": {k: _finite(c["risks"][k]) for k in ("tracking_max", "tracking_rms", "drift",
+                                                                       "final_error", "torque_frac", "speed_frac",
+                                                                       "to_stop")} if c else None,
+                        "readiness": self.readiness(o)})
         return out
 
     def save_analysis(self, out: str | Path) -> Path:
@@ -311,7 +341,7 @@ class Analysis:
         res = {"on": self.on, "simulator": self.spec.simulator, "name": self.spec.name, "pinocchio": version,
                "model": self.summary, "start_overlaps": self.start_overlaps,
                "reference": {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in self.env.items()},
-               "commands": self.rows()}
+               "readiness": self.overall(), "commands": self.rows()}
         (out / "analysis.json").write_text(json.dumps(res, indent=1, default=_json))
         return out / "analysis.json"
 
@@ -355,6 +385,11 @@ class Analysis:
         return write(self, Path(folder).expanduser() / "report.html", cdn=cdn)
 
 
+def _finite(a) -> list:
+    """An array for JSON: inf and NaN as null."""
+    return [float(x) if np.isfinite(x) else None for x in np.asarray(a, float)]
+
+
 def _executed(cmd: commands.Command, d: dict) -> commands.Command:
     """The command as the run recorded it (NAME.log.npz): its time, targets and gains."""
     return replace(cmd, t=d["time"], targets=d["target"], freq=d["freq"], dq_targets=d["dq_target"],
@@ -375,11 +410,28 @@ def _json(x):
     return str(x)
 
 
-def main(folder: str, spec: str | None = None, report: bool = True, cdn: bool = False, log=print) -> int:
-    """`dryrun analyze FOLDER`: 0 if every command ran and met its expectations, 1 otherwise."""
+def main(folder: str, spec: str | None = None, report: bool = True, cdn: bool = False, media: bool = True,
+         views=None, draw=None, log=print) -> int:
+    """`dryrun analyze FOLDER`: 0 if every command ran and met its expectations, 1 otherwise. media: the report's
+    pictures (render.media_folder: MuJoCo in this process, or draw); skipped when MuJoCo or Pillow is missing."""
     a = Analysis.from_folder(folder, spec, log=log)
     path = a.save_analysis(folder)
     log(f"[analyze] {path}")
     if report:
+        if media:
+            write_media(folder, spec, views, draw, log)
         log(f"[7 report] {a.report(folder, cdn=cdn)}")
     return a.log_verdicts()
+
+
+def write_media(folder, spec=None, views=None, draw=None, log=print):
+    """The report's pictures, or a line saying why not."""
+    from dryrun.analysis import render
+
+    try:
+        return render.media_folder(folder, spec, views=views or render.REPORT_VIEWS, draw=draw, log=log)
+    except ImportError as e:
+        log(f"[media] no pictures in the report: {e.name} is not installed (pip install 'dryrun[mujoco]')")
+    except Exception as e:  # the pictures are a help, not the analysis
+        log(f"[media] no pictures in the report: {type(e).__name__}: {e}")
+    return None

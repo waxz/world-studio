@@ -393,3 +393,46 @@ def test_gif_writer(tmp_path):
     # a robot's measured angles are moved into the simulator's frame
     assert angles({"q": np.zeros((3, 2))}, [0.1, -0.1])[0].tolist() == [0.1, -0.1]
     assert angles({"q": np.zeros((3, 2)), "q_sim": np.ones((3, 2))}, 0.5)[0].tolist() == [1.0, 1.0]
+
+
+def test_player_streams_an_exported_run():
+    """studio/dryrun/player.py: the recorded angles at the simulator's time, from its first state; looped."""
+    from studio.dryrun.player import Player
+
+    class Link:
+        sent, states = [], []
+
+        @staticmethod
+        def topic(robot, kind):
+            return f"{robot}_{kind}"
+
+        class Reader:
+            def __init__(self, name):
+                pass
+
+            def latest(self, timeout=0.0):
+                return Link.states.pop(0) if Link.states else None
+
+            def close(self):
+                pass
+
+        class Writer:
+            def __init__(self, name):
+                pass
+
+            def send(self, msg):
+                Link.sent.append(msg)
+                return True
+
+            def close(self):
+                pass
+
+    t = np.arange(0, 1.0001, 0.01)
+    traj = {"time": t - 0.5, "q": np.column_stack([t, -t]), "joints": ["a", "b"], "phase": np.full(len(t), 4)}
+    p = Player("arm", traj, loop=True, link=Link, verbose=False)
+    for st in (10.0, 10.25, 11.5):  # the first state starts the playback; 1.5 s in is 0.5 s into the second loop
+        Link.states.append({"t": st, "joints": {}})
+        assert p.tick()
+    q = [m["q"] for m in Link.sent]
+    assert q[0] == {"a": 0.0, "b": 0.0} and abs(q[1]["a"] - 0.25) < 1e-9 and abs(q[2]["a"] - 0.5) < 1e-9
+    assert Link.sent[1]["dq"]["a"] == pytest.approx(1.0) and not p.tick()

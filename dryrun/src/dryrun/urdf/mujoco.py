@@ -26,7 +26,9 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import mujoco
+if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")  # drawing offscreen (the GIFs, the report) without a display
+import mujoco  # noqa: E402
 import numpy as np
 
 from dryrun.urdf.looks import collada_unit, declares_materials, material_look as _material_look

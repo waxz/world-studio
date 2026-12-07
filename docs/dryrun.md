@@ -230,8 +230,11 @@ safety:
   For a sine, stopping at the command's own acceleration ends within one amplitude (0.94 ×) of where it was.
   PACE's command stops 0.41 rad on in 0.14 s, with the same peak torque and tracking error as during the command.
   `enabled: false` goes straight from the command to the finish, as before.
-- **`finish`** moves the joints to a pose after the command and holds there. `initial` is the pose held before the
-  command; `none` ends at the command's last target.
+- **`finish`** moves the joints to a pose after the stop and holds there. `initial`, the default, is the pose held
+  before the command: every run ends where its command started, at rest. `none` ends where the stop left the joints.
+- **`checks`** also sets the risks the report shows besides its findings (`tracking_error`, `drift`, `drift_window`,
+  `settle_error`, `margin`, `limit_margin`): they do not fail a command but mark it "with care"
+  ([dryrun/README.md](../dryrun/README.md), "Readiness").
 - **`safety`** is checked on every tick, in the simulator and on the robot. On the robot, its first trip stops the
   run and damps the joints. Set the tracking limit just above what the dry-run shows: the UR5e's commands lagged up to
   0.16 rad on the emulator, against a limit of 0.2.

@@ -132,3 +132,15 @@ def test_analysis_of_a_robot_run(tmp_path, arm):
     assert main(["analyze", str(hw)]) == 0
     a = json.loads((hw / "analysis.json").read_text())
     assert a["on"] == "hardware" and a["commands"][0]["error"] is None and (hw / "report.html").exists()
+    r = a["commands"][0]["readiness"]
+    assert r["status"] in ("yes", "care") and not r["control"] and a["readiness"]["commands"] == 1
+    media = json.loads((hw / "media" / "index.json").read_text())  # the report's pictures, three views
+    assert len(media["commands"]["sway"]["sheets"]) == 3 and (hw / media["commands"]["sway"]["sheets"]["side"]).exists()
+    assert "sway_side.jpg" in (hw / "report.html").read_text()
+    # the export: the run's angles as files the studio's player reads
+    assert main(["export", str(hw), "--format", "csv,json,npz"]) == 0
+    from dryrun.analysis.export import load_trajectory
+
+    j, c = load_trajectory(hw / "export" / "sway.json"), load_trajectory(hw / "export" / "sway.csv")
+    assert j["joints"] == ["z_shoulder", "a_elbow"] == c["joints"] and np.allclose(j["q"], c["q"], atol=1e-5)
+    assert len(j["time"]) == len(np.load(hw / "sway.log.npz")["time"])

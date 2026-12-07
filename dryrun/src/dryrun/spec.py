@@ -204,9 +204,10 @@ class CommandSpec(BaseModel):
 
 
 class FinishSpec(_Strict):
-    """After the command: a move to `pose` (initial: the pose held before it; or zero, urdf, {name: rad}, a row of a
-    file; none: no move, the run ends with the command) and a hold there."""
-    pose: Literal["none", "initial", "zero", "urdf"] | PoseFile | dict[str, float] = "none"
+    """After the stop: a move to `pose` and a hold there. initial (the default): back to the pose held before the
+    command, so every run ends where it started its command, at rest; or zero, urdf, {name: rad}, a row of a file;
+    none: no move, the run ends where the stop left the joints."""
+    pose: Literal["none", "initial", "zero", "urdf"] | PoseFile | dict[str, float] = "initial"
     time: float = 2.0
     max_speed: float | None = None
     profile: Literal["cosine", "minjerk", "trapezoid", "linear"] = "cosine"
@@ -297,6 +298,13 @@ class ChecksSpec(_Strict):
     placeholder_limit: float = 6.2  # rad: a limit this wide is a placeholder, not a mechanical stop
     torque_burst_steps: int = 2  # this many steps at the torque limit count
     max_speed: PerJoint | None = None  # rad/s; None: the reference's peak x speed_factor, else the actuator's limit
+    # risks: not findings (they do not fail a command), but what to watch on the robot (analysis/checks.py: risks)
+    tracking_error: float = 0.2  # rad: the angle this far from its target in the command (lag or overshoot)
+    drift: float = 0.05  # rad: the angle's slow offset from its target (the error's mean over drift_window)
+    drift_window: float = 1.0  # s
+    settle_error: float = 0.05  # rad: still this far from the last target at the end of the run
+    margin: float = 0.8  # torque or speed above this fraction of its limit
+    limit_margin: float = 0.05  # rad: closer to a real joint stop than this
 
 
 class DryRunSpec(_Strict):

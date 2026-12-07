@@ -28,7 +28,11 @@ import json
 import time
 from pathlib import Path
 
-import mujoco
+import os
+
+if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")  # drawing offscreen (the GIFs, the report) without a display
+import mujoco  # noqa: E402
 import numpy as np
 
 from dryrun.actuator import DCMotorPD, frames

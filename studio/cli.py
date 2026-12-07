@@ -244,9 +244,9 @@ def _dryrun(args) -> int:
         return main_compare(args.spec, args.compare, args.out, cfg, simulator=args.simulator)
     if args.on == "hardware":
         return main_hardware(args.spec, args.out, cfg, only=args.only, yes=args.yes, force=args.force, after=args.after,
-                             report=not args.no_report, cdn=args.cdn, gif=args.gif)
+                             report=not args.no_report, cdn=args.cdn, gif=args.gif, media=not args.no_media)
     return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
-                    cdn=args.cdn, simulator=args.simulator, gif=args.gif)
+                    cdn=args.cdn, simulator=args.simulator, gif=args.gif, media=not args.no_media)
 
 
 def _hardware_emulate(args) -> int:
@@ -368,6 +368,7 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--compare", metavar="HWDIR", help="replay a hardware run (its folder) in the simulator and "
                                                       "compare the angles per joint")
     y.add_argument("--gif", action="store_true", help="also draw each command's run as NAME.gif (MuJoCo, offscreen)")
+    y.add_argument("--no-media", action="store_true", help="no pictures in the report (drawn by the MuJoCo worker)")
     y.add_argument("--render", metavar="DIR", help="draw a finished run's folder as GIFs (NAME.gif per command)")
     y.add_argument("--gif-fps", type=float, default=25.0, help="frames per second of the GIF (default 25)")
     y.add_argument("--gif-size", default="480x360", help="WIDTHxHEIGHT of the picture (default 480x360)")
