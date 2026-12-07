@@ -41,9 +41,10 @@ studio hardware check SPEC                                            # connect 
 studio hardware emulate SPEC --port 5555                              # a stand-in robot (MuJoCo, real time, TCP)
 ```
 
-The code is in `studio/dryrun/` (one module per step). The simulator side is `studio/workers/dryrun_mujoco.py`, run
-by the MuJoCo worker, or `studio/workers/dryrun_isaac.py`, run by the Isaac worker (`OMNI_KIT_ACCEPT_EULA=YES`), both
-through the worker's `dryrun` op. That keeps the studio free of simulator imports (D2).
+The code is in `studio/dryrun/` (one module per step) and in the standalone package `dryrun/` (the spec, the run
+loop, the monitor, the backends; see [dryrun/README.md](../dryrun/README.md)). The simulator side is
+`dryrun/src/dryrun/backends/mujoco.py`, run by the MuJoCo worker, or `dryrun/src/dryrun/backends/isaac.py`, run by the
+Isaac worker (`OMNI_KIT_ACCEPT_EULA=YES`), both through the worker's `dryrun` op. That keeps the studio free of simulator imports (D2).
 
 ## Writing a spec, step by step
 
@@ -348,7 +349,7 @@ The modules are in two places:
 | 3. a check on the model | `precheck.py` | Follows the targets as if the joints tracked them exactly, with no simulator. Checks: <ul><li>beyond a limit;</li><li>faster than the speed limit;</li><li>the torque the motion needs (RNEA + armature·ddq + damping·dq + friction) against the motor's torque-speed line;</li><li>clearance between the robot's own shapes (Coal).</li></ul> |
 | 4. the actuator | `actuator.py` | Two kinds (below): `pd_dc_motor`, PACE's PaceDCMotor in numpy, shared by the worker and the studio: <ul><li>PD on the encoder angle (with an encoder bias);</li><li>Isaac Lab's DCMotor torque-speed clip, capped at the effort limit;</li><li>a torque delay;</li></ul> or `implicit`, Isaac Lab's ImplicitActuator, a PD inside the simulator's solver. The simulator applies armature, viscous damping and Coulomb friction per joint (MuJoCo `dof_armature`, `dof_damping`, `dof_frictionloss`; PhysX joint armature and friction properties). `from_file` reads a PACE model file. |
 | 5. the start | `commands.py`, `sequence.py` | The pose each joint is held at before the command (below): the command's first target, all zero, the URDF's zero, set per joint, or a row of a recording. The way there: <ul><li>the simulation is placed there, or moved there (time, top speed, profile);</li><li>a still hold, with the targets at the pose or holding it against gravity;</li><li>optionally on until the joints are still, and the operator's go (on the robot).</li></ul> These steps have negative times. The command starts at 0 with its own first target, which can differ from the pose. Each command can set its own start. |
-| 6. simulate and analyse | `run.py`, `sequence.py`, `safety.py`, `analyze.py`, `workers/dryrun_mujoco.py` | <ul><li>Each command runs in a model of its own: the robot alone, fixed base at `base_height`, no ground by default.</li><li>The run loop takes it through its phases (below), with the safety monitor on every tick.</li><li>Recording follows PACE's `data_collection.py`: sample k is the state before step k, when command k is sent.</li><li>Then the checks run, and a cross-check: Pinocchio's inverse dynamics on the simulated motion against the torques the simulator applied.</li></ul> |
+| 6. simulate and analyse | `run.py`, `sequence.py`, `safety.py`, `analyze.py`, `dryrun.backends.mujoco` | <ul><li>Each command runs in a model of its own: the robot alone, fixed base at `base_height`, no ground by default.</li><li>The run loop takes it through its phases (below), with the safety monitor on every tick.</li><li>Recording follows PACE's `data_collection.py`: sample k is the state before step k, when command k is sent.</li><li>Then the checks run, and a cross-check: Pinocchio's inverse dynamics on the simulated motion against the torques the simulator applied.</li></ul> |
 | 7. the report | `report.py` | One HTML file (plotly inlined, so it opens offline). It has: <ul><li>the commands with what step 3 and step 6 found and the verdict;</li><li>the robot, actuator and start tables;</li><li>per-joint charts (angle, angle error, speed, torque, residual) with each finding marked;</li><li>the closest approach of the robot's shapes and the self-contact force over time.</li></ul> |
 
 ## The checks
@@ -596,7 +597,7 @@ There are three drivers (`dryrun/src/dryrun/backends`):
   - `damp {kd}`;
   - `close`.
 
-  Arrays are in the robot's joint order, in rad, rad/s and N·m. `studio/workers/robot_emulator.py` is a working
+  Arrays are in the robot's joint order, in rad, rad/s and N·m. `dryrun/src/dryrun/backends/emulator.py` is a working
   example of the server side.
 - **`python`**: a class of yours around the SDK, in a file. `examples/dryrun/hardware/driver_template.py` lists its
   five methods: `connect`, `read`, `command`, `damp`, `close`.
@@ -680,7 +681,7 @@ What the Isaac run does, for each command:
      at 1000 kg/m³ (52 kg, the robot 103 kg). Such links get 1 g, as in Pinocchio and MuJoCo;
    - a link without `<inertial>` and without shapes (ANYmal's `lidar_parent`) becomes a plain Xform inside its
      parent's body, and the joint to its child (the lidar) then goes to the world. The joint is moved onto the body
-     that holds the Xform. Both fixes are `studio/workers/usd_fixes.py`, shared with the studio's Isaac scene;
+     that holds the Xform. Both fixes are `dryrun/src/dryrun/urdf/usd_fixes.py`, shared with the studio's Isaac scene;
 4. sets armature, friction (static = dynamic = the joint's friction, viscous = its damping), speed limits and the drive
    (explicit: stiffness 0, damping 0, no force limit; implicit: kp, kd, force limit = effort) through the tensor API;
 5. steps: reads q and dq, computes the torque, sets it as a joint force (or the target, for implicit), steps, and reads

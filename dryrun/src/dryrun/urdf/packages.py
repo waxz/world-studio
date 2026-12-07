@@ -120,7 +120,7 @@ class PackageIndex:
         if hit is None:
             where = ", ".join(str(r) for r in self.roots) or "nowhere: no ROS environment, no repository around the model"
             raise FileNotFoundError(f"ROS package '{name}' not found (searched: {where}). Add its folder to the "
-                                    f"robot's `packages` in the project, or to [ros] package_paths in studio.toml")
+                                    f"robot's `packages` in the project, or to [ros] package_paths in studio.toml (robot_studio), or to ROS_PACKAGE_PATH")
         return hit
 
     def resolve(self, uri: str, base: Path) -> Path:

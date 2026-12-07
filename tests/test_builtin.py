@@ -17,8 +17,8 @@ import pytest
 
 from studio.urdf.collision import CollisionScene
 from studio.urdf.model import RobotModel
-from studio.urdf.packages import PackageIndex
-from studio.urdf.prepare import prepare
+from dryrun.urdf.packages import PackageIndex
+from dryrun.urdf.prepare import prepare
 from studio.worker_client import WorkerClient, WorkerError
 
 ASSETS = Path(__file__).parent / "assets"
@@ -146,7 +146,7 @@ def test_collada_unit(tmp_path):
     """COLLADA files in inches (KUKA's KR 210 visuals): the unit is applied, as ROS tools do."""
     import trimesh
 
-    from studio.urdf.looks import collada_unit
+    from dryrun.urdf.looks import collada_unit
 
     dae = tmp_path / "inch.dae"
     trimesh.creation.box(extents=[10, 10, 10]).export(dae)

@@ -1,6 +1,6 @@
 """Looks of mesh files: whether a file defines its own colours and textures, and what they are (numpy, trimesh).
 
-Shared by the built-in backend and the MuJoCo worker (studio/workers/mujoco_urdf.py).
+Shared by the built-in backend and the MuJoCo worker (dryrun/urdf/mujoco.py).
 """
 
 from __future__ import annotations

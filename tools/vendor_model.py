@@ -5,7 +5,7 @@ robot.yaml, so the folder is an entry of a robot library (projects use it as `as
     ~/.venv-studio/bin/python tools/vendor_model.py ~/.cache/robot_studio/models/ur_description/urdf/ur.urdf.xacro \\
         examples/robots/ur5e --name ur5e --title "Universal Robots UR5e" --base fixed --arg ur_type:=ur5e --arg name:=ur
 
-The result loads anywhere, without the original packages or xacro (studio.urdf.prepare does the expansion).
+The result loads anywhere, without the original packages or xacro (dryrun.urdf.prepare does the expansion).
 """
 
 from __future__ import annotations
@@ -20,8 +20,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from studio.urdf.packages import package_name  # noqa: E402
-from studio.urdf.prepare import FILE_TAGS, prepare  # noqa: E402
+import studio  # noqa: E402,F401  (puts the dryrun package on the path)
+from dryrun.urdf.packages import package_name  # noqa: E402
+from dryrun.urdf.prepare import FILE_TAGS, prepare  # noqa: E402
 
 
 def _git(path: Path, *args: str) -> str:

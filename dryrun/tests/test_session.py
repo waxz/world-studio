@@ -1,0 +1,100 @@
+"""A spec run without robot_studio: the URDF read without Pinocchio, the run on MuJoCo (when installed) through the
+`dryrun` command, and the gate before a robot run."""
+
+import json
+
+import numpy as np
+import pytest
+
+from dryrun.robot import Robot, link_filter_pairs, urdf_joints
+
+URDF = """<robot name="arm">
+  <link name="base"><collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <inertial><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
+  <link name="l1"><collision><geometry><box size="0.05 0.05 0.3"/></geometry></collision>
+    <inertial><origin xyz="0 0 0.15"/><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
+  <link name="l1_cap"><collision><geometry><sphere radius="0.03"/></geometry></collision></link>
+  <link name="l2"><collision><geometry><box size="0.05 0.05 0.3"/></geometry></collision>
+    <inertial><origin xyz="0 0 0.15"/><mass value="0.5"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
+  <link name="tip"><inertial><mass value="0.01"/><inertia ixx="1e-5" iyy="1e-5" izz="1e-5" ixy="0" ixz="0" iyz="0"/></inertial></link>
+  <joint name="z_shoulder" type="revolute"><parent link="base"/><child link="l1"/><axis xyz="0 1 0"/>
+    <limit lower="-1.5" upper="1.5" effort="20" velocity="3"/></joint>
+  <joint name="cap" type="fixed"><parent link="l1"/><child link="l1_cap"/><origin xyz="0 0 0.3"/></joint>
+  <joint name="a_elbow" type="revolute"><parent link="l1"/><child link="l2"/><origin xyz="0 0 0.3"/><axis xyz="0 1 0"/>
+    <limit lower="-10" upper="10" effort="10" velocity="4"/></joint>
+  <joint name="tip_mimic" type="revolute"><parent link="l2"/><child link="tip"/><origin xyz="0 0 0.3"/>
+    <axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="1" velocity="1"/><mimic joint="a_elbow"/></joint>
+</robot>
+"""
+
+
+@pytest.fixture
+def arm(tmp_path):
+    p = tmp_path / "arm.urdf"
+    p.write_text(URDF)
+    return p
+
+
+def test_urdf_joints_in_pinocchios_order(arm):
+    joints, mimic = urdf_joints(arm)
+    assert [j["name"] for j in joints] == ["z_shoulder", "a_elbow"] and mimic == ["tip_mimic"]  # depth first
+    r = Robot.load(arm)
+    assert r.names == ["z_shoulder", "a_elbow"] and r.effort.tolist() == [20, 10] and r.velocity.tolist() == [3, 4]
+    assert r.placeholder.tolist() == [False, True]  # +-10 rad is not a stop
+    assert r.mass == pytest.approx(2.51)
+
+
+def test_filter_pairs(arm):
+    # l1 and its cap are one body; base-l1 and l1-l2 are joined by one joint; base-l2 are two joints apart
+    assert link_filter_pairs(arm) == [["base", "l1"], ["base", "l1_cap"], ["l1", "l1_cap"], ["l1", "l2"],
+                                      ["l1_cap", "l2"]]
+
+
+def _spec(tmp_path, arm, **kw):
+    import yaml
+
+    spec = {"name": "arm", "robot": {"urdf": str(arm), "base_height": 0.5}, "dt": 0.002,
+            "actuator": {"kind": "pd_dc_motor", "kp": 100.0, "kd": 2.0},
+            "initial": {"pose": {"z_shoulder": 0.2, "a_elbow": 0.3}, "start": "placed", "hold": 0.2},
+            "commands": [{"name": "sway", "kind": "sine", "frequency": 1.0, "duration": 1.0,
+                          "offset": {"z_shoulder": 0.2, "a_elbow": 0.3}, "amplitude": 0.1}],
+            "hardware": {"driver": "emulator", "damping": 2.0}, **kw}
+    path = tmp_path / "arm.yaml"
+    path.write_text(yaml.safe_dump(spec))
+    return path
+
+
+def test_prepare_without_a_simulator(tmp_path, arm):
+    from dryrun.session import Session, command_hash
+    from dryrun.spec import load
+
+    s = Session(load(_spec(tmp_path, arm)), log=lambda *a: None)
+    s.prepare()
+    assert [c.name for c in s.cmds] == ["sway"]
+    m = s.model_message()
+    assert m["joints"] == ["z_shoulder", "a_elbow"] and m["filter_pairs"]
+    sf = s.safety(hardware=True)
+    assert sf["enforce"] and np.isinf(sf["upper"][1]) and sf["upper"][0] == pytest.approx(1.5)
+    assert len(command_hash(s.cmds[0], s.spec)) == 16
+
+
+def test_run_on_mujoco_and_the_gate(tmp_path, arm):
+    pytest.importorskip("mujoco")
+    from dryrun.cli import main
+
+    spec = _spec(tmp_path, arm)
+    out = tmp_path / "sim"
+    assert main(["run", str(spec), "--on", "mujoco", "-o", str(out)]) == 0
+    res = json.loads((out / "result.json").read_text())
+    row = res["commands"][0]
+    assert res["on"] == "simulator" and row["completed"] and not row["trips"]
+    d, log = np.load(out / "sway.npz"), np.load(out / "sway.log.npz")
+    assert d["time"][0] == 0 and len(d["time"]) == 500 and np.all(d["phase"] == 4)
+    assert len(log["time"]) > len(d["time"]) and 7 in log["phase"]  # the hold before, the stop after
+    # the gate: a robot run of a changed command is refused
+    import yaml
+
+    changed = yaml.safe_load(spec.read_text())
+    changed["commands"][0]["amplitude"] = 0.2
+    spec.write_text(yaml.safe_dump(changed))
+    assert main(["run", str(spec), "--on", "hardware", "--yes", "--after", str(out), "-o", str(tmp_path / "hw")]) == 2

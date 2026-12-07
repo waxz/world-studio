@@ -2,6 +2,8 @@
 
 import pytest
 
+import studio  # noqa: F401  (puts the dryrun package of this repository on the path)
+
 
 @pytest.fixture(autouse=True)
 def _own_trust_file(tmp_path_factory, monkeypatch):

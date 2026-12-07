@@ -171,11 +171,11 @@ Where a visual's look can come from, in this order (both paths below follow it):
 
 | | MuJoCo (studio worker) | Isaac Sim (M4) |
 |---|---|---|
-| converter | `studio/workers/mujoco_urdf.py`: MuJoCo's URDF import ignores all of the above and loads only STL/OBJ/MSH | NVIDIA's `urdf-usd-converter` (the engine of Isaac Sim 6's URDF importer), in the Isaac venv |
+| converter | `dryrun/src/dryrun/urdf/mujoco.py`: MuJoCo's URDF import ignores all of the above and loads only STL/OBJ/MSH | NVIDIA's `urdf-usd-converter` (the engine of Isaac Sim 6's URDF importer), in the Isaac venv |
 | how | URDF rewritten for MuJoCo's parser (`package://` resolved, visuals removed, other collision mesh formats converted to OBJ); every visual added back as visual-only geoms, one per material (trimesh splits meshes per material; parts written as OBJ with UVs, textures as PNG); cached per URDF and mesh files | URDF -> USD with UsdPreviewSurface materials, textures copied, per-material face subsets |
 | runs | in the worker, about 1 s for ANYmal D (cached afterwards) | as plain Python, without starting Isaac Sim: 0.8 s for ANYmal D. It avoids `omni.kit.asset_converter`, which does not load on Ubuntu 26.04 (missing `libxml2.so.2`) |
 | `package://` | the URDF's parent folders (a folder of that name, or a `package.xml` with that name), then `ROS_PACKAGE_PATH` | `--package name=path` |
-| physics | URDF semantics: a link without `<inertial>` is massless (`inertiafromgeom` off unless the file's `<mujoco>` block sets it; MuJoCo's default gave ANYmal D 116.2 kg instead of 64.5 kg). The added geoms have no contacts and no mass | URDF masses as given, with two fixes when PhysX simulates (`studio/workers/usd_fixes.py`): a link without `<inertial>` gets no MassAPI, and PhysX made its mass from its shapes (ANYmal's base 52 kg, the robot 103 kg instead of 51.54), so it gets 1 g; a link with no `<inertial>` and no shapes becomes an Xform, and the joint to its child went to the world (ANYmal's lidar, a free 0.9 kg body with a floating base), so the joint is moved onto the body that holds the Xform |
+| physics | URDF semantics: a link without `<inertial>` is massless (`inertiafromgeom` off unless the file's `<mujoco>` block sets it; MuJoCo's default gave ANYmal D 116.2 kg instead of 64.5 kg). The added geoms have no contacts and no mass | URDF masses as given, with two fixes when PhysX simulates (`dryrun/src/dryrun/urdf/usd_fixes.py`): a link without `<inertial>` gets no MassAPI, and PhysX made its mass from its shapes (ANYmal's base 52 kg, the robot 103 kg instead of 51.54), so it gets 1 g; a link with no `<inertial>` and no shapes becomes an Xform, and the joint to its child went to the world (ANYmal's lidar, a free 0.9 kg body with a floating base), so the joint is moved onto the body that holds the Xform |
 | sharing | one conversion per mesh file and scale, one texture per image: ANYmal D has 14 textures, not 37 copies | the same: 14 textures copied |
 
 Checks: the worker reports per robot how many visual geoms are textured, coloured or default grey, shown in the
@@ -215,7 +215,7 @@ Also found:
 
 `studio/workers/isaac_worker.py` runs in the Isaac venv with plain `pxr`, numpy and trimesh, without starting Isaac
 Sim (about 1 s instead of about 10 s, and no EULA needed). It reads exactly what Isaac loads:
-- a URDF is converted with urdf-usd-converter (cached in `~/.cache/robot_studio/isaac/`); a USD asset is read as is;
+- a URDF is converted with urdf-usd-converter (cached in `~/.cache/dryrun/isaac/`); a USD asset is read as is;
 - bodies are the prims with `RigidBodyAPI`, masses come from `MassAPI`, geometry with its materials and textures
   from the `Mesh`/`Cube`/`Sphere`/`Cylinder`/`Capsule` prims under each body (per-subset materials, UVs);
 - joints are posed with the USD joint frames, the ones PhysX uses: child = parent * frame0 * motion(q) * frame1^-1. A
@@ -451,7 +451,7 @@ Layers (studio venv only):
 | Module | Does | Libraries |
 |---|---|---|
 | `studio/urdf/packages.py` | find ROS packages: explicit folders (project `packages`, `[ros] package_paths`), `ROS_PACKAGE_PATH`, `AMENT_PREFIX_PATH`/`COLCON_PREFIX_PATH` `share/`, the model's own repository or workspace (searched below for `package.xml`, by its `<name>`, not the folder name), last a parent folder with the package's name | standard library (the simulator workers import it too) |
-| `studio/urdf/prepare.py` | xacro expanded (`$(find)` answered by the index above, arguments from the project), every `package://`, `model://`, `file://` and relative path made absolute; missing files listed; cached by content and arguments under `~/.cache/robot_studio/urdf/` | xacro (pip, no ROS) |
+| `dryrun/src/dryrun/urdf/prepare.py` | xacro expanded (`$(find)` answered by the index above, arguments from the project), every `package://`, `model://`, `file://` and relative path made absolute; missing files listed; cached by content and arguments under `~/.cache/dryrun/urdf/` | xacro (pip, no ROS) |
 | `studio/urdf/model.py` | links (topological), joints (revolute/continuous = hinge, prismatic = slide, mimic followed, floating/planar held), forward kinematics, mass properties, visual and collision geometry with their looks (mesh files' own materials, else the URDF material); COLLADA `<unit>` applied (trimesh ignores it) | yourdfpy (parsing), trimesh |
 | `studio/urdf/collision.py` | penetration depth per pair of bodies: URDF boxes, cylinders, spheres exactly, meshes as convex hulls (like MuJoCo and PhysX), ground as a box; one rigid part never collides with itself | python-fcl |
 | `studio/urdf/validate.py` | `studio check`: files, structure, joints, mass of moving parts, mesh units, self-contact at the initial pose, inertia and mirror checks (studio/workers/inspect.py) | the above |
@@ -1460,7 +1460,7 @@ robot_studio/
     robot_program.py    the robot program (tasks, IK, joint moves);  robot_link.py: fastmq topics, JSON messages
     protocol.py         worker messages
     workers/            base.py, inspect.py, shapes.py (terrain, equipment), builtin_worker.py, mujoco_worker.py
-                        (+ mujoco_urdf.py), isaac_worker.py, flow.py (material flow), controls.py (control blocks),
+                        (URDF loading: dryrun/urdf/), isaac_worker.py, flow.py (material flow), controls.py (control blocks),
                         controller_template.py
   examples/             anymal_d, industrial_arms, factory_layout, conveyor_line, merge_demo, long_line, pallet_line;
                         robots/ (the

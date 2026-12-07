@@ -22,7 +22,7 @@ import numpy as np  # noqa: E402
 
 from studio.urdf.collision import CollisionScene  # noqa: E402
 from studio.urdf.model import RobotModel, glb  # noqa: E402
-from studio.urdf.prepare import prepare  # noqa: E402
+from dryrun.urdf.prepare import prepare  # noqa: E402
 from studio.workers.base import ContactLimits, SimWorker, serve  # noqa: E402
 from studio.workers.shapes import expand, rpy_quat  # noqa: E402
 

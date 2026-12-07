@@ -1,5 +1,6 @@
 """Step 6 in MuJoCo: run one command on the robot alone, hung by a fixed base, and record what a real test would.
-Runs inside the MuJoCo worker (mujoco and numpy only); the studio sends the arrays (studio/dryrun/run.py).
+Needs mujoco (and trimesh, Pillow, pycollada to convert meshes: dryrun/urdf/mujoco.py). In robot_studio it runs
+inside the MuJoCo worker; standalone, in the `dryrun run --on mujoco` process.
 
     {"op": "dryrun", "model": {...}, "actuator": {...}, "plan": {...}}    (the plan: dryrun/src/dryrun/sequence.py)
 
@@ -58,7 +59,7 @@ def compile_model(cfg: dict):
     key = json.dumps(cfg, sort_keys=True, default=str)
     if key in _CACHE:
         return _CACHE[key]
-    from studio.workers.mujoco_worker import load_robot
+    from dryrun.urdf.mujoco import load_robot
 
     def make(exclude):
         world = mujoco.MjSpec()
@@ -121,7 +122,7 @@ def compile_model(cfg: dict):
 
 class MujocoBackend:
     """The robot hung in MuJoCo, one tick a step, for the run loop (dryrun/src/dryrun/sequence.py); also the robot behind
-    the hardware emulator (studio/workers/robot_emulator.py)."""
+    the hardware emulator (backends/emulator.py)."""
 
     def __init__(self, model: dict, act: dict, start: np.ndarray):
         self.nj = nj = len(model["joints"])

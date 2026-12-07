@@ -5,12 +5,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import signal
 import subprocess
 import sys
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,22 +17,13 @@ import numpy as np
 
 from dryrun import commands, sequence
 from dryrun.backends import Paced, make_driver
+from dryrun.session import SERIOUS, SIM_NAME, Operator, command_hash, term_as_interrupt  # noqa: F401
+from dryrun import session as _session
 from dryrun.record import collection, timing
 from studio.dryrun import analyze, hardware, precheck
 from dryrun.actuator import frames
 from studio.dryrun.model import RobotModel
 from dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joint
-
-SIM_NAME = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}
-SERIOUS = {"nan", "contact", "joint_limit", "command_limit", "torque"}  # findings that keep a command off the robot
-
-
-def command_hash(cmd: commands.Command, spec: DryRunSpec) -> str:
-    """What a hardware run must match in the simulator's dry-run: the command, its start, the finish, joints, dt."""
-    key = {"command": cmd.spec, "initial": cmd.initial.model_dump(mode="json") if cmd.initial else None,
-           "finish": spec.finish.model_dump(mode="json"), "joints": spec.joints, "dt": spec.dt}
-    return hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()[:16]
-
 
 def _pose_text(p) -> str:
     if isinstance(p, str):
@@ -297,30 +286,8 @@ def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = Fa
 
 # ---- on the real robot ------------------------------------------------------------------------------------------
 def gate(dr: DryRun, folder: Path) -> list[str]:
-    """Why these commands may not go to the robot yet: each needs a simulator dry-run of the same command (same hash)
-    that ran, found nothing serious and where the safety monitor would not have stopped."""
-    f = folder / "result.json"
-    if not f.exists():
-        return [f"no simulator dry-run in {folder} (run `studio dryrun SPEC` first, or give its folder with --after)"]
-    res = json.loads(f.read_text())
-    if res.get("on", "simulator") != "simulator":
-        return [f"{folder} is not a simulator dry-run"]
-    rows = {r["name"]: r for r in res["commands"]}
-    out = []
-    for o in dr.outcomes:
-        r = rows.get(o.cmd.name)
-        h = command_hash(o.cmd, dr.spec)
-        if r is None:
-            out.append(f"{o.cmd.name}: not in the dry-run {folder}")
-        elif r.get("hash") != h:
-            out.append(f"{o.cmd.name}: changed since the dry-run in {folder} (run it again)")
-        elif r.get("error"):
-            out.append(f"{o.cmd.name}: the dry-run failed: {r['error']}")
-        elif r.get("trips"):
-            out.append(f"{o.cmd.name}: in the dry-run the safety monitor would stop it: {r['trips'][0]['text']}")
-        elif SERIOUS & set(r.get("found") or []):
-            out.append(f"{o.cmd.name}: the dry-run found {', '.join(sorted(SERIOUS & set(r['found'])))}")
-    return out
+    """Why these commands may not go to the robot yet (dryrun/session.py: gate)."""
+    return _session.gate([o.cmd for o in dr.outcomes], dr.spec, folder)
 
 
 def emulator_config(dr: DryRun, extra: dict | None = None) -> dict:
@@ -335,64 +302,16 @@ def emulator_config(dr: DryRun, extra: dict | None = None) -> dict:
 
 
 def start_emulator(cfg, conf: dict, folder: Path, port: int = 0, log=print) -> tuple[subprocess.Popen, int]:
-    """The emulator in the MuJoCo venv; (process, port) once it listens."""
+    """The emulator in the MuJoCo venv (dryrun/session.py: start_emulator, through studio/workers/robot_emulator.py,
+    which puts the packages on that venv's path); (process, port) once it listens."""
     from studio.config import load_config
 
     cfg = cfg or load_config(None)[0]
     py = cfg.simulators["mujoco"].python_path()
     if py is None:
         raise RuntimeError("the emulator runs in the MuJoCo venv: set python under [simulators.mujoco]")
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / "emulator.json"
-    path.write_text(json.dumps(conf, default=lambda x: x.tolist() if isinstance(x, np.ndarray) else float(x)))
     script = Path(__file__).resolve().parents[1] / "workers" / "robot_emulator.py"
-    p = subprocess.Popen([str(py), "-I", str(script), "--config", str(path), "--port", str(port)],
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    t0 = time.time()
-    line = ""
-    while time.time() - t0 < 120:
-        line = p.stdout.readline()
-        if not line and p.poll() is not None:
-            break
-        if " on " in line and line.startswith("emulator:"):
-            port = int(line.rsplit(":", 1)[1])
-            log(f"[hardware] {line.strip()}")
-            threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()  # keep its pipe drained
-            return p, port
-    p.kill()
-    raise RuntimeError(f"the emulator did not start: {line.strip()}")
-
-
-class _Operator:
-    """The operator's go (initial.confirm): Enter on the terminal."""
-
-    def __init__(self, log):
-        self.ev = threading.Event()
-        self.log, self.asked = log, False
-
-    def __call__(self) -> bool:
-        if not self.asked:
-            self.asked = True
-            self.ev.clear()
-            self.log("[hardware] at the pose and still: press Enter to record (Ctrl-C to stop and damp)")
-            threading.Thread(target=lambda: (sys.stdin.readline(), self.ev.set()), daemon=True).start()
-        if self.ev.is_set():
-            self.asked = False
-            return True
-        return False
-
-
-def _term_as_interrupt():
-    """SIGTERM (a stop from a process manager, e.g. the studio's external controllers) handled as Ctrl-C: the run loop
-    damps the joints before the program ends, instead of leaving them to the robot's watchdog. Returns the previous
-    handler (None off the main thread, where signals cannot be set)."""
-    if threading.current_thread() is not threading.main_thread():
-        return None
-
-    def interrupt(*_):
-        raise KeyboardInterrupt
-
-    return signal.signal(signal.SIGTERM, interrupt)
+    return _session.start_emulator(conf, folder, port, log, python=str(py), script=["-I", str(script)])
 
 
 def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | None = None, yes: bool = False,
@@ -440,9 +359,9 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
     if hw.driver == "emulator":
         emu, port = start_emulator(cfg, emu_conf, folder, 0, log)
         hw = hw.model_copy(update={"port": port, "host": "127.0.0.1"})
-    operator = _Operator(log)
+    operator = Operator(log)
     backend = None
-    term = _term_as_interrupt()
+    term = term_as_interrupt()
     try:
         backend = Paced(make_driver(hw, Path(spec.folder)), names, spec.dt, hw.joint_map,
                                            hw.sign, hw.offset, hw.send_gains, hw.rate, log)

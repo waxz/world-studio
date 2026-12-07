@@ -29,7 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the studio packa
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
-from studio.workers.base import ContactLimits, SimWorker, serve  # noqa: E402
+from studio.workers.base import ContactLimits, SimWorker, serve  # noqa: E402  (first: puts dryrun on the path)
+from dryrun.urdf.mujoco import _absolute_files, load_robot, urdf_mass  # noqa: E402,F401
 from studio.workers.shapes import expand  # noqa: E402
 
 JOINT_TYPES = {int(mujoco.mjtJoint.mjJNT_FREE): "free", int(mujoco.mjtJoint.mjJNT_BALL): "ball",
@@ -44,62 +45,6 @@ def rpy_deg_to_quat(rpy_deg) -> list[float]:
     cr, sr, cp, sp, cy, sy = np.cos(r), np.sin(r), np.cos(p), np.sin(p), np.cos(y), np.sin(y)
     return [cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy,
             cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy]
-
-
-def _absolute_files(spec: mujoco.MjSpec, model_dir: Path) -> None:
-    for kind, attr in ((spec.meshes, "meshdir"), (spec.textures, "texturedir"), (spec.hfields, "meshdir")):
-        d = Path(getattr(spec, attr) or "")
-        d = d if d.is_absolute() else model_dir / d
-        for asset in kind:
-            if asset.file and not Path(asset.file).is_absolute():
-                asset.file = str((d / asset.file).resolve())
-
-
-def urdf_mass(path: Path) -> float:
-    """Sum of the <inertial><mass> values in a URDF: the data the compiled model must reproduce."""
-    import xml.etree.ElementTree as ET
-
-    return sum(float(m.get("value", 0)) for m in ET.parse(path).getroot().iterfind("./link/inertial/mass"))
-
-
-def load_robot(path: Path, base: str) -> tuple[mujoco.MjSpec, float, list[str]]:
-    """The robot's spec ready to attach, its reference mass, warnings.
-
-    Reference mass: for a URDF the sum of its <mass> values, for MJCF the file compiled on its own.
-    Fusing of fixed links is decided for the whole scene in `build` (off), not here: `attach` ignores the child's
-    compiler settings.
-    """
-    suffix = path.suffix.lower()
-    if suffix not in (".urdf", ".xml", ".mjcf"):
-        raise ValueError(f"MuJoCo loads URDF or MJCF, not '{suffix}' ({path}); convert it or switch the simulator")
-    if not path.exists():
-        raise FileNotFoundError(path)
-    warnings = []
-    if suffix == ".urdf":
-        from studio.workers.mujoco_urdf import load_urdf
-
-        spec, warnings = load_urdf(path)  # MuJoCo's URDF import plus the visuals' materials and textures
-        source_mass = urdf_mass(path)
-        _absolute_files(spec, path.parent)
-    else:
-        spec = mujoco.MjSpec.from_file(str(path))
-        source_mass = float(mujoco.MjModel.from_xml_path(str(path)).body_subtreemass[0])
-        _absolute_files(spec, path.parent)
-
-    roots = list(spec.worldbody.bodies)
-    if not roots:
-        raise ValueError(f"{path}: no bodies")
-    if len(roots) > 1:
-        warnings.append(f"{len(roots)} root bodies; the base setting applies to '{roots[0].name}' only")
-    free = [j for j in roots[0].joints if j.type == mujoco.mjtJoint.mjJNT_FREE]
-    other = [j for j in roots[0].joints if j.type != mujoco.mjtJoint.mjJNT_FREE]
-    if base == "floating" and not free:
-        if other:
-            raise ValueError(f"{path}: root body '{roots[0].name}' has joints; cannot add a floating base to it")
-        roots[0].add_freejoint(name="floating_base")
-    elif base == "fixed" and free:
-        spec.delete(free[0])
-    return spec, source_mass, warnings
 
 
 WEB_TEXTURE_MAX = 1024  # px: textures sent to the browser are scaled down to this (the model keeps its own)
@@ -694,13 +639,13 @@ class MujocoWorker(SimWorker, ContactLimits):
 
     def dryrun(self, msg: dict) -> dict:
         """One command on the robot alone, in a model of its own (the scene is untouched): studio/dryrun."""
-        from studio.workers.dryrun_mujoco import run
+        from dryrun.backends.mujoco import run
 
         return run(msg)
 
     def dryrun_render(self, msg: dict) -> dict:
         """A dry-run's angles drawn offscreen (studio/dryrun/render.py)."""
-        from studio.workers.dryrun_mujoco import render
+        from dryrun.backends.mujoco import render
 
         return render(msg)
 

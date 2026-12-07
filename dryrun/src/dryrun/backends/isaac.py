@@ -1,6 +1,7 @@
 """Step 6 in Isaac Sim (PhysX): run one command on the robot alone, hung by a fixed base, and record what a real test
 would. Runs inside the Isaac worker with Isaac Sim started (STUDIO_ISAAC_PHYSX=1); the same message and the same
-arrays as studio/workers/dryrun_mujoco.py, so the studio analyses both alike.
+arrays as backends/mujoco.py, so the analysis treats both alike. Standalone: run `dryrun run --on isaac` with Isaac
+Sim's Python (it starts the app); in robot_studio, the Isaac worker calls run().
 
 The robot: the URDF converted to USD (the worker's converter, NVIDIA's urdf-usd-converter), referenced under
 /World/robot, its root fixed to the world (the converter's root joint) base_height above the origin. PhysX settings
@@ -34,7 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from dryrun.actuator import DCMotorPD, frames
-from studio.workers.usd_fixes import fix_massless, fix_xform_joints
+from dryrun.urdf.usd_fixes import fix_massless, fix_xform_joints
 
 BIG = 1e9
 

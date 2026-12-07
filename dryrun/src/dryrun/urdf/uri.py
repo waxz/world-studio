@@ -1,6 +1,6 @@
 """Find the files a URDF refers to (`package://`, `model://`, `file://`, absolute or relative): the workers' entry to
-studio.urdf.packages (the same rules everywhere). The studio normally hands workers a prepared URDF whose paths are
-already absolute (studio.urdf.prepare); these functions cover a URDF loaded directly.
+packages.py (the same rules everywhere). A prepared URDF's paths are
+already absolute (prepare.py); these functions cover a URDF loaded directly.
 
 Standard library only: shared by the MuJoCo and Isaac workers.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from studio.urdf.packages import PackageIndex
+from dryrun.urdf.packages import PackageIndex
 
 
 def find_package(name: str, start: Path) -> Path | None:

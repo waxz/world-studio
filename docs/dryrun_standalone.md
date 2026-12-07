@@ -150,8 +150,21 @@ The files move with `git mv`, so their history follows. Each step keeps the suit
    The plan was: `dryrun/` with `pyproject.toml`; spec, waves, commands, sequence, safety, actuator,
    record, the tcp and python drivers, `Paced`. `studio/dryrun/*` imports from `dryrun`. A test checks that `dryrun`
    imports no `studio`.
-2. **In-process simulators.** The `mujoco` backend with its own URDF loading, so that `dryrun run --on mujoco` needs
-   no worker; then `isaac`. The emulator moves along.
+2. **In-process simulators.** Done:
+   - `dryrun run SPEC --on mujoco | isaac | hardware` and `dryrun emulate SPEC` (`cli.py`, `session.py`);
+   - the URDF code moved into the package (`urdf/`: prepare, packages, looks, mujoco, usd, usd_fixes), and the
+     backends (`backends/mujoco.py`, `isaac.py`, `emulator.py`); the studio's workers import them from there;
+   - `robot.py` reads the joints from the URDF alone, in Pinocchio's order (depth first, children by name, mimic
+     joints left out). On 8 robots (ANYmal, GrandTour, UR5e, IRB 1200, CRX-10iA, LR Mate, FR3, KR 6) the joints,
+     limits, effort, speed, placeholders and holding torques equal the studio's;
+   - holding torques from Pinocchio (with mimic joints) if installed, else MuJoCo's `qfrc_bias`;
+   - the link pairs a simulator must not collide come from the URDF: links on one rigid body, or on two bodies
+     across one moving joint. Isaac needs them (without, ANYmal's legs did not settle);
+   - the caches moved to `~/.cache/dryrun/{urdf,mujoco,isaac}`;
+   - the command hash adds the stop only when it differs from the default, so older runs still pass the gate;
+   - checked: in a venv with `dryrun[mujoco]` only, the PACE spec runs in 7 s and its arrays equal the studio's
+     MuJoCo run; the Isaac run equals the studio's Isaac run; on UR5e the gate refuses a command the simulator has
+     not run, then the run on the emulator passes. The package's tests pass in a bare Python 3.10.
 3. **The split of run and analysis.** `dryrun analyze` and `analysis.json`; the gate reads it. The report and curve
    tools move to `analysis/`, and the GIF to `analysis/render.py`.
 4. **The motorlab backend.** Plus `examples/damiao_arm6/`, the 6-joint arm's spec and motor file. It is tested
@@ -161,8 +174,8 @@ The files move with `git mv`, so their history follows. Each step keeps the suit
 
 ## Open points
 
-- **URDF preparation.** xacro and `package://` are robot_studio's (`studio/urdf/prepare.py`, about 120 lines). The
-  package needs a copy, or the spec takes a plain URDF and `studio` prepares it. A copy is the simpler choice.
+- **URDF preparation.** Settled in step 2: `prepare.py` moved into the package (`dryrun/urdf/`); the studio imports
+  it from there.
 - **Python on the robot's computer.** 3.10 or newer is assumed (the code uses `X | Y` types).
 - **Real-time.** The loop is Python with a sleep-then-spin wait (p99 2.05 ms at 500 Hz on this PC). On a small ARM
   computer, `dryrun check` should measure it first. A C++ loop is out of scope.

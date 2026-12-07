@@ -21,7 +21,6 @@ for limiting moves are the studio's (ContactLimits), the same as for MuJoCo. Phy
 
 from __future__ import annotations
 
-import hashlib
 import io
 import os
 import sys
@@ -43,11 +42,9 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 
 from studio.workers.base import ContactLimits, SimWorker, serve  # noqa: E402
 from studio.workers.shapes import expand  # noqa: E402
-from studio.workers.urdf_packages import referenced_packages, resolve_uri  # noqa: E402
-from studio.workers.usd_fixes import fix_massless, fix_xform_joints  # noqa: E402
+from dryrun.urdf.usd import convert_urdf  # noqa: E402
+from dryrun.urdf.usd_fixes import fix_massless, fix_xform_joints  # noqa: E402
 
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "robot_studio" / "isaac"
-CONVERTER_VERSION = 1
 PHYSX_DT = 1 / 60
 WEB_TEXTURE_MAX = 1024
 USD_SUFFIXES = {".usd", ".usda", ".usdc", ".usdz"}
@@ -110,38 +107,6 @@ def _srgb(linear) -> tuple:
 # ---- URDF -> USD ------------------------------------------------------------------------------------------------
 def urdf_mass(path: Path) -> float:
     return sum(float(m.get("value", 0)) for m in ET.parse(path).getroot().iterfind("./link/inertial/mass"))
-
-
-def convert_urdf(path: Path) -> Path:
-    """USD entry file of a URDF, converted once per URDF and mesh files. The converter runs as a subprocess: its
-    USD library (usd-exchange) must not meet Isaac Sim's in this process."""
-    import subprocess
-    from importlib.metadata import version as v
-
-    packages = referenced_packages(path)
-    files = [path]
-    for m in ET.parse(path).getroot().iter("mesh"):
-        try:
-            files.append(resolve_uri(m.get("filename", ""), path.parent, packages))
-        except FileNotFoundError:
-            pass
-    h = hashlib.sha1(f"v{CONVERTER_VERSION}:{v('urdf-usd-converter')}".encode())
-    for f in sorted(set(files)):
-        st = f.stat() if f.exists() else None
-        h.update(f"{f}:{st.st_size if st else -1}:{st.st_mtime_ns if st else -1}".encode())
-    out = CACHE / h.hexdigest()[:16]
-    entries = sorted(out.glob("*.usda")) if out.exists() else []
-    if entries:
-        return entries[0]
-    out.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "-m", "urdf_usd_converter", str(path), str(out)]
-    for n, p in packages.items():
-        cmd += ["--package", f"{n}={p}"]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    entries = sorted(out.glob("*.usda"))
-    if r.returncode != 0 or not entries:
-        raise RuntimeError(f"urdf-usd-converter failed on {path}: {(r.stderr or r.stdout).strip()[-800:]}")
-    return entries[0]
 
 
 # ---- reading the USD --------------------------------------------------------------------------------------------
@@ -1048,7 +1013,7 @@ class IsaacWorker(SimWorker, ContactLimits):
         The scene's PhysX copy is rebuilt afterwards, so the studio's collision checks go on as before."""
         if APP is None:
             raise NotImplementedError("the dry-run needs Isaac Sim: set accept_eula = true under [simulators.isaac]")
-        from studio.workers.dryrun_isaac import run
+        from dryrun.backends.isaac import run
 
         state = {"attached": PhysxContacts.attached}
         try:

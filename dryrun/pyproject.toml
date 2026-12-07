@@ -11,7 +11,14 @@ dependencies = ["numpy>=1.24", "pyyaml>=6", "pydantic>=2.6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-torch = ["torch"]  # replaying .pt recordings
+mujoco = ["mujoco>=3.2", "trimesh>=4", "pillow>=10", "pycollada>=0.8"]  # --on mujoco, the emulator; meshes converted
+xacro = ["xacro>=2"]                    # .xacro robot descriptions
+pinocchio = ["pin>=3.4"]                # the torques that hold a pose (hold_target: settle) without MuJoCo
+torch = ["torch"]                       # replaying .pt recordings
+# Isaac Sim: install this package into Isaac Sim's Python (with urdf-usd-converter) and run `dryrun run --on isaac`
+
+[project.scripts]
+dryrun = "dryrun.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

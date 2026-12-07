@@ -356,7 +356,7 @@ commands:
     log = []
     # the gate: no dry-run yet
     assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, log=log.append, report=False) == 2
-    assert any("no simulator dry-run" in m for m in log)
+    assert any("no simulator run" in m for m in log)
     main_run(spec, str(tmp_path / "sim"), cfg, report=False, log=lambda *a: None)
     sim = json.loads((tmp_path / "sim" / "result.json").read_text())
     trip = {r["name"]: r["trips"] for r in sim["commands"]}

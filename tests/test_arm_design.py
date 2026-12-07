@@ -154,7 +154,7 @@ def test_vendor_tool(tmp_path):
     import shutil
 
     shutil.rmtree(tmp_path / "src")  # without the package it still loads
-    from studio.urdf.prepare import prepare
+    from dryrun.urdf.prepare import prepare
 
     assert not prepare(out / "r.urdf").missing
 

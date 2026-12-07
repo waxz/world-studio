@@ -23,7 +23,7 @@ def test_no_studio_import_in_the_source():
 def test_the_core_loads_without_heavy_packages():
     code = (f"import sys; sys.path.insert(0, {str(SRC)!r})\n"
             "import dryrun.spec, dryrun.waves, dryrun.commands, dryrun.sequence, dryrun.safety, dryrun.actuator, "
-            "dryrun.record, dryrun.backends\n"
+            "dryrun.record, dryrun.backends, dryrun.robot, dryrun.session, dryrun.cli\n"
             f"print(sorted(m for m in sys.modules if m.split('.')[0] in {HEAVY!r}))")
     out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]", out.stdout

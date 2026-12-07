@@ -1,6 +1,6 @@
 """Turn a robot asset into a plain URDF every backend can read: xacro expanded (without ROS), every file reference
 (`package://`, `model://`, `file://`, relative) replaced by an absolute path. The result is cached under
-~/.cache/robot_studio/urdf/ by content, arguments and resolved packages.
+~/.cache/dryrun/urdf/ by content, arguments and resolved packages.
 
     prepared = prepare(Path("ur.urdf.xacro"), args={"ur_type": "ur5e", "name": "ur"}, packages=[...])
     prepared.urdf      # the plain URDF (absolute paths)
@@ -8,7 +8,7 @@
     prepared.missing   # [(reference, resolved path or reason)]: files that are not there
     prepared.warnings  # [str]
 
-Needs the `xacro` package (pip, no ROS) only for .xacro files; `$(find pkg)` is answered by studio.urdf.packages.
+Needs the `xacro` package (pip, no ROS) only for .xacro files; `$(find pkg)` is answered by packages.py.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from studio.urdf.packages import PackageIndex
+from dryrun.urdf.packages import PackageIndex
 
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "robot_studio" / "urdf"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "dryrun" / "urdf"
 FILE_TAGS = ("mesh", "texture")
 
 

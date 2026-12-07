@@ -1,7 +1,7 @@
 """A URDF robot in plain Python (numpy, trimesh, yourdfpy): links, joints, forward kinematics, mass properties,
 visual and collision geometry with their looks. No simulator.
 
-    model = RobotModel.load(prepared.urdf)          # a URDF with absolute paths (studio.urdf.prepare)
+    model = RobotModel.load(prepared.urdf)          # a URDF with absolute paths (dryrun.urdf.prepare)
     T = model.fk(q)                                 # {link index: 4x4 in the robot frame}; q: {joint: value}
     model.geometry("visual" | "collision")          # [(link index, trimesh in the link frame, Look)]
 
@@ -83,7 +83,7 @@ def _load_mesh_file(path: str) -> tuple:
     """The meshes of a file, each with its own transform applied, in the file's frame (unscaled)."""
     import trimesh
 
-    from studio.urdf.looks import collada_unit
+    from dryrun.urdf.looks import collada_unit
 
     scene = trimesh.load(path, force="scene", process=False)
     unit = collada_unit(Path(path))
@@ -244,7 +244,7 @@ class RobotModel:
     def geometry(self, kind: str) -> list[tuple[int, object, Look]]:
         """[(link index, mesh in the link frame, Look)] of the visual or collision geometry. A mesh file with its own
         materials keeps them (Look.own); otherwise the URDF material colours it."""
-        from studio.urdf.looks import declares_materials
+        from dryrun.urdf.looks import declares_materials
 
         robot = self.urdf.robot
         out = []
@@ -287,7 +287,7 @@ class RobotModel:
 
 
 def _has_look(mesh) -> bool:
-    from studio.urdf.looks import material_look
+    from dryrun.urdf.looks import material_look
 
     rgba, image = material_look(mesh.visual)
     if image is not None and min(image.size) <= 2:

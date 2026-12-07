@@ -4,7 +4,7 @@
     report["issues"]   # [{"severity": error|warning|info, "category", "message", "link"?, "joint"?}]
 
 What is checked:
-- files: ROS packages and every mesh and texture found (packages resolved without ROS: studio.urdf.packages);
+- files: ROS packages and every mesh and texture found (packages resolved without ROS: dryrun.urdf.packages);
 - structure: one tree, links reached, floating and planar joints, mimic joints that point nowhere;
 - joints: revolute and prismatic joints have lower < upper; effort and velocity limits are not 0 (a simulator
   reads 0 as "no force" or "cannot move"); the axis is not zero;
@@ -37,7 +37,7 @@ def validate(source: Path | str, args: dict | None = None, packages: list | None
              initial: dict | None = None, mirror: dict | None = None) -> dict:
     """initial: joint values for the pose checked (default: all 0). mirror: {"frame": link name, "normal": x|y|z,
     "tolerance": m}."""
-    from studio.urdf.prepare import prepare
+    from dryrun.urdf.prepare import prepare
     from studio.workers.builtin_worker import BuiltinWorker
 
     t0 = time.time()

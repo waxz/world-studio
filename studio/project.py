@@ -390,7 +390,7 @@ def _frame_cuts(elements: list[dict]) -> None:
 def worker_payload(project: Project, project_dir: Path | str | None, package_paths: list[str] | None = None,
                    warnings: list | None = None, library: list | None = None) -> dict:
     """What a worker receives: plain data, asset paths made absolute. A URDF or xacro robot is prepared here
-    (studio.urdf.prepare: xacro expanded, ROS packages resolved, every file path absolute), so every backend reads a
+    (dryrun.urdf.prepare: xacro expanded, ROS packages resolved, every file path absolute), so every backend reads a
     plain URDF; `source_asset` keeps the file the project names. Files that are missing go into `warnings`."""
     from studio import library as lib
 
@@ -437,7 +437,7 @@ def worker_payload(project: Project, project_dir: Path | str | None, package_pat
         el["packages"] += [str(d) for d in library]  # library folders hold ROS packages too
         name = src.name.lower()
         if name.endswith((".urdf", ".xacro")) and src.exists():
-            from studio.urdf.prepare import prepare
+            from dryrun.urdf.prepare import prepare
 
             prep = prepare(src, el.get("xacro_args") or None, el["packages"])
             el["asset"] = str(prep.urdf)

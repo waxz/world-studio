@@ -138,7 +138,7 @@ def test_app_ik(app):
 
 @pytest.mark.skipif(not (MODELS / "ur_description").exists(), reason="GitHub models not downloaded")
 def test_ur5e_ik_and_singularity():
-    from studio.urdf.prepare import prepare
+    from dryrun.urdf.prepare import prepare
 
     k = Kinematics.load(prepare(MODELS / "ur_description" / "urdf" / "ur.urdf.xacro", {"ur_type": "ur5e", "name": "ur"}).urdf)
     zero = k.analyze("tool0", {})

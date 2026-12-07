@@ -48,7 +48,7 @@ class RobotModel:
     @classmethod
     def load(cls, urdf: str | Path, names: list[str] | str = "all", packages: list | None = None,
              placeholder: float = 6.2, shapes: str = "collision") -> "RobotModel":
-        from studio.urdf.prepare import prepare
+        from dryrun.urdf.prepare import prepare
 
         prep = prepare(Path(urdf), packages=packages)
         warnings = list(prep.warnings) + [f"missing file {u}: {why}" for u, why in prep.missing]
