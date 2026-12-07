@@ -58,6 +58,19 @@ The Checks tab, step by step, for one robot or all of them:
 
 ![Checks: joint torques and joint limits with contact-free ranges (UR5e)](docs/images/checks_limits.jpg)
 
+### Dry-run joint commands before the real robot
+
+`studio dryrun SPEC` runs joint commands on the robot hung by a fixed base in MuJoCo. It uses an actuator model: PD on
+the encoder angle, a DC motor's torque-speed line, a torque delay, and armature, damping and friction per joint. It
+reports what would go wrong on the real robot: a joint at its stop, a command beyond a limit, the torque limit, speed,
+self-collision, or going beyond what the robot did in a reference recording. Before the simulator, Pinocchio and Coal
+check the targets on the model. After it, Pinocchio's inverse dynamics cross-check the simulated motion. Positive
+controls made from the model's limits and efforts show that each check fires. The result is an HTML report with
+per-joint charts. Replaying the real PACE commands on ANYmal D gives the same angles as the Isaac Lab dry-run (0.02
+degrees RMS) and 1.07 degrees from the real robot; see [docs/dryrun.md](docs/dryrun.md).
+
+![Dry-run report: the real PACE commands replayed on ANYmal D, target, simulated and real angles](docs/images/dryrun.jpg)
+
 ### Kinematics and the arm's design
 
 Degrees of freedom, the Jacobian of any link (heatmap, singular values, rank, manipulability, condition number,
@@ -449,6 +462,7 @@ studio projects examples                                # the projects of a work
 studio robots examples                                  # its robot library (lib://NAME)
 studio check robot.urdf                                 # validate a model, no simulator
 studio check ur.urdf.xacro --arg ur_type:=ur5e --arg name:=ur --html report.html --json
+studio dryrun examples/dryrun/anymal_d_pace.yaml -o out # joint commands on a hanging robot: checks + HTML report
 studio doctor                                           # check the machine and the simulator environments
 ```
 
@@ -481,10 +495,13 @@ above.
   on raw I/O images (edge counters, timers, a photo eye at the lift's deck end), and `unloader.py`, which empties a
   chute on its own channel; and a 120 m loop of 200 parcels. Measured at 1x: every answer
   applied at the next 4 ms scan, 45-50 % of the cycle budget used.
+- `examples/dryrun`: dry-run specs for ANYmal D (ANYbotics' URDF) with the PACE authors' fitted actuator; one
+  replays the real PACE commands and uses the recording as the reference.
 - `examples/robots`: the shared robot library they use.
 
 ## Documentation
 
 - [docs/design.md](docs/design.md): the design, every feature, and what was measured.
+- [docs/dryrun.md](docs/dryrun.md): the dry-run workflow, its checks, and how it compares with PACE and Isaac Lab.
 - [docs/ik_solver_guide.md](docs/ik_solver_guide.md): designing an IK solver, numerical or analytical, from the
   robot's geometry (the industrial spherical wrist, the FANUC CRX's offset wrist, 7-axis arms).

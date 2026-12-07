@@ -1,0 +1,55 @@
+# The PACE in-air recording replayed in the dry-run, and used as the reference ("beyond what the real robot did"):
+#   studio dryrun examples/dryrun/anymal_d_pace_real.yaml
+# Needs the recording as .npz (time step 2.5 ms; keys real_des_dof_pos, real_dof_pos, joints), made from the PACE
+# dataset (ETH Zurich, CC BY 4.0, doi.org/10.3929/ethz-c-000783505), 1_in_air/anymal.
+name: anymal_d_pace_real
+robot:
+  urdf: ../robots/anymal_d/anymal_d_simple_description/urdf/anymal.urdf
+  base_height: 1.0
+joints: [LF_HAA, LF_HFE, LF_KFE, RF_HAA, RF_HFE, RF_KFE, LH_HAA, LH_HFE, LH_KFE, RH_HAA, RH_HFE, RH_KFE]
+dt: 0.0025
+actuator:
+  kp: 85.0
+  kd: 0.6
+  effort_limit: 89.0
+  saturation: 140.0
+  velocity_limit: 8.5
+  from_file: pace_authors.json
+initial: {joints: zero, start: ramp, ramp: 2.0, hold: 1.0}
+reference:
+  file: ~/data/pace/fit_data/commands.npz
+  key: real_dof_pos
+  targets_key: real_des_dof_pos
+  time_key: null
+controls: true
+commands:
+  - name: real_commands
+    kind: replay
+    note: the targets the real robot was sent
+    file: ~/data/pace/fit_data/commands.npz
+    key: real_des_dof_pos
+    time_key: null
+    expect: []
+  - name: self_collision
+    kind: pace_chirp
+    note: the left front and hind feet driven into each other
+    f0: 0.0
+    f1: 0.0
+    duration: 3.0
+    bias: [0, 0, 2, 0, 0.4, 0.8, 0, 0, 2, 0, 0.4, 0.8]
+    scale: [0, 1, 1, 0, 1, -1, 0, 1, 1, 0, 1, -1]
+    expect: [contact]
+  - name: range_hfe
+    kind: hold
+    note: LF_HFE held at 1.2 rad, beyond the recorded 0.78 rad
+    duration: 4.0
+    offset: {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0, "LF_HFE": 1.2}
+    expect: [range]
+  - name: speed_haa
+    kind: sine
+    note: LF_HAA +-0.3 rad at 2.5 Hz, faster than the real robot's HAA went
+    duration: 4.0
+    frequency: 2.5
+    offset: {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0}
+    amplitude: {"LF_HAA": 0.3}
+    expect: [speed]

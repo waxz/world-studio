@@ -1,0 +1,42 @@
+# A dry-run of ANYmal D hanging in the air, driven like PACE's in-air test (studio dryrun examples/dryrun/anymal_d_pace.yaml).
+# Robot: ANYbotics' anymal_d_simple_description (BSD-3-Clause). Actuator: PACE's PD + DC motor with the joint
+# parameters the PACE authors fitted on the real robot (pace_authors.json, from the PACE dataset, ETH Zurich,
+# CC BY 4.0, doi.org/10.3929/ethz-c-000783505).
+name: anymal_d_pace
+robot:
+  urdf: ../robots/anymal_d/anymal_d_simple_description/urdf/anymal.urdf
+  base_height: 1.0          # fixed 1 m up: the feet swing freely
+joints: [LF_HAA, LF_HFE, LF_KFE, RF_HAA, RF_HFE, RF_KFE, LH_HAA, LH_HFE, LH_KFE, RH_HAA, RH_HFE, RH_KFE]
+dt: 0.0025                  # 400 Hz, PACE's control and simulation step
+actuator:
+  kp: 85.0
+  kd: 0.6
+  effort_limit: 89.0        # PACE's ANYmal actuator (the URDF says 80)
+  saturation: 140.0
+  velocity_limit: 8.5
+  from_file: pace_authors.json   # armature, damping, friction, encoder bias, delay
+initial:
+  joints: zero              # PACE starts from all joints at 0 (legs straight down)
+  start: ramp
+  ramp: 2.0
+  hold: 1.0
+controls: true              # also the positive controls made from the model's limits and efforts
+commands:
+  - name: chirp_gentle
+    kind: chirp
+    note: the real test's centre and amplitudes, 0.1 to 2 Hz in 12 s
+    f0: 0.1
+    f1: 2.0
+    duration: 12.0
+    offset: {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0}
+    amplitude: {"*_HAA": 0.2, "?F_HFE": 0.4, "?F_KFE": -0.5, "?H_HFE": -0.4, "?H_KFE": 0.5}
+    expect: []
+  - name: self_collision
+    kind: pace_chirp
+    note: the left front and hind feet driven into each other (PACE's script form, held still)
+    f0: 0.0
+    f1: 0.0
+    duration: 3.0
+    bias: [0, 0, 2, 0, 0.4, 0.8, 0, 0, 2, 0, 0.4, 0.8]
+    scale: [0, 1, 1, 0, 1, -1, 0, 1, 1, 0, 1, -1]
+    expect: [contact]

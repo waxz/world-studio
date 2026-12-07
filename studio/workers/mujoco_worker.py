@@ -692,6 +692,12 @@ class MujocoWorker(SimWorker, ContactLimits):
                          "scans": scans, "ncon": int(d.ncon)}
         return out
 
+    def dryrun(self, msg: dict) -> dict:
+        """One command on the robot alone, in a model of its own (the scene is untouched): studio/dryrun."""
+        from studio.workers.dryrun_mujoco import run
+
+        return run(msg)
+
     def _require(self):
         if self.m is None:
             raise RuntimeError("no scene: send 'build' first")

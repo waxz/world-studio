@@ -1,4 +1,4 @@
-"""Command-line interface: `studio doctor`, `studio config`. More commands arrive with later milestones."""
+"""Command-line interface: `studio doctor`, `studio config`, `studio serve`, `studio check`, `studio dryrun` ..."""
 
 from __future__ import annotations
 
@@ -227,6 +227,15 @@ def _serve(args) -> int:
     return 0
 
 
+def _dryrun(args) -> int:
+    """Try joint commands on a hanging robot in the simulator; write the results and an HTML report."""
+    from studio.dryrun.run import main_run
+
+    cfg, _ = load_config(args.config)
+    return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
+                    cdn=args.cdn)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="studio", description="Robot Studio")
     p.add_argument("--version", action="version", version=f"robot-studio {__version__}")
@@ -276,6 +285,18 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--json", action="store_true", help="machine-readable report")
     k.add_argument("--html", metavar="FILE", help="also write an HTML report")
     k.set_defaults(func=_check)
+
+    y = sub.add_parser("dryrun", help="try joint commands on a hanging robot in a simulator before the real one "
+                                      "(studio/dryrun): checks, cross-checks, HTML report")
+    y.add_argument("spec", help="the dry-run spec (YAML), e.g. examples/dryrun/anymal_d_pace.yaml")
+    y.add_argument("-o", "--out", help="output folder (default dryrun-<name>): one .npz per command, result.json, "
+                                       "report.html")
+    y.add_argument("--controls", action="store_true",
+                   help="also run the positive controls made from the model (as `controls: true` in the spec)")
+    y.add_argument("--only", action="append", metavar="NAME", help="run only this command (repeat)")
+    y.add_argument("--no-report", action="store_true", help="no HTML report")
+    y.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    y.set_defaults(func=_dryrun)
 
     w = sub.add_parser("projects", help="list the projects in workspaces")
     w.add_argument("workspaces", nargs="*", help="default: [server] workspaces in studio.toml")

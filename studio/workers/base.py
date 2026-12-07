@@ -97,6 +97,8 @@ class SimWorker(ABC):
                                                           bool(msg.get("world")))}
         if op == "reset":
             return {"ok": True, "poses": self.reset()}
+        if op == "dryrun" and hasattr(self, "dryrun"):  # one command on the robot alone (studio/dryrun)
+            return {"ok": True, **self.dryrun(msg)}
         if op == "command" and hasattr(self, "command"):  # equipment motors, sources, chutes (MuJoCo material flow)
             return {"ok": True, **self.command(msg.get("command") or {})}
         raise ValueError(f"unknown op {op!r}")
