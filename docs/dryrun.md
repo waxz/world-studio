@@ -319,6 +319,18 @@ ROBOT of the open project must have `control: external` (the same joints). The r
 for the studio; `--live [SPEED]` paces the simulation to the wall clock (default 1x). It works with `--on hardware`
 too (the measured angles). See dryrun/README.md, "Live in the studio".
 
+The project `examples/anymal_dryrun` is set up for it: ANYmal on a fixed base 1 m up (`control: external`), and the
+inner controller `studio:dryrun_link.py`, the studio's side of the link. dryrun sends its state with the angles, in a
+robot program's status: the command, where it runs (on mujoco, on isaac, on the robot), its phase, the monitor's first
+trip ("would stop: ..." in a simulator), done or error at the end. The robot's Live panel shows it; the controller
+logs it (the link, each command, the phases at debug level, the trip, the end). Between runs the robot holds the last
+pose.
+
+```bash
+~/.venv-studio/bin/studio serve examples --project anymal_dryrun      # then Play (MuJoCo)
+~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --only real_commands --studio anymal --live
+```
+
 **GIFs.** `--gif` draws each command's run as `NAME.gif`: the robot as it moved, with the phase and the time under
 it. MuJoCo draws it offscreen, whichever simulator ran it (or the robot: `--render` draws the measured angles of a
 hardware folder). No display is needed: MUJOCO_GL defaults to `egl`. The options:

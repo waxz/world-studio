@@ -39,7 +39,8 @@ class DryRun(Analysis):
         if self.view:
             shift = np.zeros(len(self.model.names)) if hardware else np.asarray(self.frames.shift, float)
             plan["view"] = {**self.view, "shift": np.broadcast_to(shift, (len(self.model.names),)).tolist(),
-                            "live": 0.0 if hardware else float(self.view.get("live") or 0.0)}
+                            "live": 0.0 if hardware else float(self.view.get("live") or 0.0),
+                            "on": "hardware" if hardware else self.spec.simulator}
         return plan
 
     def _message(self, cmd: commands.Command, view: bool = True) -> dict:

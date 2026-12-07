@@ -15,3 +15,9 @@ is not a file here: it runs inside the physics step.
 loop) that forwards every frame's signals to the PLC and applies its commands. The PLC itself is an external
 controller (`type: external` in the project): a step(io) file run in its own process by
 `studio/external_controller.py`, with the same io (see examples/pallet_line/plc.py).
+
+`dryrun_link.py` is the studio's side of a dry-run shown live (`dryrun run SPEC --studio ROBOT`, `studio dryrun SPEC
+--studio ROBOT`): dryrun sends the angles and its state to a robot with `control: external`, which follows them by
+itself; this inner controller logs the link (linked, each command and where it runs, its phases at debug level, a
+safety trip, done, gone), and the robot's Live panel shows the command, its phase and the trip. See
+examples/anymal_dryrun.

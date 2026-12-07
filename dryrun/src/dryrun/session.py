@@ -271,7 +271,8 @@ class Session:
     def _view(self, plan: dict, hardware: bool = False) -> None:
         if self.view:
             plan["view"] = {**self.view, "shift": np.asarray(self.frames.shift, float).tolist(),
-                            "live": 0.0 if hardware else self.view["live"]}
+                            "live": 0.0 if hardware else self.view["live"],
+                            "on": "hardware" if hardware else self.spec.simulator}
 
     def reference_command(self) -> commands.Command | None:
         """The reference recording's targets (spec reference.targets_key) as a replay command, or None."""

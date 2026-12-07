@@ -1,0 +1,23 @@
+# ANYmal D hung by a fixed base, as dryrun runs it: the studio's view of a dry-run (docs/dryrun.md, "Live in the studio").
+#   ~/.venv-studio/bin/studio serve examples --project anymal_dryrun        then Play (MuJoCo), and in a terminal:
+#   ~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --studio anymal --live
+# dryrun runs the commands in its own simulator (or on the robot) and sends each tick's angles and its state to the
+# robot `anymal` (control: external, fastmq). The inner controller studio:dryrun_link.py logs the link: each
+# command, its phases, the safety monitor's trips, the end. The joints match the spec's by name.
+schema_version: 1
+name: ANYmal D dry-run view
+description: >-
+  The robot of examples/dryrun/anymal_d_pace*.yaml, 1 m above the ground on a fixed base, moved by dryrun
+  (`--studio anymal`) through the inner controller studio:dryrun_link.py.
+simulator: mujoco
+elements:
+  - {id: ground, type: ground}
+  - id: anymal
+    type: robot
+    note: moved by dryrun (--studio anymal); holds its last pose between runs
+    asset: lib://anymal_d
+    base: fixed
+    pose: {pos: [0, 0, 1.0]}
+    control: external
+controllers:
+  - {use: studio:dryrun_link.py}

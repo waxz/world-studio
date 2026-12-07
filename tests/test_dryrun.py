@@ -460,3 +460,36 @@ def test_dryrun_view_reaches_a_studio_robot(monkeypatch):
         import fastmq
 
         fastmq.unlink(view.topic("anymal"))
+
+
+def test_dryrun_link_controller_logs_the_run():
+    """studio:dryrun_link.py, the inner controller of examples/anymal_dryrun: from the status dryrun sends with its
+    angles (dryrun/view.py), the link, each command, its phases, a trip and the end, in the controller's log."""
+    import importlib.util
+    from types import SimpleNamespace
+
+    from studio.project import CONTROLLER_EXAMPLES, Project
+
+    spec = importlib.util.spec_from_file_location("dryrun_link", CONTROLLER_EXAMPLES / "dryrun_link.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    lines = []
+    robot = SimpleNamespace(connected=False, status={})
+    io = SimpleNamespace(memory={}, params={}, robots=lambda: ["anymal"], robot=lambda rid: robot,
+                         **{lv: (lambda lv: lambda text: lines.append((lv, text)))(lv)
+                            for lv in ("debug", "info", "warn", "error")})
+    mod.reset(io)
+    mod.step(io)
+    assert lines == []  # no dryrun yet
+    st = {"source": "dryrun", "id": "fold", "op": "on the robot", "message": "", "t": 0.0}
+    for state, msg, connected in (("approach", "", True), ("record", "", True),
+                                  ("error", "base_0 and l2_0 4.1 mm apart", True), ("error", "base_0 and l2_0 4.1 mm apart", False)):
+        robot.connected, robot.status = connected, {**st, "state": state, "message": msg}
+        mod.step(io)
+    assert lines == [("info", "anymal: dryrun linked"), ("info", "anymal: fold on the robot"),
+                     ("debug", "anymal: fold: approach"), ("debug", "anymal: fold: record"),
+                     ("error", "anymal: fold: base_0 and l2_0 4.1 mm apart"), ("error", "anymal: fold stopped at t = 0.00 s"),
+                     ("info", "anymal: dryrun gone; the robot holds its last pose")]
+    p = Project.model_validate(__import__("yaml").safe_load((Path(__file__).resolve().parents[1] / "examples/anymal_dryrun/project.yaml").read_text()))
+    assert p.controller_files() == ["studio:dryrun_link.py"]
+    assert [e.control for e in p.elements if e.id == "anymal"] == ["external"]

@@ -230,14 +230,13 @@ def run(backend, plan: dict, ready=None, log=print, hardware: bool = False, guar
     if plan.get("view"):  # the studio's live view (view.py); never stops the run
         from dryrun.view import Watch
 
-        watch = Watch(plan["view"], names, dt, log)
+        watch = Watch(plan["view"], names, dt, log, plan.get("name", ""), plan["view"].get("on") or
+                      ("hardware" if hardware else "mujoco"))
     wall0 = time.perf_counter()
     try:
         while True:
             st = backend.state()
             ctx["state"] = st
-            if watch is not None:
-                watch(ctx["k"], st)
             if gen is None:
                 gen = _schedule(plan, ctx, ready, log)
             try:
@@ -247,8 +246,13 @@ def run(backend, plan: dict, ready=None, log=print, hardware: bool = False, guar
                     backend.damp(damping)
                 break
             k = ctx["k"]
+            if watch is not None:  # this tick's angles and phase to the studio (and the pace when live)
+                watch.phase(phase)
+                watch(k, st)
             t = (k - ctx["k0"]) * dt if ctx["k0"] is not None else None
             trips = mon.check(k, t if t is not None else np.nan, phase, st, cmd)
+            if trips and watch is not None:
+                watch.trip(trips[0]["text"], mon.enforce)
             row = rec.add(phase=PHASES.index(phase), **{NAMES[c]: cmd[c] for c in CHANNELS},
                           **{a: v for a, v in st.items() if a != "extra"}, **(st.get("extra") or {}))
             if trips and mon.enforce:
@@ -272,7 +276,7 @@ def run(backend, plan: dict, ready=None, log=print, hardware: bool = False, guar
         log("stopped by the operator: damping")
         backend.damp(damping)
     if watch is not None:
-        watch.close(ctx["k"], ctx["state"])
+        watch.close(ctx["k"], ctx["state"], ctx["abort"])
     out = rec.arrays()
     out.update({"k0": ctx["k0"], "events": ctx["events"], "trips": mon.trips, "completed": ctx["completed"],
                 "abort": ctx["abort"], "safety": mon.config(), "wall_total": time.perf_counter() - wall0,

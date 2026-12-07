@@ -284,7 +284,7 @@ def plan(cmd: Command, spec: DryRunSpec, names: list[str], fr: Frames, safety: d
     elif fin.pose != "none":
         to = fr.target(pose(fin.pose, spec, names, fr.lower, fr.upper, "finish"))
     st = ini.settle
-    return {"dt": spec.dt, "joints": list(names), "start": cmd.start, "pose": fr.target(cmd.pose),
+    return {"name": cmd.name, "dt": spec.dt, "joints": list(names), "start": cmd.start, "pose": fr.target(cmd.pose),
             "kp": np.broadcast_to(np.asarray(fr.kp, float), (nj,)), "kd": np.broadcast_to(np.asarray(fr.kd, float), (nj,)),
             "approach": {"to": cmd.hold_target, **ap}, "hold": ini.hold,
             "settle": st.model_dump() if st is not None else None, "confirm": ini.confirm and hardware,

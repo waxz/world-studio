@@ -5,7 +5,12 @@ robot element ROBOT (`control: external` in the project) on its `command` topic:
 message of robot_studio's studio/robot_link.py (topic names, sizes and message are repeated here, so dryrun imports
 no studio code):
 
-    {"t": s of the run, "q": {joint: rad}, "dq": {joint: 0}, "grip": false, "ack": t}
+    {"t": s of the run, "q": {joint: rad}, "dq": {joint: 0}, "grip": false, "ack": t, "status": {...}}
+
+status, in a robot program's form (the studio's robot panel shows it; the inner controller studio:dryrun_link.py
+logs it): {"source": "dryrun", "id": the command, "op": "on mujoco" | "on isaac" | "on the robot", "state": the run's
+phase (approach, hold, settle, ready, record, stop, finish; done; error when the monitor stopped it), "message": the
+safety monitor's first trip ("would stop: ..." in a simulator), "t": s of the run}.
 
 One way: the view never waits for the studio, and no studio, or a slow one, changes nothing in the run. A message
 goes at most every `every` s of wall time (the studio's scan, 4 ms), and the last tick always goes. dq = 0, so the
@@ -56,20 +61,22 @@ class View:
         self.last = -np.inf
         self.sent = 0
 
-    def send(self, t: float, q) -> bool:
+    def send(self, t: float, q, status: dict | None = None) -> bool:
         q = [float(x) for x in q]
         msg = {"t": float(t), "q": dict(zip(self.joints, q)), "dq": dict.fromkeys(self.joints, 0.0), "grip": False,
                "ack": float(t)}
+        if status is not None:
+            msg["status"] = {**status, "t": round(float(t), 4)}
         data = json.dumps(msg, separators=(",", ":")).encode()
         ok = bool(self.pub.publish(data, timeout=0))
         self.sent += ok
         return ok
 
-    def tick(self, t: float, q, final: bool = False) -> bool:
+    def tick(self, t: float, q, final: bool = False, status: dict | None = None) -> bool:
         """This tick's angles, sent when `every` s have passed since the last message, or when final."""
         now = time.monotonic()
         if final or now - self.last >= self.every:
-            self.send(t, q)
+            self.send(t, q, status)
             self.last = now
             return True
         return False
@@ -97,8 +104,10 @@ def get(cfg: dict, joints: list[str], log=print) -> View | None:
 class Watch:
     """What sequence.run calls each tick: angles to the view, and the pace when live."""
 
-    def __init__(self, cfg: dict, joints: list[str], dt: float, log=print):
+    def __init__(self, cfg: dict, joints: list[str], dt: float, log=print, command: str = "", on: str = "mujoco"):
         self.view = get(cfg, joints, log)
+        self.status = {"source": "dryrun", "id": command, "op": "on the robot" if on == "hardware" else f"on {on}",
+                       "state": "approach", "message": ""}
         self.shift = np.broadcast_to(np.asarray(cfg.get("shift", 0.0), float), (len(joints),))
         self.dt, self.speed = float(dt), float(cfg.get("live") or 0.0)
         self.wall0 = None
@@ -117,10 +126,25 @@ class Watch:
             wait = self.wall0 + k * self.dt / self.speed - now
             if wait > 0:
                 time.sleep(wait)
-        if self.view is not None and self.view.tick(k * self.dt, self.angles(st)):
+        if self.view is not None and self.view.tick(k * self.dt, self.angles(st), status=self.status):
             self.k_sent = k
 
-    def close(self, k: int, st: dict | None) -> None:
-        """The run's last state, unless it went already."""
-        if self.view is not None and st is not None and self.k_sent != k:
-            self.view.tick(k * self.dt, self.angles(st), final=True)
+    def phase(self, phase: str) -> None:
+        self.status["state"] = phase
+
+    def trip(self, text: str, enforced: bool) -> None:
+        """The monitor's first trip: the run stops (on the robot) or would stop (in a simulator)."""
+        if not self.status["message"]:
+            self.status["message"] = text if enforced else f"would stop: {text}"
+        if enforced:
+            self.status["state"] = "error"
+
+    def close(self, k: int, st: dict | None, abort: str | None = None) -> None:
+        """The run's last state, and its end (done, or error when it was stopped), sent always."""
+        if abort and self.status["state"] != "error":
+            self.status["state"] = "error"
+            self.status["message"] = self.status["message"] or f"stopped: {abort}"
+        elif not abort:
+            self.status["state"] = "done"
+        if self.view is not None and st is not None:
+            self.view.tick(k * self.dt, self.angles(st), final=True, status=self.status)

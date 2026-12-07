@@ -276,7 +276,12 @@ def test_view_sends_the_urdf_angles(monkeypatch):
     n = len(out["phase"])
     assert len(pub.msgs) == n + 1  # every tick (every = 0) and the state after the last one, each once
     m = pub.msgs[5]
-    assert set(m) == {"t", "q", "dq", "grip", "ack"} and m["dq"] == {"a": 0.0, "b": 0.0} and m["grip"] is False
+    assert set(m) == {"t", "q", "dq", "grip", "ack", "status"} and m["dq"] == {"a": 0.0, "b": 0.0} and m["grip"] is False
+    # dryrun's state, as a robot program's status (the studio's robot panel; studio:dryrun_link.py logs it)
+    assert m["status"] == {"source": "dryrun", "id": "", "op": "on mujoco", "state": "approach", "message": "",
+                           "t": 0.05}
+    states = [x["status"]["state"] for x in pub.msgs]
+    assert states[-1] == "done" and "record" in states and states.index("record") > states.index("approach")
     # no q_sim (a robot): the measured angle moved into the URDF's frame
     assert [m["q"]["a"], m["q"]["b"]] == pytest.approx(out["q"][5] + [0.1, -0.2])
     assert m["t"] == pytest.approx(5 * 0.01)
@@ -343,3 +348,15 @@ def test_guard_stops_the_run():
     out = sequence.run(Toy(), plan, log=lambda *a: None, guard=FakeGuard(0.32))
     assert out["abort"] == "collision" and out["trips"][0]["kind"] == "collision"
     assert sequence.PHASES[int(out["phase"][-1])] == "aborted"
+
+
+def test_view_says_why_the_run_stopped(monkeypatch):
+    """The studio sees the trip: in a simulator "would stop" and the run goes on to done; on the robot the run ends
+    in error with the trip's text."""
+    for enforce, end in ((False, "done"), (True, "error")):
+        pub = _with_view(monkeypatch)
+        plan = _plan(name="sway", safety={"enforce": enforce}, view={"robot": "arm", "on": "hardware" if enforce else "isaac"})
+        sequence.run(Toy(), plan, log=lambda *a: None, guard=FakeGuard(0.32))
+        s = pub.msgs[-1]["status"]
+        assert s["id"] == "sway" and s["state"] == end and "l1_0" in s["message"]
+        assert s["op"] == ("on the robot" if enforce else "on isaac") and s["message"].startswith("would stop") != enforce
