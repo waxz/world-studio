@@ -6,7 +6,10 @@
     r = Reader("anymal_state", [JointState])
     f = r.latest()                                              # the newest Frame, or None; r.connected
 
-Names: {ns}_{name}, ns from STUDIO_LINK_NS (default "studio"; "" for the name as it is). One writer per topic. Both
+Names: {ns}_{name}, ns from STUDIO_LINK_NS (default "studio"; "" for the name as it is). One writer per topic, any
+number of readers: the writer makes a broadcast topic (fastmq's broadcast mode), where every reader gets every frame
+with its own cursor, from the next one on, and the writer never waits; a reader a whole ring (`capacity` frames)
+behind skips ahead (Reader.missed). A fastmq without broadcast mode (before it) gives a queue: one reader. Both
 ends must use the same max_size and capacity (fastmq refuses a mismatch): the defaults below, unless the config says
 otherwise. A frame larger than max_size raises.
 """
@@ -35,16 +38,22 @@ def topic_name(name: str, ns: str | None = None) -> str:
 
 class Writer:
     def __init__(self, name: str, mtype: MessageType, names=(), meta: dict | None = None, ns: str | None = None,
-                 max_size: int = MAX_SIZE, capacity: int = CAPACITY, layout_every: float = LAYOUT_EVERY, pub=None):
-        """pub: a publisher with publish(data, timeout) (tests); default fastmq's."""
+                 max_size: int = MAX_SIZE, capacity: int = CAPACITY, layout_every: float = LAYOUT_EVERY, pub=None,
+                 broadcast: bool = True):
+        """pub: a publisher with publish(data, timeout) (tests); default fastmq's. broadcast: any number of readers
+        (False: a queue, one reader, and write() returns False while it is full). self.broadcast: what the topic is."""
         self.topic = topic_name(name, ns)
         self.max_size, self.layout_every = int(max_size), float(layout_every)
         if pub is None:
             import fastmq
 
-            pub = fastmq.Publisher(self.topic, max_size=self.max_size, capacity=int(capacity),
-                                   policy=fastmq.WaitPolicy.NonBlocking)
+            args = dict(max_size=self.max_size, capacity=int(capacity), policy=fastmq.WaitPolicy.NonBlocking)
+            try:
+                pub = fastmq.Publisher(self.topic, broadcast=broadcast, **args)
+            except TypeError:  # a fastmq before broadcast mode: a queue
+                pub = fastmq.Publisher(self.topic, **args)
         self.pub = pub
+        self.broadcast = bool(getattr(pub, "broadcast", False))
         self.enc = Encoder(mtype, names, meta)
         self._layout_at = None  # wall time of the last layout sent; None: send before the next frame
         self.sent = self.dropped = 0
@@ -88,6 +97,11 @@ class Reader:
         self.sub = sub
         self.dec = Decoder(types if isinstance(types, (list, tuple)) else [types])
         self.lost = 0  # messages fastmq could not hand over (a bad slot)
+
+    @property
+    def missed(self) -> int:
+        """Frames this reader missed on a broadcast topic by falling a whole ring behind (0 on a queue)."""
+        return int(getattr(self.sub, "dropped", 0)) if self.sub is not None else 0
 
     @property
     def connected(self) -> bool:

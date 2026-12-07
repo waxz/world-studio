@@ -172,3 +172,27 @@ def test_on_fastmq():
         assert r.latest(timeout=1.0).t == 9.0
     finally:
         fastmq.unlink(r.topic)
+
+
+def test_many_readers_on_fastmq():
+    """A broadcast topic: every reader gets every frame (a fastmq before broadcast mode: skipped)."""
+    if fastmq is None or "broadcast" not in (fastmq.Publisher.__init__.__doc__ or ""):
+        pytest.skip("fastmq without broadcast mode")
+    ns = f"lmtest{os.getpid()}"
+    w = Writer("many", JointState, JOINTS, ns=ns, capacity=16)
+    try:
+        readers = [Reader("many", [JointState], ns=ns, capacity=16) for _ in range(3)]
+        assert w.broadcast
+        for k in range(10):
+            w.write(t=float(k), q=np.full(3, k))
+        for r in readers:
+            assert [f.t for f in r.read(timeout=1.0)] == [float(k) for k in range(10)] and r.missed == 0
+        for k in range(10, 50):  # the slow one reads nothing: it misses what the ring could not hold
+            w.write(t=float(k), q=np.full(3, k))
+            assert readers[0].latest(timeout=1.0).t == float(k)
+        assert readers[0].missed == 0 and readers[1].latest().t == 49.0 and readers[1].missed > 0
+        q = Writer("queue", JointState, JOINTS, ns=ns, broadcast=False)
+        assert not q.broadcast
+        fastmq.unlink(q.topic)
+    finally:
+        fastmq.unlink(w.topic)

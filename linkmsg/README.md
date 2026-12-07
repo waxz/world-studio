@@ -68,3 +68,15 @@ At 250 Hz across two processes on fastmq: 2 500 of 2 500 frames received, latenc
 ```bash
 python -m pytest -q linkmsg/tests
 ```
+
+## Many readers a topic
+
+A Writer makes a broadcast topic (fastmq's broadcast mode, fastmq from the `multi-consumer` branch on): any number of
+Readers, in any processes, each get every frame with their own cursor, from the next frame on (the layout follows
+within `layout_every`). The writer never waits; a reader that falls a whole ring (`capacity` frames) behind skips to
+the oldest frame still there and counts the rest in `Reader.missed`. `Writer.broadcast` says what the topic is.
+
+With an older fastmq (no broadcast mode) a topic is a queue with one reader: a second reader takes some of the frames
+(two processes on one topic split 200 frames 130 / 77), so the first misses them. There, give every reader its own
+topic: the writer writes the frame to each (robotnode's `link.state_copies`). `Writer(..., broadcast=False)` asks for
+a queue: one reader, and `write()` returns False while it is full.
