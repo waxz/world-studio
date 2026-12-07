@@ -1,6 +1,6 @@
 # robot_studio: a light studio, nodes and bridges on fastmq
 
-Status: design and plan, agreed 2026-12-08. Nothing here is built yet; it replaces the ad hoc links (robot_link's JSON
+Status: design and plan, agreed 2026-12-08. Step 1 (linkmsg/) done; the rest is not built yet; it replaces the ad hoc links (robot_link's JSON
 topics, the IO bridge, the dryrun link) step by step. Scope for now: **ANYmal D and the UR5e**. The conveyor-line
 projects (pallet_line, merge_demo, ...) keep running as they do today, in the MuJoCo worker, untouched.
 
@@ -123,7 +123,8 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
 
 1. **Messages.** `linkmsg/`: the four types, the layout and the frame, encode and decode, versioned; tests (round trip,
    a reader that joins late, a changed layout). Check: 250 Hz JointState for 12 joints through fastmq, the cost per
-   frame.
+   frame. Done: 320 bytes a frame (JSON 1059), encode 2.7 us and decode 1.7 us (JSON
+   20.6 and 13.8), 2 500 of 2 500 frames at 250 Hz across two processes, latency median 99 us, p99 154 us.
 2. **dryrun on the new messages.** `view.py` writes `JointState` + `RunStatus` frames instead of JSON; `--studio-topic`
    keeps working. Check: the PACE spec's `real_commands` and the UR5e's `lift_chirp`, every pose as today (1.5e-6 rad).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old

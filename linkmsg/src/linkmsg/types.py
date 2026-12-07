@@ -1,0 +1,52 @@
+"""The message types. Every program (the studio, dryrun, simulator and hardware nodes) imports these definitions; a
+change to a type's fields bumps its version, and a reader refuses a version it does not know.
+
+Units: SI (s, rad or m, rad/s or m/s, N m or N); t is the writer's clock for what the frame describes (a simulator's
+time, or a robot's), not the wall clock of the header. NaN: not measured, or not commanded.
+"""
+
+from __future__ import annotations
+
+from linkmsg.message import Field, MessageType
+
+JointState = MessageType(
+    "JointState", 1, 1,
+    (Field("t"), Field("q", per_name=True), Field("dq", per_name=True), Field("tau", per_name=True)),
+    doc="A robot's joints as they are: angle, speed, torque per joint (names: the joints).",
+    meta=("units",))
+
+JointCommand = MessageType(
+    "JointCommand", 2, 1,
+    (Field("t"), Field("q", per_name=True), Field("dq", per_name=True), Field("tau_ff", per_name=True),
+     Field("kp", per_name=True), Field("kd", per_name=True)),
+    doc="What a robot's joints are told: target angle and speed, feed-forward torque, gains per joint "
+        "(names: the joints). tau = kp (q - q_measured) + kd (dq - dq_measured) + tau_ff.",
+    meta=("units",))
+
+RunStatus = MessageType(
+    "RunStatus", 3, 1,
+    (Field("t"), Field("command", "u4"), Field("phase", "u4"), Field("state", "u4")),
+    doc="A run's progress (dryrun's): which command (an index into names: the commands), its phase (into "
+        "meta.phases) and state (into meta.states); meta.where (on mujoco, on isaac, on the robot) and "
+        "meta.message (the safety monitor's first trip) change rarely, so they are in the layout.",
+    meta=("phases", "states", "where", "message"))
+
+Signals = MessageType(
+    "Signals", 4, 1,
+    (Field("t"), Field("values", per_name=True)),
+    doc="Named numbers (a line's sensors and outputs, booleans as 0 or 1; names: the tags).",
+    meta=("units",))
+
+TYPES = (JointState, JointCommand, RunStatus, Signals)
+BY_NAME = {t.name: t for t in TYPES}
+
+# RunStatus's states and dryrun's phases, as the layout's meta lists them by default
+STATES = ("idle", "running", "done", "error")
+PHASES = ("approach", "hold", "settle", "ready", "record", "finish", "aborted", "stop", "release")
+
+
+def get(name: str) -> MessageType:
+    try:
+        return BY_NAME[name]
+    except KeyError:
+        raise KeyError(f"no message type '{name}' ({', '.join(BY_NAME)})") from None
