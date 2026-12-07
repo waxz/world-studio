@@ -67,7 +67,10 @@ reports what would go wrong on the real robot: a joint at its stop, a command be
 self-collision, or going beyond what the robot did in a reference recording. Before the simulator, Pinocchio and Coal
 check the targets on the model. After it, Pinocchio's inverse dynamics cross-check the simulated motion. Positive
 controls made from the model's limits and efforts show that each check fires. The result is an HTML report with
-per-joint charts. Replaying the real PACE commands on ANYmal D gives the same angles as the Isaac Lab dry-run (0.02
+per-joint charts. Each joint can start where the real robot did (a row of a recording, held against gravity),
+apart from the command's first target. `studio curve fit` turns a recording's targets into a `wave` command (one
+shape from ramp, sine, chirp and sweep segments, with a centre, amplitude and sign per joint), and `studio curve
+preview` charts a spec's commands without a simulator. Replaying the real PACE commands on ANYmal D gives the same angles as the Isaac Lab dry-run (0.02
 degrees RMS in MuJoCo, 0.004 in Isaac Sim) and 1.06 to 1.07 degrees from the real robot; see [docs/dryrun.md](docs/dryrun.md).
 
 ![Dry-run report: the real PACE commands replayed on ANYmal D, target, simulated and real angles](docs/images/dryrun.jpg)

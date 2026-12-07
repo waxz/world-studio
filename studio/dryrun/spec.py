@@ -6,8 +6,9 @@ and which commands to try. Everything the seven steps need; nothing is read from
     dt: 0.0025
     actuator: {kp, kd, effort_limit, saturation, velocity_limit, delay_steps,
                armature, damping, friction, encoder_bias, bias_convention, from_file}   # step 4
-    initial:  {joints: zero | urdf | {name: rad}, start: ramp | jump | placed, ramp: 2.0, hold: 1.0}  # step 5
-    commands: [{name, kind: chirp | sine | hold | step | replay | pace_chirp, ...}]                  # step 2
+    initial:  {pose: first_target | zero | urdf | {name: rad} | {file, key, row}, start: ramp | jump | placed,
+               from: zero, ramp: 2.0, hold: 1.0, hold_target: pose | settle}                   # step 5
+    commands: [{name, kind: wave | chirp | sine | hold | step | replay | pace_chirp, ..., initial: {...}}]  # step 2
     reference: {file, key, time_key}         # optional: a recording of the real robot ("beyond what it did")
     checks:   {stop_margin, contact_force, clearance_warn, shapes, stride, ...}
 
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 PerJoint = float | list[float] | dict[str, float]
 
@@ -95,27 +96,80 @@ class PhysicsSpec(_Strict):
     joint_velocity_limit: PerJoint | None = None
 
 
+class PoseFile(_Strict):
+    """A pose from a recording: one row of an array (e.g. the real robot's first measured angles)."""
+    file: str
+    key: str = "dof_pos"
+    row: int = 0
+    joint_names: str = "joints"  # the file's array of joint names, if it has one
+
+
+Pose = Literal["zero", "urdf"] | PoseFile | dict[str, float]
+
+
 class InitialSpec(_Strict):
-    joints: Literal["zero", "urdf"] | dict[str, float] = "zero"  # urdf: 0 clipped into the limits
-    start: Literal["ramp", "jump", "placed"] = "ramp"  # placed: put at the first target (a simulator-only shortcut)
-    ramp: float = 2.0  # s, the smooth move to the first target
-    hold: float = 1.0  # s, still at the first target before the command starts
+    """Step 5: where each joint is when the command starts, and how it gets there.
+
+      pose         where the joints are held before the command: "first_target" (the command's own first target), zero,
+                   urdf (0 clipped into the limits), {name or pattern: rad}, or {file, key, row}: a row of a recording,
+                   e.g. the real robot's first angles. Recorded frame (what the encoder reports)
+      start        placed: the simulation starts at the pose, at rest (a simulator-only shortcut); ramp: a cosine move
+                   there from `from` over `ramp` s; jump: the targets step to the pose at once, from `from`
+      from         where the simulation starts for ramp and jump: zero, urdf, {name: rad} or {file, key, row}
+      hold         s still at the pose before the command starts
+      hold_target  pose: the targets are the pose, and gravity sags the joints away from it (kp is finite); settle:
+                   the targets hold the joints at the pose against gravity (pose + gravity torque / kp), like a robot
+                   that has been standing still there
+
+    The command starts at time 0 with its own first target, which can differ from the pose: a step at t = 0, as in
+    PACE's real recording (ANYmal's HAA starts 6-7 deg from its first target). A command can override any of these
+    with its own `initial`. The old key `joints` is `from`."""
+    pose: Literal["first_target"] | Pose = "first_target"
+    start: Literal["ramp", "jump", "placed"] = "ramp"
+    from_: Pose = Field("zero", alias="from")
+    ramp: float = 2.0  # s
+    hold: float = 1.0  # s
+    hold_target: Literal["pose", "settle"] = "pose"
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _old_joints(cls, v):
+        if isinstance(v, dict) and "joints" in v:
+            v = dict(v)
+            if "from" in v or "from_" in v:
+                raise ValueError("initial: give `from`, not `joints` as well (joints is its old name)")
+            v["from"] = v.pop("joints")
+        return v
+
+    def merged(self, override: dict | None) -> InitialSpec:
+        """This start with a command's own `initial` settings over it."""
+        if not override:
+            return self
+        return InitialSpec.model_validate({**self.model_dump(by_alias=True), **self._old_joints(override)})
 
 
 class CommandSpec(BaseModel):
     """One command. kind and its fields:
+      wave       shape, centre, amplitude, sign               target = centre + sign amplitude w(t): one normalized
+                                                              shape w for every joint (studio/dryrun/waves.py), e.g.
+                                                              PACE's real ANYmal command (`studio curve fit` makes one
+                                                              from a recording)
       chirp      f0, f1, duration, offset, amplitude          target = offset + amplitude sin(2 pi (f0 t + k t^2))
       pace_chirp f0, f1, duration, bias, scale, directions    PACE's data_collection.py: (sin + bias) dir scale
       sine       frequency, duration, offset, amplitude
       hold       duration, offset
       step       duration, offset, to, at                     offset, then `to` from time `at`
       replay     file, key, time_key, joint_names             recorded targets (.pt, .npz, .npy, .csv)
-    expect: the problems the checks must find (a positive control), [] for a run that must pass."""
+    A negative amplitude (or sign -1) runs a joint's wave the other way. compare_reference: true draws the reference
+    recording's angles beside this command in the report (a replay of the reference's own file always has them). expect: the problems the checks must find
+    (a positive control), [] for a run that must pass. initial: this command's own start settings, over the spec's."""
     model_config = ConfigDict(extra="allow")
     name: str
-    kind: Literal["chirp", "pace_chirp", "sine", "hold", "step", "replay"]
+    kind: Literal["wave", "chirp", "pace_chirp", "sine", "hold", "step", "replay"]
     expect: list[str] | None = None
     note: str = ""
+    initial: dict[str, Any] | None = None
 
 
 class ReferenceSpec(_Strict):

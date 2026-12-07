@@ -17,6 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
+from studio.dryrun.run import describe_start
+
 MAX_POINTS = 4000
 
 
@@ -74,9 +76,12 @@ def _payload(dr) -> dict:
             item["residual_rms"] = chk["cross"]["rms"].tolist()
             item["torque_rms"] = chk["cross"]["rms_torque"].tolist()
             item["sim_info"] = {k: v for k, v in sim["info"].items() if k not in ("body_names", "range")}
-            # the real robot's angles where the command replays the reference's targets (same length)
-            if ref and ref.get("cmd") is not None and c.spec.get("kind") == "replay" and \
-                    len(ref["q"]) == n - c.n_pre and Path(dr.spec.path(c.spec.get("file", ""))) == dr.spec.path(dr.spec.reference.file):
+            # the real robot's angles where the command replays the reference's targets, or says it reproduces them
+            # (compare_reference: true), when it is as long as the recording
+            replays = c.spec.get("kind") == "replay" and dr.spec.reference is not None and \
+                Path(dr.spec.path(c.spec.get("file", ""))) == dr.spec.path(dr.spec.reference.file)
+            if ref and ref.get("q") is not None and (replays or c.spec.get("compare_reference")) and \
+                    len(ref["q"]) == n - c.n_pre:
                 real = np.vstack([np.full((c.n_pre, len(model.names)), np.nan), ref["q"]])
                 item["real"] = _pack((real + dr.shift)[sl])
         cmds.append(item)
@@ -182,8 +187,7 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
             f"torque delay {a['delay_steps']} steps ({a['delay_steps'] * s.dt * 1e3:g} ms)" if a["kind"] == "pd_dc_motor" else
             "implicit (Isaac Lab's ImplicitActuator): the simulator's joint drive, kp and kd, max force the effort limit")
             + f", bias convention {a['bias_convention']}"),
-        ("Start", f"{s.initial.joints if isinstance(s.initial.joints, str) else 'set per joint'} pose, {s.initial.start}"
-                  + (f" over {s.initial.ramp:g} s" if s.initial.start == "ramp" else "") + f", then {s.initial.hold:g} s still at the first target"),
+        ("Start", describe_start(s.initial) + ("; some commands set their own" if any(c.initial for c in s.commands) else "")),
         ("Collision", f"{summ['collision_shapes']} shapes, {summ['collision_pairs']} pairs checked by Pinocchio + Coal "
                       f"({len(summ['pairs_skipped'])} skipped: same body or joined by a joint"
                       + (f", {len(dr.start_overlaps)} overlap in the start pose" if dr.start_overlaps else "") + ")"

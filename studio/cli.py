@@ -1,4 +1,5 @@
-"""Command-line interface: `studio doctor`, `studio config`, `studio serve`, `studio check`, `studio dryrun` ..."""
+"""Command-line interface: `studio doctor`, `studio config`, `studio serve`, `studio check`, `studio dryrun`,
+`studio curve` ..."""
 
 from __future__ import annotations
 
@@ -298,6 +299,32 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--no-report", action="store_true", help="no HTML report")
     y.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
     y.set_defaults(func=_dryrun)
+
+    cv = sub.add_parser("curve", help="make and look at joint commands for a dry-run (studio/dryrun/curve.py)")
+    cs = cv.add_subparsers(dest="curve_command", required=True)
+    f = cs.add_parser("fit", help="a recording's targets as one wave command: centre, amplitude and sign per joint, "
+                                  "one shared shape (ramp, sweep, sine)")
+    f.add_argument("file", help="the recording (.npz, .npy, .csv, .json, .pt)")
+    f.add_argument("--key", default="des_dof_pos", help="its targets (default des_dof_pos)")
+    f.add_argument("--joints-key", default="joints", help="its array of joint names (default joints)")
+    f.add_argument("--joints", help="the joint names in the file's column order, comma separated (if it has none)")
+    f.add_argument("--dt", type=float, default=0.0025, help="s between samples (default 0.0025)")
+    f.add_argument("--name", default="fitted", help="the command's name")
+    f.add_argument("--tolerance", type=float, default=1e-3,
+                   help="how far a joint may be from the shared shape, as a fraction of its amplitude")
+    f.add_argument("--knots-per-cycle", type=float, default=2.0, help="frequency points per cycle of the sweep (2)")
+    f.add_argument("-o", "--out", help="write the command (YAML, for a spec's commands) here; default: print it")
+    f.add_argument("--html", metavar="FILE", help="chart: recorded vs generated targets, the shape and its frequency")
+    f.add_argument("--cdn", action="store_true", help="the chart loads plotly from the web (smaller file)")
+    f.set_defaults(func=lambda a: __import__("studio.dryrun.curve", fromlist=["x"]).main_fit(a))
+    v = cs.add_parser("preview", help="chart a dry-run spec's commands as the simulator gets them (no simulator)")
+    v.add_argument("spec", help="the dry-run spec (YAML)")
+    v.add_argument("--only", action="append", metavar="NAME", help="only this command (repeat)")
+    v.add_argument("--controls", action="store_true", help="also the positive controls")
+    v.add_argument("-o", "--out", help="the chart (default curves-<name>.html)")
+    v.add_argument("--export", metavar="DIR", help="also write each command's targets as npz and csv")
+    v.add_argument("--cdn", action="store_true", help="the chart loads plotly from the web (smaller file)")
+    v.set_defaults(func=lambda a: __import__("studio.dryrun.curve", fromlist=["x"]).main_preview(a))
 
     w = sub.add_parser("projects", help="list the projects in workspaces")
     w.add_argument("workspaces", nargs="*", help="default: [server] workspaces in studio.toml")

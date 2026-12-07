@@ -15,7 +15,10 @@ actuator:
   saturation: 140.0
   velocity_limit: 8.5
   from_file: pace_authors.json
-initial: {joints: zero, start: ramp, ramp: 2.0, hold: 1.0}
+# The other commands: a 2 s move from all zero to their first target, held 1 s. The two PACE commands start as the real
+# robot did: at its first measured angles, at rest, held there against gravity; their first target is a few degrees
+# away (HAA 6-7 deg), so they start with a step, as on the robot.
+initial: {pose: first_target, start: ramp, from: zero, ramp: 2.0, hold: 1.0}
 reference:
   file: ~/data/pace/fit_data/commands.npz
   key: real_dof_pos
@@ -29,6 +32,33 @@ commands:
     file: ~/data/pace/fit_data/commands.npz
     key: real_des_dof_pos
     time_key: null
+    initial: &real_start
+      pose: {file: ~/data/pace/fit_data/commands.npz, key: real_dof_pos, row: 0}
+      start: placed
+      hold: 1.0
+      hold_target: settle
+    expect: []
+  # the same targets generated from the shape `studio curve fit` found in them (0.21 deg rms from the recording):
+  #   studio curve fit ~/data/pace/fit_data/commands.npz --key real_des_dof_pos --name pace_real_curve
+  - name: pace_real_curve
+    note: fitted to commands.npz real_des_dof_pos by studio curve fit (rms 0.212 deg, max 2.391 deg)
+    kind: wave
+    shape:
+      start: 0.043208
+      segments:
+      - ramp: 2.27
+        to: 1.0
+      - sweep: [[0.0, 0.46457], [1.5396, 0.50147], [2.4056, 0.66141], [3.1365, 0.71494], [3.8385, 0.70547], [4.5285, 0.75207],
+          [5.1286, 0.91376], [5.6661, 0.93508], [6.2122, 0.89926], [6.7306, 1.03098], [7.2031, 1.08853], [7.6452, 1.16289],
+          [8.0692, 1.21019], [8.461, 1.3254], [8.8345, 1.36535], [9.1518, 1.7637], [9.4328, 1.83895], [9.6899, 2.01255], [9.9403,
+            1.99893]]
+      - sine: 4.4897
+        frequency: 1.99893
+    centre: {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0}
+    amplitude: {"*_HAA": 0.2, "*_HFE": 0.4, "*_KFE": 0.5}
+    sign: [1, 1, 1, -1, 1, 1, 1, -1, -1, -1, -1, -1]   # PACE's directions: left/right HAA and front/hind mirrored
+    initial: *real_start
+    compare_reference: true
     expect: []
   - name: self_collision
     kind: pace_chirp

@@ -20,6 +20,23 @@ from studio.dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joi
 SIM_NAME = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}
 
 
+def _pose_text(p) -> str:
+    if isinstance(p, str):
+        return {"first_target": "the command's first target", "zero": "all zero", "urdf": "the URDF's zero"}[p]
+    if hasattr(p, "file"):
+        return f"row {p.row} of {p.key} in {Path(p.file).name}"
+    return "set per joint"
+
+
+def describe_start(ini) -> str:
+    """Step 5 in words: where the joints are held before the command, and how they get there."""
+    how = {"placed": "placed there at rest",
+           "ramp": f"a {ini.ramp:g} s move there from {_pose_text(ini.from_)}",
+           "jump": f"targets stepped there from {_pose_text(ini.from_)}"}[ini.start]
+    held = "held against gravity (settle)" if ini.hold_target == "settle" else "targets at the pose"
+    return f"pose: {_pose_text(ini.pose)}; {how}; {ini.hold:g} s still ({held}); then the command from t = 0"
+
+
 @dataclass
 class Outcome:
     cmd: commands.Command
@@ -46,6 +63,8 @@ class DryRun:
         names = self.model.names
         self.act = actuator_arrays(s.actuator, names, self.model.effort, self.model.velocity, Path(s.folder))
         self.enc_offset, self.shift = frames(self.act["encoder_bias"], self.act["bias_convention"])
+        self.frames = commands.Frames(self.model.lower, self.model.upper, self.shift, self.enc_offset, self.act["kp"],
+                                      lambda q: self.model.gravity(q, s.gravity))
         self.q0 = commands.initial_pose(s, names, self.model.lower, self.model.upper)
         self.start_overlaps = self.model.allow_start_overlaps(self.q0 + self.shift)
         self.summary = self.model.summary(self.q0 + self.shift)
@@ -62,8 +81,7 @@ class DryRun:
                  f"{self.act['effort_limit'].max():g} N m, delay {self.act['delay_steps']} steps")
         for note in self.act.get("notes", []):
             self.log(f"[4 actuator] note: {note}")
-        self.log(f"[5 start] {s.initial.joints if isinstance(s.initial.joints, str) else 'set'} pose, "
-                 f"{s.initial.start}" + (f" {s.initial.ramp:g} s" if s.initial.start == "ramp" else ""))
+        self.log(f"[5 start] {describe_start(s.initial)}")
         self.specs = list(s.commands)
         if with_controls:
             centre = self._centre()
@@ -72,13 +90,16 @@ class DryRun:
                 names, self.model.lower, self.model.upper, np.array([j.placeholder for j in self.model.joints]),
                 self.act["effort_limit"], inertia + self.act["armature"], self.act["damping"], centre,
                 self.act["kp"], speed_limit=per_joint(s.checks.max_speed, names) if s.checks.max_speed is not None else None)
-        self.cmds = [commands.build(c, s, names, self.q0) for c in self.specs]
+        self.cmds = [commands.build(c, s, names, self.frames) for c in self.specs]
+        for c in self.cmds:
+            if c.spec.get("initial"):
+                self.log(f"[5 start] {c.name}: {describe_start(c.initial)}")
         self.log(f"[2 commands] {len(self.cmds)}: " + ", ".join(f"{c.name} ({c.t[-1] + s.dt:.2f} s)" for c in self.cmds))
 
     def _centre(self) -> np.ndarray:
         """A pose that passes every check: the first command's mean target, else the start pose."""
         if self.spec.commands:
-            c = commands.build(self.spec.commands[0], self.spec, self.model.names, self.q0)
+            c = commands.build(self.spec.commands[0], self.spec, self.model.names, self.frames)
             return c.targets[c.n_pre:].mean(0)
         return self.q0
 
@@ -129,7 +150,7 @@ class DryRun:
             ref_cmd = ref_sim = body = None
             if r.targets_key:  # its commands replayed: the torque-limit time and peak speeds the real test had
                 spec = CommandSpec(name="reference", kind="replay", file=r.file, key=r.targets_key, time_key=r.time_key)
-                ref_cmd = commands.build(spec, s, self.model.names, self.q0)
+                ref_cmd = commands.build(spec, s, self.model.names, self.frames)
                 ref_sim = {k: v for k, v in client.request(self._message(ref_cmd), timeout=1800).items() if k != "ok"}
                 n = ref_cmd.n_pre
                 body = {k: v[n:] for k, v in ref_sim.items()

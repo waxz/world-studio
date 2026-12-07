@@ -19,6 +19,8 @@ studio dryrun examples/dryrun/anymal_d_pace.yaml -o out/anymal       # 7 command
 studio dryrun examples/dryrun/anymal_d_pace_real.yaml -o out/real    # with the real recording as the reference
 studio dryrun SPEC --only chirp_gentle --cdn                          # one command; a 2 MB report instead of 10 MB
 studio dryrun SPEC --simulator isaac                                  # in Isaac Sim (PhysX) instead of MuJoCo
+studio curve preview SPEC -o curves.html                              # the commands as the simulator gets them
+studio curve fit rec.npz --key des_dof_pos -o cmd.yaml --html fit.html   # a recording's targets as a wave command
 ```
 
 The code is in `studio/dryrun/` (one module per step). The simulator side is `studio/workers/dryrun_mujoco.py`, run
@@ -30,10 +32,10 @@ through the worker's `dryrun` op. That keeps the studio free of simulator import
 | step | module | what it does |
 |---|---|---|
 | 1. the model | `model.py` | Prepares the URDF (xacro, `package://`) and loads it with Pinocchio and Coal. Reports: <ul><li>total mass (every link; `computeTotalMass` leaves out a fixed root);</li><li>joints, limits (a placeholder limit, wider than ±6.2 rad, is flagged and not treated as a stop), effort and speed;</li><li>gravity torque and inertia at the start pose;</li><li>collision pairs (pairs on one body or joined by one joint are skipped, and so are pairs that already overlap at the start).</li></ul> |
-| 2. the commands | `commands.py` | Joint targets at every step. Kinds: `chirp`, PACE's `pace_chirp`, `sine`, `hold`, `step`, `replay` of a recording (.npz, .npy, .csv, .json, .pt). Positive controls are made from the model (below). |
+| 2. the commands | `commands.py`, `waves.py` | Joint targets at every step. Kinds: `wave` (one shape built from segments, each joint with its own centre, amplitude and sign; below), `chirp`, PACE's `pace_chirp`, `sine`, `hold`, `step`, `replay` of a recording (.npz, .npy, .csv, .json, .pt). Positive controls are made from the model (below). `studio curve` fits and previews commands (`curve.py`). |
 | 3. a check on the model | `precheck.py` | Follows the targets as if the joints tracked them exactly, with no simulator. Checks: <ul><li>beyond a limit;</li><li>faster than the speed limit;</li><li>the torque the motion needs (RNEA + armature·ddq + damping·dq + friction) against the motor's torque-speed line;</li><li>clearance between the robot's own shapes (Coal).</li></ul> |
 | 4. the actuator | `actuator.py` | Two kinds (below): `pd_dc_motor`, PACE's PaceDCMotor in numpy, shared by the worker and the studio: <ul><li>PD on the encoder angle (with an encoder bias);</li><li>Isaac Lab's DCMotor torque-speed clip, capped at the effort limit;</li><li>a torque delay;</li></ul> or `implicit`, Isaac Lab's ImplicitActuator, a PD inside the simulator's solver. The simulator applies armature, viscous damping and Coulomb friction per joint (MuJoCo `dof_armature`, `dof_damping`, `dof_frictionloss`; PhysX joint armature and friction properties). `from_file` reads a PACE model file. |
-| 5. the start | `commands.py` | Start pose: all zero, the URDF's zero, or set per joint. Then a cosine ramp to the first target (or a jump, or placed there directly), and a still hold. These steps have negative times; the command starts at 0. |
+| 5. the start | `commands.py` | The pose each joint is held at before the command (below): the command's first target, all zero, the URDF's zero, set per joint, or a row of a recording. The simulation is placed there, or moved there from another pose; then a still hold, with the targets at the pose or holding it against gravity. These steps have negative times; the command starts at 0 with its own first target, which can differ from the pose. Each command can set its own start. |
 | 6. simulate and analyse | `run.py`, `analyze.py`, `workers/dryrun_mujoco.py` | <ul><li>Each command runs in a model of its own (the robot alone, fixed base at `base_height`, no ground by default).</li><li>Recording follows PACE's `data_collection.py`: sample k is the state before step k, when target k is sent.</li><li>Then the checks run, and a cross-check: Pinocchio's inverse dynamics on the simulated motion against the torques the simulator applied.</li></ul> |
 | 7. the report | `report.py` | One HTML file (plotly inlined, so it opens offline). It has: <ul><li>the commands with what step 3 and step 6 found and the verdict;</li><li>the robot, actuator and start tables;</li><li>per-joint charts (angle, angle error, speed, torque, residual) with each finding marked;</li><li>the closest approach of the robot's shapes and the self-contact force over time.</li></ul> |
 
@@ -68,6 +70,97 @@ report. For example, a joint stalled at its stop has also been commanded beyond 
 
 Self-collision and range controls depend on the robot's shape and on a recording, so they are written in the spec
 (see the ANYmal examples).
+
+## The start (step 5)
+
+PACE's real recording does not start at its first target. ANYmal hangs still at angles 6-7° (HAA) and 1.5-3.5° (HFE)
+away from it, and the first command is a step. `initial` (for the spec, or `initial:` on one command) says where each
+joint is before the command and how it gets there:
+
+| key | values |
+|---|---|
+| `pose` | `first_target` (default): the command's own first target. `zero`, `urdf`, `{name or pattern: rad}`, or `{file, key, row}`: a row of a recording, e.g. `{file: real.npz, key: real_dof_pos, row: 0}` for the real robot's first angles. In the recorded frame (what the encoder reports). |
+| `start` | `placed`: the simulation starts at the pose, at rest. `ramp`: a cosine move there from `from` over `ramp` s. `jump`: the targets step to the pose at once, from `from`. |
+| `from` | where the simulation starts for `ramp` and `jump` (default `zero`). The old key `joints` means `from`. |
+| `hold` | s still at the pose before the command (1.0). |
+| `hold_target` | `pose`: the targets are the pose, and gravity sags the joints from it (by gravity torque / kp: ANYmal's HAA about 5°). `settle`: the targets carry the pose's weight (pose + gravity torque / kp, from Pinocchio), so the joints stay at the pose, like a robot that has been standing still there. |
+
+The PACE spec starts its two PACE commands as the real robot did:
+
+```yaml
+initial: &real_start
+  pose: {file: ~/data/pace/fit_data/commands.npz, key: real_dof_pos, row: 0}
+  start: placed
+  hold: 1.0
+  hold_target: settle
+```
+
+The simulated angles at t = 0 are then the real ones: 0.00° off in MuJoCo and 0.015° in Isaac Sim. Before, with a ramp
+from zero to the first target, they were up to 2.07° off. Over the whole command the difference from the real robot
+stays 1.07° RMS: what is left is the model, not the start.
+
+## Wave commands and `studio curve`
+
+A `wave` command is one normalized shape w(t) that every joint follows with its own centre, amplitude and sign:
+target = centre + sign · amplitude · w. The shape is built from segments (`studio/dryrun/waves.py`):
+
+```yaml
+- name: my_sweep
+  kind: wave
+  shape:
+    start: 0.0                                  # w at t = 0
+    segments:
+      - {ramp: 2.0, to: 1.0}                    # s; straight to the crest (ease: cosine for a smooth one)
+      - {hold: 0.5}
+      - {step: -1.0}                            # jump, no time
+      - {sine: 4.0, frequency: 2.0}
+      - {chirp: 10.0, f0: 0.1, f1: 2.0}         # law: linear (default) or exponential
+      - {sweep: [[0, 0.5], [3.0, 1.0], [5.0, 2.0]]}   # (s, Hz), the frequency piecewise linear between points
+  centre: {"*_HAA": 0.0, "?F_HFE": 0.3}
+  amplitude: {"*_HAA": 0.2, "*_HFE": 0.4}
+  sign: [1, 1, 1, -1, ...]                      # -1: the joint runs the wave the other way
+```
+
+An oscillating segment carries on from where the curve is (`phase: auto`): from the phase of the oscillation before it,
+or from the current value in the direction the curve was moving. A ramp to the crest followed by a sine has no jump.
+`amplitude` and `centre` on a segment scale it within w.
+
+`studio curve fit FILE --key KEY` finds such a command in a recording:
+
+1. per joint, the centre and amplitude of its targets;
+2. the sign, and a check that all joints share one shape (within `--tolerance`, 0.1 % of the amplitude; otherwise
+   replay the recording);
+3. the shape: a ramp to the first crest if the curve goes there straight, then a sweep whose frequency points
+   (`--knots-per-cycle`, 2) are fitted by least squares to the phase at every crest and zero crossing, and a sine where
+   the frequency stays within 1 %, fitted with one frequency so that its phase does not drift.
+
+It prints the error per joint, writes the command as YAML (`-o`) and a chart (`--html`).
+
+`studio curve preview SPEC` draws every command as the simulator gets it: the way to the start, the hold, the command,
+with the joint limits and the reference recording's targets and angles. `--export DIR` writes each command's targets
+as npz and csv. Neither needs a simulator.
+
+### PACE's real command
+
+`data_collection.py` in PACE sends `(sin(phase) + bias) · direction · scale`, a linear chirp from 0.1 to 10 Hz over
+20 s, and places the robot at the first target in simulation. The real ANYmal recording (16.7 s) is different:
+
+| | front legs | hind legs |
+|---|---|---|
+| HAA: centre, amplitude | 0, 0.2 rad | 0, 0.2 rad |
+| HFE | +0.3, 0.4 rad | -0.3, 0.4 rad |
+| KFE | -1.0, 0.5 rad | +1.0, 0.5 rad |
+
+- One shape for all 12 joints (within 2 × 10⁻⁷ of their amplitude), with the script's signs `[1, 1, 1, -1, 1, 1, 1, -1, -1,
+  -1, -1, -1]`: left and right HAA mirrored, front and hind HFE and KFE opposite.
+- The shape: a straight ramp from 0.043 to the crest in 2.27 s, waves whose frequency rises unevenly from 0.46 Hz to
+  2 Hz by 12 s, then 2 Hz to the end. It is not the script's chirp (correlation 0.01).
+- `studio curve fit` reproduces the targets within 0.21° RMS (mean of the joints). The worst, 2.4°, is in the last
+  80 ms, where the recording slows down before it ends. Simulated from the fitted curve, the joints follow the replay's
+  motion within 0.02° RMS.
+
+The PACE spec runs both: `real_commands` (the recording replayed) and `pace_real_curve` (the fitted wave),
+each with `compare_reference: true` or as a replay of the reference, so the report draws the real angles beside them.
 
 ## The actuator kinds
 
@@ -130,7 +223,7 @@ actuator:
   velocity_limit: 8.5                  # its no-load speed (default: the URDF's velocity)
   armature: {"*": 0.05, "*_KFE": 0.06} # per joint: a number, a list in joint order, or {name or pattern: value}
   from_file: pace_authors.json         # or: armature, damping, friction, encoder_bias, delay_steps, kp, kd from a PACE fit
-initial: {joints: zero, start: ramp, ramp: 2.0, hold: 1.0}
+initial: {pose: first_target, start: ramp, from: zero, ramp: 2.0, hold: 1.0, hold_target: pose}   # or per command
 reference: {file: real.npz, key: real_dof_pos, targets_key: real_des_dof_pos, time_key: null}   # optional
 checks: {stop_margin: 0.01, contact_force: 1.0, clearance_warn: 0.02, max_speed: null}
 controls: true
@@ -143,7 +236,8 @@ Relative paths are relative to the spec file.
 ## Checked against PACE and Isaac Lab
 
 The real PACE commands (ANYmal D in the air, 16.7 s, from the PACE dataset, ETH Zurich, CC BY 4.0) were replayed
-with the PACE authors' fitted joint parameters. Four runs were compared:
+with the PACE authors' fitted joint parameters, starting like the Isaac Lab dry-run: a move from all zero to the first
+target (the real start, above, changes the result by less than 0.01° RMS). Four runs were compared:
 
 - the studio dry-run with ANYbotics' URDF, in MuJoCo and in Isaac Sim 6.2;
 - the Isaac Lab dry-run in robot_world's `pace_safety`, using PACE's own environment and Isaac's ANYmal D asset;
@@ -168,9 +262,11 @@ and Pinocchio's inverse dynamics on the same motion agree to about 1e-13 N·m, w
 - **The residual.** With the semi-implicit Euler step, the identity RNEA(q, dq, ddq) + armature·ddq = τ − damping·dq′ +
   friction + stop holds exactly when both read the same masses, inertias and axes. A non-zero residual means the
   simulator's model is not the URDF's.
-- **The checks.** With the recording as the reference, all 9 commands of `anymal_d_pace_real.yaml` came out as
-  expected, in MuJoCo and in Isaac Sim, with either actuator kind. The 4 hand-written commands are the replay, a self-collision, a range and a speed command; the other 5 are
-  the generated controls. Without the reference, all 7 of `anymal_d_pace.yaml` did.
+- **The checks.** With the recording as the reference, all 10 commands of `anymal_d_pace_real.yaml` came out as
+  expected in MuJoCo. The 5 hand-written commands are the replay, the fitted PACE curve, a self-collision, a range
+  and a speed command; the other 5 are the generated controls. In Isaac Sim, all 9 did before the fitted curve and the
+  real start were added (with either actuator kind), and both PACE commands with the real start pass. Without the
+  reference, all 7 of `anymal_d_pace.yaml` did.
 
 Differences from the Isaac Lab dry-run that matter for safety:
 

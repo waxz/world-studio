@@ -1,12 +1,14 @@
-"""Step 2 and step 5, the commands and the start: joint targets at every time step, and the way from the start pose to
-the first target.
+"""Step 2 and step 5, the commands and the start: joint targets at every time step, and the way to the pose each
+joint is held at before the command.
 
-    q0 = initial_pose(spec, model)                       # step 5
-    cmd = build(spec.commands[0], spec, model, q0)       # Command: t, targets, kind of each step
-    controls(spec, model, centre)                        # commands that must trip one check each (positive controls)
+    fr = Frames(lower, upper, shift, enc_offset, kp, gravity)   # what step 5 needs from the model and actuator
+    cmd = build(spec.commands[0], spec, names, fr)              # Command: t, targets, start, pose
+    controls(spec, model, centre)                               # commands that must trip one check each
 
 Targets are joint angles in the encoder's frame (what a controller sends), shape (steps, joints), one row per time
-step dt. Time 0 is the start of the command; the way to it (ramp or hold) has negative times.
+step dt. Time 0 is the start of the command; the way to the pose and the hold there have negative times, as PACE's
+data_collection.py records from the first command step. The pose (InitialSpec) can differ from the command's first
+target: the command then starts with a step.
 """
 
 from __future__ import annotations
@@ -16,7 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun.spec import CommandSpec, DryRunSpec, per_joint
+from studio.dryrun import waves
+from studio.dryrun.spec import CommandSpec, DryRunSpec, InitialSpec, PoseFile, per_joint
 
 # PACE's data_collection.py (ANYmal, 12 joints in PACE's order): (sin(phase) + bias) * direction * scale
 PACE_SCRIPT = dict(f0=0.1, f1=10.0, duration=20.0, bias=[0.0, 0.4, 0.8] * 4, scale=[0.25, 0.5, -2.0] * 4,
@@ -33,23 +36,59 @@ class Command:
     expect: list[str] | None = None
     note: str = ""
     spec: dict = field(default_factory=dict)
+    pose: np.ndarray | None = None  # the angles held before the command (recorded frame)
+    initial: InitialSpec | None = None  # the start settings used (the spec's, with the command's own over them)
 
     @property
     def n_pre(self) -> int:
         return int(np.sum(self.t < 0))
 
 
-def initial_pose(spec: DryRunSpec, names: list[str], lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
-    """Step 5: the pose the robot starts in: all zero, the URDF's own zero clipped into the limits, or set per joint."""
-    j = spec.initial.joints
-    if j == "zero":
-        return np.zeros(len(names))
-    if j == "urdf":
-        return np.clip(np.zeros(len(names)), lower, upper)
-    unknown = [k for k in j if k not in names and not any(c in k for c in "*?[")]
+@dataclass
+class Frames:
+    """What step 5 needs: joint limits, the frames (recorded angle = q - shift, encoder angle = q + enc_offset, q the
+    simulated angle), kp, and gravity(q): the torques that hold the simulated pose q (for hold_target: settle)."""
+    lower: np.ndarray
+    upper: np.ndarray
+    shift: np.ndarray | float = 0.0
+    enc_offset: np.ndarray | float = 0.0
+    kp: np.ndarray | float = 1.0
+    gravity: object = None
+
+    def target(self, recorded: np.ndarray) -> np.ndarray:
+        """The target that puts a joint at this recorded angle, without load."""
+        return recorded + self.shift + self.enc_offset
+
+    def recorded(self, target: np.ndarray) -> np.ndarray:
+        return target - self.shift - self.enc_offset
+
+
+def pose(p, spec: DryRunSpec, names: list[str], lower: np.ndarray, upper: np.ndarray, what: str = "pose") -> np.ndarray:
+    """A pose (recorded frame): zero, the URDF's zero clipped into the limits, set per joint, or a row of a file."""
+    if isinstance(p, str):
+        if p == "zero":
+            return np.zeros(len(names))
+        if p == "urdf":
+            return np.clip(np.zeros(len(names)), lower, upper)
+        raise ValueError(f"initial.{what}: {p!r} is not a pose here")
+    if isinstance(p, PoseFile):
+        x = _load_targets(spec.path(p.file), p.key, None, names, p.joint_names)[1]
+        if not -len(x) <= p.row < len(x):
+            raise IndexError(f"initial.{what}: {p.file} has {len(x)} rows, not row {p.row}")
+        return x[p.row].astype(float)
+    unknown = [k for k in p if k != "*" and k not in names and not any(c in k for c in "*?[")]
     if unknown:
-        raise KeyError(f"initial.joints: no joint {', '.join(unknown)}")
-    return per_joint(j, names)
+        raise KeyError(f"initial.{what}: no joint {', '.join(unknown)}")
+    return per_joint(p, names)
+
+
+def initial_pose(spec: DryRunSpec, names: list[str], lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
+    """Where the simulation starts by default (the spec's start settings, before any command's own): the pose if it is
+    placed there and given, else `from`."""
+    ini = spec.initial
+    if ini.start == "placed" and ini.pose != "first_target":
+        return pose(ini.pose, spec, names, lower, upper)
+    return pose(ini.from_, spec, names, lower, upper, "from")
 
 
 def _f(c: CommandSpec, key: str, default=None):
@@ -118,6 +157,12 @@ def _body(c: CommandSpec, spec: DryRunSpec, names: list[str]) -> tuple[np.ndarra
                 raise ValueError(f"command '{c.name}': the file's time step {step * 1e3:.3f} ms is not dt "
                                  f"{dt * 1e3:.3f} ms; resampling is not done")
         return np.arange(len(x)) * dt if t is None else t - t[0], x, np.full(len(x), np.nan)
+    if c.kind == "wave":
+        sh = waves.build(_f(c, "shape"), dt)
+        centre = per_joint(_f(c, "centre", 0.0), names)
+        amplitude = per_joint(_f(c, "amplitude", 1.0), names)
+        sign = per_joint((c.model_extra or {}).get("sign", 1.0), names)
+        return sh.t, centre + (sign * amplitude) * sh.w[:, None], sh.freq
     duration = float(_f(c, "duration"))
     if c.kind == "pace_chirp":
         p = {**PACE_SCRIPT, **{k: v for k, v in (c.model_extra or {}).items() if k in PACE_SCRIPT}}
@@ -148,25 +193,39 @@ def _body(c: CommandSpec, spec: DryRunSpec, names: list[str]) -> tuple[np.ndarra
     raise ValueError(f"unknown command kind {c.kind!r}")
 
 
-def build(c: CommandSpec, spec: DryRunSpec, names: list[str], q0: np.ndarray) -> Command:
-    """The command with the way to its first target in front (negative times), from q0."""
+def build(c: CommandSpec, spec: DryRunSpec, names: list[str], fr: Frames) -> Command:
+    """The command with the way to the start pose and the hold there in front (negative times)."""
     t, x, freq = _body(c, spec, names)
     if x.shape[1] != len(names):
         raise ValueError(f"command '{c.name}': {x.shape[1]} joints, the spec has {len(names)}")
-    dt, ini = spec.dt, spec.initial
+    dt = spec.dt
+    ini = spec.initial.merged(c.initial)
+    if ini.pose == "first_target":
+        held = fr.recorded(x[0])
+        hold_target = x[0].copy()
+    else:
+        held = pose(ini.pose, spec, names, fr.lower, fr.upper)
+        hold_target = fr.target(held)
+    if ini.hold_target == "settle":  # the PD's offset that carries the pose's weight: still at the pose
+        if fr.gravity is None:
+            raise ValueError(f"command '{c.name}': hold_target settle needs the model's gravity")
+        hold_target = hold_target + np.asarray(fr.gravity(held + fr.shift), float) / fr.kp
     n_hold = int(round(ini.hold / dt))
-    start = q0.copy()
-    if ini.start == "ramp":  # a cosine move to the first target, then still
-        n_move = int(round(ini.ramp / dt))
-        w = 0.5 - 0.5 * np.cos(np.pi * np.arange(n_move) / max(1, n_move))
-        pre = np.vstack([q0 + w[:, None] * (x[0] - q0), np.repeat(x[:1], n_hold, 0)])
-    else:  # jump: the first target at once (a step from q0); placed: the robot starts at the first target
-        pre = np.repeat(x[:1], n_hold, 0)
-        if ini.start == "placed":
-            start = x[0].copy()
+    if ini.start == "placed":  # the simulation starts at the pose, at rest
+        start = held.copy()
+        pre = np.repeat(hold_target[None], n_hold, 0)
+    else:
+        start = pose(ini.from_, spec, names, fr.lower, fr.upper, "from")
+        if ini.start == "ramp":  # a cosine move to the pose, then still
+            n_move = int(round(ini.ramp / dt))
+            w = 0.5 - 0.5 * np.cos(np.pi * np.arange(n_move) / max(1, n_move))
+            a = fr.target(start)
+            pre = np.vstack([a + w[:, None] * (hold_target - a), np.repeat(hold_target[None], n_hold, 0)])
+        else:  # jump: the targets step to the pose at once
+            pre = np.repeat(hold_target[None], n_hold, 0)
     t = np.concatenate([(np.arange(len(pre)) - len(pre)) * dt, t])
-    return Command(c.name, t, np.vstack([pre, x]), start, np.concatenate([np.full(len(pre), np.nan), freq]),
-                   c.expect, c.note, c.model_dump())
+    return Command(c.name, t, np.vstack([pre, x]) if len(pre) else x, start,
+                   np.concatenate([np.full(len(pre), np.nan), freq]), c.expect, c.note, c.model_dump(), held, ini)
 
 
 # ---- positive controls -------------------------------------------------------------------------------------------

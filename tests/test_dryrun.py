@@ -87,20 +87,116 @@ def test_model(arm):
     assert m.pair_names() and all({a.split("_")[0], b.split("_")[0]} == {"base", "l2"} for a, b in m.pair_names())
 
 
+def _frames(m, **kw):
+    return commands.Frames(m.lower, m.upper, gravity=lambda q: m.gravity(q), **kw)
+
+
 def test_commands_and_start(arm):
     m = RobotModel.load(arm)
+    # `joints` is the old name of `from`
     spec = DryRunSpec(robot={"urdf": str(arm)}, initial={"joints": {"j1": 0.2}, "start": "ramp", "ramp": 1.0, "hold": 0.5})
+    assert spec.initial.from_ == {"j1": 0.2} and spec.initial.pose == "first_target"
     q0 = commands.initial_pose(spec, m.names, m.lower, m.upper)
     assert q0.tolist() == [0.2, 0.0]
     c = commands.build(CommandSpec(name="c", kind="chirp", f0=1, f1=3, duration=2.0, offset=0.1, amplitude={"j2": 0.3}),
-                       spec, m.names, q0)
+                       spec, m.names, _frames(m))
     assert c.n_pre == 600 and len(c.t) == 600 + 800
     assert c.t[0] == pytest.approx(-1.5) and c.t[c.n_pre] == 0.0
     assert np.allclose(c.targets[0], q0) and np.allclose(c.targets[c.n_pre:, 0], 0.1)
     assert np.abs(c.targets[c.n_pre:, 1] - 0.1).max() == pytest.approx(0.3, abs=1e-3)
     p = commands.build(CommandSpec(name="p", kind="pace_chirp", duration=1.0, bias=[0, 0.5], scale=[1, 2],
-                                   directions=[1, -1]), spec, m.names, q0)
+                                   directions=[1, -1]), spec, m.names, _frames(m))
     assert np.allclose(p.targets[p.n_pre:, 1], -(np.sin(2 * np.pi * (0.1 * p.t[p.n_pre:] + 4.95 * p.t[p.n_pre:] ** 2)) + 0.5) * 2)
+
+
+def test_start_pose_apart_from_the_first_target(arm, tmp_path):
+    """The joints are held at a pose of their own (here a recording's first row), and the command then starts at its
+    own first target: a step at t = 0, as in PACE's real recording. settle: the hold targets carry the pose's weight."""
+    m = RobotModel.load(arm)
+    np.savez(tmp_path / "rec.npz", dof_pos=np.array([[0.3, -0.2], [0.31, -0.2]]), joints=np.array(["j1", "j2"]))
+    spec = DryRunSpec(robot={"urdf": str(arm)}, dt=0.01, initial={
+        "pose": {"file": str(tmp_path / "rec.npz"), "key": "dof_pos", "row": 0}, "start": "placed", "hold": 0.5})
+    hold = CommandSpec(name="h", kind="hold", duration=1.0, offset=0.0)
+    c = commands.build(hold, spec, m.names, _frames(m, kp=100.0))
+    assert c.start.tolist() == [0.3, -0.2] and c.pose.tolist() == [0.3, -0.2] and c.n_pre == 50
+    assert np.allclose(c.targets[:50], [0.3, -0.2]) and np.allclose(c.targets[50:], 0.0)  # the step at t = 0
+    settled = commands.build(CommandSpec(**{**hold.model_dump(), "initial": {"hold_target": "settle"}}), spec, m.names,
+                             _frames(m, kp=100.0))
+    g = m.gravity(np.array([0.3, -0.2]))
+    assert np.allclose(settled.targets[0], np.array([0.3, -0.2]) + g / 100.0) and abs(g[0]) > 1.0
+    # a command's own start over the spec's: a ramp from zero to a pose given per joint
+    own = commands.build(CommandSpec(name="o", kind="hold", duration=1.0, offset=0.0,
+                                     initial={"pose": {"j1": 0.5}, "start": "ramp", "from": "zero", "ramp": 0.2,
+                                              "hold": 0.1}), spec, m.names, _frames(m))
+    assert own.start.tolist() == [0.0, 0.0] and own.n_pre == 30
+    assert np.allclose(own.targets[0], 0.0) and np.allclose(own.targets[20:30], [0.5, 0.0])
+    # the encoder bias: a pose in the recorded frame gets the target that puts the joint there
+    fr = _frames(m, shift=np.array([0.05, 0.0]), enc_offset=np.array([-0.05, 0.0]))
+    assert np.allclose(commands.build(hold, spec, m.names, fr).targets[0], [0.3, -0.2])
+    fr = _frames(m, shift=np.zeros(2), enc_offset=np.array([0.05, 0.0]))
+    assert np.allclose(commands.build(hold, spec, m.names, fr).targets[0], [0.35, -0.2])
+
+
+def test_wave_shapes():
+    """A ramp to the crest, then oscillations that carry on without a jump; sweep and chirp phases; a step."""
+    from studio.dryrun import waves
+
+    dt = 0.001
+    sh = waves.build({"start": 0.2, "segments": [{"ramp": 1.0, "to": 1.0}, {"sine": 2.0, "frequency": 1.0},
+                                                {"hold": 0.5}, {"step": -1.0}, {"chirp": 1.0, "f0": 1.0, "f1": 3.0}]}, dt)
+    t, w = sh.t, sh.w
+    assert len(t) == 4500 and w[0] == pytest.approx(0.2) and w[500] == pytest.approx(0.6)
+    k = int(1.0 / dt)
+    assert w[k] == pytest.approx(1.0) and w[k + 250] == pytest.approx(0.0, abs=1e-9)  # the sine starts at its crest
+    assert w[k + 500] == pytest.approx(-1.0) and sh.freq[k] == 1.0 and np.isnan(sh.freq[0])
+    assert np.allclose(w[3000:3500], 1.0)  # the hold keeps where the sine ended: two cycles from its crest
+    tau = t[3500:] - 3.5
+    assert np.allclose(w[3500:], np.sin(-np.pi / 2 + 2 * np.pi * (tau + tau ** 2)))  # from the step's -1, falling
+    jumps = np.abs(np.diff(w))
+    assert jumps[3499] == pytest.approx(2.0) and np.delete(jumps, 3499).max() < 2 * np.pi * 3 * dt  # only the step
+    sw = waves.build({"segments": [{"sweep": [[0, 1.0], [2.0, 3.0]]}]}, dt)
+    li = waves.build({"segments": [{"chirp": 2.0, "f0": 1.0, "f1": 3.0}]}, dt)
+    assert np.allclose(sw.w, li.w) and np.allclose(sw.freq, li.freq)
+    ex = waves.build({"segments": [{"chirp": 2.0, "f0": 1.0, "f1": 4.0, "law": "exponential"}]}, dt)
+    assert ex.freq[1000] == pytest.approx(2.0, rel=1e-3)
+    with pytest.raises(ValueError, match="exactly one"):
+        waves.build({"segments": [{"sine": 1.0, "ramp": 1.0}]}, dt)
+
+
+def test_wave_command_and_fit(arm, tmp_path):
+    """A wave command maps one shape to every joint (centre + sign amplitude w); `studio curve fit` finds the centre,
+    amplitude, sign and a shape that reproduces the targets, and refuses joints that do not share one shape."""
+    from studio.cli import main
+    from studio.dryrun import curve
+
+    m = RobotModel.load(arm)
+    spec = DryRunSpec(robot={"urdf": str(arm)}, dt=0.0025, initial={"start": "placed", "hold": 0.0})
+    shape = {"start": 0.0, "segments": [{"ramp": 1.5, "to": 1.0}, {"sweep": [[0, 0.3], [3.0, 1.2], [5.0, 2.0]]},
+                                        {"sine": 3.0, "frequency": 2.0}]}
+    c = commands.build(CommandSpec(name="w", kind="wave", shape=shape, centre={"j1": 0.3, "j2": -1.0},
+                                   amplitude={"j1": 0.2, "j2": 0.5}, sign=[1, -1]), spec, m.names, _frames(m))
+    x = c.targets
+    assert c.n_pre == 0 and len(x) == int(9.5 / 0.0025)
+    assert x[:, 0].max() == pytest.approx(0.5, abs=1e-6) and x[:, 1].min() == pytest.approx(-1.5, abs=1e-6)
+    assert x[600, 0] == pytest.approx(0.5) and x[600, 1] == pytest.approx(-1.5)  # the crest, opposite ways
+    res = curve.fit(x, 0.0025, m.names)
+    cmd = res["command"]
+    assert cmd["centre"] == {"j1": pytest.approx(0.3), "j2": pytest.approx(-1.0)}
+    assert cmd["sign"] == {"j1": 1.0, "j2": -1.0} and cmd["amplitude"]["j2"] == pytest.approx(0.5)
+    assert [next(iter(s)) for s in cmd["shape"]["segments"]] == ["ramp", "sweep", "sine"]
+    assert np.degrees(res["max"]).max() < 0.3 and np.degrees(res["rms"]).max() < 0.05
+    bad = x.copy()
+    bad[:, 1] = np.sin(np.arange(len(x)) * 0.01)
+    with pytest.raises(ValueError, match="do not share one shape"):
+        curve.fit(bad, 0.0025, m.names)
+    # the CLI writes a command the spec takes back
+    np.savez(tmp_path / "rec.npz", des_dof_pos=x, joints=np.array(m.names))
+    out = tmp_path / "cmd.yaml"
+    assert main(["curve", "fit", str(tmp_path / "rec.npz"), "-o", str(out), "--html", str(tmp_path / "f.html")]) == 0
+    import yaml
+
+    again = commands.build(CommandSpec(**yaml.safe_load(out.read_text())[0]), spec, m.names, _frames(m))
+    assert np.degrees(np.abs(again.targets - x)).max() < 0.3 and (tmp_path / "f.html").stat().st_size > 10000
 
 
 # ---- step 6: through the MuJoCo worker ---------------------------------------------------------------------------
