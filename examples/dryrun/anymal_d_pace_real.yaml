@@ -1,5 +1,8 @@
 # The PACE in-air recording replayed in the dry-run, and used as the reference ("beyond what the real robot did"):
-#   studio dryrun examples/dryrun/anymal_d_pace_real.yaml
+#   studio dryrun examples/dryrun/anymal_d_pace_real.yaml                    in the simulator (checks, report)
+#   studio dryrun examples/dryrun/anymal_d_pace_real.yaml --on hardware \
+#       --only real_commands                                                  then on the robot (`hardware` below)
+#   studio dryrun examples/dryrun/anymal_d_pace_real.yaml --compare hardware-anymal_d_pace_real   robot vs simulator
 # Needs the recording as .npz (time step 2.5 ms; keys real_des_dof_pos, real_dof_pos, joints), made from the PACE
 # dataset (ETH Zurich, CC BY 4.0, doi.org/10.3929/ethz-c-000783505), 1_in_air/anymal.
 name: anymal_d_pace_real
@@ -19,6 +22,15 @@ actuator:
 # robot did: at its first measured angles, at rest, held there against gravity; their first target is a few degrees
 # away (HAA 6-7 deg), so they start with a step, as on the robot.
 initial: {pose: first_target, start: ramp, from: zero, ramp: 2.0, hold: 1.0}
+finish: {pose: initial, time: 2.0, hold: 0.5}   # after each command, back to its pose
+safety:                                 # stops the robot at the first trip (in the simulator: would stop)
+  max_tracking_error: 0.8               # the real run lagged up to 0.53 rad
+  max_target_step: 0.25
+hardware:                               # the robot's side: a bridge speaking studio/dryrun/hardware.py's protocol
+  driver: tcp                           # or python (module: hardware/driver_template.py, cls) or emulator
+  host: 192.168.0.10                    # placeholder: your robot's bridge
+  port: 5555
+  damping: 2.0                          # kd when the monitor stops the robot
 reference:
   file: ~/data/pace/fit_data/commands.npz
   key: real_dof_pos
@@ -37,6 +49,8 @@ commands:
       start: placed
       hold: 1.0
       hold_target: settle
+      settle: {position: 0.02, speed: 0.05, time: 0.2, timeout: 3.0}   # then on until still at the pose
+      confirm: true                     # on the robot: Enter to start recording
     expect: []
   # the same targets generated from the shape `studio curve fit` found in them (0.21 deg rms from the recording):
   #   studio curve fit ~/data/pace/fit_data/commands.npz --key real_des_dof_pos --name pace_real_curve

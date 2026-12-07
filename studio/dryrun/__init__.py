@@ -21,6 +21,11 @@ One YAML spec (spec.py) drives seven steps; `studio dryrun SPEC` runs them all a
                   motion against the simulator's torques (a cross-check of the two models)
   7. report.py    one HTML file: tables and plotly charts per joint and command
 
+The run loop (sequence.py: approach, hold, settle, ready, record, finish; safety.py's monitor on every tick) is shared
+by the simulators' workers and the real robot (hardware.py: TCP or Python drivers, calibration, pacing; an emulator
+in studio/workers/robot_emulator.py). `studio dryrun SPEC --on hardware` runs the spec on the robot after a passing
+dry-run; `--compare HWDIR` replays the robot's run in the simulator.
+
 The simulator runs in its worker (its own venv); this package needs numpy, pinocchio (with Coal), pydantic, PyYAML,
 and plotly for the report.
 """

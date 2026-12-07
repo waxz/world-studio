@@ -81,8 +81,9 @@ def _payload(dr) -> dict:
             replays = c.spec.get("kind") == "replay" and dr.spec.reference is not None and \
                 Path(dr.spec.path(c.spec.get("file", ""))) == dr.spec.path(dr.spec.reference.file)
             if ref and ref.get("q") is not None and (replays or c.spec.get("compare_reference")) and \
-                    len(ref["q"]) == n - c.n_pre:
-                real = np.vstack([np.full((c.n_pre, len(model.names)), np.nan), ref["q"]])
+                    len(ref["q"]) == (int(np.sum(o.sim["phase"] == 4)) if o.sim and "phase" in o.sim else n - c.n_pre):
+                real = np.full((n, len(model.names)), np.nan)
+                real[c.n_pre:c.n_pre + len(ref["q"])] = ref["q"]
                 item["real"] = _pack((real + dr.shift)[sl])
         cmds.append(item)
     env = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in (getattr(dr, "env", {}) or {}).items()}
@@ -133,11 +134,45 @@ def _verdict(o) -> str:
     return f'<span class="bad">✖ {html.escape(what)}</span>'
 
 
+def _run_table(dr) -> str:
+    """The run loop per command: time in each phase, what happened, the safety monitor, the timing on the robot."""
+    rows = []
+    hardware = getattr(dr, "on", "simulator") == "hardware"
+    for o in dr.outcomes:
+        if not o.sim or "phase" not in o.sim:
+            continue
+        ph = o.sim["phase"]
+        names = o.sim.get("phases") or ["approach", "hold", "settle", "ready", "record", "finish", "aborted"]
+        spent = ", ".join(f"{n} {np.sum(ph == i) * dr.spec.dt:.2f} s" for i, n in enumerate(names) if np.any(ph == i))
+        ev = "; ".join(html.escape(e["text"]) for e in o.sim.get("events", []) if e.get("text")) or "–"
+        trips = o.sim.get("trips") or []
+        tr = "<br>".join(html.escape(f"{t['phase']} step {t['step']}: {t['text']}") for t in trips[:6]) or "none"
+        if trips and len(trips) > 6:
+            tr += f"<br>… {len(trips) - 6} more"
+        tm = o.sim.get("timing") or {}
+        timing = (f"period {tm['period_mean_ms']:.2f} ms (p99 {tm['period_p99_ms']:.2f}, max {tm['period_max_ms']:.2f}); "
+                  f"{tm['late_ticks']} late ticks" if "period_mean_ms" in tm else "–")
+        track = f"{np.max(tm['tracking_max']):.3f} rad max, {np.max(tm['tracking_rms']):.3f} rms" if "tracking_max" in tm else "–"
+        rows.append([f"<b>{html.escape(o.cmd.name)}</b>", html.escape(o.cmd.mode), spent, ev,
+                     ("<b>stopped</b>: " if o.sim.get("abort") else ("" if hardware else "would stop: ") if trips else "") + tr,
+                     timing, track])
+    if not rows:
+        return ""
+    return "<h3>Run</h3>" + _table(["command", "mode", "phases", "events", "safety monitor", "loop timing",
+                                    "tracking error (record)"], rows, "sum")
+
+
 def write(dr, path: Path, cdn: bool = False) -> Path:
     s, m, a, summ = dr.spec, dr.model, dr.act, dr.summary
     info = next((o.sim["info"] for o in dr.outcomes if o.sim), {})
-    simname = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}[s.simulator]
-    if s.simulator == "isaac":
+    on = getattr(dr, "on", "simulator")
+    simname = "the robot" if on == "hardware" else {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}[s.simulator]
+    if on == "hardware":
+        hw = s.hardware
+        engine = (f"the real robot, driver {hw.driver}" + (f" {hw.host}:{hw.port}" if hw.driver != "python" else f" {hw.module}:{hw.cls}")
+                  + f"; measured torque {'yes' if info.get('measured_torque') else 'no (the PD torque from the commands instead)'}")
+        coll = ""
+    elif s.simulator == "isaac":
         engine = (f"Isaac Sim {info.get('isaacsim', '')}, PhysX TGS, articulation solver iterations "
                   f"{info.get('solver_iterations')}, self-collisions {'on' if info.get('self_collisions') else 'off'}")
         coll = (f"; PhysX: {info.get('filtered_pairs', 0)} link pairs filtered (the pairs skipped above)"
@@ -164,6 +199,7 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
                      _f(float(np.nanmax(res["rms"])), 4) if res else "–"])
     summary = _table(["command", "length", "must find", "step 3: Pinocchio on the targets", "step 6: simulation",
                       "verdict", f"Pinocchio − {simname}, N m rms (worst joint)"], rows, "sum")
+    summary += _run_table(dr)
     # ---- joints: model + actuator + start
     jr = []
     for i, j in enumerate(summ["joints"]):

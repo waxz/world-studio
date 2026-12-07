@@ -73,6 +73,14 @@ shape from ramp, sine, chirp and sweep segments, with a centre, amplitude and si
 preview` charts a spec's commands without a simulator. Replaying the real PACE commands on ANYmal D gives the same angles as the Isaac Lab dry-run (0.02
 degrees RMS in MuJoCo, 0.004 in Isaac Sim) and 1.06 to 1.07 degrees from the real robot; see [docs/dryrun.md](docs/dryrun.md).
 
+Commands can be positions, speeds or torques. Square, triangle and PRBS shapes are available as well as sines and
+chirps. Each step sends a full joint command (q\*, dq\*, τ, kp, kd). Before recording, each command moves from where
+the joints are, at a capped speed, holds until they are still, and waits for the operator's go; it can end with a
+move back. One run loop does this in the simulator and on the real robot, with a safety monitor that damps the robot at
+its first trip. `studio dryrun SPEC --on hardware` runs the spec on the robot (TCP bridge, Python driver, or a MuJoCo
+emulator to rehearse), after a passing dry-run of the same commands. It records the commands, the state, the loop
+timing and anything the robot reports. `--compare` replays the robot's run in the simulator, joint by joint.
+
 ![Dry-run report: the real PACE commands replayed on ANYmal D, target, simulated and real angles](docs/images/dryrun.jpg)
 
 ### Kinematics and the arm's design
@@ -500,7 +508,9 @@ above.
   chute on its own channel; and a 120 m loop of 200 parcels. Measured at 1x: every answer
   applied at the next 4 ms scan, 45-50 % of the cycle budget used.
 - `examples/dryrun`: dry-run specs for ANYmal D (ANYbotics' URDF) with the PACE authors' fitted actuator; one
-  replays the real PACE commands and uses the recording as the reference.
+  replays the real PACE commands and uses the recording as the reference; `anymal_d_shapes.yaml` goes through every
+  shape and mode, the start and finish, and a hardware run on the emulator; `hardware/driver_template.py` is the
+  Python driver to fill in for a robot's SDK.
 - `examples/robots`: the shared robot library they use.
 
 ## Documentation

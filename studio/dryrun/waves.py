@@ -11,6 +11,11 @@ that every joint follows with its own centre, amplitude and sign (target = centr
         - {chirp: 10.0, f0: 0.1, f1: 2.0}          # s; frequency from f0 to f1 (law: linear or exponential)
         - {sweep: [[0, 0.5], [3.0, 1.0], [5.0, 2.0]]}   # (s from the segment's start, Hz): frequency piecewise
                                                    # linear between the points; it lasts until the last point
+        - {triangle: 4.0, frequency: 1.0}          # s; a triangle wave (constant speed up and down)
+        - {square: 4.0, frequency: 0.5, duty: 0.5, rise: 0.05}   # s; between +-1, each edge a ramp of `rise` s
+        - {prbs: 5.0, bit: 0.1, seed: 1, rise: 0.02}   # s; a random +-1 every `bit` s (system identification)
+        - {move: 1.5, to: -0.5, profile: minjerk}  # s; point to point: minjerk, trapezoid (accel: the fraction
+                                                   # of the time spent speeding up, 0.25), cosine or linear
 
 Oscillating segments (sine, chirp, sweep) take `amplitude` (1) and `centre` (0), in w's units, and `phase`: "auto"
 (default) carries on from where the curve is: the phase of the oscillation before it, or else the phase whose sine is
@@ -26,8 +31,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-OSC = ("sine", "chirp", "sweep")
-KINDS = ("ramp", "hold", "step", *OSC)
+OSC = ("sine", "chirp", "sweep", "triangle")
+EDGES = ("square", "prbs")  # between -1 and 1 with ramps of `rise` s
+KINDS = ("ramp", "hold", "step", "move", *OSC, *EDGES)
+
+
+def _tri(theta):
+    """A triangle wave with the sine's phase: +1 at pi/2, -1 at 3 pi/2, straight between."""
+    return 2 / np.pi * np.arcsin(np.sin(theta))
 
 
 @dataclass
@@ -55,10 +66,39 @@ def _profile_phase(times: np.ndarray, freqs: np.ndarray, tau: np.ndarray) -> np.
     return 2 * np.pi * (cum[i] + freqs[i] * s + 0.5 * slope * s ** 2)
 
 
+def profile(u: np.ndarray, kind: str = "linear", accel: float = 0.25) -> np.ndarray:
+    """0 -> 1 as u goes 0 -> 1: linear, cosine, minjerk (10u^3 - 15u^4 + 6u^5: zero speed and acceleration at both
+    ends), trapezoid (constant acceleration for `accel` of the time, cruise, constant deceleration)."""
+    u = np.clip(u, 0.0, 1.0)
+    if kind == "linear":
+        return u
+    if kind == "cosine":
+        return 0.5 - 0.5 * np.cos(np.pi * u)
+    if kind == "minjerk":
+        return u ** 3 * (10 - 15 * u + 6 * u ** 2)
+    if kind == "trapezoid":
+        a = float(np.clip(accel, 1e-6, 0.5))
+        v = 1.0 / (1.0 - a)  # cruise speed so that the area is 1
+        return np.where(u < a, 0.5 * v / a * u ** 2,
+                        np.where(u <= 1 - a, 0.5 * v * a + v * (u - a), 1.0 - 0.5 * v / a * (1 - u) ** 2))
+    raise ValueError(f"unknown profile {kind!r} (linear, cosine, minjerk, trapezoid)")
+
+
+def _slew(x: np.ndarray, start: float, rate: float, dt: float) -> np.ndarray:
+    """x with its change per step limited to rate * dt, from `start` (rate inf: x itself)."""
+    if not np.isfinite(rate):
+        return x
+    out, v, d = np.empty_like(x), start, rate * dt
+    for i, xi in enumerate(x):
+        v += np.clip(xi - v, -d, d)
+        out[i] = v
+    return out
+
+
 def _oscillation(kind: str, seg: dict) -> tuple[float, callable, callable]:
     """(duration, phase(tau) from 0, frequency(tau))."""
-    if kind == "sine":
-        T, f = float(seg["sine"]), float(seg["frequency"])
+    if kind in ("sine", "triangle"):
+        T, f = float(seg[kind]), float(seg["frequency"])
         return T, lambda tau: 2 * np.pi * f * tau, lambda tau: np.full_like(tau, f)
     if kind == "chirp":
         T, f0, f1 = float(seg["chirp"]), float(seg["f0"]), float(seg["f1"])
@@ -109,30 +149,48 @@ def build(shape: dict, dt: float) -> Shape:
         if kind == "hold":
             w[idx] = value
             phase = None
-        elif kind == "ramp":
+        elif kind in ("ramp", "move"):
             to = float(seg["to"])
             u = tau / T if T > 0 else np.ones_like(tau)
-            if seg.get("ease", "linear") == "cosine":
-                u = 0.5 - 0.5 * np.cos(np.pi * u)
-            w[idx] = value + (to - value) * u
+            how = seg.get("ease", "linear") if kind == "ramp" else seg.get("profile", "minjerk")
+            w[idx] = value + (to - value) * profile(u, how, float(seg.get("accel", 0.25)))
             direction = np.sign(to - value) or direction
             value, phase = to, None
+        elif kind in EDGES:
+            amp, centre = float(seg.get("amplitude", 1.0)), float(seg.get("centre", 0.0))
+            if kind == "square":
+                f, duty = float(seg["frequency"]), float(seg.get("duty", 0.5))
+                cyc = (tau * f + float(seg.get("phase", 0.0))) % 1.0
+                raw = np.where(cyc < duty, 1.0, -1.0)
+                freq[idx] = f
+            else:
+                bit = float(seg.get("bit", 0.1))
+                rng = np.random.default_rng(int(seg.get("seed", 0)))
+                bits = rng.choice([-1.0, 1.0], size=int(np.ceil(T / bit)) + 1)
+                raw = bits[np.minimum((tau / bit).astype(int), len(bits) - 1)]
+            rise = float(seg.get("rise", 0.0))
+            rate = 2.0 / rise if rise > 0 else np.inf  # a full swing (-1 to 1) in `rise` s
+            y = _slew(raw, (value - centre) / amp if amp else 0.0, rate, dt)
+            w[idx] = centre + amp * y
+            value = float(w[idx[-1]]) if len(idx) else value
+            direction, phase = (np.sign(w[idx[-1]] - w[idx[-2]]) if len(idx) > 1 else direction), None
         else:
             amp, centre = float(seg.get("amplitude", 1.0)), float(seg.get("centre", 0.0))
+            wave = _tri if kind == "triangle" else np.sin
             p0 = seg.get("phase", "auto")
             if p0 == "auto":
                 if phase is not None:
                     p0 = phase
-                else:  # the phase whose sine is the current value, moving the way the curve moved
+                else:  # the phase whose wave value is the current value, moving the way the curve moved
                     s = float(np.clip((value - centre) / amp, -1.0, 1.0)) if amp else 0.0
-                    p0 = float(np.arcsin(s))
+                    p0 = float(s * np.pi / 2 if kind == "triangle" else np.arcsin(s))
                     if direction < 0:
                         p0 = np.pi - p0
             p0 = float(p0)
-            w[idx] = centre + amp * np.sin(p0 + ph(tau))
+            w[idx] = centre + amp * wave(p0 + ph(tau))
             freq[idx] = fr(tau)
             phase = p0 + float(ph(np.array([T]))[0])
-            value = centre + amp * np.sin(phase)
+            value = centre + amp * float(wave(np.array([phase]))[0])
             direction = np.sign(np.cos(phase)) * np.sign(amp)
         bounds.append((kind, t0, t1))
         t0 = t1

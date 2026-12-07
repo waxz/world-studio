@@ -109,6 +109,8 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
     allowed = env.get("sat", np.zeros(len(names))) + (checks.torque_burst_steps - 0.5) * dt
     vmax = (env["speed"] * env["speed_factor"]) if "speed" in env else speed_limit
     dq = sim["dq"]
+    # the command itself: the record phase where the run loop marks it (not the way there or the finish)
+    in_command = (sim["phase"] == 4) if "phase" in sim else (t >= 0)
     for i, n in enumerate(names):
         if at_stop[:, i].any():
             k = int(np.argmax(at_stop[:, i]))
@@ -129,7 +131,7 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
             add("speed", n, k, f"{n} at {np.nanmax(np.abs(dq[:, i])):.2f} rad/s, above {vmax[i]:.2f}")
         if "lo" in env:  # the command only: the way from the start pose is not part of the test
             out = ((sim["q"][:, i] < env["lo"][i] - env["angle_margin"]) |
-                   (sim["q"][:, i] > env["hi"][i] + env["angle_margin"])) & (t >= 0)
+                   (sim["q"][:, i] > env["hi"][i] + env["angle_margin"])) & in_command
             if out.any():
                 k = int(np.argmax(out))
                 add("range", n, k, f"{n} at {sim['q'][k, i]:+.3f} rad, outside the recorded "

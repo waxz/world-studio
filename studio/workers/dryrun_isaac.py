@@ -51,9 +51,9 @@ def run(msg: dict, convert, state: dict) -> dict:
     names = model["joints"]
     nj = len(names)
     dt = float(model["dt"])
-    targets = np.asarray(msg["targets"], float)
+    plan = msg["plan"]
     enc_offset, shift = frames(act["encoder_bias"], act["bias_convention"])
-    start_sim = np.asarray(msg["start"], float) + shift
+    start_sim = np.asarray(plan["start"], float) + shift
     implicit = act.get("kind") == "implicit"
     entry = convert(Path(model["urdf"]))
 
@@ -162,65 +162,86 @@ def run(msg: dict, convert, state: dict) -> dict:
     masses = np.asarray(av.get_masses())[0]
     link_names = [Path(p).name for p in av.link_paths[0]] if hasattr(av, "link_paths") else []
 
+    from studio.dryrun import sequence
+
     motor = DCMotorPD(act["kp"], act["kd"], act["effort_limit"], act["saturation"], act["velocity_limit"],
                       act["delay_steps"], enc_offset)
-    n = len(targets)
-    rec = {k: np.zeros((n, nj)) for k in ("q_sim", "dq", "tau_pd", "tau_clip", "tau", "friction", "limit", "dq_next",
-                                           "joint_force")}
-    rec["contact"] = np.zeros(n)
     pairs: dict[tuple[str, str], dict] = {}
     decode = PhysicsSchemaTools.intToSdfPath
     sim.get_contact_report()  # drop the reports of the parsing step
-    blew_up = None
-    t = dt
+    gains = {"kp": kp.copy(), "kd": kd.copy()}
+
+    class Backend:  # the run loop's view of the articulation (studio/dryrun/sequence.py)
+        k, t, blew_up, tau = 0, dt, None, np.zeros(nj)
+
+        def state(self):
+            q = np.asarray(av.get_dof_positions(), float)[0, ids]
+            dq = np.asarray(av.get_dof_velocities(), float)[0, ids]
+            return {"q": q - shift, "q_enc": q + enc_offset, "q_sim": q, "dq": dq, "tau": self.tau.copy()}
+
+        def apply(self, c):
+            k = self.k
+            q = np.asarray(av.get_dof_positions(), float)[0, ids]
+            dq = np.asarray(av.get_dof_velocities(), float)[0, ids]
+            ckp, ckd = np.broadcast_to(c["kp"], (nj,)), np.broadcast_to(c["kd"], (nj,))
+            tau_pd, tau_clip, tau = motor(c["q"], q, dq, c["dq"], c["tau"], ckp, ckd)
+            if implicit:  # Isaac Lab's telemetry for an implicit actuator: the PD torque clipped to the effort limit
+                if not (np.array_equal(ckp, gains["kp"]) and np.array_equal(ckd, gains["kd"])):
+                    av.set_dof_stiffnesses(full(ckp), idx)
+                    av.set_dof_dampings(full(ckd), idx)
+                    gains["kp"], gains["kd"] = ckp.copy(), ckd.copy()
+                tau_clip = tau = np.clip(tau_pd, -effort, effort)
+                av.set_dof_position_targets(full(c["q"] - enc_offset), idx)
+                av.set_dof_velocity_targets(full(c["dq"]), idx)
+                av.set_dof_actuation_forces(full(c["tau"]), idx)
+            else:
+                av.set_dof_actuation_forces(full(tau), idx)
+            self.tau = np.asarray(tau, float).copy()
+            self.t += dt
+            physx.update_simulation(dt, self.t)
+            dq_next = np.asarray(av.get_dof_velocities(), float)[0, ids]
+            out = {"tau_pd": tau_pd, "tau_clip": tau_clip, "tau": tau, "dq_next": dq_next,
+                   "friction": np.zeros(nj), "limit": np.zeros(nj), "contact": 0.0,
+                   "joint_force": np.asarray(av.get_dof_projected_joint_forces(), float)[0, ids]}
+            headers, cdata = sim.get_contact_report()
+            step_force: dict[tuple[str, str], float] = {}
+            for h in headers:
+                if not h.num_contact_data:
+                    continue
+                a, b = Path(str(decode(h.actor0))).name, Path(str(decode(h.actor1))).name
+                if a not in bodies or b not in bodies or a == b:  # the ground, or not a link
+                    continue
+                imp = sum(float(np.linalg.norm(cdata[h.contact_data_offset + i].impulse)) for i in range(h.num_contact_data))
+                sep = min(cdata[h.contact_data_offset + i].separation for i in range(h.num_contact_data))
+                key = (min(a, b), max(a, b))
+                step_force[key] = step_force.get(key, 0.0) + imp / dt
+                p = pairs.setdefault(key, {"first": k, "steps": 0, "force": 0.0, "depth": 0.0})
+                p["depth"] = max(p["depth"], float(-sep))
+            for key, f in step_force.items():
+                if f > 0:
+                    pairs[key]["steps"] += 1
+                    pairs[key]["force"] = max(pairs[key]["force"], f)
+                    out["contact"] = max(out["contact"], f)
+            self.k += 1
+            if not (np.all(np.isfinite(q)) and np.all(np.isfinite(dq_next))):
+                self.blew_up = k
+                out["stop"] = True
+            return out
+
+        def damp(self, kd_):
+            z = np.zeros(nj)
+            self.apply({"q": np.asarray(av.get_dof_positions(), float)[0, ids] + enc_offset, "dq": z, "tau": z,
+                        "kp": z, "kd": kd_})
+
+    backend = Backend()
     t0 = time.perf_counter()
-    for k in range(n):
-        q = np.asarray(av.get_dof_positions(), float)[0, ids]
-        dq = np.asarray(av.get_dof_velocities(), float)[0, ids]
-        rec["q_sim"][k], rec["dq"][k] = q, dq
-        tau_pd, tau_clip, tau = motor(targets[k], q, dq)
-        if implicit:  # Isaac Lab's telemetry for an implicit actuator: the PD torque clipped to the effort limit
-            tau_clip = tau = np.clip(tau_pd, -effort, effort)
-            av.set_dof_position_targets(full(targets[k] - enc_offset), idx)
-        else:
-            av.set_dof_actuation_forces(full(tau), idx)
-        rec["tau_pd"][k], rec["tau_clip"][k], rec["tau"][k] = tau_pd, tau_clip, tau
-        t += dt
-        physx.update_simulation(dt, t)
-        dq_next = np.asarray(av.get_dof_velocities(), float)[0, ids]
-        rec["dq_next"][k] = dq_next
-        rec["joint_force"][k] = np.asarray(av.get_dof_projected_joint_forces(), float)[0, ids]
-        headers, cdata = sim.get_contact_report()
-        step_force: dict[tuple[str, str], float] = {}
-        for h in headers:
-            if not h.num_contact_data:
-                continue
-            a, b = Path(str(decode(h.actor0))).name, Path(str(decode(h.actor1))).name
-            if a not in bodies or b not in bodies or a == b:  # the ground, or not a link
-                continue
-            imp = sum(float(np.linalg.norm(cdata[h.contact_data_offset + i].impulse)) for i in range(h.num_contact_data))
-            sep = min(cdata[h.contact_data_offset + i].separation for i in range(h.num_contact_data))
-            key = (min(a, b), max(a, b))
-            step_force[key] = step_force.get(key, 0.0) + imp / dt
-            p = pairs.setdefault(key, {"first": k, "steps": 0, "force": 0.0, "depth": 0.0})
-            p["depth"] = max(p["depth"], float(-sep))
-        for key, f in step_force.items():
-            if f > 0:
-                pairs[key]["steps"] += 1
-                pairs[key]["force"] = max(pairs[key]["force"], f)
-                rec["contact"][k] = max(rec["contact"][k], f)
-        if not (np.all(np.isfinite(q)) and np.all(np.isfinite(dq_next))):
-            blew_up = k
-            for v in rec.values():
-                v[k + 1:] = np.nan
-            break
+    out = sequence.run(backend, plan, log=lambda *a: None)
     wall = time.perf_counter() - t0
-    out = dict(rec)
-    out["q"] = rec["q_sim"] - shift
+    n = backend.k
     out["shift"] = shift
     out["contacts"] = [{"bodies": list(k), **p} for k, p in sorted(pairs.items(), key=lambda x: -x[1]["force"])
                        if p["steps"]]
-    out["blew_up"] = blew_up
+    out["blew_up"] = backend.blew_up
     import importlib.metadata as md
 
     out["info"] = {"simulator": "isaac", "isaacsim": md.version("isaacsim"), "mass": float(masses.sum()),

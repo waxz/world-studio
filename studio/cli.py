@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import os
 import sys
 
@@ -230,11 +231,65 @@ def _serve(args) -> int:
 
 def _dryrun(args) -> int:
     """Try joint commands on a hanging robot in the simulator; write the results and an HTML report."""
-    from studio.dryrun.run import main_run
+    from studio.dryrun.run import main_compare, main_hardware, main_run
 
     cfg, _ = load_config(args.config)
+    if args.compare:
+        return main_compare(args.spec, args.compare, args.out, cfg, simulator=args.simulator)
+    if args.on == "hardware":
+        return main_hardware(args.spec, args.out, cfg, only=args.only, yes=args.yes, force=args.force, after=args.after,
+                             report=not args.no_report, cdn=args.cdn)
     return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
                     cdn=args.cdn, simulator=args.simulator)
+
+
+def _hardware_emulate(args) -> int:
+    from studio.dryrun.run import DryRun, emulator_config, start_emulator
+    from studio.dryrun.spec import load
+
+    cfg, _ = load_config(args.config)
+    spec = load(args.spec)
+    dr = DryRun(spec)
+    dr.prepare(False)
+    extra = {k: v for k, v in (("noise", args.noise), ("latency_steps", args.latency_steps)) if v is not None}
+    p, port = start_emulator(cfg, emulator_config(dr, extra), Path(f"emulator-{spec.name}"), args.port)
+    print(f"emulating {spec.name} on 127.0.0.1:{port}; Ctrl-C to stop")
+    try:
+        p.wait()
+    except KeyboardInterrupt:
+        p.terminate()
+    return 0
+
+
+def _hardware_check(args) -> int:
+    import time as _time
+
+    import numpy as np
+
+    from studio.dryrun import hardware
+    from studio.dryrun.spec import load
+
+    spec = load(args.spec)
+    hw = spec.hardware
+    if hw is None or hw.driver == "emulator":
+        print("the spec's hardware: a tcp or python driver (an emulator: start it with `studio hardware emulate`)")
+        return 2
+    b = hardware.HardwareBackend(hardware.make_driver(hw, Path(spec.folder)), spec.joints, spec.dt, hw.joint_map,
+                                 hw.sign, hw.offset, hw.send_gains, hw.rate)
+    try:
+        print(f"connected: {b.robot_info}")
+        lat = []
+        for _ in range(args.reads):
+            st = b.state()
+            lat.append(st["read_latency"])
+            _time.sleep(spec.dt)
+        for n, q, dq, tau in zip(spec.joints, st["q"], st["dq"], st["tau"]):
+            print(f"  {n:24s} q {q:+.4f} rad  dq {dq:+.3f} rad/s  tau {tau:+.2f} N m")
+        print(f"read latency: median {np.median(lat) * 1e3:.2f} ms, max {np.max(lat) * 1e3:.2f} ms; "
+              f"state age {st['age'] * 1e3:.1f} ms")
+    finally:
+        b.close()
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -298,7 +353,29 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--only", action="append", metavar="NAME", help="run only this command (repeat)")
     y.add_argument("--no-report", action="store_true", help="no HTML report")
     y.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    y.add_argument("--on", choices=["simulator", "hardware"], default="simulator",
+                   help="hardware: the commands on the real robot (the spec's `hardware`), after a passing dry-run")
+    y.add_argument("--after", metavar="DIR", help="with --on hardware: the simulator dry-run's folder "
+                                                  "(default dryrun-<name>-<simulator>)")
+    y.add_argument("--force", action="store_true", help="with --on hardware: without a passing dry-run")
+    y.add_argument("--yes", action="store_true", help="with --on hardware: do not ask before moving the robot")
+    y.add_argument("--compare", metavar="HWDIR", help="replay a hardware run (its folder) in the simulator and "
+                                                      "compare the angles per joint")
     y.set_defaults(func=_dryrun)
+
+    hw = sub.add_parser("hardware", help="the real robot for the dry-run (studio/dryrun/hardware.py)")
+    hs = hw.add_subparsers(dest="hardware_command", required=True)
+    e = hs.add_parser("emulate", help="the spec's robot in MuJoCo in real time, behind the TCP protocol (to rehearse)")
+    e.add_argument("spec")
+    e.add_argument("--port", type=int, default=5555)
+    e.add_argument("--noise", type=float, help="rad, on the angles read")
+    e.add_argument("--latency-steps", type=int, help="commands take effect this many ticks late")
+    e.set_defaults(func=_hardware_emulate)
+    c = hs.add_parser("check", help="connect, read the robot's state a few times, show it in the spec's joints; "
+                                    "sends no command")
+    c.add_argument("spec")
+    c.add_argument("--reads", type=int, default=20)
+    c.set_defaults(func=_hardware_check)
 
     cv = sub.add_parser("curve", help="make and look at joint commands for a dry-run (studio/dryrun/curve.py)")
     cs = cv.add_subparsers(dest="curve_command", required=True)

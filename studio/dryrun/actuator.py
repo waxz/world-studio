@@ -5,7 +5,7 @@ This is PACE's PaceDCMotor (Isaac Lab's DCMotor with an encoder bias and a delay
 actuator; tests/test_dryrun.py checks it against Isaac Lab's own class when Isaac Lab is installed:
 
     q_enc = q + enc_offset                                  the angle the encoder reports
-    tau_pd = kp (q* - q_enc) - kd dq                        "computed" torque
+    tau_pd = kp (q* - q_enc) + kd (dq* - dq) + tau_ff       "computed" torque (dq* = 0, tau_ff = 0: PACE's)
     v = clip(dq, +-v_max (1 + effort/sat))                  where the line meets the effort limit
     tau_max = min(sat (1 - v/v_max), effort)                the DC motor's four-quadrant torque-speed line, capped
     tau_min = max(sat (-1 - v/v_max), -effort)              at the effort limit (sat = inf: a flat +-effort)
@@ -59,9 +59,16 @@ class DCMotorPD:
         lo = np.maximum(sat * (-1.0 - v / self.vmax), -self.effort)
         return np.where(flat, -self.effort, lo), np.where(flat, self.effort, hi)
 
-    def __call__(self, target: np.ndarray, q: np.ndarray, dq: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """(tau_pd, tau_clip, tau): before the limits, after them, after the delay."""
-        tau_pd = self.kp * (target - (q + self.enc_offset)) - self.kd * dq
+    def __call__(self, target: np.ndarray, q: np.ndarray, dq: np.ndarray, dq_target=None, tau_ff=None, kp=None,
+                 kd=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(tau_pd, tau_clip, tau): before the limits, after them, after the delay. dq_target (velocity target),
+        tau_ff (feed-forward torque), kp and kd (this step's gains, else the actuator's) as a low-level joint command
+        carries them (q*, dq*, kp, kd, tau)."""
+        kp = self.kp if kp is None else kp
+        kd = self.kd if kd is None else kd
+        tau_pd = kp * (target - (q + self.enc_offset)) + kd * ((0.0 if dq_target is None else dq_target) - dq)
+        if tau_ff is not None:
+            tau_pd = tau_pd + tau_ff
         lo, hi = self.limits(dq)
         tau_clip = np.clip(tau_pd, lo, hi)
         if not self.buf:  # Isaac Lab's DelayBuffer: the first value fills the history

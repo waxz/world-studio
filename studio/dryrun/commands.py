@@ -1,14 +1,21 @@
 """Step 2 and step 5, the commands and the start: joint targets at every time step, and the way to the pose each
 joint is held at before the command.
 
-    fr = Frames(lower, upper, shift, enc_offset, kp, gravity)   # what step 5 needs from the model and actuator
-    cmd = build(spec.commands[0], spec, names, fr)              # Command: t, targets, start, pose
+    fr = Frames(lower, upper, shift, enc_offset, kp, gravity, kd)   # what step 5 needs from the model and actuator
+    cmd = build(spec.commands[0], spec, names, fr)              # Command: t, targets, dq_targets, tau_ff, kp, kd
+    p = plan(cmd, spec, names, fr)                              # what the run loop (sequence.py) runs
+    done = executed(cmd, result, dt)                            # the command as it ran (the loop's recording)
     controls(spec, model, centre)                               # commands that must trip one check each
+
+A command's mode says what its values are: position targets (default; feedforward: their speed as dq* too), speeds
+(velocity: dq*, and q* their integral from the pose) or torques (torque: tau_ff, kp = kd = 0 unless gains say
+otherwise). Every command is a full low-level joint command per step: q*, dq*, tau_ff, kp, kd.
 
 Targets are joint angles in the encoder's frame (what a controller sends), shape (steps, joints), one row per time
 step dt. Time 0 is the start of the command; the way to the pose and the hold there have negative times, as PACE's
 data_collection.py records from the first command step. The pose (InitialSpec) can differ from the command's first
-target: the command then starts with a step.
+target: the command then starts with a step. The planned way there (build) is what a simulator does without settle;
+the run loop does it from the joints' measured angles and may hold longer (settle, the operator's go).
 """
 
 from __future__ import annotations
@@ -18,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun import waves
+from studio.dryrun import sequence, waves
 from studio.dryrun.spec import CommandSpec, DryRunSpec, InitialSpec, PoseFile, per_joint
 
 # PACE's data_collection.py (ANYmal, 12 joints in PACE's order): (sin(phase) + bias) * direction * scale
@@ -38,6 +45,12 @@ class Command:
     spec: dict = field(default_factory=dict)
     pose: np.ndarray | None = None  # the angles held before the command (recorded frame)
     initial: InitialSpec | None = None  # the start settings used (the spec's, with the command's own over them)
+    dq_targets: np.ndarray | None = None  # (steps, joints) rad/s
+    tau_ff: np.ndarray | None = None  # (steps, joints) N m
+    kp: np.ndarray | None = None  # (steps, joints)
+    kd: np.ndarray | None = None
+    hold_target: np.ndarray | None = None  # the target the pose is held with (encoder frame)
+    mode: str = "position"
 
     @property
     def n_pre(self) -> int:
@@ -54,6 +67,7 @@ class Frames:
     enc_offset: np.ndarray | float = 0.0
     kp: np.ndarray | float = 1.0
     gravity: object = None
+    kd: np.ndarray | float = 0.0
 
     def target(self, recorded: np.ndarray) -> np.ndarray:
         """The target that puts a joint at this recorded angle, without load."""
@@ -193,13 +207,23 @@ def _body(c: CommandSpec, spec: DryRunSpec, names: list[str]) -> tuple[np.ndarra
     raise ValueError(f"unknown command kind {c.kind!r}")
 
 
+def _gains(c: CommandSpec, names: list[str], kp: np.ndarray, kd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    g = c.gains or {}
+    if c.mode == "torque" and not g:
+        return np.zeros_like(kp), np.zeros_like(kd)
+    return (per_joint(g["kp"], names) if "kp" in g else kp), (per_joint(g["kd"], names) if "kd" in g else kd)
+
+
 def build(c: CommandSpec, spec: DryRunSpec, names: list[str], fr: Frames) -> Command:
     """The command with the way to the start pose and the hold there in front (negative times)."""
     t, x, freq = _body(c, spec, names)
     if x.shape[1] != len(names):
         raise ValueError(f"command '{c.name}': {x.shape[1]} joints, the spec has {len(names)}")
     dt = spec.dt
+    nj = len(names)
     ini = spec.initial.merged(c.initial)
+    if ini.pose == "first_target" and c.mode != "position":  # speeds or torques are no pose: `from` instead
+        ini = ini.model_copy(update={"pose": ini.from_})
     if ini.pose == "first_target":
         held = fr.recorded(x[0])
         hold_target = x[0].copy()
@@ -216,16 +240,73 @@ def build(c: CommandSpec, spec: DryRunSpec, names: list[str], fr: Frames) -> Com
         pre = np.repeat(hold_target[None], n_hold, 0)
     else:
         start = pose(ini.from_, spec, names, fr.lower, fr.upper, "from")
-        if ini.start == "ramp":  # a cosine move to the pose, then still
-            n_move = int(round(ini.ramp / dt))
-            w = 0.5 - 0.5 * np.cos(np.pi * np.arange(n_move) / max(1, n_move))
-            a = fr.target(start)
-            pre = np.vstack([a + w[:, None] * (hold_target - a), np.repeat(hold_target[None], n_hold, 0)])
-        else:  # jump: the targets step to the pose at once
-            pre = np.repeat(hold_target[None], n_hold, 0)
-    t = np.concatenate([(np.arange(len(pre)) - len(pre)) * dt, t])
-    return Command(c.name, t, np.vstack([pre, x]) if len(pre) else x, start,
-                   np.concatenate([np.full(len(pre), np.nan), freq]), c.expect, c.note, c.model_dump(), held, ini)
+        way = sequence.move(fr.target(start), hold_target, dt, ini.ramp, ini.max_speed, ini.profile,
+                            jump=ini.start == "jump")  # ramp: a move to the pose, then still; jump: a step
+        pre = np.vstack([way, np.repeat(hold_target[None], n_hold, 0)])
+    # the command's channels
+    kp0 = np.broadcast_to(np.asarray(fr.kp, float), (nj,)).astype(float)
+    kd0 = np.broadcast_to(np.asarray(fr.kd, float), (nj,)).astype(float)
+    n = len(x)
+    if c.mode == "velocity":  # q* the integral of the speeds from the pose held
+        dq, tau = x, np.zeros_like(x)
+        x = hold_target + np.vstack([np.zeros((1, nj)), np.cumsum(dq[:-1] * dt, 0)])
+    elif c.mode == "torque":
+        dq, tau = np.zeros_like(x), x
+        x = np.repeat(hold_target[None], n, 0)
+    else:
+        dq = np.gradient(x, dt, axis=0) if c.feedforward and n > 1 else np.zeros_like(x)
+        tau = np.zeros_like(x)
+    kp, kd = _gains(c, names, kp0, kd0)
+    m = len(pre)
+    t = np.concatenate([(np.arange(m) - m) * dt, t])
+    cat = lambda a, b: np.vstack([a, b]) if m else b  # noqa: E731
+    return Command(c.name, t, cat(pre, x), start, np.concatenate([np.full(m, np.nan), freq]), c.expect, c.note,
+                   c.model_dump(), held, ini, dq_targets=cat(np.zeros((m, nj)), dq), tau_ff=cat(np.zeros((m, nj)), tau),
+                   kp=cat(np.repeat(kp0[None], m, 0), np.repeat(kp[None], n, 0)),
+                   kd=cat(np.repeat(kd0[None], m, 0), np.repeat(kd[None], n, 0)), hold_target=hold_target, mode=c.mode)
+
+
+def plan(cmd: Command, spec: DryRunSpec, names: list[str], fr: Frames, safety: dict | None = None,
+         hardware: bool = False) -> dict:
+    """What the run loop (sequence.py) runs for this command. On the robot the joints are where they are: the way to
+    the pose is a move from there (placed and jump become one: initial.ramp, at least 2 s, and max_speed, 0.5 rad/s
+    unless given)."""
+    ini, n = cmd.initial, cmd.n_pre
+    nj = len(names)
+    if hardware:
+        ap = {"ramp": max(ini.ramp, 2.0), "max_speed": ini.max_speed or 0.5, "profile": ini.profile, "jump": False}
+    else:
+        ap = {"ramp": ini.ramp, "max_speed": ini.max_speed, "profile": ini.profile, "jump": ini.start != "ramp"}
+    fin = spec.finish
+    to = None
+    if fin.pose == "initial":
+        to = cmd.hold_target
+    elif fin.pose != "none":
+        to = fr.target(pose(fin.pose, spec, names, fr.lower, fr.upper, "finish"))
+    st = ini.settle
+    return {"dt": spec.dt, "joints": list(names), "start": cmd.start, "pose": fr.target(cmd.pose),
+            "kp": np.broadcast_to(np.asarray(fr.kp, float), (nj,)), "kd": np.broadcast_to(np.asarray(fr.kd, float), (nj,)),
+            "approach": {"to": cmd.hold_target, **ap}, "hold": ini.hold,
+            "settle": st.model_dump() if st is not None else None, "confirm": ini.confirm and hardware,
+            "record": {"q": cmd.targets[n:], "dq": cmd.dq_targets[n:], "tau": cmd.tau_ff[n:], "kp": cmd.kp[n:],
+                       "kd": cmd.kd[n:]},
+            "finish": {"to": to, "time": fin.time, "max_speed": fin.max_speed, "profile": fin.profile, "hold": fin.hold},
+            "safety": safety or {}}
+
+
+def executed(cmd: Command, out: dict, dt: float) -> Command:
+    """The command as the loop ran it: its recorded targets and gains, time 0 at the first record step."""
+    from dataclasses import replace
+
+    n = len(out["target"])
+    k0 = out.get("k0")
+    k0 = n if k0 is None else int(k0)
+    rec = np.where(out["phase"] == sequence.PHASES.index("record"))[0]
+    freq = np.full(n, np.nan)
+    body = cmd.freq[cmd.n_pre:]
+    freq[rec] = body[:len(rec)]
+    return replace(cmd, t=(np.arange(n) - k0) * dt, targets=out["target"], freq=freq, dq_targets=out["dq_target"],
+                   tau_ff=out["tau_ff"], kp=out["kp"], kd=out["kd"])
 
 
 # ---- positive controls -------------------------------------------------------------------------------------------

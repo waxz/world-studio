@@ -107,6 +107,16 @@ class PoseFile(_Strict):
 Pose = Literal["zero", "urdf"] | PoseFile | dict[str, float]
 
 
+class SettleSpec(_Strict):
+    """When the joints count as still at the pose: within `position` rad of it and slower than `speed` rad/s, for
+    `time` s in a row. Not within `timeout` s of holding: the run stops (on the robot) or says so (simulator).
+    position: none for speed alone (hold_target: pose, where gravity sags the joints away from the pose)."""
+    position: float | None = 0.02
+    speed: float = 0.05
+    time: float = 0.2
+    timeout: float = 5.0
+
+
 class InitialSpec(_Strict):
     """Step 5: where each joint is when the command starts, and how it gets there.
 
@@ -120,6 +130,12 @@ class InitialSpec(_Strict):
       hold_target  pose: the targets are the pose, and gravity sags the joints away from it (kp is finite); settle:
                    the targets hold the joints at the pose against gravity (pose + gravity torque / kp), like a robot
                    that has been standing still there
+      max_speed    rad/s: the move takes at least the largest distance / max_speed (on the robot, from wherever it is)
+      profile      the move's shape: cosine (default), minjerk, trapezoid, linear
+      settle       wait after `hold` until the joints are still at the pose (SettleSpec); none: `hold` s, no more
+      confirm      on the robot: wait at the pose for the operator before recording (simulator: ignored)
+
+    The move starts from the joints' measured angles (the robot is where it is, not where the spec says).
 
     The command starts at time 0 with its own first target, which can differ from the pose: a step at t = 0, as in
     PACE's real recording (ANYmal's HAA starts 6-7 deg from its first target). A command can override any of these
@@ -130,6 +146,10 @@ class InitialSpec(_Strict):
     ramp: float = 2.0  # s
     hold: float = 1.0  # s
     hold_target: Literal["pose", "settle"] = "pose"
+    max_speed: float | None = None  # rad/s
+    profile: Literal["cosine", "minjerk", "trapezoid", "linear"] = "cosine"
+    settle: SettleSpec | None = None
+    confirm: bool = False
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     @model_validator(mode="before")
@@ -161,6 +181,12 @@ class CommandSpec(BaseModel):
       hold       duration, offset
       step       duration, offset, to, at                     offset, then `to` from time `at`
       replay     file, key, time_key, joint_names             recorded targets (.pt, .npz, .npy, .csv)
+    mode: what the command's values are (a low-level joint command carries q*, dq*, kp, kd, tau):
+      position   targets q* (default); feedforward: true also sends their speed as dq*
+      velocity   the values are speeds dq* (rad/s); q* is their integral from the pose held, so the PD follows both
+                 (gains: {kp: 0} for a pure velocity loop, kd (dq* - dq))
+      torque     the values are feed-forward torques (N m); kp = kd = 0 unless gains are given (careful on a robot)
+    gains: {kp, kd} for this command (per joint), else the actuator's.
     A negative amplitude (or sign -1) runs a joint's wave the other way. compare_reference: true draws the reference
     recording's angles beside this command in the report (a replay of the reference's own file always has them). expect: the problems the checks must find
     (a positive control), [] for a run that must pass. initial: this command's own start settings, over the spec's."""
@@ -170,6 +196,62 @@ class CommandSpec(BaseModel):
     expect: list[str] | None = None
     note: str = ""
     initial: dict[str, Any] | None = None
+    mode: Literal["position", "velocity", "torque"] = "position"
+    feedforward: bool = False
+    gains: dict[str, PerJoint] | None = None
+
+
+class FinishSpec(_Strict):
+    """After the command: a move to `pose` (initial: the pose held before it; or zero, urdf, {name: rad}, a row of a
+    file; none: no move, the run ends with the command) and a hold there."""
+    pose: Literal["none", "initial", "zero", "urdf"] | PoseFile | dict[str, float] = "none"
+    time: float = 2.0
+    max_speed: float | None = None
+    profile: Literal["cosine", "minjerk", "trapezoid", "linear"] = "cosine"
+    hold: float = 0.5
+
+
+class SafetySpec(_Strict):
+    """The monitor every tick goes through, on the robot and in the simulator. On the robot (enforce: hardware) a
+    trip stops the run at once: the joints get kp = 0 and kd = hardware.damping. In the simulator it says where the
+    robot would have stopped (enforce: always to stop there too).
+      position_margin    rad: a measured angle this close to a real joint limit, or a target beyond limit - margin
+      max_tracking_error rad: |target - angle| while the PD holds a position (kp > 0)
+      max_speed          rad/s (none: the actuator's velocity limit x 1.2)
+      max_torque         N m, the measured or applied torque (none: the effort limit x 1.2)
+      max_target_step    rad between two ticks' targets (a jump in the command)
+      watchdog           s without a new state from the robot"""
+    enforce: Literal["hardware", "always", "never"] = "hardware"
+    position_margin: float = 0.02
+    max_tracking_error: PerJoint | None = 0.8  # PACE's real ANYmal chirp lagged up to 0.53 rad
+    max_speed: PerJoint | None = None
+    max_torque: PerJoint | None = None
+    max_target_step: PerJoint | None = 0.25
+    watchdog: float = 0.05
+
+
+class HardwareSpec(_Strict):
+    """The real robot (studio/dryrun/hardware.py). driver:
+      tcp       a bridge on the robot speaking JSON lines over TCP (host, port; the protocol is in hardware.py)
+      python    a Python class of yours around the robot's SDK (module: file.py, cls: its name, args: its settings)
+      emulator  a simulated robot behind the TCP protocol, in real time (studio hardware emulate): to rehearse
+    joint_map: the robot's name or index for each joint (default: the same names). robot = sign * model + offset for
+    angles (speeds and torques: sign). send_gains: false if the robot uses its own kp and kd."""
+    driver: Literal["tcp", "python", "emulator"] = "tcp"
+    host: str = "127.0.0.1"
+    port: int = 5555
+    timeout: float = 0.5  # s for a reply
+    module: str | None = None
+    cls: str | None = None
+    args: dict[str, Any] = Field(default_factory=dict)
+    rate: float | None = None  # Hz; default 1 / dt
+    joint_map: dict[str, str | int] | None = None
+    sign: PerJoint = 1.0
+    offset: PerJoint = 0.0
+    send_gains: bool = True
+    damping: PerJoint = 1.0  # N m s/rad: kd when the monitor stops the robot (kp = 0)
+    require_dryrun: bool = True  # a simulator dry-run of the same commands must have passed (its folder: --after)
+    emulator: dict[str, Any] = Field(default_factory=dict)  # simulator, noise (rad), latency_steps
 
 
 class ReferenceSpec(_Strict):
@@ -208,6 +290,9 @@ class DryRunSpec(_Strict):
     reference: ReferenceSpec | None = None
     checks: ChecksSpec = Field(default_factory=ChecksSpec)
     controls: bool = False  # also run the positive controls made from the model (commands.controls)
+    finish: FinishSpec = Field(default_factory=FinishSpec)
+    safety: SafetySpec = Field(default_factory=SafetySpec)
+    hardware: HardwareSpec | None = None
     folder: str = "."  # relative paths in the spec are relative to this (the spec file's folder)
 
     def path(self, p: str) -> Path:

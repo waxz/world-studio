@@ -1,0 +1,75 @@
+# Every kind of command and the whole workflow on ANYmal D (ANYbotics' anymal.urdf, PACE's actuator):
+#   studio dryrun examples/dryrun/anymal_d_shapes.yaml                      1. in the simulator: checks, report
+#   studio dryrun examples/dryrun/anymal_d_shapes.yaml --on hardware        2. the same on the robot (here an
+#                                                                              emulator: MuJoCo in real time, TCP)
+#   studio dryrun examples/dryrun/anymal_d_shapes.yaml --compare hardware-anymal_d_shapes   3. robot vs simulator
+# For a real robot, replace `hardware` (driver tcp + host/port, or python + module/cls: hardware/driver_template.py).
+name: anymal_d_shapes
+robot:
+  urdf: ../robots/anymal_d/anymal_d_simple_description/urdf/anymal.urdf
+  base_height: 1.0
+joints: [LF_HAA, LF_HFE, LF_KFE, RF_HAA, RF_HFE, RF_KFE, LH_HAA, LH_HFE, LH_KFE, RH_HAA, RH_HFE, RH_KFE]
+dt: 0.0025
+actuator:
+  kp: 85.0
+  kd: 0.6
+  effort_limit: 89.0
+  saturation: 140.0
+  velocity_limit: 8.5
+  from_file: pace_authors.json
+initial:                            # the pose every command starts from (a command's own `initial` overrides it)
+  pose: &stand {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0}
+  from: zero                        # the simulator starts here (the robot: wherever it is)
+  start: ramp
+  ramp: 2.0
+  max_speed: 0.5                    # rad/s: the move lasts at least distance / max_speed
+  profile: minjerk
+  hold: 0.5
+  hold_target: pose                 # the targets are the pose (gravity sags the joints a little, as in the
+                                    # command, which is around the pose too: no step when it starts)
+  settle: {position: null, speed: 0.02, time: 0.2, timeout: 3.0}   # then on until still (speed alone)
+  confirm: false                    # on the robot: true waits for Enter before recording
+finish: {pose: initial, time: 1.5, hold: 0.3}   # back to the pose after each command
+safety:                             # the monitor: stops the robot at the first trip; in the simulator: would stop
+  max_tracking_error: 0.8
+  max_target_step: 0.25
+hardware:
+  driver: emulator                  # tcp | python | emulator
+  damping: 2.0                      # kd when the monitor stops the robot
+  require_dryrun: true              # the simulator's dry-run of the same commands must have passed
+  emulator: {noise: 0.0005, latency_steps: 1}
+commands:
+  - name: square_knees
+    kind: wave
+    note: knees +-0.15 rad square wave at 0.5 Hz, edges of 0.1 s
+    shape: {segments: [{move: 0.5, to: 1.0}, {square: 4.0, frequency: 0.5, rise: 0.1}, {move: 0.5, to: 0.0}]}
+    centre: *stand
+    amplitude: {"*_KFE": 0.15, "*": 0.0}
+  - name: triangle_hfe
+    kind: wave
+    note: hips +-0.2 rad triangle at 1 Hz (constant speed), position feed-forward of the speed
+    feedforward: true
+    shape: {segments: [{triangle: 4.0, frequency: 1.0}]}
+    centre: *stand
+    amplitude: {"*_HFE": 0.2, "*": 0.0}
+  - name: prbs_haa
+    kind: wave
+    note: abduction +-0.05 rad, a random step every 0.1 s (system identification)
+    shape: {segments: [{prbs: 4.0, bit: 0.1, seed: 3, rise: 0.04}]}
+    centre: *stand
+    amplitude: {"*_HAA": 0.05, "*": 0.0}
+  - name: velocity_hfe
+    kind: wave
+    mode: velocity
+    note: hips at +-0.6 rad/s in a sine (velocity command; q* its integral, so the PD follows both)
+    shape: {segments: [{sine: 4.0, frequency: 0.5}]}
+    centre: 0.0
+    amplitude: {"*_HFE": 0.6, "*": 0.0}
+  - name: torque_knees
+    kind: wave
+    mode: torque
+    note: knees +-4 N m feed-forward on top of a soft hold (kp 20, kd 1)
+    gains: {kp: 20.0, kd: 1.0}
+    shape: {segments: [{sine: 3.0, frequency: 1.0}]}
+    centre: 0.0
+    amplitude: {"*_KFE": 4.0, "*": 0.0}
