@@ -91,10 +91,44 @@ def test_run_on_mujoco_and_the_gate(tmp_path, arm):
     d, log = np.load(out / "sway.npz"), np.load(out / "sway.log.npz")
     assert d["time"][0] == 0 and len(d["time"]) == 500 and np.all(d["phase"] == 4)
     assert len(log["time"]) > len(d["time"]) and 7 in log["phase"]  # the hold before, the stop after
-    # the gate: a robot run of a changed command is refused
+    # the gate: a simulator run that is not analysed yet is not enough
+    from dryrun.session import Session, gate
+    from dryrun.spec import load
+
+    def why():
+        sess = Session(load(spec), log=lambda *a: None)
+        sess.prepare()
+        return gate(sess.cmds, sess.spec, out)
+
+    assert "not analysed yet" in why()[0]
+    assert main(["run", str(spec), "--on", "hardware", "--yes", "--after", str(out), "-o", str(tmp_path / "hw")]) == 2
+    # a robot run of a changed command is refused
     import yaml
 
-    changed = yaml.safe_load(spec.read_text())
+    original = spec.read_text()
+    changed = yaml.safe_load(original)
     changed["commands"][0]["amplitude"] = 0.2
     spec.write_text(yaml.safe_dump(changed))
-    assert main(["run", str(spec), "--on", "hardware", "--yes", "--after", str(out), "-o", str(tmp_path / "hw")]) == 2
+    assert "changed since the simulator run" in why()[0]
+    spec.write_text(original)
+    # analysed (needs Pinocchio): nothing found, the gate opens
+    pytest.importorskip("pinocchio")
+    assert main(["analyze", str(out), "--no-report"]) == 0
+    a = json.loads((out / "analysis.json").read_text())
+    assert a["commands"][0]["name"] == "sway" and a["commands"][0]["found"] == [] and a["commands"][0]["hash"] == row["hash"]
+    assert why() == []
+
+
+def test_analysis_of_a_robot_run(tmp_path, arm):
+    """A run on the robot (here the emulator) analysed like a simulator run: the measured state through the checks."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    from dryrun.cli import main
+
+    spec = _spec(tmp_path, arm)
+    sim, hw = tmp_path / "sim", tmp_path / "hw"
+    assert main(["run", str(spec), "--on", "mujoco", "-o", str(sim), "--analyze", "--no-report"]) == 0
+    assert main(["run", str(spec), "--on", "hardware", "--yes", "--after", str(sim), "-o", str(hw)]) == 0
+    assert main(["analyze", str(hw)]) == 0
+    a = json.loads((hw / "analysis.json").read_text())
+    assert a["on"] == "hardware" and a["commands"][0]["error"] is None and (hw / "report.html").exists()

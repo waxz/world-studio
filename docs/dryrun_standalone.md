@@ -79,8 +79,8 @@ Running and judging are two steps. A run can happen where the robot is, and the 
 dryrun run spec.yaml --on mujoco -o runs/sim            # 1. control and collection, in the simulator
 dryrun analyze runs/sim                                 # 2. the checks and report.html (PC, [analysis])
 dryrun run spec.yaml --on motorlab --after runs/sim -o runs/arm  # 3. the robot, only after a passing step 2
-dryrun analyze runs/arm --compare runs/sim              # 4. the robot against the simulator
-dryrun gif runs/arm                                     # a GIF of any run ([gif])
+dryrun analyze runs/arm                                 # 4. the robot's run through the same checks
+dryrun gif runs/arm                                     # a GIF of any run ([mujoco])
 ```
 
 - **`run`** only needs the core and one backend. It goes through the run loop, writes the files, and prints what
@@ -88,9 +88,10 @@ dryrun gif runs/arm                                     # a GIF of any run ([gif
 - **`analyze`** reads a run folder. It runs the model checks and the residual cross-check, writes `analysis.json`
   and `report.html`, and sets the verdict per command (`expect`).
 - **The gate** for a robot run: a simulator run of the same commands (same hash) whose `analysis.json` passed. Copy
-  the folder to the robot's computer, or point `--after` at it.
+  the folder to the robot's computer, or point `--after` at it. Replaying a robot run in the simulator to compare
+  the angles is still `studio dryrun SPEC --compare HWDIR`.
 
-Today `studio dryrun` does steps 1 and 2 at once. `dryrun run --analyze` would keep that for a PC with both installed.
+`studio dryrun` does steps 1 and 2 at once, as `dryrun run --analyze` does on a PC with both installed.
 
 ## The backend interface
 
@@ -165,8 +166,25 @@ The files move with `git mv`, so their history follows. Each step keeps the suit
    - checked: in a venv with `dryrun[mujoco]` only, the PACE spec runs in 7 s and its arrays equal the studio's
      MuJoCo run; the Isaac run equals the studio's Isaac run; on UR5e the gate refuses a command the simulator has
      not run, then the run on the emulator passes. The package's tests pass in a bare Python 3.10.
-3. **The split of run and analysis.** `dryrun analyze` and `analysis.json`; the gate reads it. The report and curve
-   tools move to `analysis/`, and the GIF to `analysis/render.py`.
+3. **The split of run and analysis.** Done:
+   - `analysis/` holds the PC side, moved from `studio/dryrun/`: `model.py` (Pinocchio + Coal, with its own small
+     Pinocchio wrapper instead of `studio.kinematics`), `precheck.py`, `checks.py` (was `analyze.py`, with `as_sim`
+     from `hardware.py`), `report.py`, `render.py`, `curve.py`; and `analyze.py`, new: `Analysis`, the steps of the
+     studio's `DryRun` without the simulator, and `Analysis.from_folder`;
+   - `dryrun analyze FOLDER` writes `analysis.json` (and `report.html`) from a run's folder: the spec from
+     `result.json` (its folder made absolute) or `--spec`; a robot's run (`on: hardware`) goes through `as_sim`;
+   - a simulator run also replays the spec reference's targets (`reference.log.npz`), the allowance the torque and
+     speed checks need;
+   - with `controls: true` and Pinocchio installed, `dryrun run` runs the positive controls too;
+   - the gate reads `analysis.json`: a run not analysed does not pass; a studio folder from before keeps its
+     findings in `result.json` and still counts;
+   - `dryrun gif FOLDER` draws in this process; `dryrun curve fit | preview`; `dryrun run --analyze --gif`;
+   - robot_studio: `DryRun` is a subclass of `Analysis` that adds the worker's simulation; `studio dryrun` writes
+     `analysis.json` too, and its GIFs are the package's drawn in the MuJoCo worker;
+   - checked on `anymal_d_pace_real.yaml` (10 commands with the positive controls, a reference with its replay):
+     `dryrun run --on mujoco --analyze` in a venv with `dryrun[mujoco,analysis]` only and `studio dryrun` give the
+     same findings, verdicts (10/10), precheck, reference allowance and residuals, and the same arrays. `dryrun
+     analyze` of the studio's folder gives its `analysis.json` again.
 4. **The motorlab backend.** Plus `examples/damiao_arm6/`, the 6-joint arm's spec and motor file. It is tested
    against motor-driver's fake Damiao adapter on a pty, so no motors are needed in CI.
 5. **The studio adapter.** `studio dryrun` becomes the wrapper; the old `studio/dryrun` code goes away; the docs

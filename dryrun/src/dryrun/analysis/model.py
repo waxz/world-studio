@@ -1,4 +1,4 @@
-"""Step 1, the robot model: load the URDF with Pinocchio and Coal and say what it holds before anything moves.
+"""The robot model of the analysis: the URDF in Pinocchio and Coal, and what it holds before anything moves.
 
     model = RobotModel.load(spec)       # the URDF prepared (xacro, package://), Pinocchio + Coal
     model.summary()                     # mass, joints, limits (placeholders flagged), effort, speed, collision pairs
@@ -19,7 +19,55 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.kinematics import Kinematics
+
+
+class Kinematics:
+    """A URDF in Pinocchio (mimic joints as mimic): its joints with one speed, in Pinocchio's order."""
+
+    def __init__(self, model, path: Path):
+        import pinocchio as pin
+
+        self.pin, self.model, self.path = pin, model, Path(path)
+        self.data = model.createData()
+        self.joints = []
+        for i in range(1, model.njoints):
+            jm = model.joints[i]
+            short = jm.shortname()
+            if jm.nv == 0 or "Mimic" in short:
+                continue
+            kind = "continuous" if jm.nq == 2 and jm.nv == 1 else "slide" if "Prismatic" in short or \
+                short.startswith("JointModelP") else "hinge" if jm.nv == 1 else short
+            self.joints.append({"name": model.names[i], "id": i, "idx_q": jm.idx_q, "idx_v": jm.idx_v, "nq": jm.nq,
+                                "nv": jm.nv, "kind": kind, "lower": float(model.lowerPositionLimit[jm.idx_q]),
+                                "upper": float(model.upperPositionLimit[jm.idx_q])})
+        self.by_name = {j["name"]: j for j in self.joints}
+        self.mimic = [model.names[i] for i in range(1, model.njoints) if "Mimic" in model.joints[i].shortname()]
+        self.links = [f.name for f in model.frames if f.type == pin.FrameType.BODY]
+
+    @classmethod
+    def load(cls, path: Path | str) -> "Kinematics":
+        try:
+            import pinocchio as pin
+        except ImportError:
+            raise RuntimeError("the analysis needs Pinocchio: pip install 'dryrun[analysis]'") from None
+        return cls(pin.buildModelFromUrdf(str(path), True), path)
+
+    def q_of(self, values: dict[str, float]) -> np.ndarray:
+        q = self.pin.neutral(self.model)
+        for j in self.joints:
+            v = float(values.get(j["name"], 0.0))
+            if j["nq"] == 2:  # continuous: cos, sin
+                q[j["idx_q"]:j["idx_q"] + 2] = [np.cos(v), np.sin(v)]
+            elif j["nq"] == 1:
+                q[j["idx_q"]] = v
+        return q
+
+    def dof(self) -> dict:
+        kinds: dict[str, int] = {}
+        for j in self.joints:
+            kinds[j["kind"]] = kinds.get(j["kind"], 0) + 1
+        return {"nq": int(self.model.nq), "nv": int(self.model.nv), "joints": len(self.joints), "kinds": kinds,
+                "mimic": self.mimic, "links": len(self.links)}
 
 
 @dataclass

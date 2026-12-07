@@ -38,3 +38,12 @@ def timing(out: dict, dt: float) -> dict:
         res["tracking_rms"] = np.sqrt(np.mean(err ** 2, 0)).tolist()
         res["tracking_max"] = np.max(np.abs(err), 0).tolist()
     return res
+
+
+def spec_dump(spec) -> dict:
+    """The spec as result.json keeps it: its folder absolute, so the analysis finds its files from anywhere."""
+    from pathlib import Path
+
+    d = spec.model_dump(by_alias=True)
+    d["folder"] = str(Path(spec.folder).resolve())
+    return d

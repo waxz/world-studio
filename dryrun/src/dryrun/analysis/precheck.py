@@ -1,4 +1,4 @@
-"""Step 3, a check of the command on the model alone (Pinocchio and Coal, no simulator): could the robot follow it?
+"""The precheck: the command on the model alone (Pinocchio and Coal, no simulator): could the robot follow it?
 
 Along the targets, as if the joints followed them exactly:
   - beyond the joint limits (the URDF's; placeholder limits are said to be placeholders);
@@ -15,7 +15,7 @@ import numpy as np
 
 from dryrun.actuator import DCMotorPD
 from dryrun.commands import Command
-from studio.dryrun.model import RobotModel
+from dryrun.analysis.model import RobotModel
 
 
 def derivatives(x: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:

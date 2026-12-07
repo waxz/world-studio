@@ -1,12 +1,16 @@
-"""The `dryrun` command: run a spec's commands on a simulator or a robot and record them.
+"""The `dryrun` command: run a spec's commands on a simulator or a robot, record them, then analyse the run.
 
     dryrun run SPEC                          in the spec's simulator (MuJoCo, in this process; isaac: Isaac's Python)
     dryrun run SPEC --on mujoco | isaac      in that simulator
-    dryrun run SPEC --on hardware            on the robot (spec `hardware`), after a passing simulator run (--after)
+    dryrun run SPEC --on hardware            on the robot (spec `hardware`), after a passing analysed simulator run
+    dryrun analyze FOLDER                    the checks on a run: analysis.json and report.html ([analysis])
+    dryrun gif FOLDER                        each command of a run drawn as NAME.gif ([mujoco])
+    dryrun curve fit FILE | preview SPEC     fit a wave to a recording; chart a spec's commands ([analysis])
     dryrun emulate SPEC [--port 5555]        the spec's robot in MuJoCo, in real time, behind the TCP protocol
 
 Each run writes a folder (default dryrun-NAME-SIMULATOR, hardware-NAME): NAME.npz (the command alone),
-NAME.log.npz (the whole run) and result.json (events, the safety monitor's trips, timing).
+NAME.log.npz (the whole run) and result.json (events, the safety monitor's trips, timing). `run --analyze` runs the
+analysis right after (needs Pinocchio here).
 """
 
 from __future__ import annotations
@@ -38,7 +42,28 @@ def _run(a) -> int:
         code = 1 if any(r.get("error") for r in s.results) else 0
     path = s.save(s.out)
     s.log(f"[run] {path.parent}")
+    if a.analyze and s.results:
+        from dryrun.analysis.analyze import main as analyze
+
+        code = max(code, analyze(s.out, a.spec, report=not a.no_report, cdn=a.cdn))
+    if a.gif and s.results:
+        from dryrun.analysis.render import render_folder
+
+        render_folder(s.out, a.spec, a.only)
     return code
+
+
+def _analyze(a) -> int:
+    from dryrun.analysis.analyze import main
+
+    return main(a.folder, a.spec, report=not a.no_report, cdn=a.cdn)
+
+
+def _gif(a) -> int:
+    from dryrun.analysis.render import render_folder
+
+    size = tuple(int(x) for x in a.size.lower().split("x"))
+    return 0 if render_folder(a.folder, a.spec, a.only, fps=a.fps, size=size, phases=a.phases) else 1
 
 
 def _emulate(a) -> int:
@@ -70,7 +95,29 @@ def build_parser() -> argparse.ArgumentParser:
                                                   "(default dryrun-NAME-SIMULATOR)")
     r.add_argument("--force", action="store_true", help="with --on hardware: without a passing simulator run")
     r.add_argument("--yes", action="store_true", help="with --on hardware: do not ask before moving the robot")
+    r.add_argument("--analyze", action="store_true", help="analyse the run right after (dryrun analyze)")
+    r.add_argument("--no-report", action="store_true", help="with --analyze: no report.html")
+    r.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    r.add_argument("--gif", action="store_true", help="draw each command as NAME.gif after the run (dryrun gif)")
     r.set_defaults(func=_run)
+    y = sub.add_parser("analyze", help="the checks on a run's folder: analysis.json and report.html")
+    y.add_argument("folder", help="the run's folder (result.json, NAME.log.npz)")
+    y.add_argument("--spec", help="the spec (default: the one in result.json)")
+    y.add_argument("--no-report", action="store_true", help="no report.html")
+    y.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
+    y.set_defaults(func=_analyze)
+    g = sub.add_parser("gif", help="each command of a run drawn as NAME.gif (MuJoCo, offscreen)")
+    g.add_argument("folder", help="the run's folder")
+    g.add_argument("--spec", help="the spec (default: the one in result.json)")
+    g.add_argument("--only", action="append", metavar="NAME", help="only this command (repeat)")
+    g.add_argument("--fps", type=float, default=25.0, help="frames per second (default 25)")
+    g.add_argument("--size", default="480x360", help="WIDTHxHEIGHT (default 480x360)")
+    g.add_argument("--phases", choices=["all", "record"], default="all",
+                   help="the whole run (default), or the command alone")
+    g.set_defaults(func=_gif)
+    from dryrun.analysis.curve import add_parser as add_curve
+
+    add_curve(sub)
     e = sub.add_parser("emulate", help="the spec's robot in MuJoCo, in real time, behind the TCP protocol")
     e.add_argument("spec")
     e.add_argument("--port", type=int, default=5555)

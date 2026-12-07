@@ -14,6 +14,7 @@ dev = ["pytest>=8"]
 mujoco = ["mujoco>=3.2", "trimesh>=4", "pillow>=10", "pycollada>=0.8"]  # --on mujoco, the emulator; meshes converted
 xacro = ["xacro>=2"]                    # .xacro robot descriptions
 pinocchio = ["pin>=3.4"]                # the torques that hold a pose (hold_target: settle) without MuJoCo
+analysis = ["pin>=3.4", "plotly>=5"]    # dryrun analyze (Pinocchio with Coal), the report, dryrun curve
 torch = ["torch"]                       # replaying .pt recordings
 # Isaac Sim: install this package into Isaac Sim's Python (with urdf-usd-converter) and run `dryrun run --on isaac`
 

@@ -1,11 +1,11 @@
-"""`studio curve`: make and look at joint commands before a dry-run.
+"""`dryrun curve` (and `studio curve`): make and look at joint commands before a run.
 
-    studio curve fit FILE --key real_des_dof_pos -o pace_real.yaml --html fit.html
+    dryrun curve fit FILE --key real_des_dof_pos -o pace_real.yaml --html fit.html
         A recording's targets as one `wave` command (dryrun/src/dryrun/waves.py): per joint centre, amplitude and sign,
         and one shared shape: a ramp to the first crest, a frequency sweep (piecewise linear, fitted to the phase at
         every crest and zero crossing) and a sine where the frequency stays constant. Prints how far the generated
         targets are from the recorded ones.
-    studio curve preview SPEC [--only NAME] -o preview.html [--export DIR]
+    dryrun curve preview SPEC [--only NAME] -o preview.html [--export DIR]
         Every command of a dry-run spec as the simulator would get it (the way to the start pose, the hold, the
         command), per joint, with the joint limits and, if the spec has a reference recording, its targets and angles.
         --export writes each command's targets (npz and csv). No simulator needed.
@@ -308,7 +308,7 @@ def main_fit(args) -> int:
     for i, nm in enumerate(names):
         print(f"{nm:10s} {deg(cmd['centre'][nm]):9.3f} {deg(cmd['amplitude'][nm]):9.3f} {cmd['sign'][nm]:5.0f} "
               f"{deg(res['rms'][i]):8.4f} {deg(res['max'][i]):8.4f}")
-    text = _yaml(cmd, args.name, f"fitted to {path.name} {args.key} by studio curve fit "
+    text = _yaml(cmd, args.name, f"fitted to {path.name} {args.key} by dryrun curve fit "
                                  f"(rms {deg(res['rms'].mean()):.3f} deg, max {deg(res['max'].max()):.3f} deg)")
     if args.out:
         Path(args.out).write_text(text)
@@ -328,11 +328,11 @@ def main_fit(args) -> int:
 
 def main_preview(args) -> int:
     from dryrun.commands import _load_targets
-    from studio.dryrun.run import DryRun
+    from dryrun.analysis.analyze import Analysis
     from dryrun.spec import load
 
     spec = load(args.spec)
-    dr = DryRun(spec, log=print)
+    dr = Analysis(spec, log=print)
     dr.prepare(args.controls or spec.controls)
     if args.only:
         dr.cmds = [c for c in dr.cmds if c.name in args.only]
@@ -363,3 +363,32 @@ def main_preview(args) -> int:
     print(json.dumps({c.name: {"steps": len(c.t), "from_s": round(float(c.t[0]), 4), "to_s": round(float(c.t[-1]), 4)}
                       for c in dr.cmds}))
     return 0
+
+
+def add_parser(sub) -> None:
+    """`curve fit` and `curve preview` on an argparse subparsers object (dryrun's and robot_studio's command)."""
+    cv = sub.add_parser("curve", help="make and look at joint commands for a dry-run (dryrun/analysis/curve.py)")
+    cs = cv.add_subparsers(dest="curve_command", required=True)
+    f = cs.add_parser("fit", help="a recording's targets as one wave command: centre, amplitude and sign per joint, "
+                                  "one shared shape (ramp, sweep, sine)")
+    f.add_argument("file", help="the recording (.npz, .npy, .csv, .json, .pt)")
+    f.add_argument("--key", default="des_dof_pos", help="its targets (default des_dof_pos)")
+    f.add_argument("--joints-key", default="joints", help="its array of joint names (default joints)")
+    f.add_argument("--joints", help="the joint names in the file's column order, comma separated (if it has none)")
+    f.add_argument("--dt", type=float, default=0.0025, help="s between samples (default 0.0025)")
+    f.add_argument("--name", default="fitted", help="the command's name")
+    f.add_argument("--tolerance", type=float, default=1e-3,
+                   help="how far a joint may be from the shared shape, as a fraction of its amplitude")
+    f.add_argument("--knots-per-cycle", type=float, default=2.0, help="frequency points per cycle of the sweep (2)")
+    f.add_argument("-o", "--out", help="write the command (YAML, for a spec's commands) here; default: print it")
+    f.add_argument("--html", metavar="FILE", help="chart: recorded vs generated targets, the shape and its frequency")
+    f.add_argument("--cdn", action="store_true", help="the chart loads plotly from the web (smaller file)")
+    f.set_defaults(func=lambda a: __import__("dryrun.analysis.curve", fromlist=["x"]).main_fit(a))
+    v = cs.add_parser("preview", help="chart a dry-run spec's commands as the simulator gets them (no simulator)")
+    v.add_argument("spec", help="the dry-run spec (YAML)")
+    v.add_argument("--only", action="append", metavar="NAME", help="only this command (repeat)")
+    v.add_argument("--controls", action="store_true", help="also the positive controls")
+    v.add_argument("-o", "--out", help="the chart (default curves-<name>.html)")
+    v.add_argument("--export", metavar="DIR", help="also write each command's targets as npz and csv")
+    v.add_argument("--cdn", action="store_true", help="the chart loads plotly from the web (smaller file)")
+    v.set_defaults(func=lambda a: __import__("dryrun.analysis.curve", fromlist=["x"]).main_preview(a))

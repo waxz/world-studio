@@ -46,7 +46,7 @@ The background survey found the following, with file references:
 Ctrl-C raises KeyboardInterrupt, which the run loop catches: it sends the damping command, then ends. SIGTERM, which
 the studio's Stop sends, ended Python at once. The robot was left to its own watchdog, and nothing was saved.
 
-`main_hardware` now handles SIGTERM as Ctrl-C (`_term_as_interrupt` in `studio/dryrun/run.py`). Tested on the
+`main_hardware` now handles SIGTERM as Ctrl-C (`term_as_interrupt` in `dryrun/src/dryrun/session.py`). Tested on the
 emulator: SIGTERM 6 s into `wrist_sine` gives:
 - "stopped by the operator: damping";
 - the command's abort `operator`;

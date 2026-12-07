@@ -18,7 +18,7 @@ import studio  # noqa: E402,F401  (puts the dryrun package of this repository on
 from dryrun import commands, sequence  # noqa: E402
 from dryrun.actuator import DCMotorPD, frames  # noqa: E402
 from dryrun.spec import CommandSpec, DryRunSpec, per_joint  # noqa: E402
-from studio.dryrun.model import RobotModel  # noqa: E402
+from dryrun.analysis.model import RobotModel  # noqa: E402
 
 needs_mujoco = pytest.mark.skipif(not MUJOCO_PY.exists(), reason=f"no MuJoCo venv at {MUJOCO_PY}")
 
@@ -169,7 +169,7 @@ def test_wave_command_and_fit(arm, tmp_path):
     """A wave command maps one shape to every joint (centre + sign amplitude w); `studio curve fit` finds the centre,
     amplitude, sign and a shape that reproduces the targets, and refuses joints that do not share one shape."""
     from studio.cli import main
-    from studio.dryrun import curve
+    from dryrun.analysis import curve
 
     m = RobotModel.load(arm)
     spec = DryRunSpec(robot={"urdf": str(arm)}, dt=0.0025, initial={"start": "placed", "hold": 0.0})
@@ -238,7 +238,7 @@ commands:
     assert info["mass"] == pytest.approx(8.0)  # the compiled model's mass
     out = dr.save(tmp_path / "out")
     assert out.exists() and (tmp_path / "out" / "gentle.npz").exists()
-    from studio.dryrun.report import write
+    from dryrun.analysis.report import write
 
     html = write(dr, tmp_path / "out" / "report.html", cdn=True)
     assert "control_stall_j1" in html.read_text()

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun.run import describe_start
+from dryrun.analysis.analyze import describe_start
 
 MAX_POINTS = 4000
 
@@ -57,7 +57,7 @@ def _payload(dr) -> dict:
                                           for k in pc["pair"]]}
         if o.sim is not None:
             sim, chk = o.sim, o.checks
-            from studio.dryrun.analyze import joint_side
+            from dryrun.analysis.checks import joint_side
 
             item["sim"] = {"q": _pack(sim["q_sim"][sl]), "dq": _pack(sim["dq"][sl]), "tau_pd": _pack(sim["tau_pd"][sl]),
                            "tau": _pack(sim["tau"][sl]), "tau_joint": _pack(joint_side(sim, act)[sl]),

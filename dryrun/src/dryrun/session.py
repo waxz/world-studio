@@ -6,11 +6,11 @@
     s.save("runs/sim")                       # NAME.npz, NAME.log.npz, result.json per command
 
 A run records; it does not judge. The checks on the robot model (joint stops from the dynamics, torque against the
-motor, self-collisions, the Pinocchio cross-check) are the analysis (robot_studio's `studio dryrun`, later `dryrun
-analyze`). The safety monitor runs on every tick here as everywhere, and its trips are in result.json.
+motor, self-collisions, the Pinocchio cross-check) are the analysis (`dryrun analyze`: analysis/analyze.py), which
+writes analysis.json. The safety monitor runs on every tick here as everywhere, and its trips are in result.json.
 
-Shared with robot_studio: command_hash and gate (a robot run only after a passing simulator run of the same
-commands), the operator's go, SIGTERM handled as Ctrl-C.
+Shared with robot_studio: command_hash and gate (a robot run only after a simulator run of the same commands that
+the analysis passed), the operator's go, SIGTERM handled as Ctrl-C.
 """
 
 from __future__ import annotations
@@ -46,21 +46,31 @@ def command_hash(cmd: commands.Command, spec: DryRunSpec) -> str:
 
 
 def gate(cmds: list, spec: DryRunSpec, folder: Path) -> list[str]:
-    """Why these commands may not go to the robot yet: each needs a simulator run of the same command (same hash)
-    that ran, where the safety monitor would not have stopped it and the analysis (if run) found nothing serious."""
-    f = Path(folder) / "result.json"
+    """Why these commands may not go to the robot yet. Each needs a simulator run of the same command (same hash)
+    that completed, where the safety monitor would not have stopped it, and an analysis of that run (analysis.json,
+    `dryrun analyze`) of the same command that found nothing serious."""
+    folder = Path(folder)
+    f = folder / "result.json"
     if not f.exists():
         return [f"no simulator run in {folder} (run it first, or give its folder with --after)"]
     res = json.loads(f.read_text())
     if res.get("on", "simulator") != "simulator":
         return [f"{folder} is not a simulator run"]
     rows = {r["name"]: r for r in res["commands"]}
+    fa = folder / "analysis.json"
+    if fa.exists():
+        judged = {r["name"]: r for r in json.loads(fa.read_text())["commands"]}
+    elif res.get("analysed") is False:
+        judged = None
+    else:  # a studio dry-run from before analysis.json: its findings are in result.json
+        judged = rows
     out = []
     for c in cmds:
-        r = rows.get(c.name)
+        r, a = rows.get(c.name), (judged or {}).get(c.name)
+        h = command_hash(c, spec)
         if r is None:
             out.append(f"{c.name}: not in the simulator run {folder}")
-        elif r.get("hash") != command_hash(c, spec):
+        elif r.get("hash") != h:
             out.append(f"{c.name}: changed since the simulator run in {folder} (run it again)")
         elif r.get("error"):
             out.append(f"{c.name}: the simulator run failed: {r['error']}")
@@ -68,8 +78,14 @@ def gate(cmds: list, spec: DryRunSpec, folder: Path) -> list[str]:
             out.append(f"{c.name}: in the simulator the safety monitor would stop it: {r['trips'][0]['text']}")
         elif not r.get("completed", True):
             out.append(f"{c.name}: the simulator run did not complete ({r.get('abort')})")
-        elif SERIOUS & set(r.get("found") or []):
-            out.append(f"{c.name}: the analysis found {', '.join(sorted(SERIOUS & set(r['found'])))}")
+        elif judged is None:
+            out.append(f"{c.name}: the simulator run in {folder} is not analysed yet (dryrun analyze {folder})")
+        elif a is None or a.get("hash", h) != h:
+            out.append(f"{c.name}: not in the analysis of {folder} (dryrun analyze {folder})")
+        elif a.get("error"):
+            out.append(f"{c.name}: the analysis failed: {a['error']}")
+        elif SERIOUS & set(a.get("found") or []):
+            out.append(f"{c.name}: the analysis found {', '.join(sorted(SERIOUS & set(a['found'])))}")
     return out
 
 
@@ -163,8 +179,25 @@ class Session:
         self.log(f"[actuator] {self.act['name']}, {self.act['kind']}: kp {self.act['kp'].mean():g}, kd "
                  f"{self.act['kd'].mean():g}, effort {self.act['effort_limit'].max():g} N m, delay "
                  f"{self.act['delay_steps']} steps")
-        self.cmds = [commands.build(c, s, names, self.frames) for c in s.commands if not only or c.name in only]
+        specs = list(s.commands)
+        if s.controls and frames_shift:
+            specs += self._controls()
+        self.cmds = [commands.build(c, s, names, self.frames) for c in specs if not only or c.name in only]
         self.log(f"[commands] {len(self.cmds)}: " + ", ".join(f"{c.name} ({c.t[-1] + s.dt:.2f} s)" for c in self.cmds))
+
+    def _controls(self) -> list:
+        """The positive controls (spec controls: true), made from the model's limits, inertias and efforts: they need
+        the analysis's model (Pinocchio)."""
+        try:
+            import pinocchio  # noqa: F401
+        except ImportError:
+            self.log("[commands] controls: true needs Pinocchio (dryrun[analysis]); the positive controls are not run")
+            return []
+        from dryrun.analysis.analyze import Analysis
+
+        a = Analysis(self.spec, log=lambda *x: None)
+        a.prepare(with_controls=True)
+        return a.specs[len(self.spec.commands):]
 
     def safety(self, hardware: bool = False) -> dict:
         """The monitor's settings (safety.py), in the controller's frame."""
@@ -200,6 +233,16 @@ class Session:
         return {"op": "dryrun", "model": self.model_message(), "actuator": self.actuator_message(),
                 "plan": commands.plan(cmd, self.spec, self.names, self.frames, self.safety())}
 
+    def reference_command(self) -> commands.Command | None:
+        """The reference recording's targets (spec reference.targets_key) as a replay command, or None."""
+        r = self.spec.reference
+        if r is None or not r.targets_key:
+            return None
+        from dryrun.spec import CommandSpec
+
+        spec = CommandSpec(name="reference", kind="replay", file=r.file, key=r.targets_key, time_key=r.time_key)
+        return commands.build(spec, self.spec, self.names, self.frames)
+
     def emulator_config(self, extra: dict | None = None) -> dict:
         """The emulator's robot (backends/emulator.py): the model and actuator, hanging at the start pose."""
         e = {**(self.spec.hardware.emulator if self.spec.hardware else {}), **(extra or {})}
@@ -219,6 +262,15 @@ class Session:
             simulate = _isaac()
         else:
             raise ValueError(f"no simulator '{simulator}' (mujoco, isaac)")
+        self.reference = None
+        ref = self.reference_command()
+        if ref is not None:  # the reference's targets replayed: what the analysis allows (its speed, torque-limit time)
+            try:
+                out = simulate(self.message(ref))
+                self.reference = (commands.executed(ref, out, self.spec.dt), out)
+                self.log(f"[run] reference: its targets replayed, {len(out['target'])} ticks")
+            except Exception as e:
+                self.log(f"[run] reference: the replay failed: {e}")
         for c in self.cmds:
             t0 = time.perf_counter()
             try:
@@ -324,12 +376,19 @@ class Session:
             rows.append({"name": c.name, "hash": command_hash(planned, self.spec), "expect": c.expect, "note": c.note,
                          "mode": c.mode, "error": r.get("error"),
                          **({k: o.get(k) for k in ("events", "trips", "abort", "completed", "timing", "contacts",
-                                                   "info")} if o is not None else {})})
+                                                   "info", "blew_up")} if o is not None else {})})
+        if getattr(self, "reference", None) is not None:
+            rc, ro = self.reference
+            arrays = {"time": rc.t, "target": rc.targets, "freq": rc.freq, "start": rc.start,
+                      "joints": np.array(self.names), **{k: v for k, v in ro.items() if isinstance(v, np.ndarray)}}
+            np.savez_compressed(out / "reference.log.npz", **arrays)
         res = {"on": self.on, "simulator": getattr(self, "simulator", None), "analysed": False,
-               "spec": self.spec.model_dump(), "robot": {"urdf": str(self.robot.urdf), "mass": self.robot.mass,
+               "spec": record.spec_dump(self.spec), "robot": {"urdf": str(self.robot.urdf), "mass": self.robot.mass,
                                                         "joints": self.names},
                "actuator": {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in self.act.items()},
                "commands": rows}
+        if getattr(self, "reference", None) is not None:
+            res["reference"] = {k: self.reference[1].get(k) for k in ("contacts", "info", "blew_up")}
         (out / "result.json").write_text(json.dumps(res, indent=1, default=_json))
         return out / "result.json"
 

@@ -1,5 +1,5 @@
 """The robot as a run needs it, read from the URDF alone (no Pinocchio): the joints driven, in order, their limits,
-effort and speed, and whether a limit is a real stop. The analysis (robot_studio's studio/dryrun/model.py) loads the
+effort and speed, and whether a limit is a real stop. The analysis (analysis/model.py) loads the
 same URDF with Pinocchio for the dynamics and collisions; both give the same joints in the same order.
 
     robot = Robot.load(spec)                 # the URDF prepared (xacro, package://: urdf/prepare.py), then read
