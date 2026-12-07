@@ -33,8 +33,18 @@ class DryRun(Analysis):
     """The package's analysis (dryrun/analysis/analyze.py) with the simulation in a studio worker: the run and its
     analysis at once."""
 
-    def _message(self, cmd: commands.Command) -> dict:
+    view: dict | None = None  # {"robot", "live"}: the run shown live on a studio robot (dryrun/view.py)
+
+    def _view(self, plan: dict, hardware: bool = False) -> dict:
+        if self.view:
+            shift = np.zeros(len(self.model.names)) if hardware else np.asarray(self.frames.shift, float)
+            plan["view"] = {**self.view, "shift": np.broadcast_to(shift, (len(self.model.names),)).tolist(),
+                            "live": 0.0 if hardware else float(self.view.get("live") or 0.0)}
+        return plan
+
+    def _message(self, cmd: commands.Command, view: bool = True) -> dict:
         s, a = self.spec, self.act
+        plan = commands.plan(cmd, s, self.model.names, self.frames, self.safety())
         return {"op": "dryrun",
                 "model": {"urdf": str(self.model.urdf), "joints": self.model.names, "dt": s.dt, "gravity": s.gravity,
                           "base_height": s.robot.base_height, "ground": s.robot.ground,
@@ -43,7 +53,7 @@ class DryRun(Analysis):
                           "filter_pairs": self._filter_pairs()},
                 "actuator": {k: a[k] for k in ("kind", "kp", "kd", "effort_limit", "saturation", "velocity_limit",
                                                "delay_steps", "encoder_bias", "bias_convention")},
-                "plan": commands.plan(cmd, s, self.model.names, self.frames, self.safety())}
+                "plan": self._view(plan) if view else plan}
 
     def _filter_pairs(self) -> list[list[str]]:
         """Pairs of links the checks leave out (Pinocchio's rule): for a simulator that would collide them."""
@@ -65,7 +75,8 @@ class DryRun(Analysis):
         replay = None
         ref_cmd = self.reference_command()
         if ref_cmd is not None:  # its commands replayed: the torque-limit time and peak speeds the real test had
-            ref_sim = {k: v for k, v in client.request(self._message(ref_cmd), timeout=1800).items() if k != "ok"}
+            ref_sim = {k: v for k, v in client.request(self._message(ref_cmd, view=False), timeout=1800).items()
+                       if k != "ok"}
             replay = (commands.executed(ref_cmd, ref_sim, s.dt), ref_sim)
         self.set_reference(replay)
         for o in self.outcomes:
@@ -95,7 +106,8 @@ class DryRun(Analysis):
 
 def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = False, only: list[str] | None = None,
              report: bool = True, log=print, cdn: bool = False, simulator: str | None = None, gif: bool = False,
-             media: bool = True) -> int:
+             media: bool = True, view: dict | None = None) -> int:
+    """view: {"robot", "live"}: each command shown live on that studio robot (control: external) as it runs."""
     from studio.config import load_config
     from dryrun.spec import load
     from studio.worker_client import WorkerClient
@@ -104,6 +116,7 @@ def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = Fa
     if simulator:
         spec.simulator = simulator
     dr = DryRun(spec, log=log)
+    dr.view = view
     dr.prepare(with_controls or spec.controls)
     if only:
         dr.cmds = [c for c in dr.cmds if c.name in only]
@@ -163,7 +176,7 @@ def start_emulator(cfg, conf: dict, folder: Path, port: int = 0, log=print) -> t
 
 def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | None = None, yes: bool = False,
                   force: bool = False, after: str | None = None, report: bool = True, log=print, cdn: bool = False,
-                  gif: bool = False, media: bool = True) -> int:
+                  gif: bool = False, media: bool = True, view: dict | None = None) -> int:
     """The spec's commands on the real robot (spec `hardware`), each as in the dry-run: approach, hold, settle, the
     operator's go, the command, the finish; the safety monitor stops the run (damping) at its first trip."""
     from dryrun.spec import load
@@ -175,6 +188,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         return 2
     dr = DryRun(spec, log=log)
     dr.on = "hardware"
+    dr.view = view
     dr.prepare(False)
     names = dr.model.names
     emu_conf = emulator_config(dr) if hw.driver == "emulator" else None  # the simulator's model, before the frames go
@@ -217,7 +231,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         for o in dr.outcomes:
             p = commands.plan(o.cmd, spec, names, fr, safety, hardware=True)
             p["damping"] = per_joint(hw.damping, names)
-            plans.append(p)
+            plans.append(dr._view(p, hardware=True))
         results, stopped = [], None
         for o, p in zip(dr.outcomes, plans):
             log(f"[hardware] {o.cmd.name}: {o.cmd.mode}, {o.cmd.t[-1] + spec.dt:.2f} s")

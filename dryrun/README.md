@@ -41,6 +41,7 @@ dryrun run spec.yaml --on hardware --after runs/sim -o runs/robot   # 3. the rob
 dryrun analyze runs/robot                               # 4. the robot's run through the same checks
 dryrun gif runs/robot [--view side]                     # NAME.gif per command (MuJoCo, offscreen)
 dryrun export runs/sim --format csv,json,npz,pt         # the run's joint angles as files (export/)
+dryrun run spec.yaml --studio anymal --live            # 1. shown live on a studio robot, at the robot's speed
 dryrun run spec.yaml --analyze                          # 1 and 2 at once, folder dryrun-NAME-SIMULATOR
 dryrun emulate spec.yaml --port 5555                    # the spec's robot in MuJoCo, real time, behind TCP
 dryrun curve preview spec.yaml -o curves.html           # the commands as the simulator gets them
@@ -83,6 +84,14 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
   des_dof_pos, joint_names). robot_studio plays a `.json`, `.csv` or `.npz` in its 3D view:
   `python -m studio.dryrun.player PROJECT --robot ID export/NAME.json --loop`, a robot program for a robot element
   with `control: external` (an external controller entry, so the web app needs no change).
+- **Live in the studio.** `dryrun run SPEC --studio ROBOT` sends every tick's URDF angles to the robot element ROBOT
+  of a running robot_studio (`control: external` in its project), over fastmq on its `command` topic (`view.py`;
+  needs `dryrun[studio]`). One way: the run never waits for the studio, and its arrays are the same with or without
+  it. A message goes at most every 4 ms, and the last pose always goes. A simulated run is faster than real time
+  (ANYmal in MuJoCo, about 13x), so the studio shows it fast-forward; `--live [SPEED]` paces the simulator to the
+  wall clock (1 = the robot's speed). On the robot (`--on hardware`) it shows the measured angles, live.
+  Checked on the PACE spec's `real_commands` (8 397 ticks) with a studio worker: every pose the studio showed was a
+  pose of the run (within 1.5e-6 rad), and it ended on the run's last pose; `--live 4` took 5.5 s for 21 s of motion.
 - **The gate.** `--on hardware` first reads the simulator run's folder (`--after`, default `dryrun-NAME-SIMULATOR`):
   - in `result.json`, every command with the same hash (command, start, stop, finish, joints, dt), completed, with
     no error and no safety trip;
@@ -107,6 +116,7 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
 | `waves.py`, `commands.py` | command shapes and kinds, and the plan the run loop runs |
 | `sequence.py` | the run loop |
 | `safety.py` | the safety monitor |
+| `view.py` | the run shown live on a robot_studio robot (`--studio`, fastmq) |
 | `actuator.py` | the PD + DC motor model a simulator applies |
 | `record.py` | `NAME.npz`, `NAME.log.npz`, the loop's timing |
 | `robot.py` | the robot from the URDF alone: joints in Pinocchio's order, limits, gravity torques, the link pairs a simulator must not collide |

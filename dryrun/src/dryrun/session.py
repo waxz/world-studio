@@ -155,6 +155,7 @@ class Session:
         self.spec, self.log = spec, log
         self.results: list[dict] = []
         self.on = "simulator"
+        self.view: dict | None = None  # {"robot", "ns", "live"}: the studio's live view of each command (view.py)
 
     # ---- the robot, the actuator, the start, the commands ----------------------------------------------------------
     def prepare(self, only: list[str] | None = None, frames_shift: bool = True) -> None:
@@ -229,9 +230,28 @@ class Session:
         return {k: self.act[k] for k in ("kind", "kp", "kd", "effort_limit", "saturation", "velocity_limit",
                                          "delay_steps", "encoder_bias", "bias_convention")}
 
-    def message(self, cmd: commands.Command) -> dict:
-        return {"op": "dryrun", "model": self.model_message(), "actuator": self.actuator_message(),
-                "plan": commands.plan(cmd, self.spec, self.names, self.frames, self.safety())}
+    def message(self, cmd: commands.Command, view: bool = True) -> dict:
+        plan = commands.plan(cmd, self.spec, self.names, self.frames, self.safety())
+        if view:
+            self._view(plan)
+        return {"op": "dryrun", "model": self.model_message(), "actuator": self.actuator_message(), "plan": plan}
+
+    def show_in_studio(self, robot: str, live: float = 0.0, ns: str | None = None) -> None:
+        """Send each command's angles to the studio's robot element `robot` as it runs (view.py); live: paced to
+        the wall clock at that speed (simulators)."""
+        try:
+            import fastmq  # noqa: F401
+        except ImportError:
+            self.log("[studio] no live view: fastmq is not installed (pip install 'dryrun[studio]')")
+            return
+        self.view = {"robot": robot, "ns": ns, "live": float(live or 0.0)}
+        self.log(f"[studio] showing the run on the studio's robot '{robot}'"
+                 + (f", paced at {live:g}x" if live else ", as fast as it runs"))
+
+    def _view(self, plan: dict, hardware: bool = False) -> None:
+        if self.view:
+            plan["view"] = {**self.view, "shift": np.asarray(self.frames.shift, float).tolist(),
+                            "live": 0.0 if hardware else self.view["live"]}
 
     def reference_command(self) -> commands.Command | None:
         """The reference recording's targets (spec reference.targets_key) as a replay command, or None."""
@@ -266,7 +286,7 @@ class Session:
         ref = self.reference_command()
         if ref is not None:  # the reference's targets replayed: what the analysis allows (its speed, torque-limit time)
             try:
-                out = simulate(self.message(ref))
+                out = simulate(self.message(ref, view=False))
                 self.reference = (commands.executed(ref, out, self.spec.dt), out)
                 self.log(f"[run] reference: its targets replayed, {len(out['target'])} ticks")
             except Exception as e:
@@ -324,6 +344,7 @@ class Session:
             for c in self.cmds:
                 p = commands.plan(c, s, self.names, self.frames, safety, hardware=True)
                 p["damping"] = per_joint(hw.damping if hw else 1.0, self.names)
+                self._view(p, hardware=True)
                 self.log(f"[hardware] {c.name}: {c.mode}, {c.t[-1] + s.dt:.2f} s")
                 t0 = time.perf_counter()
                 res = sequence.run(backend, p, ready=operator, log=lambda m, n=c.name: self.log(f"[hardware] {n}: {m}"),

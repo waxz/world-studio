@@ -436,3 +436,27 @@ def test_player_streams_an_exported_run():
     q = [m["q"] for m in Link.sent]
     assert q[0] == {"a": 0.0, "b": 0.0} and abs(q[1]["a"] - 0.25) < 1e-9 and abs(q[2]["a"] - 0.5) < 1e-9
     assert Link.sent[1]["dq"]["a"] == pytest.approx(1.0) and not p.tick()
+
+
+def test_dryrun_view_reaches_a_studio_robot(monkeypatch):
+    """dryrun's live view (dryrun/view.py) writes what an external robot element reads: the same topic name, sizes
+    and message, through real fastmq shared memory."""
+    pytest.importorskip("fastmq")
+    from dryrun import view
+    from studio import robot_link as rl
+
+    assert (view.MAX_SIZE, view.CAPACITY) == (rl.MAX_SIZE, rl.CAPACITY)
+    monkeypatch.setenv("STUDIO_LINK_NS", f"t{os.getpid()}")
+    assert view.topic("anymal") == rl.topic("anymal", "command")
+    r = rl.Reader(rl.topic("anymal", "command"))
+    v = view.View("anymal", ["LF_HAA", "LF_HFE"], every=0.0)
+    try:
+        v.tick(0.5, [0.1, -0.2])
+        m = r.receive(timeout=1.0)
+        assert m["q"] == {"LF_HAA": 0.1, "LF_HFE": -0.2} and m["dq"] == {"LF_HAA": 0.0, "LF_HFE": 0.0}
+        assert m["t"] == 0.5 and m["grip"] is False
+    finally:
+        r.close()
+        import fastmq
+
+        fastmq.unlink(view.topic("anymal"))

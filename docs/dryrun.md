@@ -311,7 +311,13 @@ studio dryrun examples/dryrun/ur5e_arm.yaml --on hardware            # 2. the ro
 studio dryrun examples/dryrun/ur5e_arm.yaml --compare hardware-ur5e_arm   # 3. the robot's run in the simulator
 studio dryrun examples/dryrun/ur5e_arm.yaml --gif                    # 1. and a GIF per command
 studio dryrun examples/dryrun/ur5e_arm.yaml --render hardware-ur5e_arm   # GIFs of a finished run
+studio dryrun examples/dryrun/ur5e_arm.yaml --studio arm --live      # 1. shown live on the studio's robot `arm`
 ```
+
+**Live in the studio.** `--studio ROBOT` shows each command in the studio's 3D view as it runs: the robot element
+ROBOT of the open project must have `control: external` (the same joints). The run sends its angles and never waits
+for the studio; `--live [SPEED]` paces the simulation to the wall clock (default 1x). It works with `--on hardware`
+too (the measured angles). See dryrun/README.md, "Live in the studio".
 
 **GIFs.** `--gif` draws each command's run as `NAME.gif`: the robot as it moved, with the phase and the time under
 it. MuJoCo draws it offscreen, whichever simulator ran it (or the robot: `--render` draws the measured angles of a

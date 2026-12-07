@@ -16,6 +16,7 @@ xacro = ["xacro>=2"]                    # .xacro robot descriptions
 pinocchio = ["pin>=3.4"]                # the torques that hold a pose (hold_target: settle) without MuJoCo
 analysis = ["pin>=3.4", "plotly>=5"]    # dryrun analyze (Pinocchio with Coal), the report, dryrun curve
 torch = ["torch"]                       # replaying .pt recordings
+studio = ["fastmq @ git+https://github.com/waxz/fastmq"]  # run --studio ROBOT: the live view in robot_studio
 # Isaac Sim: install this package into Isaac Sim's Python (with urdf-usd-converter) and run `dryrun run --on isaac`
 
 [project.scripts]

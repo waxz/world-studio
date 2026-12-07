@@ -34,7 +34,8 @@ The plan (built by commands.py: plan()):
      "approach": {"to", "ramp", "max_speed", "profile", "jump"}, "hold": s, "settle": {...} | None,
      "confirm": bool, "record": {"q", "dq", "tau", "kp", "kd"}, each (steps, joints),
      "stop": {"time", "max_accel" | None, "hold", "release"} | None,
-     "finish": {"to" | None, "time", "max_speed", "profile", "hold"}, "safety": Monitor's config, "damping": kd}
+     "finish": {"to" | None, "time", "max_speed", "profile", "hold"}, "safety": Monitor's config, "damping": kd,
+     "view": {"robot", "ns", "live", "shift"} (optional: the studio's live view, view.py)}
 
 The result: every recorded array (steps, joints), "phase" (index into PHASES), "k0" (the first record step),
 "events" (what happened when), "trips" (the monitor's), "completed" (the record phase ran to its end).
@@ -224,11 +225,18 @@ def run(backend, plan: dict, ready=None, log=print, hardware: bool = False) -> d
     rec = Recorder()
     ctx = {"state": None, "events": [], "k": 0, "k0": None, "completed": False, "abort": None, "hardware": hardware}
     gen = None
+    watch = None
+    if plan.get("view"):  # the studio's live view (view.py); never stops the run
+        from dryrun.view import Watch
+
+        watch = Watch(plan["view"], names, dt, log)
     wall0 = time.perf_counter()
     try:
         while True:
             st = backend.state()
             ctx["state"] = st
+            if watch is not None:
+                watch(ctx["k"], st)
             if gen is None:
                 gen = _schedule(plan, ctx, ready, log)
             try:
@@ -262,6 +270,8 @@ def run(backend, plan: dict, ready=None, log=print, hardware: bool = False) -> d
         ctx["abort"] = "operator"
         log("stopped by the operator: damping")
         backend.damp(damping)
+    if watch is not None:
+        watch.close(ctx["k"], ctx["state"])
     out = rec.arrays()
     out.update({"k0": ctx["k0"], "events": ctx["events"], "trips": mon.trips, "completed": ctx["completed"],
                 "abort": ctx["abort"], "safety": mon.config(), "wall_total": time.perf_counter() - wall0,

@@ -242,11 +242,12 @@ def _dryrun(args) -> int:
                                   phases=args.gif_phases) else 1
     if args.compare:
         return main_compare(args.spec, args.compare, args.out, cfg, simulator=args.simulator)
+    view = {"robot": args.studio, "live": args.live or 0.0} if args.studio else None
     if args.on == "hardware":
         return main_hardware(args.spec, args.out, cfg, only=args.only, yes=args.yes, force=args.force, after=args.after,
-                             report=not args.no_report, cdn=args.cdn, gif=args.gif, media=not args.no_media)
+                             report=not args.no_report, cdn=args.cdn, gif=args.gif, media=not args.no_media, view=view)
     return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
-                    cdn=args.cdn, simulator=args.simulator, gif=args.gif, media=not args.no_media)
+                    cdn=args.cdn, simulator=args.simulator, gif=args.gif, media=not args.no_media, view=view)
 
 
 def _hardware_emulate(args) -> int:
@@ -369,6 +370,10 @@ def build_parser() -> argparse.ArgumentParser:
                                                       "compare the angles per joint")
     y.add_argument("--gif", action="store_true", help="also draw each command's run as NAME.gif (MuJoCo, offscreen)")
     y.add_argument("--no-media", action="store_true", help="no pictures in the report (drawn by the MuJoCo worker)")
+    y.add_argument("--studio", metavar="ROBOT", help="show each command live on this robot element of a running "
+                   "studio (control: external), through fastmq (dryrun/view.py)")
+    y.add_argument("--live", nargs="?", type=float, const=1.0, metavar="SPEED",
+                   help="with --studio: pace the simulation to the wall clock (default 1x)")
     y.add_argument("--render", metavar="DIR", help="draw a finished run's folder as GIFs (NAME.gif per command)")
     y.add_argument("--gif-fps", type=float, default=25.0, help="frames per second of the GIF (default 25)")
     y.add_argument("--gif-size", default="480x360", help="WIDTHxHEIGHT of the picture (default 480x360)")

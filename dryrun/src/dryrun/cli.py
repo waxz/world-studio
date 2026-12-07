@@ -28,6 +28,10 @@ def _run(a) -> int:
     spec = load(a.spec)
     on = a.on or spec.simulator
     s = Session(spec)
+    if a.studio:
+        s.show_in_studio(a.studio, a.live or 0.0)
+    elif a.live:
+        s.log("[run] --live paces the run for the studio's view: it needs --studio ROBOT")
     if on == "hardware":
         s.prepare(a.only, frames_shift=False)
         s.out = str(Path(a.out or f"hardware-{spec.name}").expanduser())
@@ -109,6 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--cdn", action="store_true", help="the report loads plotly from the web (smaller file)")
     r.add_argument("--no-media", action="store_true", help="with --analyze: no pictures in the report")
     r.add_argument("--gif", action="store_true", help="draw each command as NAME.gif after the run (dryrun gif)")
+    r.add_argument("--studio", metavar="ROBOT", help="show the run live on this robot element of a running studio "
+                   "(control: external; needs fastmq)")
+    r.add_argument("--live", nargs="?", type=float, const=1.0, metavar="SPEED",
+                   help="with --studio: pace a simulated run to the wall clock (default 1x)")
     r.set_defaults(func=_run)
     y = sub.add_parser("analyze", help="the checks on a run's folder: analysis.json and report.html")
     y.add_argument("folder", help="the run's folder (result.json, NAME.log.npz)")

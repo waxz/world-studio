@@ -248,3 +248,65 @@ def test_hardware_calibration():
              "kp": np.array([1.0, 2.0, 3.0]), "kd": 0.5})
     q, dq, kp, kd, tau = r.cmds[-1]
     assert q == pytest.approx(r.q) and kp == pytest.approx([3.0, 2.0, 1.0]) and tau == pytest.approx([0.0, -1.0, 1.0])
+
+
+# ---- the studio's live view (view.py) ----------------------------------------------------------------------------
+class FakePub:
+    def __init__(self):
+        self.msgs = []
+
+    def publish(self, data, timeout=0):
+        import json
+
+        self.msgs.append(json.loads(data))
+        return True
+
+
+def _with_view(monkeypatch, robot="arm", every=0.0):
+    from dryrun import view
+
+    pub = FakePub()
+    monkeypatch.setitem(view._views, (robot, ""), view.View(robot, ["a", "b"], every=every, pub=pub))
+    return pub
+
+
+def test_view_sends_the_urdf_angles(monkeypatch):
+    pub = _with_view(monkeypatch)
+    out = sequence.run(Toy(), _plan(view={"robot": "arm", "shift": [0.1, -0.2]}), log=lambda *a: None)
+    n = len(out["phase"])
+    assert len(pub.msgs) == n + 1  # every tick (every = 0) and the state after the last one, each once
+    m = pub.msgs[5]
+    assert set(m) == {"t", "q", "dq", "grip", "ack"} and m["dq"] == {"a": 0.0, "b": 0.0} and m["grip"] is False
+    # no q_sim (a robot): the measured angle moved into the URDF's frame
+    assert [m["q"]["a"], m["q"]["b"]] == pytest.approx(out["q"][5] + [0.1, -0.2])
+    assert m["t"] == pytest.approx(5 * 0.01)
+
+
+def test_view_drops_frames_but_not_the_last(monkeypatch):
+    pub = _with_view(monkeypatch, every=10.0)
+    b = Toy()
+    sequence.run(b, _plan(view={"robot": "arm"}), log=lambda *a: None)
+    assert len(pub.msgs) == 2  # the first tick, then the final state
+    assert [pub.msgs[-1]["q"]["a"], pub.msgs[-1]["q"]["b"]] == pytest.approx(b.q)
+
+
+def test_live_paces_the_run(monkeypatch):
+    _with_view(monkeypatch)
+    plan = _plan(view={"robot": "arm", "live": 10.0})
+    out = sequence.run(Toy(), plan, log=lambda *a: None)
+    due = (len(out["phase"]) - 1) * 0.01 / 10.0
+    assert out["wall_total"] >= 0.95 * due
+    fast = sequence.run(Toy(), _plan(), log=lambda *a: None)
+    assert fast["wall_total"] < 0.5 * due
+
+
+def test_no_fastmq_no_view(monkeypatch):
+    import sys
+
+    from dryrun import view
+
+    monkeypatch.setitem(sys.modules, "fastmq", None)  # import fastmq raises ImportError
+    monkeypatch.setattr(view, "_views", {})
+    said = []
+    out = sequence.run(Toy(), _plan(view={"robot": "arm"}), log=said.append)
+    assert out["completed"] and any("fastmq is not installed" in s for s in said)
