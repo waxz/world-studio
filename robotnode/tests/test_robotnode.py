@@ -264,3 +264,25 @@ def test_controller_skips_a_stale_state(monkeypatch):
     monkeypatch.undo()
     robot.publish(0.004, np.zeros(6), np.zeros(6), np.zeros(6))
     assert node.poll() and node.steps == 1 and robot.command() is not None
+
+
+def test_isaac_runner_reaches_both_points():
+    """The same config in Isaac Sim (PhysX): `local` with --runner isaac, in a process of its own (Isaac Sim's app
+    owns its process). Runs where Isaac Sim is installed (Isaac's Python, OMNI_KIT_ACCEPT_EULA=YES)."""
+    import importlib.util
+    import os
+    import re
+    import subprocess
+    import sys
+
+    if importlib.util.find_spec("isaacsim") is None or importlib.util.find_spec("pinocchio") is None:
+        pytest.skip("Isaac Sim and Pinocchio")
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES",
+           "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
+    r = subprocess.run([sys.executable, "-m", "robotnode", "local", str(EXAMPLE), "--runner", "isaac"], env=env,
+                       capture_output=True, text=True, timeout=900, cwd=src)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+    m = re.search(r"\[local\] tool0 in isaac: ([0-9.]+) mm", r.stdout)
+    assert m and float(m.group(1)) < 0.5, r.stdout[-2000:]  # PhysX's own tool frame, not the controller's kinematics
+    assert "4 points reached" in r.stdout

@@ -12,7 +12,7 @@
       status: ur5e_status
       joints: {}                                       # the robot's joint name -> the name on the link
     runner:
-      kind: mujoco
+      kind: mujoco                                     # mujoco | isaac (Isaac Sim's Python)
       dt: 0.002                                        # s a step
       speed: 1.0                                       # 1: real time; 0: as fast as it goes
       publish_every: 2                                 # steps between states (250 Hz)
@@ -112,6 +112,7 @@ class RunnerConfig:
     actuator: dict = field(default_factory=dict)  # dryrun's ActuatorSpec keys (a file's, read in)
     actuator_folder: Path | None = None  # where the actuator's relative paths (from_file) start
     collision: CollisionConfig = field(default_factory=CollisionConfig)
+    isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
 
 
 @dataclass
@@ -190,7 +191,8 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           speed=float(rn.get("speed", 1.0)), publish_every=max(1, int(rn.get("publish_every", 2))),
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
-                          actuator=dict(act), actuator_folder=act_folder, collision=collision)
+                          actuator=dict(act), actuator_folder=act_folder, collision=collision,
+                          isaac=dict(rn.get("isaac") or {}))
     c = d.get("controller") or {}
     points = []
     for k, p in enumerate(c.get("points") or []):

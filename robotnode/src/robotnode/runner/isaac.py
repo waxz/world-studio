@@ -1,0 +1,251 @@
+"""The robot in Isaac Sim (PhysX), stepped one tick at a time: the same calls as runner/mujoco.py, the same config
+(runner.actuator, runner.collision). Needs Isaac Sim's Python (on w1 ~/.venv-isaac, OMNI_KIT_ACCEPT_EULA=YES); Isaac
+Sim is started here, headless, when it is not running yet.
+
+The robot is built as dryrun's Isaac backend builds it (dryrun/backends/isaac.py, its settings found against PACE and
+Isaac Lab): the URDF converted to USD (dryrun's converter, NVIDIA's urdf-usd-converter, cached), referenced under
+/World/robot, its root fixed to the world at robot.base_pos; dryrun's two fixes (massless links get 1 g, joints from
+shapeless links moved to their body); PhysX on the CPU, the articulation's solver iterations as Isaac Lab sets them
+(runner.isaac: position_iterations 4, velocity_iterations 0), no sleeping, every revolute joint a force drive. Through
+the tensor API (omni.physics.tensors), as Isaac Lab:
+
+  - per joint: armature, joint friction (static = dynamic = friction, viscous = damping: PhysX's joint friction
+    model, as PACE writes them through Isaac Lab), no velocity limit in PhysX;
+  - actuator implicit (Isaac Lab's ImplicitActuator): drive stiffness kp, damping kd, max force = effort limit; each
+    step the target (the encoder bias taken off), the speed target and the feed-forward torque. The gains are
+    written only when a command changes them. The torque reported is Isaac Lab's telemetry: the PD torque clipped to
+    the effort limit (PhysX does not report what its solver applied);
+  - actuator pd_dc_motor: drive stiffness and damping 0, unlimited force; each step dryrun's DCMotorPD torque goes in
+    as the joint's actuation force.
+
+Self-contacts (runner.collision.simulator): off, the articulation's self-collisions off. On, on, with the pairs a
+simulator must not collide filtered (dryrun's link_filter_pairs: links on one rigid body or joined by one joint; PhysX
+filters only links joined directly, and the converter keeps fixed links as bodies of their own).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from robotnode.config import Config
+
+BIG = 1e9
+_APP = None
+_ATTACHED = False  # a stage attached to PhysX by an earlier robot in this process: detached before a new one
+
+
+def app():
+    """Isaac Sim, started once in this process (headless); it must come before any omni or pxr import."""
+    global _APP
+    if _APP is None:
+        try:
+            import omni.usd  # noqa: F401  (already running: inside Isaac Sim, or started by the caller)
+
+            _APP = "running"
+        except ImportError:
+            from isaacsim import SimulationApp
+
+            _APP = SimulationApp({"headless": True})
+    return _APP
+
+
+class IsaacRobot:
+    def __init__(self, cfg: Config, log=print):
+        app()
+        import omni.physics.tensors as tensors
+        import omni.physx
+        import omni.usd
+        from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
+
+        from dryrun.actuator import DCMotorPD, frames
+        from dryrun.robot import link_filter_pairs
+        from dryrun.urdf.prepare import prepare
+        from dryrun.urdf.usd import convert_urdf
+        from dryrun.urdf.usd_fixes import fix_massless, fix_xform_joints
+        from robotnode.runner.mujoco import actuator
+
+        self.log = log
+        self.names, self.dt = list(cfg.robot.joints), float(cfg.runner.dt)
+        nj = len(self.names)
+        self.act_cfg = a = actuator(cfg)
+        self.implicit = a["kind"] == "implicit"
+        self.kp, self.kd = a["kp"], a["kd"]
+        self.effort = np.asarray(a["effort_limit"], float)
+        self.enc_offset, self.shift = frames(a["encoder_bias"], a["bias_convention"])
+        opts = {"position_iterations": 4, "velocity_iterations": 0, **(cfg.runner.isaac or {})}
+        self_contacts = cfg.runner.collision.simulator
+
+        prep = prepare(Path(cfg.robot.urdf))
+        for w in prep.warnings:
+            log(f"[isaac] {w}")
+        entry = convert_urdf(prep.urdf)
+        self.sim = omni.physx.get_physx_simulation_interface()
+        self.physx = omni.physx.get_physx_interface()
+        ctx = omni.usd.get_context()
+        global _ATTACHED
+        if _ATTACHED:
+            self.sim.detach_stage()
+        ctx.new_stage()
+        stage = ctx.get_stage()
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        scene = UsdPhysics.Scene.Define(stage, "/physicsScene")
+        scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
+        scene.CreateGravityMagnitudeAttr(9.81)
+        px = PhysxSchema.PhysxSceneAPI.Apply(scene.GetPrim())
+        px.CreateTimeStepsPerSecondAttr(int(round(1 / self.dt)))
+        px.CreateEnableGPUDynamicsAttr(False)
+        px.CreateBroadphaseTypeAttr("MBP")
+        root = stage.DefinePrim("/World/robot", "Xform")
+        root.GetReferences().AddReference(str(entry))
+        UsdGeom.Xformable(root).AddTranslateOp().Set(Gf.Vec3d(*map(float, cfg.robot.base_pos)))
+        articulation, bodies = None, {}
+        for p in Usd.PrimRange(root):
+            if p.HasAPI(UsdPhysics.ArticulationRootAPI):
+                articulation = str(p.GetPath())
+                art = PhysxSchema.PhysxArticulationAPI.Apply(p)
+                art.CreateEnabledSelfCollisionsAttr(bool(self_contacts))
+                art.CreateSolverPositionIterationCountAttr(int(opts["position_iterations"]))
+                art.CreateSolverVelocityIterationCountAttr(int(opts["velocity_iterations"]))
+                art.CreateSleepThresholdAttr(0.0)
+            if p.GetTypeName() == "PhysicsRevoluteJoint":
+                drive = UsdPhysics.DriveAPI.Apply(p, "angular")
+                drive.CreateTypeAttr("force")
+                drive.CreateStiffnessAttr(0.0)
+                drive.CreateDampingAttr(0.0)
+            if p.HasAPI(UsdPhysics.RigidBodyAPI):
+                bodies[p.GetName()] = p
+                PhysxSchema.PhysxRigidBodyAPI.Apply(p).CreateSleepThresholdAttr(0.0)
+        if articulation is None:
+            raise RuntimeError(f"no articulation root in {entry}")
+        self.filtered = []
+        if self_contacts:
+            for x, y in link_filter_pairs(prep.urdf):
+                if x in bodies and y in bodies and x != y:
+                    UsdPhysics.FilteredPairsAPI.Apply(bodies[x]).CreateFilteredPairsRel().AddTarget(bodies[y].GetPath())
+                    self.filtered.append((x, y))
+        fix_massless(root)
+        fix_xform_joints(root)
+        self.sim.attach_stage(ctx.get_stage_id())
+        _ATTACHED = True
+        self.physx.start_simulation()
+        self.t = 0.0
+        self.physx.update_simulation(self.dt, 0.0)  # PhysX parses the stage on the first update; the views need it
+        self.view = tensors.create_simulation_view("numpy", ctx.get_stage_id())
+        self.av = av = self.view.create_articulation_view(articulation)
+        dof_names = list(av.shared_metatype.dof_names)
+        missing = [n for n in self.names if n not in dof_names]
+        if missing:
+            raise KeyError(f"the USD articulation has no joint {', '.join(missing)} (it has {', '.join(dof_names)})")
+        self.ids = np.array([dof_names.index(n) for n in self.names])
+        self.nd = len(dof_names)
+        self.idx = idx = np.arange(1, dtype=np.uint32)
+        self.links = [Path(p).name for p in av.link_paths[0]] if hasattr(av, "link_paths") else []
+        # every URDF link's prim: a massless fixed link (tool0) is an Xform inside its body, not a PhysX link; its
+        # place on that body, from the USD (fixed), for body_pos
+        xc = UsdGeom.XformCache()
+        self.frames = {}
+        for p in Usd.PrimRange(root):
+            if p.GetName() in self.frames or not p.IsA(UsdGeom.Xformable):
+                continue
+            b = p
+            while b and b.GetName() not in self.links and b != root:
+                b = b.GetParent()
+            if b and b.GetName() in self.links:
+                rel = xc.GetLocalToWorldTransform(p) * xc.GetLocalToWorldTransform(b).GetInverse()
+                self.frames[p.GetName()] = (self.links.index(b.GetName()), np.array(rel.ExtractTranslation(), float))
+
+        av.set_dof_armatures(self._full(a["armature"]), idx)
+        props = np.zeros((1, self.nd, 3), np.float32)
+        props[0, self.ids, 0] = props[0, self.ids, 1] = a["friction"]
+        props[0, self.ids, 2] = a["damping"]
+        av.set_dof_friction_properties(props, idx)
+        av.set_dof_max_velocities(self._full(np.full(nj, BIG), BIG), idx)
+        if self.implicit:
+            self.gains = (np.asarray(self.kp, float).copy(), np.asarray(self.kd, float).copy())
+            av.set_dof_stiffnesses(self._full(self.gains[0]), idx)
+            av.set_dof_dampings(self._full(self.gains[1]), idx)
+            av.set_dof_max_forces(self._full(np.where(np.isfinite(self.effort), self.effort, BIG), BIG), idx)
+            self.motor = None
+        else:
+            av.set_dof_stiffnesses(self._full(np.zeros(nj)), idx)
+            av.set_dof_dampings(self._full(np.zeros(nj)), idx)
+            av.set_dof_max_forces(self._full(np.full(nj, BIG), BIG), idx)
+            self.motor = DCMotorPD(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"],
+                                   a["delay_steps"], self.enc_offset)
+        q0 = self._full(np.asarray(cfg.robot.initial, float) + self.shift)
+        av.set_dof_positions(q0, idx)
+        av.set_dof_velocities(np.zeros_like(q0), idx)
+        av.set_dof_position_targets(q0, idx)
+        av.set_dof_actuation_forces(np.zeros_like(q0), idx)
+        self.tau = np.zeros(nj)
+        import importlib.metadata as md
+
+        self.info = {"isaacsim": md.version("isaacsim"), "mass": float(np.asarray(av.get_masses())[0].sum()),
+                     "usd": str(entry), "self_contacts": bool(self_contacts), "filtered_pairs": len(self.filtered)}
+        log(f"[isaac] {cfg.robot.name}: Isaac Sim {self.info['isaacsim']}, {self.info['mass']:.2f} kg, actuator "
+            f"{a['name']} ({a['kind']}), self-contacts {'on' if self_contacts else 'off'}"
+            + (f" ({len(self.filtered)} pairs filtered)" if self_contacts else ""))
+
+    def _full(self, values, fill=0.0):
+        out = np.full((1, self.nd), fill, np.float32)
+        out[0, self.ids] = values
+        return out
+
+    def _q(self):
+        av = self.av
+        return (np.asarray(av.get_dof_positions(), float)[0, self.ids],
+                np.asarray(av.get_dof_velocities(), float)[0, self.ids])
+
+    def state(self):
+        q, dq = self._q()
+        return self.t, q - self.shift, dq, self.tau.copy()
+
+    def apply(self, q, dq, tau_ff, kp, kd) -> None:
+        """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""
+        av, idx = self.av, self.idx
+        qs, dqs = self._q()
+        pos = np.isfinite(q) & (kp > 0)
+        kp = np.where(pos, kp, 0.0)
+        target = np.where(pos, q, qs + self.enc_offset)
+        tau_pd = kp * (target - (qs + self.enc_offset)) + kd * (dq - dqs) + tau_ff
+        if self.implicit:
+            if not (np.array_equal(kp, self.gains[0]) and np.array_equal(kd, self.gains[1])):
+                av.set_dof_stiffnesses(self._full(kp), idx)
+                av.set_dof_dampings(self._full(kd), idx)
+                self.gains = (kp.copy(), np.asarray(kd, float).copy())
+            av.set_dof_position_targets(self._full(target - self.enc_offset), idx)
+            av.set_dof_velocity_targets(self._full(dq), idx)
+            av.set_dof_actuation_forces(self._full(tau_ff), idx)
+            self.tau = np.clip(tau_pd, -self.effort, self.effort)  # Isaac Lab's telemetry
+        else:
+            _, _, self.tau = self.motor(target, qs, dqs, dq_target=dq, tau_ff=tau_ff, kp=kp, kd=kd)
+            av.set_dof_actuation_forces(self._full(self.tau), idx)
+
+    def step(self) -> None:
+        self.t += self.dt
+        self.physx.update_simulation(self.dt, self.t)
+
+    def body_pos(self, link: str) -> np.ndarray:
+        """A link's position in the world: its body's PhysX transform (position, quaternion x y z w), and the link's
+        place on that body."""
+        if link not in self.frames:
+            raise KeyError(link)
+        k, off = self.frames[link]
+        tf = np.asarray(self.av.get_link_transforms(), float)[0, k]
+        x, y, z, w = tf[3:7]
+        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        return tf[:3] + R @ off
+
+    def contacts(self) -> list:
+        return []  # PhysX's contact reports are not read here (dryrun's Isaac backend has them)
+
+    def close(self) -> None:
+        try:
+            self.physx.reset_simulation()
+        except Exception:
+            pass

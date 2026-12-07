@@ -28,11 +28,26 @@ def _report(ctrl, tol: float, log=print) -> int:
 def main(argv: list[str] | None = None) -> int:
     from robotnode.config import load
 
+    try:
+        return _main(argv, load)
+    except Exception:
+        if "isaacsim" in sys.modules:  # Isaac's app would end the process with 0
+            import os
+            import traceback
+
+            traceback.print_exc()
+            sys.stderr.flush()
+            os._exit(1)
+        raise
+
+
+def _main(argv, load) -> int:
     ap = argparse.ArgumentParser(prog="robotnode", description=__doc__.split("\n\n")[0])
     ap.add_argument("mode", choices=["sim", "control", "local"])
     ap.add_argument("config")
     ap.add_argument("--duration", type=float, help="sim: s of the robot's time (default: the config's, else until Ctrl-C)")
     ap.add_argument("--speed", type=float, help="sim, local: override runner.speed (0: as fast as it goes; local's default)")
+    ap.add_argument("--runner", choices=["mujoco", "isaac"], help="sim, local: override runner.kind")
     ap.add_argument("--tol", type=float, default=0.002, help="control, local: the largest tool error accepted, m")
     ap.add_argument("--json", help="control, local: write the points reached here")
     a = ap.parse_args(argv)
@@ -41,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg.runner.speed = a.speed
     elif a.mode == "local":
         cfg.runner.speed = 0.0
+    if a.runner:
+        cfg.runner.kind = a.runner
     log = lambda *x: print(*x, flush=True)  # noqa: E731
     if a.mode == "sim":
         from robotnode.runner import Runner, make_robot
@@ -50,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{runner.side.cmd_r.topic}, {cfg.runner.dt * 1e3:g} ms a step at {cfg.runner.speed:g}x")
         runner.run(a.duration)
         log(f"[sim] done: {runner.k} steps, {runner.commands} commands")
-        return 0
+        return _exit(cfg, 0)
     from robotnode.control import ControllerNode
 
     if a.mode == "control":
@@ -75,7 +92,18 @@ def main(argv: list[str] | None = None) -> int:
     if a.json:
         with open(a.json, "w") as f:
             json.dump(node.ctrl.reached, f, indent=1)
-    return code or _report(node.ctrl, a.tol, log)
+    return _exit(cfg, code or _report(node.ctrl, a.tol, log))
+
+
+def _exit(cfg, code: int) -> int:
+    """Isaac Sim's app ends the process at exit with its own code (0): leave with ours."""
+    if cfg.runner.kind == "isaac" and "isaacsim" in sys.modules:
+        import os
+
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
 
 
 if __name__ == "__main__":

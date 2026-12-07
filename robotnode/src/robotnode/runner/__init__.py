@@ -1,6 +1,7 @@
 """What plays the robot: the loop (base.py) and the robots it drives.
 
-  mujoco.py   MuJoCo (simulator), the URDF on a fixed base, joints as servos
+  mujoco.py   MuJoCo (simulator), the URDF on a fixed base, joints driven by the configured actuator
+  isaac.py    Isaac Sim (PhysX), the same; in Isaac Sim's Python
   (the real hardware: a later step, a backend with the same calls)
 """
 
@@ -15,7 +16,11 @@ def make_robot(cfg: Config, log=print):
         from robotnode.runner.mujoco import MujocoRobot
 
         return MujocoRobot(cfg, log)
-    raise ValueError(f"runner.kind is {cfg.runner.kind}: mujoco (hardware comes later)")
+    if cfg.runner.kind == "isaac":
+        from robotnode.runner.isaac import IsaacRobot
+
+        return IsaacRobot(cfg, log)
+    raise ValueError(f"runner.kind is {cfg.runner.kind}: mujoco or isaac (hardware comes later)")
 
 
 __all__ = ["Runner", "make_robot"]
