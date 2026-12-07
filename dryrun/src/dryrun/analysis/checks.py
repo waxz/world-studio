@@ -88,16 +88,30 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
 
     if sim["blew_up"] is not None:
         add("nan", "", sim["blew_up"], f"the simulation blew up at t = {t[sim['blew_up']]:.3f} s")
-    for c in sim["contacts"]:
-        if c["force"] > checks.contact_force:
-            add("contact", "", c["first"], f"{c['bodies'][0]} and {c['bodies'][1]} touch for {c['steps'] * dt:.3f} s, "
-                                           f"up to {c['force']:.0f} N, {c['depth'] * 1e3:.1f} mm deep ({sim['info'].get('simulator', 'mujoco')})")
-    clear = model.clearance(q, checks.clearance_stride)
+    clear = model.clearance(q, checks.clearance_stride, checks.clearance_range)
+    simname = SIM_LABEL.get(sim["info"].get("simulator", "mujoco"), "the simulator")
+    pairs = contact_pairs(sim, model, clear, checks)
+    warn = []
+    for p in pairs:
+        a, b = p["bodies"]
+        if p["verdict"] == "both":
+            add("contact", "", p["first"], f"{a} and {b} touch for {p['steps'] * dt:.3f} s, up to {p['force']:.0f} N, "
+                                           f"{p['depth'] * 1e3:.1f} mm deep ({simname}; the URDF's shapes "
+                                           + (f"{p['coal'] * 1e3:.1f} mm apart at the closest)" if p["coal"] is not None
+                                              else "not checked for this pair)"))
+        elif p["verdict"] == "simulator":
+            warn.append(f"only {simname} has {a} and {b} touching (up to {p['force']:.0f} N, from t = {t[p['first']]:.2f} s); "
+                        f"the URDF's shapes stay {_apart(p)} apart: {simname}'s shapes differ (a mesh's "
+                        f"convex hull), and its push is in this run (physics.self_collisions: false removes it)")
     if len(clear["min"]) and clear["min"].min() < 0:
         k = int(np.argmin(clear["min"]))
         a, b = clear["pairs"][clear["pair"][k]]
+        la, lb = model.body_of(a), model.body_of(b)
+        seen = any(p["verdict"] == "both" and set(p["bodies"]) == {la, lb} for p in pairs)
         add("contact", "", int(clear["index"][k]),
-            f"{model.body_of(a)} and {model.body_of(b)} shapes overlap by {-clear['min'][k] * 1e3:.1f} mm (Pinocchio + Coal)")
+            f"{la} and {lb} shapes overlap by {-clear['min'][k] * 1e3:.1f} mm (Pinocchio + Coal)"
+            + ("" if seen else f"; {simname} " + ("did not collide them" if sim["info"].get("self_collisions", True)
+                                                 else "has self-collisions off")))
 
     target = cmd.targets - enc_offset
     if guard is not None:  # what the robot's collision guard would do, every tick (on the robot it stops the run)
@@ -143,7 +157,6 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
                 k = int(np.argmax(out))
                 add("range", n, k, f"{n} at {sim['q'][k, i]:+.3f} rad, outside the recorded "
                                    f"{env['lo'][i]:+.3f}..{env['hi'][i]:+.3f} (+-{env['angle_margin']})")
-    warn = []
     if len(clear["min"]) and 0 <= clear["min"].min() < checks.clearance_warn:
         k = int(np.argmin(clear["min"]))
         a, b = clear["pairs"][clear["pair"][k]]
@@ -156,8 +169,47 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
         verdict = {"expect": cmd.expect, "missed": missed, "extra": [k for k in found if k not in cmd.expect],
                    "pass": not missed and (bool(cmd.expect) or not found)}
     return {"findings": findings, "warnings": warn, "found": found, "verdict": verdict, "clearance": clear,
+            "contact_pairs": pairs,
             "saturated": sat, "speed_limit": vmax, "torque_allowed": allowed,
             "cross": cross_check(sim, model, act, dt, gravity)}
+
+
+def _apart(p: dict) -> str:
+    w = p.get("within")
+    return f"over {w * 1e3:g} mm" if w is not None and p["coal"] >= w else f"{p['coal'] * 1e3:.1f} mm"
+
+
+SIM_LABEL = {"mujoco": "MuJoCo", "isaac": "Isaac Sim (PhysX)"}
+
+
+def contact_pairs(sim: dict, model, clear: dict, checks) -> list[dict]:
+    """The simulator's self-contacts against the URDF's shapes (Pinocchio + Coal), per pair of links:
+      both        the simulator's contact force is above checks.contact_force and the URDF's shapes come within
+                  checks.contact_agree of each other (or Coal does not check the pair): a contact
+      simulator   only the simulator: its shapes differ from the URDF's (a mesh's convex hull)
+      urdf        only the URDF's shapes overlap: the simulator did not collide them (self-collisions off, a pair it
+                  filtered)
+    Each: {"bodies", "verdict", "force", "depth", "first", "steps" (the simulator's; 0 without), "coal" (m, the closest
+    the URDF's shapes came; None if Coal does not check the pair)}."""
+    coal: dict[tuple, float] = {}
+    for (a, b), d in zip(clear.get("pairs") or [], clear.get("per_pair", [])):
+        key = tuple(sorted((model.body_of(a), model.body_of(b))))
+        coal[key] = min(coal.get(key, np.inf), float(d))
+    out, seen = [], set()
+    for c in sim.get("contacts") or []:
+        if c["force"] <= checks.contact_force:
+            continue
+        key = tuple(sorted(c["bodies"]))
+        seen.add(key)
+        d = coal.get(key)
+        verdict = "both" if d is None or d < checks.contact_agree else "simulator"
+        out.append({"bodies": list(key), "verdict": verdict, "force": float(c["force"]), "depth": float(c["depth"]),
+                    "first": int(c["first"]), "steps": int(c["steps"]), "coal": d, "within": clear.get("within")})
+    for key, d in sorted(coal.items(), key=lambda x: x[1]):
+        if d < 0 and key not in seen:
+            out.append({"bodies": list(key), "verdict": "urdf", "force": 0.0, "depth": 0.0, "first": 0, "steps": 0,
+                        "coal": d, "within": clear.get("within")})
+    return out
 
 
 def cross_check(sim: dict, model, act: dict, dt: float, gravity) -> dict:

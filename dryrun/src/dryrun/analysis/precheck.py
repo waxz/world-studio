@@ -36,7 +36,7 @@ def precheck(cmd: Command, model: RobotModel, act: dict, gravity, checks, speed_
     real = np.array([not j.placeholder for j in model.joints])
     beyond = ((q < model.lower) | (q > model.upper)) & real
     fast = np.abs(dq) > speed_limit
-    clear = model.clearance(q, checks.clearance_stride)
+    clear = model.clearance(q, checks.clearance_stride, checks.clearance_range)
     findings = []
     names = model.names
 

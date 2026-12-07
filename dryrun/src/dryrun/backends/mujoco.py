@@ -88,6 +88,15 @@ def compile_model(cfg: dict):
         return world.compile(), source_mass, warnings
 
     m, source_mass, warnings = make([])
+    # physics.self_collisions false: no pair of the robot's own bodies collides (the analysis's Pinocchio + Coal
+    # check on the URDF's shapes is then the only judge; for meshes MuJoCo collides their convex hulls)
+    self_off = not (cfg.get("physics") or {}).get("self_collisions", True)
+    every = []
+    if self_off:
+        bodies = sorted({m.body(int(m.geom_bodyid[g])).name for g in range(m.ngeom)
+                         if (m.geom_contype[g] or m.geom_conaffinity[g]) and int(m.geom_bodyid[g]) > 0})
+        every = [(a, b) for i, a in enumerate(bodies) for b in bodies[i + 1:]]
+        m, _, _ = make(every)
     qadr, dadr, rng, limited = [], [], [], []
     for name in cfg["joints"]:
         jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"robot/{name}")
@@ -106,7 +115,7 @@ def compile_model(cfg: dict):
     ground = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "ground") if cfg.get("ground") else -1
     start_pairs = sorted({(m.body(a).name, m.body(b).name, depth) for a, b, depth, _ in _robot_contacts(m, d, ground)})
     if start_pairs:
-        m, _, _ = make([(a, b) for a, b, _ in start_pairs])
+        m, _, _ = make(every + [(a, b) for a, b, _ in start_pairs])
     parent_pairs = sorted({(m.body(b).name.split("/", 1)[-1], m.body(int(m.body_parentid[b])).name.split("/", 1)[-1])
                            for b in range(2, m.nbody) if m.body_parentid[b] > 0})
     # the robot's own collision geoms
@@ -115,6 +124,7 @@ def compile_model(cfg: dict):
             "warnings": warnings, "range": rng, "limited": limited, "collision_geoms": ngeom,
             "start_pairs": [[a.split("/", 1)[-1], b.split("/", 1)[-1], dep] for a, b, dep in start_pairs],
             "parent_filtered": len(parent_pairs), "integrator": cfg.get("integrator", "Euler"),
+            "self_collisions": not self_off,
             "timestep": float(m.opt.timestep), "gravity": m.opt.gravity.tolist(),
             "body_names": [m.body(b).name.split("/", 1)[-1] for b in range(m.nbody)],
             "default_armature": m.dof_armature[dadr].tolist(), "default_damping": m.dof_damping[dadr].tolist(),

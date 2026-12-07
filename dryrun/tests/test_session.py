@@ -193,3 +193,64 @@ def test_collision_control_trips_the_guard(tmp_path, arm):
     assert main(["run", str(spec), "--on", "hardware", "--yes", "--force", "--only", "fold", "-o", str(hw)]) == 1
     r = json.loads((hw / "result.json").read_text())["commands"][0]
     assert r["abort"] == "collision" and r["trips"][0]["kind"] == "collision"
+
+
+def test_contact_pairs_verdicts():
+    """The simulator's contacts against Coal's, per pair of links: both, only the simulator (a warning), only the
+    URDF's shapes; a pair Coal does not check counts as both; a far pair says so."""
+    from types import SimpleNamespace
+
+    from dryrun.analysis.checks import contact_pairs
+
+    model = SimpleNamespace(body_of=lambda s: s.rsplit("_", 1)[0])
+    clear = {"pairs": [("a_0", "b_0"), ("a_0", "c_0"), ("b_0", "c_0"), ("c_0", "d_0")],
+             "per_pair": [-0.002, 0.05, -0.001, 0.03], "within": 0.05}
+    contact = lambda a, b, f: {"bodies": [a, b], "force": f, "depth": 0.001, "first": 7, "steps": 3}  # noqa: E731
+    sim = {"contacts": [contact("b", "a", 40.0), contact("a", "c", 25.0), contact("e", "a", 9.0),
+                        contact("c", "d", 0.5)]}
+    checks = SimpleNamespace(contact_force=1.0, contact_agree=0.005)
+    v = {tuple(p["bodies"]): p for p in contact_pairs(sim, model, clear, checks)}
+    assert v[("a", "b")]["verdict"] == "both" and v[("a", "b")]["coal"] == -0.002
+    assert v[("a", "c")]["verdict"] == "simulator" and v[("a", "c")]["within"] == 0.05  # 5 cm or more apart
+    assert v[("a", "e")]["verdict"] == "both" and v[("a", "e")]["coal"] is None  # a pair Coal does not check
+    assert v[("b", "c")]["verdict"] == "urdf" and v[("b", "c")]["steps"] == 0
+    assert ("c", "d") not in v  # under contact_force
+
+
+def test_clearance_within_a_range(arm):
+    """Exact distances only for the pairs closer than `within` (a yes/no query first): the same closest pair and
+    distance where it is within range, `within` (pair -1) where none is."""
+    pytest.importorskip("pinocchio")
+    from dryrun.analysis.model import RobotModel
+
+    m = RobotModel.load(arm, ["z_shoulder", "a_elbow"])
+    m.allow_start_overlaps(np.zeros(2))
+    Q = np.linspace([0.0, 0.0], [0.0, 3.0], 60)  # the elbow folds l2 into the base
+    a, b = m.clearance(Q, 1, None), m.clearance(Q, 1, 0.05)
+    near = a["min"] < 0.05
+    assert near.any() and (~near).any()
+    assert np.allclose(a["min"][near], b["min"][near], atol=2e-6) and (a["pair"][near] == b["pair"][near]).all()
+    assert (b["min"][~near] == 0.05).all() and (b["pair"][~near] == -1).all() and b["within"] == 0.05
+
+
+@pytest.mark.parametrize("self_collisions", [True, False])
+def test_simulator_contacts_against_coal(tmp_path, arm, self_collisions):
+    """The arm folded into its base in MuJoCo: with self-collisions MuJoCo and Coal both see base / l2 touch;
+    without (physics.self_collisions: false) only Coal does, and MuJoCo lets l2 pass through."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    import yaml
+
+    from dryrun.cli import main
+
+    fold = {"name": "fold", "kind": "hold", "duration": 1.0, "offset": {"z_shoulder": 0.0, "a_elbow": 3.0},
+            "initial": {"pose": "first_target", "start": "ramp", "from": "zero", "ramp": 1.5, "hold": 0.2}}
+    spec = _spec(tmp_path, arm, physics={"self_collisions": self_collisions})
+    d = yaml.safe_load(spec.read_text())
+    d["commands"] = [fold]
+    spec.write_text(yaml.safe_dump(d))
+    main(["run", str(spec), "--on", "mujoco", "-o", str(tmp_path / "sim"), "--analyze", "--no-report"])
+    c = json.loads((tmp_path / "sim" / "analysis.json").read_text())["commands"][0]
+    pairs = {tuple(p["bodies"]): p["verdict"] for p in c["contact_pairs"]}
+    assert pairs.get(("base", "l2")) == ("both" if self_collisions else "urdf")
+    assert ("contact" in c["found"]) and ("collision" in c["found"])

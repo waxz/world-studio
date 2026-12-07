@@ -89,8 +89,10 @@ class ActuatorSpec(_Strict):
 
 class PhysicsSpec(_Strict):
     """Simulator settings. MuJoCo: the integrator (Euler, implicitfast, implicit, RK4). Isaac (PhysX): the
-    articulation's solver iterations (Isaac Lab's ANYmal: 4 position, 0 velocity), self-collisions, and the joints'
-    velocity limit in PhysX (None: unlimited, as MuJoCo; PhysX would otherwise clamp at the URDF's velocity)."""
+    articulation's solver iterations (Isaac Lab's ANYmal: 4 position, 0 velocity) and the joints' velocity limit in
+    PhysX (None: unlimited, as MuJoCo; PhysX would otherwise clamp at the URDF's velocity). Both: self_collisions
+    false lets no pair of the robot's own bodies collide in the simulator (for shapes it gets wrong, a mesh's convex
+    hull say); the analysis's Pinocchio + Coal check on the URDF's shapes then judges alone."""
     integrator: Literal["Euler", "implicitfast", "implicit", "RK4"] = "Euler"
     position_iterations: int = 4
     velocity_iterations: int = 0
@@ -297,9 +299,11 @@ class ReferenceSpec(_Strict):
 class ChecksSpec(_Strict):
     stop_margin: float = 0.01  # rad: closer to a joint limit counts as at the stop
     contact_force: float = 1.0  # N: a contact in the simulator above this is a self-collision
+    contact_agree: float = 0.005  # m: the URDF's shapes (Coal) within this of each other agree with a simulator contact
     shapes: Literal["collision", "visual"] = "collision"  # for the Pinocchio + Coal clearance
     clearance_warn: float = 0.02  # m
     clearance_stride: int = 4  # check every n-th step
+    clearance_range: float | None = 0.05  # m: exact distances only for pairs closer than this (None: every pair)
     placeholder_limit: float = 6.2  # rad: a limit this wide is a placeholder, not a mechanical stop
     torque_burst_steps: int = 2  # this many steps at the torque limit count
     max_speed: PerJoint | None = None  # rad/s; None: the reference's peak x speed_factor, else the actuator's limit

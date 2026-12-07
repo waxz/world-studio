@@ -29,6 +29,7 @@ import numpy as np
 
 from dryrun import sequence
 from dryrun.analysis.analyze import describe_start
+from dryrun.analysis.checks import SIM_LABEL
 from dryrun.session import SERIOUS
 
 MAX_POINTS = 4000
@@ -169,6 +170,18 @@ def _generator(dr, o) -> str:
                       "torque to follow, N m"], jr, "num"))
 
 
+
+def _pair_name(model, clear: dict, k: int) -> str:
+    if k < 0:
+        return f"none within {clear['within'] * 1e3:g} mm"
+    a, b = clear["pairs"][k]
+    return f"{model.body_of(a)} / {model.body_of(b)}"
+
+
+def _closest(clear: dict) -> str:
+    d, w = float(np.min(clear["min"])), clear.get("within")
+    return f"over {w * 1e3:g} mm apart" if w is not None and d >= w else f"{d * 1e3:.1f} mm closest"
+
 def _checklist(dr, o, r) -> str:
     """Each risk with this command's worst value and its state: what to check before the robot."""
     c = o.checks
@@ -203,7 +216,7 @@ def _checklist(dr, o, r) -> str:
                    if np.isfinite(to_stop).any() else "no real stops"),
         "torque": worst(m["torque_frac"] * 100, "% of the effort", "{:.0f}"),
         "speed": worst(m["speed_frac"] * 100, "% of the limit", "{:.0f}"),
-        "collision": (f"{np.min(clear) * 1e3:.1f} mm closest" if len(clear) else "no pairs")
+        "collision": (_closest(c["clearance"]) if len(clear) else "no pairs")
                      + (f"; {len(o.sim.get('contacts') or [])} contacts" if o.sim.get("contacts") else ""),
         "tracking": worst(m["tracking_max"], "rad max"),
         "drift": worst(m["drift"], "rad slow") + "; at the end " + worst(m["final_error"], "rad"),
@@ -225,7 +238,29 @@ def _checklist(dr, o, r) -> str:
         rows.append([f"<span class='{state[0]}'>{state[1]}</span> <b>{title}</b>", f"<span class='small'>{what}</span>",
                      html.escape(limit[cid]), html.escape(value[cid]), detail or "<span class='muted'>–</span>"])
     return (f"<p>{_status(r)} " + html.escape("; ".join(r["reasons"][:6])) + "</p>"
-            + _table(["check", "what it means on the robot", "limit", "this command", "found"], rows, "check"))
+            + _table(["check", "what it means on the robot", "limit", "this command", "found"], rows, "check")
+            + _contacts(dr, o))
+
+
+def _contacts(dr, o) -> str:
+    """The simulator's self-contacts against the URDF's shapes (checks.contact_pairs), per pair of links."""
+    pairs = (o.checks or {}).get("contact_pairs") or []
+    if not pairs:
+        return ""
+    sim = SIM_LABEL.get((o.sim.get("info") or {}).get("simulator", "mujoco"), "the simulator")
+    t = o.cmd.t
+    what = {"both": ("bad", "both: a contact"), "simulator": ("warn", f"only {sim}: its shapes differ"),
+            "urdf": ("bad", f"only the URDF's shapes: {sim} did not collide them")}
+    rows = []
+    for p in pairs:
+        cls, txt = what[p["verdict"]]
+        simcol = (f"{p['force']:.0f} N, from t = {t[min(p['first'], len(t) - 1)]:.2f} s for {p['steps'] * dr.spec.dt:.3f} s"
+                  if p["steps"] else "–")
+        coal = ("not checked" if p["coal"] is None else f"over {p['within'] * 1e3:g} mm" if p.get("within") is not None
+                and p["coal"] >= p["within"] else f"{p['coal'] * 1e3:+.1f} mm")
+        rows.append([html.escape(" / ".join(p["bodies"])), simcol, coal, f"<span class='{cls}'>{html.escape(txt)}</span>"])
+    return ("<h4>Self-contacts: the simulator against the URDF's shapes</h4>"
+            + _table(["links", sim, "URDF shapes (Coal), closest", "verdict"], rows))
 
 
 def _payload(dr, media: dict | None) -> dict:
@@ -245,7 +280,7 @@ def _payload(dr, media: dict | None) -> dict:
         pc = o.pre["clearance"]
         if len(pc["min"]):
             item["pre_clear"] = {"t": c.t[pc["index"]].round(4).tolist(), "d": (pc["min"] * 1e3).round(2).tolist(),
-                                 "pair": [f"{model.body_of(pc['pairs'][k][0])} / {model.body_of(pc['pairs'][k][1])}"
+                                 "pair": [_pair_name(model, pc, k)
                                           for k in pc["pair"]]}
         if o.sim is not None:
             sim, chk = o.sim, o.checks
@@ -266,7 +301,7 @@ def _payload(dr, media: dict | None) -> dict:
             sc = chk["clearance"]
             if len(sc["min"]):
                 item["sim"]["clear"] = {"t": c.t[sc["index"]].round(4).tolist(), "d": (sc["min"] * 1e3).round(2).tolist(),
-                                        "pair": [f"{model.body_of(sc['pairs'][k][0])} / {model.body_of(sc['pairs'][k][1])}"
+                                        "pair": [_pair_name(model, sc, k)
                                                  for k in sc["pair"]]}
             item["sim_findings"] = chk["findings"] + rk["items"]
             item["warnings"] = chk["warnings"]

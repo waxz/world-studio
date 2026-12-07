@@ -88,6 +88,10 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
   than that (Pinocchio + Coal, only the pairs that can come close) stop the robot, checked every tick at the measured
   angle and the target; after a simulated run the analysis applies it to every tick (`collision`, serious). A robot
   run needs Pinocchio; `controls: true` adds `control_collision`. See docs/dryrun.md, "The collision guard".
+- **The simulator's contacts against Coal.** The report compares them per pair of links: both (a contact), only the
+  simulator (its shapes differ from the URDF's, a mesh's hull: a warning), only Coal (the simulator did not collide
+  them: a finding). `physics.self_collisions: false` turns the simulator's self-collisions off where its hulls give
+  false contacts. See docs/dryrun.md, "The simulator's contacts against Coal".
 - **Live in the studio.** `dryrun run SPEC --studio ROBOT` sends every tick's URDF angles to the robot element ROBOT
   of a running robot_studio (`control: external` in its project), over fastmq on its `command` topic (`view.py`;
   needs `dryrun[studio]`). One way: the run never waits for the studio, and its arrays are the same with or without

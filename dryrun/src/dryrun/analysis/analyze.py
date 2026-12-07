@@ -341,6 +341,7 @@ class Analysis:
                         "note": o.cmd.note, "error": o.error, "precheck": o.pre["findings"],
                         "found": c["found"] if c else None, "findings": c["findings"] if c else None,
                         "warnings": c["warnings"] if c else None, "verdict": c["verdict"] if c else None,
+                        "contact_pairs": c.get("contact_pairs") if c else None,
                         "residual_rms": c["cross"]["rms"].tolist() if c else None,
                         "risks": c["risks"]["items"] if c else None,
                         "margins": {k: _finite(c["risks"][k]) for k in ("tracking_max", "tracking_rms", "drift",

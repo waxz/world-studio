@@ -1,6 +1,6 @@
 # The studio link and the collision guard
 
-Status: steps A (the view) and B (the guard) done; C is designed, not built. It follows step 3 of [dryrun_standalone.md](dryrun_standalone.md) and comes before
+Status: steps A (the view), B (the guard) and C (the second opinion) done. It follows step 3 of [dryrun_standalone.md](dryrun_standalone.md) and comes before
 step 4 (motorlab).
 
 ## The idea
@@ -70,7 +70,7 @@ tick: 2 % of a 2.5 ms tick here, and a robot's ARM computer a few times slower s
 - **The simulator's contacts become a second opinion.** Coal decides. The report compares the two: both see a
   contact: a real one; only the simulator: its shapes differ from the URDF's (named, with the pair), a warning, not
   a finding; only Coal: a finding, and the simulator's dynamics missed a contact. A robot whose hulls cause false
-  contacts can turn the simulator's self-collisions off (`checks.sim_self_collision: false`), so they do not push the
+  contacts can turn the simulator's self-collisions off (`physics.self_collisions: false`), so they do not push the
   joints either.
 
 ## 3. Unchanged
@@ -98,15 +98,21 @@ B. **The guard.** Done: `RobotModel.near_pairs` (the sweep, cached) and `Guard` 
    6.5 to 8.8 mm close, and 1 cm stopped every one of them. A pair built closer than twice the margin at the start gets
    half its start distance. The PACE spec: 11/11 expectations met, the two real commands pass the guard, and
    `self_collision` and `control_collision` are found. Checked on the emulator with a test arm folded into its base.
-C. **The second opinion.** The report's contact section: Coal against the simulator's contacts, per pair;
-   `checks.sim_self_collision`. Checked on a robot with mesh collisions (UR5e) as well as ANYmal.
+C. **The second opinion.** Done: `checks.contact_pairs` (both, simulator, urdf; `checks.contact_agree`, 5 mm), the
+   report's table "Self-contacts: the simulator against the URDF's shapes", `contact_pairs` in `analysis.json`;
+   `physics.self_collisions: false` now turns off every pair of the robot's own bodies in MuJoCo. ANYmal (PACE
+   spec): the three commands that touch are all "both", 11/11 expectations met. UR5e (meshes): no contacts, 5/5
+   met, the guard watches 15 pairs. Meshes made the exact clearance after a run slow (5.3 ms a pose, the analysis
+   2 min 35 s): it now measures only the pairs a yes/no query finds within `checks.clearance_range` (5 cm), and the
+   pair sweep uses the yes/no query too: 34 s, the same `analysis.json`. Isaac's contacts go through the same
+   table; not run here for step C.
 
 ## Open points
 
 - **Pruning by sampling** can miss a pair that only comes close in a corner of the joint ranges. The sweep uses a
   larger margin than the guard (5 cm against 1 cm) and many poses; a pair the run itself brings close is checked
   after the run anyway (the exact clearance covers all pairs).
-- **Meshes.** ANYmal's collision shapes are primitives. A robot with mesh collisions costs more per pose; step C
-  measures it, and the guard can run every k ticks with a margin grown by the joints' top speed × k dt.
+- **Meshes.** Measured on the UR5e: the guard's yes/no query 0.05 ms a pose, an exact distance on every pair 5.3 ms.
+  The guard fits in every tick; the exact clearance is now limited to the pairs within 5 cm.
 - **The base.** A fixed base, as now. A standing robot also needs robot-ground contacts, which the guard does not
   check.

@@ -239,22 +239,44 @@ class RobotModel:
         go = self.geom.geometryObjects[self.geom.getGeometryId(shape)]
         return self.kin.model.frames[go.parentFrame].name
 
-    def clearance(self, Q: np.ndarray, stride: int = 1) -> dict:
+    def clearance(self, Q: np.ndarray, stride: int = 1, within: float | None = 0.05) -> dict:
         """The closest pair along a motion: {"index": steps checked, "min": m per checked step, "pair": the closest
-        pair's index per step, "pairs": names, "per_pair": the smallest distance of every pair}."""
+        pair's index per step (-1: none within), "pairs": names, "per_pair": the smallest distance of every pair,
+        "within": the range measured}.
+
+        within: exact distances only for the pairs a yes/no query (Coal's security margin) finds closer than this;
+        the others count as `within` (at least that far). On meshes the yes/no query is 100x cheaper (UR5e: 0.05
+        against 5.3 ms a pose). None: every pair's exact distance at every step."""
         if self.geom is None or not len(self.geom.collisionPairs):
             return {"index": np.zeros(0, int), "min": np.zeros(0), "pair": np.zeros(0, int), "pairs": [],
-                    "per_pair": np.zeros(0)}
+                    "per_pair": np.zeros(0), "within": within}
+        pin, model = self.kin.pin, self.kin.model
         idx = np.arange(0, len(Q), max(1, int(stride)))
         idx = idx[np.all(np.isfinite(Q[idx]), axis=1)]
+        n_pairs = len(self.geom.collisionPairs)
         mins, which = np.zeros(len(idx)), np.zeros(len(idx), int)
-        per_pair = np.full(len(self.geom.collisionPairs), np.inf)
+        per_pair = np.full(n_pairs, np.inf)
+        if within is not None:
+            data, gdata = model.createData(), pin.GeometryData(self.geom)
+            for r in gdata.collisionRequests:
+                r.security_margin = float(within)
         for n, k in enumerate(idx):
-            d = self._distances(Q[k])
+            if within is None:
+                d = self._distances(Q[k])
+            else:
+                pin.computeCollisions(model, data, self.geom, gdata, self.full_q(Q[k]), False)
+                d = np.full(n_pairs, float(within))
+                for p, r in enumerate(gdata.collisionResults):
+                    if r.isCollision():
+                        d[p] = min(float(within), pin.computeDistance(self.geom, gdata, p).min_distance)
+            d = np.round(d, 6)  # to the um (Coal's own tolerance): a pose held is a tie, and its first step wins
             which[n] = int(np.argmin(d))
             mins[n] = d[which[n]]
+            if within is not None and mins[n] >= within:
+                which[n] = -1
             per_pair = np.minimum(per_pair, d)
-        return {"index": idx, "min": mins, "pair": which, "pairs": self.pair_names(), "per_pair": per_pair}
+        return {"index": idx, "min": mins, "pair": which, "pairs": self.pair_names(), "per_pair": per_pair,
+                "within": within}
 
     def near_pairs(self, margin: float = 0.05, samples: int = 4000, seed: int = 0, cache: bool = True) -> list:
         """The collision pairs that come within `margin` of each other somewhere in the joints' ranges (a random
@@ -273,11 +295,17 @@ class RobotModel:
         path = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "dryrun" / "guard" / f"{key}.json"
         if cache and path.exists():
             return [tuple(p) for p in json.loads(path.read_text())]
-        rng = np.random.default_rng(seed)
-        closest = np.full(len(names), np.inf)
-        for q in rng.uniform(lo, hi, (samples, len(lo))):
-            closest = np.minimum(closest, self._distances(q))
-        out = [names[k] for k in np.where(closest < margin)[0]]
+        # a yes/no query with the margin as Coal's security margin: far cheaper than distances on meshes (UR5e:
+        # 0.05 against 5.3 ms a pose), the same answer to "within margin?"
+        pin = self.kin.pin
+        data, gdata = self.kin.model.createData(), pin.GeometryData(self.geom)
+        for r in gdata.collisionRequests:
+            r.security_margin = float(margin)
+        near = np.zeros(len(names), bool)
+        for q in np.random.default_rng(seed).uniform(lo, hi, (samples, len(lo))):
+            pin.computeCollisions(self.kin.model, data, self.geom, gdata, self.full_q(q), False)
+            near |= np.array([r.isCollision() for r in gdata.collisionResults])
+        out = [names[k] for k in np.where(near)[0]]
         if cache:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(out))

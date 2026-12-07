@@ -367,7 +367,7 @@ The modules are in the standalone package `dryrun/src/dryrun/` ([dryrun/README.m
 | kind | found when |
 |---|---|
 | `nan` | the simulation blew up |
-| `contact` | Either source counts: <ul><li>the simulator (MuJoCo contacts, PhysX contact reports): two of the robot's own bodies touch with more than `checks.contact_force` (1 N);</li><li>Pinocchio + Coal: their shapes overlap along the simulated angles.</li></ul> |
+| `contact` | Either source counts: <ul><li>the simulator (MuJoCo contacts, PhysX contact reports): two of the robot's own bodies touch with more than `checks.contact_force` (1 N);</li><li>Pinocchio + Coal: their shapes overlap along the simulated angles.</li></ul> A contact only the simulator has is a warning, not a finding: see "The simulator's contacts against Coal". |
 | `joint_limit` | a joint within `checks.stop_margin` (0.01 rad) of a real limit, or beyond it. MuJoCo's soft joint limit, like PhysX's, holds a joint a few mm short of the stop, so "at" rather than "beyond" is checked. |
 | `command_limit` | a target beyond a real limit |
 | `torque` | The PD asks more than the motor gives (by 0.5 N·m) for longer, in some 1 s window, than in any 1 s of the reference's replay, plus `torque_burst_steps`. Without a reference it is that many steps. A total over the run would let a 0.25 s burst pass after a 16 s reference. |
@@ -596,12 +596,32 @@ same code on the robot and after a simulated run (`analysis/model.py`, `Guard`):
   where it runs; without it the run is refused unless `collision_margin: null`.
 - **After a simulated run** the analysis applies the same guard to every tick (a `collision` finding, serious: the
   gate refuses it), so the simulators' venvs need no Pinocchio. The simulator's own contacts (`contact`) are a second
-  opinion.
+  opinion (next section).
 - **`control_collision`**, a positive control with `controls: true`: the smallest swing near the centre pose where
   two of the robot's own shapes overlap by 5 mm (ANYmal: the hind thighs together); the guard must find it.
 
 The default comes from ANYmal: the PACE commands (the real robot's among them) pass 6.5 to 8.8 mm close (base and
 thighs, at the angles and at the targets); a 1 cm margin stopped them all. Commands that collide go below 0.
+
+### The simulator's contacts against Coal
+
+The report's checklist has a table "Self-contacts: the simulator against the URDF's shapes", per pair of links
+(`checks.contact_pairs`, also in `analysis.json` as `contact_pairs`):
+
+| verdict | when | what it means |
+|---|---|---|
+| both | the simulator's contact force is above `checks.contact_force` (1 N) and the URDF's shapes (Coal) come within `checks.contact_agree` (5 mm) of each other, or Coal does not check the pair | a contact: a `contact` finding |
+| simulator | only the simulator: the URDF's shapes stay farther apart | its shapes differ from the URDF's (a mesh's convex hull fills a concave link): a warning, and its push is in the run |
+| urdf | only the URDF's shapes overlap | the simulator did not collide them (self-collisions off, or a pair it filtered): a `contact` finding all the same |
+
+A robot whose hulls touch where the URDF's shapes do not can set `physics.self_collisions: false`: MuJoCo then
+collides none of the robot's own bodies (only the ground), so false contacts do not push the joints, and Coal alone
+decides. ANYmal (primitives): the three commands that touch (`self_collision`, `control_torque_LF_HFE`,
+`control_collision`) are all "both".
+
+The exact clearance after a run measures only the pairs a yes/no query finds within `checks.clearance_range` (5 cm);
+the others count as "over 5 cm". On meshes the yes/no query is about 100x cheaper than a distance: the UR5e spec's
+analysis went from 2 min 35 s to 34 s with the same `analysis.json`. `clearance_range: null` measures every pair.
 
 ## On the real robot
 
@@ -697,7 +717,7 @@ On a real robot this difference is the real-to-sim gap the model has to close.
 
 - `integrator` (MuJoCo: Euler, implicitfast, implicit, RK4);
 - `position_iterations` and `velocity_iterations` (PhysX TGS, 4 and 0);
-- `self_collisions` (true);
+- `self_collisions` (true; false: the robot's own bodies do not collide in the simulator, only Coal checks them);
 - `joint_velocity_limit` (none: PhysX's own joint speed limit is lifted, so the speed check sees the motion).
 
 What the Isaac run does, for each command:
