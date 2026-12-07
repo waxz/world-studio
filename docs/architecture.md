@@ -146,7 +146,10 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    Then the Isaac runner (`runner/isaac.py`, Isaac Sim stepped one tick at a time, built as dryrun's Isaac backend
    builds the robot), the same config: the UR5e within 0.01 mm in one process and over fastmq, PhysX's own tool frame
    0.036 mm off. Found: PhysX reports a joint velocity at rest (0.001 to 0.015 rad/s), which an explicit PD turns into
-   a steady offset (0.2 to 0.4 mm on the UR5e's tool; the implicit drive is not affected).
+   a steady offset (0.2 to 0.4 mm on the UR5e's tool; the implicit drive is not affected). Isaac's self-contacts
+   checked against Coal on 1 500 random poses: a FilteredPairsAPI on a pair a joint already joins (dryrun's rule,
+   base_link_inertia-shoulder) made PhysX drop every shoulder contact, 303 collisions missed; the runner leaves joined
+   pairs to PhysX: 33 missed (21 under 2.5 mm), MuJoCo 0. dryrun's Isaac backend still sets that filter.
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

@@ -286,3 +286,50 @@ def test_isaac_runner_reaches_both_points():
     m = re.search(r"\[local\] tool0 in isaac: ([0-9.]+) mm", r.stdout)
     assert m and float(m.group(1)) < 0.5, r.stdout[-2000:]  # PhysX's own tool frame, not the controller's kinematics
     assert "4 points reached" in r.stdout
+
+
+ISAAC_CONTACTS = r"""
+import json, os, sys, numpy as np
+from robotnode.runner.isaac import app
+app()
+from robotnode.config import load
+from robotnode.runner.isaac import IsaacRobot
+cfg = load(sys.argv[1]); cfg.runner.kind = "isaac"
+out = {}
+for on in (True, False):
+    cfg.runner.collision.simulator = on
+    r = IsaacRobot(cfg, log=lambda *a: None)
+    full = r._full(np.array(json.loads(sys.argv[2])) + r.shift)
+    r.av.set_dof_positions(full, r.idx); r.av.set_dof_velocities(np.zeros_like(full), r.idx)
+    r.av.set_dof_position_targets(full, r.idx)
+    r.step()
+    out[str(on)] = sorted([a, b] for a, b, d in r.contacts() if d > 0)
+print("CONTACTS " + json.dumps(out), flush=True)
+sys.stdout.flush(); os._exit(0)
+"""
+
+
+def test_isaac_self_contacts():
+    """Isaac's self-contacts, at a pose where Coal finds the shoulder in the forearm: on, PhysX reports that pair (a
+    filter dryrun's rule puts on base_link_inertia-shoulder, a pair a joint already joins, made PhysX drop every
+    shoulder contact; the runner leaves such pairs to the joint); off, nothing."""
+    import importlib.util
+    import json
+    import os
+    import subprocess
+    import sys
+
+    if importlib.util.find_spec("isaacsim") is None or importlib.util.find_spec("pinocchio") is None:
+        pytest.skip("Isaac Sim and Pinocchio")
+    cfg = _cfg()
+    q = _colliding_pose(cfg)
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES",
+           "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
+    r = subprocess.run([sys.executable, "-c", ISAAC_CONTACTS, str(EXAMPLE), json.dumps(q.tolist())], env=env,
+                       capture_output=True, text=True, timeout=900, cwd=src)
+    line = next((x for x in r.stdout.splitlines() if x.startswith("CONTACTS ")), None)
+    assert line, r.stdout[-2000:] + r.stderr[-2000:]
+    found = json.loads(line[len("CONTACTS "):])
+    assert ["forearm_link", "shoulder_link"] in found["True"], found
+    assert found["False"] == []

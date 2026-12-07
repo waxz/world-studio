@@ -74,7 +74,8 @@ class IsaacRobot:
         self.kp, self.kd = a["kp"], a["kd"]
         self.effort = np.asarray(a["effort_limit"], float)
         self.enc_offset, self.shift = frames(a["encoder_bias"], a["bias_convention"])
-        opts = {"position_iterations": 4, "velocity_iterations": 0, **(cfg.runner.isaac or {})}
+        opts = {"position_iterations": 4, "velocity_iterations": 0, "approximation": None, "hull_vertex_limit": None,
+                **(cfg.runner.isaac or {})}
         self_contacts = cfg.runner.collision.simulator
 
         prep = prepare(Path(cfg.robot.urdf))
@@ -115,15 +116,32 @@ class IsaacRobot:
                 drive.CreateTypeAttr("force")
                 drive.CreateStiffnessAttr(0.0)
                 drive.CreateDampingAttr(0.0)
+            if p.HasAPI(UsdPhysics.MeshCollisionAPI):  # the collision meshes' shape in PhysX (runner.isaac)
+                if opts["approximation"]:
+                    UsdPhysics.MeshCollisionAPI(p).CreateApproximationAttr(str(opts["approximation"]))
+                if opts["hull_vertex_limit"]:
+                    PhysxSchema.PhysxConvexHullCollisionAPI.Apply(p).CreateHullVertexLimitAttr(int(opts["hull_vertex_limit"]))
             if p.HasAPI(UsdPhysics.RigidBodyAPI):
                 bodies[p.GetName()] = p
                 PhysxSchema.PhysxRigidBodyAPI.Apply(p).CreateSleepThresholdAttr(0.0)
+                PhysxSchema.PhysxContactReportAPI.Apply(p).CreateThresholdAttr(0.0)  # contacts(): every touch
         if articulation is None:
             raise RuntimeError(f"no articulation root in {entry}")
         self.filtered = []
         if self_contacts:
+            # dryrun's pairs, but not those a joint already joins: PhysX filters those itself, and a FilteredPairsAPI
+            # on such a pair made it drop more (the UR5e: base_link_inertia-shoulder and shoulder-upper_arm filtered,
+            # and the shoulder no longer met the forearm or the wrists; 270 of 1 500 random poses' collisions missed)
+            joined = set()
+            for p in Usd.PrimRange(root):
+                if p.IsA(UsdPhysics.Joint):
+                    j = UsdPhysics.Joint(p)
+                    b = [str(t).rsplit("/", 1)[-1] for t in (*j.GetBody0Rel().GetTargets(), *j.GetBody1Rel().GetTargets())]
+                    if len(b) == 2:
+                        joined.add(tuple(sorted(b)))
+            self.joined = joined
             for x, y in link_filter_pairs(prep.urdf):
-                if x in bodies and y in bodies and x != y:
+                if x in bodies and y in bodies and x != y and tuple(sorted((x, y))) not in joined:
                     UsdPhysics.FilteredPairsAPI.Apply(bodies[x]).CreateFilteredPairsRel().AddTarget(bodies[y].GetPath())
                     self.filtered.append((x, y))
         fix_massless(root)
@@ -181,13 +199,19 @@ class IsaacRobot:
         av.set_dof_position_targets(q0, idx)
         av.set_dof_actuation_forces(np.zeros_like(q0), idx)
         self.tau = np.zeros(nj)
+        self.bodies = set(bodies)
+        self._contacts: list = []
+        from pxr import PhysicsSchemaTools
+
+        self._decode = PhysicsSchemaTools.intToSdfPath
+        self.sim.get_contact_report()  # drop the parsing step's
         import importlib.metadata as md
 
         self.info = {"isaacsim": md.version("isaacsim"), "mass": float(np.asarray(av.get_masses())[0].sum()),
                      "usd": str(entry), "self_contacts": bool(self_contacts), "filtered_pairs": len(self.filtered)}
         log(f"[isaac] {cfg.robot.name}: Isaac Sim {self.info['isaacsim']}, {self.info['mass']:.2f} kg, actuator "
             f"{a['name']} ({a['kind']}), self-contacts {'on' if self_contacts else 'off'}"
-            + (f" ({len(self.filtered)} pairs filtered)" if self_contacts else ""))
+            + (f" ({len(self.joined)} pairs joined by a joint, {len(self.filtered)} more filtered)" if self_contacts else ""))
 
     def _full(self, values, fill=0.0):
         out = np.full((1, self.nd), fill, np.float32)
@@ -227,6 +251,7 @@ class IsaacRobot:
     def step(self) -> None:
         self.t += self.dt
         self.physx.update_simulation(self.dt, self.t)
+        self._contacts = self._read_contacts()
 
     def body_pos(self, link: str) -> np.ndarray:
         """A link's position in the world: its body's PhysX transform (position, quaternion x y z w), and the link's
@@ -241,8 +266,29 @@ class IsaacRobot:
                       [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
         return tf[:3] + R @ off
 
-    def contacts(self) -> list:
-        return []  # PhysX's contact reports are not read here (dryrun's Isaac backend has them)
+    def _read_contacts(self) -> list:
+        """The robot's own links touching in the last step, from PhysX's contact reports (as dryrun's Isaac backend
+        reads them): (link, link, depth m, force N) per pair, depth the deepest point (-separation), force the
+        impulses over dt."""
+        headers, data = self.sim.get_contact_report()
+        out = {}
+        for h in headers:
+            if not h.num_contact_data:
+                continue
+            a, b = Path(str(self._decode(h.actor0))).name, Path(str(self._decode(h.actor1))).name
+            if a not in self.bodies or b not in self.bodies or a == b:
+                continue
+            pts = [data[h.contact_data_offset + i] for i in range(h.num_contact_data)]
+            key = tuple(sorted((a, b)))
+            depth = max(-min(float(c.separation) for c in pts), 0.0)
+            force = sum(float(np.linalg.norm(c.impulse)) for c in pts) / self.dt
+            d0, f0 = out.get(key, (0.0, 0.0))
+            out[key] = (max(d0, depth), f0 + force)
+        return [(a, b, d, f) for (a, b), (d, f) in sorted(out.items())]
+
+    def contacts(self) -> list[tuple[str, str, float]]:
+        """The robot's own links touching in the last step: (link, link, depth m), as MujocoRobot.contacts."""
+        return [(a, b, d) for a, b, d, _ in self._contacts]
 
     def close(self) -> None:
         try:

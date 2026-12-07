@@ -61,12 +61,35 @@ not a PhysX body: its position comes from its body's transform and its place on 
 
 Checked on the UR5e (Isaac Sim 6.2): every point within 0.01 mm in one process and over fastmq in real time (the
 controller in another venv); PhysX's own tool frame 0.036 mm from the last point; the line path 0.10 mm off the line;
-self-contacts on with dryrun's 6 filtered pairs.
+self-contacts on.
 
 PhysX reports a joint velocity at rest: 0.001 to 0.002 rad/s (0.015 after a move) while the angle does not change.
 An explicit PD (`pd_dc_motor`) puts it through kd and holds a steady offset kd dq / kp: the tool 0.2 to 0.4 mm off
 (MuJoCo: 0.004). The implicit drive is solved inside PhysX and is not affected; one velocity iteration halves it.
 Isaac Lab's ANYmal runs 0 velocity iterations, so PACE's explicit DC motor in Isaac sees the same.
+
+### Isaac's self-contacts, against Coal
+
+`contacts()` reads PhysX's contact reports (the robot's own links, with depth and force), as dryrun's Isaac backend
+does. Off: none, even at a pose where Coal finds five pairs overlapping. On, 1 500 random UR5e poses (each placed and
+stepped once), against Coal's collision test on the URDF's meshes:
+
+| | both | Isaac only | Coal only (Isaac missed) |
+|---|---|---|---|
+| dryrun's filtered pairs, all six | 951 | 10 | 303 |
+| the runner: pairs a joint joins left to PhysX | 1 221 | 10 | 33 |
+| MuJoCo, the same poses | 1 254 | 10 | 0 |
+
+- The 303: dryrun's rule filters base_link_inertia-shoulder, a pair the pan joint already joins. With that one
+  FilteredPairsAPI (base_link_inertia is welded to the fixed base) PhysX dropped every contact of the shoulder with
+  the forearm and the wrists; the other redundant filters (shoulder-upper_arm, wrist_2-wrist_3) change nothing. The
+  runner now filters only pairs no joint joins (none on the UR5e). Not a hull problem: 255-vertex hulls, convex
+  decomposition and SDF gave the same 303, and PhysX's own overlap query found the shoulder in the forearm.
+- The 33 left: 21 shallower than 2.5 mm (the step after placing pushes the arm by up to 0.11 rad); about 10 deeper,
+  not explained.
+- Isaac only: the same false contact as MuJoCo (upper arm and wrist 3, meshes up to 15.1 mm apart): the converter
+  gives every mesh a convex hull (`runner.isaac.approximation`, `hull_vertex_limit` set it).
+- dryrun's own Isaac backend still puts the filter on joined pairs.
 
 On w1 `~/.venv-isaac` has no fastmq: `sim` over fastmq needs it on PYTHONPATH (a copy of `~/.venv-studio`'s
 `fastmq/`, same Python 3.12); `local` does not need it.
@@ -75,7 +98,7 @@ On w1 `~/.venv-isaac` has no fastmq: `sim` over fastmq needs it on PYTHONPATH (a
 
 | key | |
 |---|---|
-| `simulator` | false (default): no pair of the robot's own bodies collides in the simulator. MuJoCo collides a mesh's convex hull, so concave links touch where the real ones do not. true: MuJoCo, every pair but a link and its parent and pairs touching at the start pose; Isaac, the articulation's self-collisions with dryrun's filtered pairs (links on one rigid body or joined by one joint) |
+| `simulator` | false (default): no pair of the robot's own bodies collides in the simulator. MuJoCo collides a mesh's convex hull, so concave links touch where the real ones do not. true: MuJoCo, every pair but a link and its parent and pairs touching at the start pose; Isaac, the articulation's self-collisions, links joined by a joint left to PhysX and dryrun's other filtered pairs (links on one rigid body) |
 | `check` | `coal`: Pinocchio + Coal (dryrun's `Guard`) on the URDF's own shapes, meshes as they are, at every published state; the pairs that can come within 5 cm (a sweep, cached). The same for any runner, the hardware too. `none` (default) |
 | `margin` | m: closer is a hit (a pair already closer at the start gets half its start distance) |
 | `on_hit` | `log`, or `hold`: the robot held where it is, commands ignored from then on |
