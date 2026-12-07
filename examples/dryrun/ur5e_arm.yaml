@@ -1,0 +1,97 @@
+# A 6-joint arm, written up step by step in docs/dryrun.md ("Writing a spec"): which robot, how its joints are
+# driven, where each command starts, which commands, and what is recorded.
+#   studio dryrun examples/dryrun/ur5e_arm.yaml                     in the simulator: checks and report
+#   studio curve preview examples/dryrun/ur5e_arm.yaml -o ur5e.html every command as it will be sent
+#   studio dryrun examples/dryrun/ur5e_arm.yaml --on hardware       the same on the robot (here the emulator)
+# The gains, armature and friction are placeholders, not a fit of a real UR5e: replace them with your arm's.
+name: ur5e_arm
+
+# 1. The robot: the URDF, the joints driven (and their order in every array), the time step
+robot:
+  urdf: ../robots/ur5e/ur5e.urdf
+  base_height: 0.0                  # the base is fixed here: an arm bolted down
+joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+dt: 0.002                           # s per control tick (500 Hz)
+
+# 2. The actuator: a PD on each joint, limited by the motor (per joint: a number, a list, or {name or pattern: value})
+actuator:
+  kind: pd_dc_motor                 # the PD torque is computed each tick, clipped, applied (implicit: the solver's drive)
+  kp: {"shoulder_*": 800.0, elbow_joint: 500.0, "wrist_*": 100.0}     # N m/rad
+  kd: {"shoulder_*": 40.0, elbow_joint: 25.0, "wrist_*": 5.0}         # N m s/rad
+  effort_limit: null                # N m; null: the URDF's (150 big joints, 28 wrists)
+  velocity_limit: null              # rad/s; null: the URDF's (3.14)
+  saturation: null                  # stall torque of a torque-speed line; null: a flat effort limit
+  armature: {"shoulder_*": 0.10, elbow_joint: 0.10, "wrist_*": 0.02}  # kg m^2, the rotor seen through the gear
+  friction: {"*": 0.5}              # N m, Coulomb
+  damping: 0.0                      # N m s/rad, viscous
+  delay_steps: 0                    # ticks between computing a torque and applying it
+
+# 3. The initial state: the pose before each command, the move there, and when it counts as ready
+initial:
+  pose: &home {shoulder_pan_joint: 0.0, shoulder_lift_joint: -1.57, elbow_joint: 1.57,
+               wrist_1_joint: -1.57, wrist_2_joint: -1.57, wrist_3_joint: 0.0}
+  from: zero                        # the simulation starts here (the robot starts wherever it is)
+  start: ramp                       # a move to the pose (placed: start there, simulator only)
+  ramp: 2.0                         # s at least
+  max_speed: 0.5                    # rad/s at most: the move takes at least the largest distance / 0.5
+  profile: minjerk                  # no jerk at either end
+  hold: 0.5                         # s at the pose
+  hold_target: pose                 # the targets are the pose; the arm sags by its weight / kp, as in the command
+                                    # (settle would hold it up, and the targets would step back at t = 0)
+  settle: {position: null, speed: 0.02, time: 0.2, timeout: 3.0}   # then on until still (speed alone: it sags)
+  confirm: false                    # true: on the robot, wait for Enter before each command
+
+# 4. The control: the commands, each starting at time 0 from the pose (their `initial` can override it)
+commands:
+  - name: wrist_sine
+    kind: wave
+    note: the wrists +-0.3 rad at 0.5 Hz, reached by a smooth ramp
+    shape: {segments: [{ramp: 1.0, to: 1.0, ease: cosine}, {sine: 6.0, frequency: 0.5}, {move: 1.0, to: 0.0}]}
+    centre: *home
+    amplitude: {"wrist_*": 0.3, "*": 0.0}
+    expect: []                      # the checks must find nothing
+  - name: lift_chirp
+    kind: chirp
+    note: the shoulder lift +-0.15 rad, 0.1 to 1.5 Hz over 10 s
+    f0: 0.1
+    f1: 1.5
+    duration: 10.0
+    offset: *home
+    amplitude: {shoulder_lift_joint: 0.15, "*": 0.0}
+    expect: []
+  - name: elbow_square
+    kind: wave
+    note: the elbow +-0.1 rad square wave, edges of 0.1 s (a step response, both ways)
+    shape: {segments: [{square: 4.0, frequency: 0.5, rise: 0.1}, {move: 0.5, to: 0.0}]}
+    centre: *home
+    amplitude: {elbow_joint: 0.1, "*": 0.0}
+    expect: []
+  - name: pan_velocity
+    kind: wave
+    mode: velocity                  # the values are speeds; q* is their integral from the pose
+    note: the base pan at +-0.4 rad/s in a sine
+    shape: {segments: [{sine: 4.0, frequency: 0.5}]}
+    centre: 0.0
+    amplitude: {shoulder_pan_joint: 0.4, "*": 0.0}
+    expect: []
+  - name: hold_still
+    kind: hold
+    note: 3 s at the pose, the noise and drift with nothing moving
+    duration: 3.0
+    offset: *home
+    expect: []
+
+# 5. After each command, and the limits on every tick
+finish: {pose: initial, time: 1.5, max_speed: 0.5, profile: minjerk, hold: 0.3}
+safety:
+  max_tracking_error: 0.2           # rad between target and angle while holding a position
+  max_target_step: 0.05             # rad between two ticks' targets
+  max_torque: null                  # N m; null: the effort limit x 1.2
+checks: {stop_margin: 0.01, contact_force: 1.0}
+
+# 6. The robot's connection (`--on hardware`): here the emulator, MuJoCo in real time behind the TCP protocol
+hardware:
+  driver: emulator                  # tcp (host, port) | python (module, cls) | emulator
+  damping: 5.0                      # kd when the monitor stops the arm (kp = 0)
+  require_dryrun: true
+  emulator: {noise: 0.0002, latency_steps: 1}

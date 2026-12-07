@@ -17,7 +17,7 @@ moves, safety monitor and recording, so their results compare directly:
 
 | stage | command | what happens |
 |---|---|---|
-| 1. define | the spec (YAML) | <ul><li>the robot (URDF), the actuator, the joints;</li><li>the start: pose, the move there, settling;</li><li>the commands: shapes (sine, chirp, sweep, square, triangle, PRBS, moves), replays, positions, speeds or torques;</li><li>the finish, the safety limits, the robot's connection.</li></ul> |
+| 1. define | the spec (YAML): [Writing a spec](#writing-a-spec-step-by-step) | <ul><li>the robot (URDF), the actuator, the joints;</li><li>the start: pose, the move there, settling;</li><li>the commands: shapes (sine, chirp, sweep, square, triangle, PRBS, moves), replays, positions, speeds or torques;</li><li>the finish, the safety limits, the robot's connection.</li></ul> |
 | 2. simulate | `studio dryrun SPEC` | Each command in MuJoCo or Isaac Sim. The checks run and the report is written. The safety monitor says where it would stop the robot. |
 | 3. run on the robot | `studio dryrun SPEC --on hardware` | Only after a passing dry-run of the same commands. Each command runs like this: <ul><li>a move from where the joints are;</li><li>a hold until still;</li><li>the operator's go;</li><li>the command;</li><li>the finish.</li></ul> The monitor damps the robot at its first trip. The analysis and report are the same as in stage 2, plus loop timing, tracking error and measured vs model torque. |
 | 4. compare | `studio dryrun SPEC --compare HWDIR` | The robot's run replayed in the simulator from the angles it started at. The difference in angle per joint. |
@@ -43,6 +43,249 @@ studio hardware emulate SPEC --port 5555                              # a stand-
 The code is in `studio/dryrun/` (one module per step). The simulator side is `studio/workers/dryrun_mujoco.py`, run
 by the MuJoCo worker, or `studio/workers/dryrun_isaac.py`, run by the Isaac worker (`OMNI_KIT_ACCEPT_EULA=YES`), both
 through the worker's `dryrun` op. That keeps the studio free of simulator imports (D2).
+
+## Writing a spec, step by step
+
+A spec is one YAML file. It holds everything a run needs, and nothing is read from elsewhere. Its sections answer
+six questions in order:
+
+| section | the question |
+|---|---|
+| `robot`, `joints`, `dt` | Which robot, which joints, how often a command goes out? |
+| `actuator` | How is each joint driven? |
+| `initial` | Where does each joint start, how does it get there, and when is it ready? |
+| `commands`, `finish`, `safety` | What is sent, and what stops it? |
+| (the recording) | What is kept? Nothing to write: every run records the same arrays. |
+| `hardware` | How is the real robot reached? |
+
+[`examples/dryrun/ur5e_arm.yaml`](../examples/dryrun/ur5e_arm.yaml) is the worked example below: a 6-joint arm (the
+UR5e in `examples/robots`), five commands. Its gains and friction are placeholders, not a fit of a real UR5e. Relative
+paths are relative to the spec file.
+
+### 1. The robot: URDF, joints, time step
+
+```yaml
+name: ur5e_arm                      # names the output folders
+robot:
+  urdf: ../robots/ur5e/ur5e.urdf    # .urdf or .xacro; package:// paths are found in `packages`
+  packages: []                      # folders with ROS packages, besides the URDF's own
+  base_height: 0.0                  # the base is fixed this high: 0 for an arm bolted down, 1.0 to hang a legged robot
+  ground: false                     # a ground plane (a hanging test usually has none)
+joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+dt: 0.002                           # s per tick: the controller's rate (500 Hz)
+simulator: mujoco                   # or isaac
+```
+
+`joints` is the order of every per-joint list and of every recorded array (`all`: the URDF's movable joints). A joint
+left out gets no torque: in the simulator it swings freely. List every joint the robot drives. Step 1 of the run prints what to check before trusting anything else:
+
+```
+[1 model] ur5e.urdf: 21.70 kg, 6 joints, 7 collision shapes, 15 pairs checked
+[1 model] placeholder limits (not stops): shoulder_pan_joint, shoulder_lift_joint, wrist_1_joint, ...
+```
+
+- **The mass.** Compare it with the real robot's.
+- **Limits.** A joint limit wider than ±6.2 rad is a placeholder, not a stop, so no `joint_limit` check runs on it.
+  If the real joint has a stop, write it into the URDF.
+
+### 2. The actuator: how each joint is driven
+
+```yaml
+actuator:
+  kind: pd_dc_motor                 # the PD torque is computed each tick, clipped by the motor, applied
+  kp: {"shoulder_*": 800.0, elbow_joint: 500.0, "wrist_*": 100.0}     # N m/rad
+  kd: {"shoulder_*": 40.0, elbow_joint: 25.0, "wrist_*": 5.0}         # N m s/rad
+  effort_limit: null                # N m; null: the URDF's
+  velocity_limit: null              # rad/s; null: the URDF's
+  saturation: null                  # stall torque of a torque-speed line; null: a flat effort limit
+  armature: {"shoulder_*": 0.10, elbow_joint: 0.10, "wrist_*": 0.02}  # kg m^2: the rotor through the gear
+  friction: {"*": 0.5}              # N m, Coulomb
+  damping: 0.0                      # N m s/rad, viscous
+  delay_steps: 0                    # ticks between computing a torque and applying it
+  encoder_bias: 0.0                 # rad: the encoder's zero error
+```
+
+A per-joint value can be written three ways:
+- a number, for every joint;
+- a list in `joints` order;
+- `{name or glob pattern: value}`, with `"*"` for the rest (otherwise 0).
+
+The torque each tick is τ = kp (q\* − q_enc) + kd (dq\* − dq) + τ_ff. It is clipped to the motor's torque-speed line
+and the effort limit, then delayed.
+
+Where the numbers come from:
+
+| setting | source |
+|---|---|
+| `kp`, `kd` | the gains your robot's controller will use |
+| `effort_limit`, `saturation`, `velocity_limit` | the motor's datasheet (peak torque, stall torque, no-load speed after the gear) |
+| `armature`, `friction`, `damping`, `delay_steps`, `encoder_bias` | a fit to the real robot; `from_file: fit.json` reads a PACE fit |
+
+`kind: implicit` puts the PD inside the simulator's solver instead, which has no torque-speed line and no delay. See
+[The actuator kinds](#the-actuator-kinds).
+
+### 3. The initial state: the pose, the move there, ready
+
+Before each command, the run loop moves the joints to a pose, holds them still, and only then starts recording:
+
+```yaml
+initial:
+  pose: &home {shoulder_pan_joint: 0.0, shoulder_lift_joint: -1.57, elbow_joint: 1.57,
+               wrist_1_joint: -1.57, wrist_2_joint: -1.57, wrist_3_joint: 0.0}
+  from: zero                        # the simulation starts here; the robot starts wherever it is
+  start: ramp                       # move to the pose (placed: start there, simulator only; jump: a step)
+  ramp: 2.0                         # s at least
+  max_speed: 0.5                    # rad/s at most
+  profile: minjerk                  # cosine, minjerk, trapezoid, linear
+  hold: 0.5                         # s at the pose
+  hold_target: pose                 # the targets are the pose; the arm sags by its weight / kp
+  settle: {position: null, speed: 0.02, time: 0.2, timeout: 3.0}   # then on until still
+  confirm: false                    # on the robot: wait for Enter before each command
+```
+
+- **`pose`** can be:
+  - `{joint or pattern: rad}`;
+  - `zero` or `urdf`;
+  - `first_target`, the command's own first target;
+  - a row of a recording, `{file, key, row}`, for example the real robot's first angles.
+
+  `&home` is a YAML anchor: the commands below reuse it as `*home`.
+- **The move** starts from the joints' measured angles. It takes at least `ramp` s and at least the largest distance
+  divided by `max_speed`.
+- **`hold_target`** must match the commands:
+  - `pose` holds at the pose's own angles. Gravity sags the joints by gravity torque / kp, as it will during a position
+    command around the same pose, so nothing jumps at t = 0. Use it with `settle: {position: null}`, which checks
+    stillness only, since the joints sag.
+  - `settle` adds gravity torque / kp to the targets, so the joints stay exactly at the pose. A command whose targets
+    are the pose then drops that offset at t = 0. On the UR5e the pre-check (step 3) flags it: a 0.02 rad step at the
+    elbow, "10 rad/s". Use `settle` when the command's first target should be met with the joints already there, as PACE's
+    real recording was.
+- **`settle`** waits after `hold` until every joint is slower than `speed` for `time` s (and, with `position`, within
+  that of the pose). If the joints aren't still after `timeout`, the robot stops, and the simulator says so.
+- **`confirm: true`** makes the robot wait for the operator's Enter at the pose.
+
+A command can override any of these with its own `initial: {...}`.
+
+### 4. The control: commands, finish, safety
+
+Every command starts at t = 0 from the pose and sends a full joint command every tick: q\*, dq\*, τ_ff, kp, kd. The
+example has one command of each common kind:
+
+```yaml
+commands:
+  - name: wrist_sine                # a wave: one shape w(t) for all joints, scaled per joint
+    kind: wave
+    shape: {segments: [{ramp: 1.0, to: 1.0, ease: cosine}, {sine: 6.0, frequency: 0.5}, {move: 1.0, to: 0.0}]}
+    centre: *home                   # target = centre + sign * amplitude * w
+    amplitude: {"wrist_*": 0.3, "*": 0.0}
+    expect: []                      # the checks must find nothing
+  - {name: lift_chirp, kind: chirp, f0: 0.1, f1: 1.5, duration: 10.0, offset: *home,
+     amplitude: {shoulder_lift_joint: 0.15, "*": 0.0}, expect: []}
+  - name: elbow_square              # a step response, both ways; `rise` rounds the edges
+    kind: wave
+    shape: {segments: [{square: 4.0, frequency: 0.5, rise: 0.1}, {move: 0.5, to: 0.0}]}
+    centre: *home
+    amplitude: {elbow_joint: 0.1, "*": 0.0}
+    expect: []
+  - name: pan_velocity              # values in rad/s; q* is their integral from the pose
+    kind: wave
+    mode: velocity
+    shape: {segments: [{sine: 4.0, frequency: 0.5}]}
+    centre: 0.0
+    amplitude: {shoulder_pan_joint: 0.4, "*": 0.0}
+    expect: []
+  - {name: hold_still, kind: hold, duration: 3.0, offset: *home, expect: []}   # the noise floor
+finish: {pose: initial, time: 1.5, max_speed: 0.5, profile: minjerk, hold: 0.3}
+safety:
+  max_tracking_error: 0.2           # rad: |q* - q| while a position is held
+  max_target_step: 0.05             # rad between two ticks' targets
+  max_torque: null                  # N m; null: the effort limit x 1.2
+```
+
+- **The kinds:**
+  - `wave` builds a shape from segments: sine, chirp, sweep, square, triangle, PRBS, ramp, move, hold, step. See
+    [Wave commands](#wave-commands-and-studio-curve).
+  - `chirp` and `sine` take a per-joint `offset` and `amplitude`; `step` takes `offset`, `to` and `at`; `hold` takes
+    `offset`.
+  - `replay` sends a recording's targets.
+- **`mode`** is `position` (the default), `velocity` or `torque`. `gains: {kp, kd}` sets this command's own gains.
+  See [Command modes](#command-modes-position-velocity-torque).
+- **`expect`** lists the problems the checks must find: `[]` for a command that must pass, or kinds such as
+  `[joint_limit]` for a deliberate positive control.
+- **`finish`** moves the joints to a pose after the command and holds there. `initial` is the pose held before the
+  command; `none` ends at the command's last target.
+- **`safety`** is checked on every tick, in the simulator and on the robot. On the robot, its first trip stops the
+  run and damps the joints. Set the tracking limit just above what the dry-run shows: the UR5e's commands lagged up to
+  0.16 rad on the emulator, against a limit of 0.2.
+
+`studio curve preview SPEC` draws every command as it will be sent, with the move and hold before it, without a
+simulator.
+
+### 5. The collection: what is recorded
+
+Nothing in the spec sets the recording. Every run records the same arrays, one tick per row, in `joints` order. Each
+command's run goes through these phases:
+
+| phase (the `phase` array) | |
+|---|---|
+| 0 approach | the move to the pose |
+| 1 hold | the hold at the pose |
+| 2 settle | on until still |
+| 3 ready | waiting for the operator (`confirm`) |
+| 4 record | the command, t ≥ 0 |
+| 5 finish | the move back and its hold |
+| 6 aborted | the safety monitor stopped the run |
+
+`time` is 0 at the command's first tick, and negative before it. As in PACE's `data_collection.py`, sample k is the
+state read before command k is sent.
+
+| array (`NAME.npz`) | what |
+|---|---|
+| `time`, `phase` | s from the command's start; the phase above |
+| `target`, `dq_target`, `tau_ff`, `kp`, `kd` | the command sent: q\*, dq\*, τ_ff and the gains |
+| `q`, `q_enc`, `dq`, `tau` | the state: angle, the encoder's angle (with its bias), speed, torque applied or measured |
+| `tau_pd`, `tau_clip` | the PD's torque, and after the motor's limits |
+| `joints`, `start` | the joint names, and the angles the run started from |
+| simulator only | `q_sim`, `dq_next`, `friction`, `limit`, `contact`, `tau_joint`, `residual` (Pinocchio's inverse dynamics against the applied torque) |
+| robot only | `wall`, `late`, `read_latency`, `send_latency`, `t_robot`, `age`, and anything per joint the robot sends in `extra` (current, temperature, ...) |
+
+The command alone, for a fit or a plot:
+
+```python
+import numpy as np
+d = np.load("dryrun-ur5e_arm-mujoco/wrist_sine.npz")
+rec = d["phase"] == 4
+t, q, target, tau = d["time"][rec], d["q"][rec], d["target"][rec], d["tau"][rec]
+```
+
+The folders:
+- `studio dryrun SPEC` writes to `dryrun-NAME-SIMULATOR/`;
+- `--on hardware` writes to `hardware-NAME/`;
+- `--compare` writes to `compare-NAME-SIMULATOR/`;
+- `-o DIR` sets any of them.
+
+Each folder has one `.npz` per command, `result.json` (findings, events, monitor trips, timing) and `report.html`. To
+judge commands against what the real robot already did, set `reference: {file, key, ...}` to a recording of it. See
+[The checks](#the-checks).
+
+### 6. Run it
+
+```bash
+studio dryrun examples/dryrun/ur5e_arm.yaml                          # 1. simulate: checks and report
+studio dryrun examples/dryrun/ur5e_arm.yaml --on hardware            # 2. the robot (here the emulator)
+studio dryrun examples/dryrun/ur5e_arm.yaml --compare hardware-ur5e_arm   # 3. the robot's run in the simulator
+```
+
+On the UR5e example:
+
+1. **Simulate.** All 5 commands pass in MuJoCo (5/5 expectations met, about 20 s each). The pre-check flags torque
+   on `elbow_square`: it assumes the joints follow the square's corners exactly. The simulation, where the PD lags
+   instead, finds nothing.
+2. **The robot.** The emulator runs at 500 Hz (period 2.00 ms, p99 2.04 ms). Tracking is within 0.16 rad, and the
+   monitor finds nothing.
+3. **Compare.** The simulator replays the emulator's runs within 0.01 to 0.04° RMS.
+
+For a real robot, replace `hardware: {driver: emulator}` with your connection. See [On the real robot](#on-the-real-robot).
 
 ## The seven steps
 
