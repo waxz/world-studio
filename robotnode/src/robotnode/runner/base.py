@@ -4,9 +4,16 @@ robot steps, and every `publish_every` steps its state goes out.
 A command's parts, per joint: the target angle and speed, a feed-forward torque, the gains. Missing (NaN): no target
 angle means no position term; no speed, 0; no torque, 0; no gains, the runner's (config runner.kp, kd). Before the
 first command, and when commands stop for `command_timeout` s (wall time), the robot is held where it is with the
-runner's gains.
+runner's gains (the actuator's: runner.actuator kp, kd).
 
-A robot (a backend) has: names, dt, state() -> (t, q, dq, tau), apply(q, dq, tau_ff, kp, kd), step(), close().
+The collision check (runner.collision.check: coal), the same for every backend: dryrun's Guard, Pinocchio + Coal on the
+URDF's own shapes (meshes as they are, not a simulator's hulls), on the pairs that can come within 5 cm somewhere in
+the joints' ranges, at the measured angles of every published state. A pair closer than `margin` is a hit: logged
+(when it starts, and the closest it came when it ends), in `hits`; on_hit: hold also holds the robot where it is and
+ignores commands from then on.
+
+A robot (a backend) has: names, dt, kp, kd (its gains), state() -> (t, q, dq, tau), apply(q, dq, tau_ff, kp, kd),
+step(), close().
 """
 
 from __future__ import annotations
@@ -24,13 +31,56 @@ class Runner:
 
         self.cfg, self.robot, self.log = cfg, robot, log
         self.side = RobotSide(cfg, bus)
-        self.kp, self.kd = cfg.runner.kp, cfg.runner.kd
+        self.kp = cfg.runner.kp if cfg.runner.kp is not None else robot.kp
+        self.kd = cfg.runner.kd if cfg.runner.kd is not None else robot.kd
         self.k = 0
         self.cmd = None
         self.cmd_at = None  # wall time the newest command came
         self.hold_q = None
         self.held = False
         self.commands = 0
+        self.guard = self._guard() if cfg.runner.collision.check == "coal" else None
+        self.hits: list[dict] = []  # a hit: pair, from t, to t, closest m
+        self._hit = None  # the hit going on
+        self.tripped = False
+
+    def _guard(self):
+        from dryrun.analysis.model import Guard, RobotModel
+
+        c = self.cfg.runner.collision
+        try:
+            model = RobotModel.load(self.cfg.robot.urdf, list(self.cfg.robot.joints))
+        except ImportError as e:
+            raise ImportError(f"runner.collision.check coal needs Pinocchio here ({e}): set check: none") from e
+        for w in model.warnings:
+            self.log(f"[collision] {w}")
+        g = Guard(model, model.near_pairs(), c.margin, start=np.asarray(self.cfg.robot.initial, float))
+        self.log(f"[collision] Coal check: {len(g.active)} pairs that can come close, margin {c.margin * 1e3:g} mm, "
+                 f"on a hit: {c.on_hit}")
+        return g
+
+    def _check(self, t: float, q: np.ndarray) -> None:
+        hit = self.guard.check(q)
+        if hit is None:
+            if self._hit is not None:
+                h = self._hit
+                h["to"] = t
+                self.log(f"[collision] {h['pair'][0]} - {h['pair'][1]}: clear at t {t:.3f} s (closest "
+                         f"{h['closest'] * 1e3:.1f} mm)")
+                self._hit = None
+            return
+        a, b, dist, margin = hit
+        if self._hit is not None and self._hit["pair"] == (a, b):
+            self._hit["closest"] = min(self._hit["closest"], dist)
+            return
+        self._hit = {"pair": (a, b), "from": t, "to": None, "closest": dist, "margin": margin}
+        self.hits.append(self._hit)
+        hold = self.cfg.runner.collision.on_hit == "hold"
+        self.log(f"[collision] {a} - {b}: {dist * 1e3:.1f} mm apart (margin {margin * 1e3:g} mm) at t {t:.3f} s"
+                 + ("; holding where it is, commands ignored" if hold and not self.tripped else ""))
+        if hold and not self.tripped:
+            self.tripped = True
+            self.hold_q = q.copy()
 
     def _target(self, q: np.ndarray):
         now = time.monotonic()
@@ -38,6 +88,8 @@ class Runner:
         if c is not None:
             self.cmd, self.cmd_at, self.held = c, now, False
             self.commands += 1
+        if self.tripped:  # the collision check stopped it
+            return self.hold_q, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
         stale = self.cmd is None or now - self.cmd_at > self.cfg.runner.command_timeout
         if stale:
             if not self.held:
@@ -53,6 +105,8 @@ class Runner:
         t, q, dq, tau = self.robot.state()
         if self.k % self.cfg.runner.publish_every == 0:
             self.side.publish(t, q, dq, tau)
+            if self.guard is not None:
+                self._check(t, q)
         self.robot.apply(*self._target(q))
         self.robot.step()
         self.k += 1

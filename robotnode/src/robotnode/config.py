@@ -16,13 +16,17 @@
       dt: 0.002                                        # s a step
       speed: 1.0                                       # 1: real time; 0: as fast as it goes
       publish_every: 2                                 # steps between states (250 Hz)
-      kp: [...]                                        # the gains when a command has none (and before the first)
-      kd: [...]
-      command_timeout: 0.2                             # s without a new command: held where it is (kp, kd above)
+      actuator: ur5e_actuator.yaml                     # how the joints are driven: a file, or the keys inline
+      command_timeout: 0.2                             # s without a new command: held where it is (actuator's kp, kd)
+      collision:
+        simulator: false                               # the simulator's own self-contacts (MuJoCo: meshes as hulls)
+        check: coal                                    # none | coal: Pinocchio + Coal on the URDF's shapes, any runner
+        margin: 0.005                                  # m
+        on_hit: hold                                   # log | hold (the robot held where it is, commands ignored)
     controller:
       kind: reach
       rate: 250                                        # Hz
-      kp: [...]
+      kp: [...]                                        # the gains sent with each command (none: the actuator's)
       kd: [...]
       feedforward: true                                # the torque the planned motion needs (Pinocchio, RNEA)
       path: joint                                      # joint (quintic in joint space) | line (straight tool path)
@@ -33,6 +37,13 @@
         - {pos: [0.45, -0.25, 0.30]}
       hold: 0.5                                        # s at each point
       cycles: 2
+
+The actuator (the runner's; a simulator's model of the drives, the hardware's own drives later) is dryrun's
+ActuatorSpec, Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
+(explicit PD, DC motor torque-speed line, torque delay); kp, kd (the gains when a command has none), effort_limit,
+saturation, velocity_limit, delay_steps, armature, damping, friction, encoder_bias, from_file (a PACE model). Per-joint
+values: a number, a list in joint order, or {joint name or pattern: value, "*": default}. Read by the runner only
+(dryrun and pydantic there), so the controller's process does not need them.
 """
 
 from __future__ import annotations
@@ -73,16 +84,34 @@ class LinkConfig:
         return [self.joints.get(j, j) for j in joints]
 
 
+COLLISION_CHECKS = ("none", "coal")
+
+
+@dataclass
+class CollisionConfig:
+    """The robot's own shapes. simulator: the simulator's self-contacts (off: none of the robot's bodies collide with
+    each other; MuJoCo collides a mesh's convex hull, so concave links touch where the real ones do not). check: coal,
+    Pinocchio + Coal on the URDF's own shapes (meshes as they are) at the measured angles, every published state, by
+    any runner (simulator or hardware). on_hit: log, or hold (the robot held where it is, commands ignored)."""
+    simulator: bool = False
+    check: str = "none"
+    margin: float = 0.005
+    on_hit: str = "log"
+
+
 @dataclass
 class RunnerConfig:
     kind: str = "mujoco"
     dt: float = 0.002
     speed: float = 1.0
     publish_every: int = 2
-    kp: np.ndarray | None = None
+    kp: np.ndarray | None = None  # overrides the actuator's kp
     kd: np.ndarray | None = None
     command_timeout: float = 0.2
     duration: float | None = None  # s; None: until stopped
+    actuator: dict = field(default_factory=dict)  # dryrun's ActuatorSpec keys (a file's, read in)
+    actuator_folder: Path | None = None  # where the actuator's relative paths (from_file) start
+    collision: CollisionConfig = field(default_factory=CollisionConfig)
 
 
 @dataclass
@@ -95,7 +124,7 @@ class Point:
 class ControllerConfig:
     kind: str = "reach"
     rate: float = 250.0
-    kp: np.ndarray | None = None
+    kp: np.ndarray | None = None  # NaN: none sent (the runner's actuator gains)
     kd: np.ndarray | None = None
     feedforward: bool = True
     path: str = "joint"
@@ -138,11 +167,30 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                       status=str(lk.get("status") or f"{name}_status"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()})
     rn = d.get("runner") or {}
+    act, act_folder = rn.get("actuator") or {}, base
+    if isinstance(act, str):  # a file of its own
+        import yaml
+
+        f = (base / Path(act).expanduser()).resolve()
+        act, act_folder = yaml.safe_load(f.read_text()) or {}, f.parent
+    if not isinstance(act, dict):
+        raise ValueError("runner.actuator: a file name or the actuator's keys")
+    co = rn.get("collision") or {}
+    unknown = set(co) - {"simulator", "check", "margin", "on_hit"}
+    if unknown:
+        raise ValueError(f"runner.collision: unknown {', '.join(sorted(unknown))}")
+    collision = CollisionConfig(simulator=bool(co.get("simulator", False)), check=str(co.get("check", "none")),
+                                margin=float(co.get("margin", 0.005)), on_hit=str(co.get("on_hit", "log")))
+    if collision.check not in COLLISION_CHECKS:
+        raise ValueError(f"runner.collision.check is {collision.check}: {' or '.join(COLLISION_CHECKS)}")
+    if collision.on_hit not in ("log", "hold"):
+        raise ValueError(f"runner.collision.on_hit is {collision.on_hit}: log or hold")
+    opt = lambda k: None if rn.get(k) is None else _vec(rn[k], n, f"runner.{k}")  # noqa: E731
     runner = RunnerConfig(kind=str(rn.get("kind", "mujoco")), dt=float(rn.get("dt", 0.002)),
                           speed=float(rn.get("speed", 1.0)), publish_every=max(1, int(rn.get("publish_every", 2))),
-                          kp=_vec(rn.get("kp"), n, "runner.kp", 100.0), kd=_vec(rn.get("kd"), n, "runner.kd", 10.0),
-                          command_timeout=float(rn.get("command_timeout", 0.2)),
-                          duration=None if rn.get("duration") is None else float(rn["duration"]))
+                          kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
+                          duration=None if rn.get("duration") is None else float(rn["duration"]),
+                          actuator=dict(act), actuator_folder=act_folder, collision=collision)
     c = d.get("controller") or {}
     points = []
     for k, p in enumerate(c.get("points") or []):
@@ -153,8 +201,8 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     if path_kind not in ("joint", "line"):
         raise ValueError(f"controller.path is {path_kind}: joint or line")
     ctrl = ControllerConfig(kind=str(c.get("kind", "reach")), rate=float(c.get("rate", 250.0)),
-                            kp=_vec(c.get("kp"), n, "controller.kp", runner.kp),
-                            kd=_vec(c.get("kd"), n, "controller.kd", runner.kd),
+                            kp=_vec(c.get("kp"), n, "controller.kp", np.nan),
+                            kd=_vec(c.get("kd"), n, "controller.kd", np.nan),
                             feedforward=bool(c.get("feedforward", True)), path=path_kind,
                             max_speed=float(c.get("max_speed", 1.0)), max_acc=float(c.get("max_acc", 3.0)),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))

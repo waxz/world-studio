@@ -1,0 +1,16 @@
+# The UR5e's drives as the simulator models them: dryrun's ActuatorSpec (Isaac Lab's actuator models), shared by
+# every simulator runner (MuJoCo now, Isaac later). Per joint: a number, a list in joint order, or {name or pattern:
+# value, "*": default}.
+name: ur5e servos (implicit PD, the URDF's effort limits)
+kind: implicit              # implicit: the simulator's joint drive | pd_dc_motor: explicit PD + DC motor line + delay
+kp: [2000, 2000, 1000, 200, 200, 100]   # N m/rad: the gains when a command has none (the hold before the first)
+kd: [100, 100, 50, 10, 10, 5]           # N m s/rad
+effort_limit: null          # N m; null: the URDF's (150 on the first three, 28 on the wrists)
+# pd_dc_motor only:
+saturation: null            # N m, stall torque of the torque-speed line; null: a flat effort limit
+velocity_limit: null        # rad/s, the line's no-load speed; null: the URDF's
+delay_steps: 0
+# the joints themselves (not identified for this arm: 0)
+armature: 0.0               # kg m^2
+damping: 0.0                # N m s/rad
+friction: 0.0               # N m, Coulomb

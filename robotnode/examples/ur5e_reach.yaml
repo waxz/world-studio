@@ -17,9 +17,13 @@ runner:
   dt: 0.002
   speed: 1.0
   publish_every: 2          # 250 Hz
-  kp: [2000, 2000, 1000, 200, 200, 100]
-  kd: [100, 100, 50, 10, 10, 5]
-  command_timeout: 0.2
+  actuator: ur5e_actuator.yaml   # the drives (or the same keys inline)
+  command_timeout: 0.2      # s without a command: held where it is, with the actuator's gains
+  collision:
+    simulator: false        # MuJoCo's self-contacts off: it collides the meshes' convex hulls
+    check: coal             # Pinocchio + Coal on the URDF's own shapes, at every published state
+    margin: 0.005           # m
+    on_hit: hold            # log | hold
 controller:
   kind: reach
   rate: 250

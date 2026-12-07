@@ -77,10 +77,11 @@ def test_no_contact_between_a_link_and_its_parent():
     from robotnode.runner.mujoco import MujocoRobot
 
     cfg = _cfg()
+    cfg.runner.collision.simulator = True  # self-contacts on: the parent pairs must still be excluded
     r = MujocoRobot(cfg, log=lambda *a: None)
     q = cfg.robot.initial.copy()
     q[0] = 0.3
-    r.apply(q, np.zeros(6), np.zeros(6), cfg.runner.kp, cfg.runner.kd)
+    r.apply(q, np.zeros(6), np.zeros(6), r.kp, r.kd)
     for _ in range(500):
         r.step()
     assert r.state()[1][0] == pytest.approx(0.3, abs=0.01)
@@ -130,11 +131,115 @@ def test_ur5e_reaches_both_points(path):
         assert len(between) > 100 and np.abs(between[:, [0, 2]] - p1[[0, 2]]).max() < 0.003
 
 
+# ---- the actuator and the collision options ------------------------------------------------------------------------
+def test_actuator_file_and_inline():
+    cfg = _cfg()
+    assert cfg.runner.actuator["kind"] == "implicit" and cfg.runner.actuator["kp"][0] == 2000  # ur5e_actuator.yaml
+    assert cfg.runner.collision.check == "coal" and not cfg.runner.collision.simulator
+    c = from_dict({"robot": {"urdf": "x.urdf", "joints": ["a", "b"]},
+                   "runner": {"actuator": {"kind": "pd_dc_motor", "kp": {"*": 50, "b": 80}}}}, Path("."))
+    assert c.runner.actuator["kp"] == {"*": 50, "b": 80} and c.runner.kp is None
+    assert np.isnan(c.controller.kp).all()  # none sent: the runner's actuator gains
+
+
+@pytest.mark.parametrize("act,dt,ok", [({"kind": "pd_dc_motor", "armature": 0.05}, 0.002, True),
+                                       ({"kind": "pd_dc_motor", "saturation": [300, 300, 300, 56, 56, 56],
+                                         "delay_steps": 1, "armature": 0.05}, 0.002, True),
+                                       ({"kind": "pd_dc_motor"}, 0.002, False)])
+def test_explicit_actuator(act, dt, ok):
+    """dryrun's DCMotorPD in MuJoCo: with the drives' armature the reach is as exact as the implicit servo; without
+    it a light wrist's explicit damping (kd dt / I = 39) is unstable, the torque chatters, and the runner says so."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    from robotnode.control import ControllerNode
+    from robotnode.runner import Runner, make_robot
+
+    cfg = _cfg(cycles=1)
+    cfg.runner.actuator.update(act)
+    cfg.runner.dt = dt
+    cfg.runner.collision.check = "none"
+    logs = []
+    bus = Bus()
+    runner = Runner(cfg, make_robot(cfg, logs.append), bus=bus, log=logs.append)
+    node = ControllerNode(cfg, bus=bus, log=lambda *a: None)
+    runner.run(duration=None, poll=node.poll, stop=lambda: node.ctrl.done)
+    worst = max(x["pos_error"] for x in node.ctrl.reached)
+    warned = any("explicit PD" in str(x) for x in logs)
+    assert (worst < 0.001 and not warned) if ok else (worst > 0.002 and warned)
+
+
+def _colliding_pose(cfg):
+    from dryrun.analysis.model import Guard, RobotModel
+
+    model = RobotModel.load(cfg.robot.urdf, cfg.robot.joints)
+    guard = Guard(model, model.near_pairs(), 0.005, start=cfg.robot.initial)
+    rng = np.random.default_rng(3)
+    for _ in range(2000):  # near the start: the elbow folded far enough that the forearm meets the upper arm
+        q = cfg.robot.initial.copy()
+        q[2] = rng.uniform(2.6, 3.1)
+        q[3] = rng.uniform(-3, 0)
+        if guard.check(q):
+            return q
+    raise AssertionError("no colliding pose found")
+
+
+def test_coal_check_holds_the_robot():
+    """A command into the robot's own body: the Coal check (URDF shapes) hits on the way and, on_hit hold, the runner
+    holds the arm where it is and ignores the commands; MuJoCo's own self-contacts are off."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    from robotnode.runner import Runner, make_robot
+
+    cfg = _cfg()
+    target = _colliding_pose(cfg)
+    bus = Bus()
+    logs = []
+    runner = Runner(cfg, make_robot(cfg, logs.append), bus=bus, log=logs.append)
+    ctrl = ControllerSide(cfg, bus, ["a"], ["move"])
+
+    def poll():
+        if ctrl.state() is not None:
+            ctrl.command(0.0, q=target)
+
+    runner.run(duration=2.0, poll=poll)
+    q = runner.robot.state()[1]
+    assert runner.tripped and runner.hits and runner.robot.contacts() == []
+    assert runner.guard.check(q) is not None or np.abs(q - target).max() > 0.05  # stopped short, held
+    held = q.copy()
+    runner.run(duration=0.5, poll=poll)
+    assert np.abs(runner.robot.state()[1] - held).max() < 0.01
+    assert any("holding where it is" in str(x) for x in logs)
+
+
+def test_simulator_self_contacts_option():
+    """simulator: true, the pose that collides: MuJoCo reports the robot's own bodies touching; false, none."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    import mujoco
+
+    from robotnode.runner.mujoco import MujocoRobot
+
+    cfg = _cfg()
+    q = _colliding_pose(cfg)
+    found = {}
+    for on in (True, False):
+        cfg.runner.collision.simulator = on
+        r = MujocoRobot(cfg, log=lambda *a: None)
+        r.d.qpos[r.qa] = q
+        mujoco.mj_forward(r.m, r.d)
+        found[on] = r.contacts()
+    assert found[True] and not found[False]
+
+
 def test_config_errors():
     with pytest.raises(ValueError, match="urdf and joints"):
         from_dict({"robot": {"joints": ["a"]}}, Path("."))
     with pytest.raises(ValueError, match="joint or line"):
         from_dict({"robot": {"urdf": "x.urdf", "joints": ["a"]}, "controller": {"path": "arc"}}, Path("."))
+    with pytest.raises(ValueError, match="unknown self"):
+        from_dict({"robot": {"urdf": "x.urdf", "joints": ["a"]}, "runner": {"collision": {"self": False}}}, Path("."))
+    with pytest.raises(ValueError, match="none or coal"):
+        from_dict({"robot": {"urdf": "x.urdf", "joints": ["a"]}, "runner": {"collision": {"check": "fcl"}}}, Path("."))
 
 
 def test_controller_skips_a_stale_state(monkeypatch):

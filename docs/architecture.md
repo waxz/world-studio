@@ -137,6 +137,13 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    fixed base's links are welded to the world, so MuJoCo does not filter their parent-child contacts (the UR5e's
    shoulder was locked by base_link_inertia); a new fastmq subscriber can be handed one old message (a controller
    skips states older than 0.1 s). dryrun moving onto these messages (`view.py`) waits for step 5.
+   Then the runner's actuator and collisions, simulator-neutral: `runner.actuator` (a file or inline) is dryrun's
+   `ActuatorSpec` (Isaac Lab's implicit and DC motor models, armature, damping, friction, encoder bias, PACE model
+   files), `runner.collision` turns the simulator's self-contacts off (default: MuJoCo collides meshes as convex hulls)
+   and checks the URDF's own shapes with Pinocchio + Coal at every published state (log, or hold the robot). Checked
+   on the UR5e: implicit and explicit (with armature) both within 0.004 mm; a command into the arm's own body held
+   by the Coal check; MuJoCo's false contacts measured (6 of 2 464 on random poses). The Isaac runner reads the same
+   two sections (to do).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both
