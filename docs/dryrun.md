@@ -319,17 +319,57 @@ ROBOT of the open project must have `control: external` (the same joints). The r
 for the studio; `--live [SPEED]` paces the simulation to the wall clock (default 1x). It works with `--on hardware`
 too (the measured angles). See dryrun/README.md, "Live in the studio".
 
-The project `examples/anymal_dryrun` is set up for it: ANYmal on a fixed base 1 m up (`control: external`), and the
-inner controller `studio:dryrun_link.py`, the studio's side of the link. dryrun sends its state with the angles, in a
-robot program's status: the command, where it runs (on mujoco, on isaac, on the robot), its phase, the monitor's first
-trip ("would stop: ..." in a simulator), done or error at the end. The robot's Live panel shows it; the controller
-logs it (the link, each command, the phases at debug level, the trip, the end). Between runs the robot holds the last
-pose.
+**The dryrun link.** A project with several robots, or joints named otherwise, links them with a config file read by
+two controllers (`examples/anymal_dryrun`: ANYmal and a UR5e arm):
+
+| controller | where | what |
+|---|---|---|
+| `studio:dryrun_link.py` | inner (the simulation loop) | per robot: reads its topic, renames the joints, moves the robot (`control: external`), shows the run's state in its Live panel, logs it |
+| `studio:dryrun` | external (a process; Start and Stop in the Project tab) | runs each robot's dry-run at once (`studio dryrun SPEC --studio-topic TOPIC ...`), in a simulator or on the real robot |
+
+```yaml
+# project.yaml
+controllers:
+  - {use: studio:dryrun_link.py, config: dryrun_link.yaml}
+  - {use: studio:dryrun, type: external, config: dryrun_link.yaml, autostart: false}   # waits for Start
+
+# dryrun_link.yaml (studio/dryrun/link.py has every key)
+robots:
+  - robot: anymal                     # the robot element
+    topic: studio_anymal_dryrun       # default {ns}_{robot}_dryrun
+    joints: {}                        # dryrun's name -> the robot's
+    prefix: ""                        # the others: prefix + dryrun's name
+    run: {spec: ../dryrun/anymal_d_pace_real.yaml, on: mujoco, only: [real_commands], live: 1.0}
+  - robot: arm
+    topic: studio_arm_dryrun
+    run: {spec: ../dryrun/ur5e_arm.yaml, on: mujoco, only: [lift_chirp], live: 1.0}
+```
+
+- **The state.** dryrun sends it with the angles, in a robot program's status: the command, where it runs (on mujoco,
+  on isaac, on the robot), its phase, the monitor's first trip ("would stop: ..." in a simulator), done or error.
+  The robot's Live panel shows it; the inner controller logs it (the link, each command, the phases at debug level,
+  the trip, the end, the link gone), and once per robot the joints that do not match. Between runs a robot holds
+  its last pose.
+- **Where it runs.** `run.on`: `mujoco` or `isaac` (paced by `live`), or `hardware`: the spec's hardware block (TCP
+  bridge, Python driver, emulator), after a passing simulator run (`after`, the gate). From the studio a robot run
+  needs `yes: true` and the entry's `autostart: false`: pressing Start is the operator's go, for every command
+  (nothing reads a terminal). Stop ends it as Ctrl-C does: the robot is damped. Otherwise it is refused, with the
+  command to run it from a terminal instead.
+- **Started elsewhere.** A run from a terminal shows the same way: `--studio-topic TOPIC` (the config's topic).
+  `--studio ROBOT` still writes the robot's own command topic, with no controller needed (and no renaming).
+- **The entries.** `config` (a file relative to the project, the same for both) and `autostart` are fields of any
+  controller entry: an inner controller sees its file as `io.config_path`, an external one as
+  `STUDIO_CONTROLLER_CONFIG`.
 
 ```bash
-~/.venv-studio/bin/studio serve examples --project anymal_dryrun      # then Play (MuJoCo)
-~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --only real_commands --studio anymal --live
+~/.venv-studio/bin/studio serve examples --project anymal_dryrun      # Play (MuJoCo), then Start studio:dryrun
+~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --studio-topic studio_anymal_dryrun --live
 ```
+
+Checked with a studio MuJoCo worker holding the project and `studio.dryrun.link` running both robots' runs at once
+(`--live 4`): every pose each robot showed was one of its run's (1.5e-6 and 1.4e-6 rad), and both Live panels and
+the log followed each run to done. The robot run from the studio is checked by the tests (refused without its go,
+its command line), not on a robot or the emulator.
 
 **GIFs.** `--gif` draws each command's run as `NAME.gif`: the robot as it moved, with the phase and the time under
 it. MuJoCo draws it offscreen, whichever simulator ran it (or the robot: `--render` draws the measured angles of a

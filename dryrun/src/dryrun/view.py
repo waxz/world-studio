@@ -50,11 +50,14 @@ def topic(robot: str, kind: str = "command", ns: str | None = None) -> str:
 
 
 class View:
-    def __init__(self, robot: str, joints: list[str], ns: str | None = None, every: float = EVERY, pub=None):
+    def __init__(self, robot: str, joints: list[str], ns: str | None = None, every: float = EVERY, pub=None,
+                 name: str | None = None):
+        """name: the fastmq topic, as given (a studio's inner controller studio:dryrun_link.py reads it, by its link
+        config); default the robot element's own command topic, {ns}_{robot}_command."""
         if pub is None:
             import fastmq
 
-            name = topic(robot, "command", ns)
+            name = name or topic(robot, "command", ns)
             fastmq.unlink(name)  # a fresh segment: the studio's reader re-attaches to it
             pub = fastmq.Publisher(name, max_size=MAX_SIZE, capacity=CAPACITY, policy=fastmq.WaitPolicy.NonBlocking)
         self.robot, self.joints, self.every, self.pub = robot, list(joints), float(every), pub
@@ -83,14 +86,14 @@ class View:
 
 
 def get(cfg: dict, joints: list[str], log=print) -> View | None:
-    """The process's View for cfg {"robot", "ns"} (one publisher per topic: kept across the commands of a run), or
+    """The process's View for cfg {"robot", "ns", "topic"} (one publisher per topic: kept across the commands of a run), or
     None when fastmq is missing or the topic is taken."""
-    key = (cfg["robot"], cfg.get("ns") or "")
+    key = (cfg["robot"], cfg.get("topic") or cfg.get("ns") or "")
     v = _views.get(key)
     if v is not None and v.joints == list(joints):
         return v
     try:
-        v = View(cfg["robot"], joints, cfg.get("ns"), float(cfg.get("every", EVERY)))
+        v = View(cfg["robot"], joints, cfg.get("ns"), float(cfg.get("every", EVERY)), name=cfg.get("topic"))
     except ImportError:
         log("[studio] no live view: fastmq is not installed (pip install 'dryrun[studio]')")
         v = None

@@ -349,6 +349,7 @@ class ControllerIO:
         self._f = flow
         self.memory: dict = {}
         self.params: dict = {}  # the running controller's params (the project's entry for it)
+        self.config_path: str | None = None  # the running controller's config file (its entry's `config`), absolute
         self.lines: list[str] = []
         self.nlines = 0  # lines logged ever (the list keeps the last 50)
         self._sink: dict | None = None  # the controller running now: its own log
@@ -602,7 +603,7 @@ class Flow:
 
     def __init__(self, m, d, elements: list[dict], parts: dict[str, list[tuple[int, dict]]],
                  parcels: dict[str, list[dict]], traction: str = "kinematic", controllers: list[str] | None = None,
-                 controller_params: dict[str, dict] | None = None):
+                 controller_params: dict[str, dict] | None = None, controller_configs: dict[str, str] | None = None):
         """parts: element id -> [(body id, shape)]; parcels: source id -> [{"body", "size", "mass"}];
         controllers: Python files with step(io) (studio/workers/controls.py), run in order every scan, each with its
         own io.memory (the log and the commands are shared)."""
@@ -614,7 +615,7 @@ class Flow:
         self.ctrls: list[dict] = []
         for f in controllers or []:
             c = {"file": f, "mod": None, "error": None, "memory": {}, "log": [], "steps": 0,
-                 "params": dict((controller_params or {}).get(f, {}))}
+                 "params": dict((controller_params or {}).get(f, {})), "config": (controller_configs or {}).get(f)}
             try:
                 c["mod"] = load_controller(f)
             except Exception as e:  # a broken controller must not stop the scene: say why
@@ -760,6 +761,7 @@ class Flow:
             return
         self.io.memory = c["memory"]
         self.io.params = c.get("params", {})
+        self.io.config_path = c.get("config")
         self.io._sink = c
         c.setdefault("log", [])
         c["steps"] = c.get("steps", 0) + (name == "step")
@@ -1493,6 +1495,7 @@ class ExternalArm:
         self.hold_s = rl.HOLD
         self.io = RobotIO(self)
         self.status: dict = {}
+        self.link: dict | None = None  # an inner controller that moves it instead of a program: {"name", "connected"}
         self.reset()
 
     def close(self) -> None:
@@ -1617,8 +1620,10 @@ class ExternalArm:
                     break
 
     def state(self) -> dict:
-        return {"connected": self.cmd_r.connected, "holding": self.held is not None, "status": self.status,
-                "commands": self.commands, "tool": self.tool_name, "sync": self.sync}
+        linked = bool(self.link and self.link["connected"])
+        return {"connected": self.cmd_r.connected or linked, "holding": self.held is not None, "status": self.status,
+                "commands": self.commands, "tool": self.tool_name, "sync": self.sync,
+                "link": self.link["name"] if self.link else None}
 
 
 def tool_body(names: list[str], prefix: str, tool: str) -> str:
@@ -1662,3 +1667,21 @@ class RobotIO:
     @property
     def holding(self) -> bool:
         return self._a.held is not None
+
+    @property
+    def names(self) -> list[str]:
+        """Its joints' names (hinge and slide), as the simulator has them."""
+        return list(self._a.names)
+
+    def follow(self, q: dict, status: dict | None = None, t: float | None = None) -> None:
+        """Move it as a robot program's command would (an inner controller that links it to something else: the
+        dryrun link): q {joint: rad}, held there (dq = 0); status shows in its Live panel."""
+        c = {"q": q, "dq": {}, "t": float(self._a.flow.d.time if t is None else t)}
+        if status is not None:
+            c["status"] = status
+        self._a._take(c)
+
+    def link(self, name: str, connected: bool) -> None:
+        """An inner controller says it moves this robot (name: shown in its Live panel) and whether its source is
+        there; the panel's program row shows it as connected."""
+        self._a.link = {"name": str(name), "connected": bool(connected)}

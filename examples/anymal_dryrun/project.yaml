@@ -1,23 +1,32 @@
-# ANYmal D hung by a fixed base, as dryrun runs it: the studio's view of a dry-run (docs/dryrun.md, "Live in the studio").
-#   ~/.venv-studio/bin/studio serve examples --project anymal_dryrun        then Play (MuJoCo), and in a terminal:
-#   ~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --studio anymal --live
-# dryrun runs the commands in its own simulator (or on the robot) and sends each tick's angles and its state to the
-# robot `anymal` (control: external, fastmq). The inner controller studio:dryrun_link.py logs the link: each
-# command, its phases, the safety monitor's trips, the end. The joints match the spec's by name.
+# Dry-runs shown live on the studio's robots: ANYmal on a fixed base 1 m up, and a UR5e arm beside it.
+#   ~/.venv-studio/bin/studio serve examples --project anymal_dryrun     then Play (MuJoCo)
+# Then either Start the external controller studio:dryrun in the Project tab (it runs dryrun_link.yaml's runs), or
+# run one from a terminal:
+#   ~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --studio-topic studio_anymal_dryrun --live
+# The inner controller studio:dryrun_link.py reads each robot's topic, renames its joints and moves it (control:
+# external); its log and each robot's Live panel follow the run: the command, where it runs, its phase, a trip.
 schema_version: 1
 name: ANYmal D dry-run view
 description: >-
-  The robot of examples/dryrun/anymal_d_pace*.yaml, 1 m above the ground on a fixed base, moved by dryrun
-  (`--studio anymal`) through the inner controller studio:dryrun_link.py.
+  Dry-runs shown on the studio's robots through the dryrun link (dryrun_link.yaml): the inner controller
+  studio:dryrun_link.py moves the robots, the external controller studio:dryrun runs the dry-runs (Start/Stop).
 simulator: mujoco
 elements:
   - {id: ground, type: ground}
   - id: anymal
     type: robot
-    note: moved by dryrun (--studio anymal); holds its last pose between runs
+    note: moved by dryrun through the link (dryrun_link.yaml); holds its last pose between runs
     asset: lib://anymal_d
     base: fixed
     pose: {pos: [0, 0, 1.0]}
     control: external
+  - id: arm
+    type: robot
+    note: moved by dryrun through the link (dryrun_link.yaml)
+    asset: lib://ur5e
+    base: fixed
+    pose: {pos: [1.5, 0, 0]}
+    control: external
 controllers:
-  - {use: studio:dryrun_link.py}
+  - {use: studio:dryrun_link.py, config: dryrun_link.yaml}
+  - {use: studio:dryrun, type: external, config: dryrun_link.yaml, autostart: false}

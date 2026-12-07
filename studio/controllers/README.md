@@ -16,8 +16,7 @@ loop) that forwards every frame's signals to the PLC and applies its commands. T
 controller (`type: external` in the project): a step(io) file run in its own process by
 `studio/external_controller.py`, with the same io (see examples/pallet_line/plc.py).
 
-`dryrun_link.py` is the studio's side of a dry-run shown live (`dryrun run SPEC --studio ROBOT`, `studio dryrun SPEC
---studio ROBOT`): dryrun sends the angles and its state to a robot with `control: external`, which follows them by
-itself; this inner controller logs the link (linked, each command and where it runs, its phases at debug level, a
-safety trip, done, gone), and the robot's Live panel shows the command, its phase and the trip. See
-examples/anymal_dryrun.
+`dryrun_link.py` is the studio's side of the dryrun link: by its config (`config: dryrun_link.yaml` in the
+project), per robot, it reads dryrun's messages on the robot's topic, renames the joints, moves the robot (`control:
+external`), shows the run's state in its Live panel and logs it. The external controller `studio:dryrun` reads the
+same config and runs the dry-runs (Start, Stop). See docs/dryrun.md, "The dryrun link", and examples/anymal_dryrun.

@@ -102,7 +102,9 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
   pose of the run (within 1.5e-6 rad), and it ended on the run's last pose; `--live 4` took 5.5 s for 21 s of motion.
   With the angles goes the run's state, in a robot program's status: the command, where it runs, its phase, the
   monitor's first trip, done or error. The studio's robot panel shows it, and the inner controller
-  `studio:dryrun_link.py` logs it; robot_studio's `examples/anymal_dryrun` has both.
+  `studio:dryrun_link.py` logs it; robot_studio's `examples/anymal_dryrun` has both. `--studio-topic TOPIC` sends
+  on that topic instead of the robot's own: the studio's dryrun link reads it, renames the joints, and moves the
+  robot (several robots, other joint names; docs/dryrun.md, "The dryrun link").
 - **The gate.** `--on hardware` first reads the simulator run's folder (`--after`, default `dryrun-NAME-SIMULATOR`):
   - in `result.json`, every command with the same hash (command, start, stop, finish, joints, dt), completed, with
     no error and no safety trip;

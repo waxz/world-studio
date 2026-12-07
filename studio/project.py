@@ -184,12 +184,19 @@ class ControllerRef(_Strict):
     external  a standalone process the studio starts and stops beside the simulation (studio/external.py): the
               robot program (`studio:robot_program`, args "--robot ID"), a PLC program (a step(io) file run by
               studio/external_controller.py, talking to the simulation through the IO bridge), or any command.
-              `args` are its command-line arguments; the project file's path is passed to the studio's own."""
+              `args` are its command-line arguments; the project file's path is passed to the studio's own.
+    config    a file (relative to the project) the controller reads: an inner one as io.config_path, an external one
+              as STUDIO_CONTROLLER_CONFIG. An inner and an external controller can share one (the dryrun link:
+              studio:dryrun_link.py and studio:dryrun read the same dryrun_link.yaml).
+    autostart external: start with the simulation (default); false: made but left stopped until Start is pressed
+              (the Project tab), as a run that moves a robot should be."""
     use: str
     type: Literal["inner", "external"] = "inner"
     enabled: bool = True
     params: dict[str, float] = Field(default_factory=dict)
     args: str = ""
+    config: str = ""
+    autostart: bool = True
 
     @property
     def builtin(self) -> bool:
@@ -402,6 +409,9 @@ def worker_payload(project: Project, project_dir: Path | str | None, package_pat
     data["controller_files"] = [str(resolve_controller(f, base)) for f in project.controller_files()]
     data["controller_params"] = {str(resolve_controller(c.use, base)): dict(c.params) for c in project.controllers
                                  if c.enabled and not c.builtin and c.type == "inner"}
+    data["controller_configs"] = {str(resolve_controller(c.use, base)): str((base / Path(c.config).expanduser()).resolve())
+                                  for c in project.controllers
+                                  if c.enabled and not c.builtin and c.type == "inner" and c.config}
     for el in data["elements"]:
         if el["type"] == "layout":  # read here (ezdxf is the studio's): the workers get plain boxes
             if el.get("file"):

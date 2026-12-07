@@ -42,7 +42,7 @@ import re
 MAX_SIZE = 4096   # bytes a message
 CAPACITY = 64     # messages a topic holds unread
 HOLD = 0.1        # s: how far ahead of a command the simulator extrapolates it with its velocity
-KINDS = ("state", "command", "task", "status", "inputs", "outputs")
+KINDS = ("state", "command", "task", "status", "inputs", "outputs", "dryrun")
 BRIDGE = "plc"          # the IO bridge's topics: topic(BRIDGE, "inputs") (simulator -> PLC), "outputs" (PLC -> simulator)
 BRIDGE_SIZE = 65536     # a frame's signals (the pallets' boxes, the parcels on the conveyors) need more than MAX_SIZE
 BRIDGE_CAPACITY = 16

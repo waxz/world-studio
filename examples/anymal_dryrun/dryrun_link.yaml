@@ -1,0 +1,25 @@
+# The dryrun link of this project: which robot each dry-run moves, on which fastmq topic, with which joint names,
+# and what the external controller studio:dryrun runs for it. Read by both controllers of project.yaml (their
+# `config`); the format is in studio/dryrun/link.py. Paths are relative to this file.
+robots:
+  - robot: anymal                       # the robot element (control: external)
+    topic: studio_anymal_dryrun         # what dryrun writes (--studio-topic) and the link reads
+    joints: {}                          # dryrun's name -> the robot's; here the same (LF_HAA ...)
+    run:
+      spec: ../dryrun/anymal_d_pace_real.yaml
+      on: mujoco                        # mujoco | isaac | hardware (the spec's hardware block: the real robot)
+      only: [real_commands]
+      live: 1.0                         # the robot's speed
+      out: runs/anymal-mujoco
+  - robot: arm                          # a second robot, other joints
+    topic: studio_arm_dryrun
+    prefix: ""                          # e.g. "arm_" if the element's joints were arm_shoulder_pan_joint ...
+    run:
+      spec: ../dryrun/ur5e_arm.yaml
+      on: mujoco
+      only: [lift_chirp]
+      live: 1.0
+      out: runs/arm-mujoco
+  # On the real robot (the spec's hardware: tcp, a Python driver, the emulator), after a passing simulator run:
+  #   run: {spec: ../dryrun/ur5e_arm.yaml, on: hardware, after: runs/arm-mujoco, yes: true}
+  # yes: true makes Start in the Project tab the operator's go; the studio:dryrun entry must have autostart: false.

@@ -256,16 +256,17 @@ class Session:
             self._view(plan)
         return {"op": "dryrun", "model": self.model_message(), "actuator": self.actuator_message(), "plan": plan}
 
-    def show_in_studio(self, robot: str, live: float = 0.0, ns: str | None = None) -> None:
+    def show_in_studio(self, robot: str, live: float = 0.0, ns: str | None = None, topic: str | None = None) -> None:
         """Send each command's angles to the studio's robot element `robot` as it runs (view.py); live: paced to
-        the wall clock at that speed (simulators)."""
+        the wall clock at that speed (simulators). topic: this fastmq topic instead of the robot's own command
+        topic (a studio link: studio:dryrun_link.py)."""
         try:
             import fastmq  # noqa: F401
         except ImportError:
             self.log("[studio] no live view: fastmq is not installed (pip install 'dryrun[studio]')")
             return
-        self.view = {"robot": robot, "ns": ns, "live": float(live or 0.0)}
-        self.log(f"[studio] showing the run on the studio's robot '{robot}'"
+        self.view = {"robot": robot, "ns": ns, "live": float(live or 0.0), "topic": topic}
+        self.log(f"[studio] showing the run on the studio's robot '{robot}'" + (f" (topic {topic})" if topic else "")
                  + (f", paced at {live:g}x" if live else ", as fast as it runs"))
 
     def _view(self, plan: dict, hardware: bool = False) -> None:

@@ -107,6 +107,13 @@ C. **The second opinion.** Done: `checks.contact_pairs` (both, simulator, urdf; 
    pair sweep uses the yes/no query too: 34 s, the same `analysis.json`. Isaac's contacts go through the same
    table; not run here for step C.
 
+## The dryrun link (after step C)
+
+A config file shared by an inner controller (`studio:dryrun_link.py`: per robot a topic, the joint names, the robot
+moved, the run's state shown and logged) and an external one (`studio:dryrun`: the runs, Start and Stop, in a simulator
+or on the robot). See docs/dryrun.md, "The dryrun link". The studio gained, for any controller entry, `config` and
+`autostart`, and for an inner controller, `io.robot(id).follow(q, status)` and `.link(name, connected)`.
+
 ## Open points
 
 - **Pruning by sampling** can miss a pair that only comes close in a corner of the joint ranges. The sweep uses a

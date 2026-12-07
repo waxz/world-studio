@@ -360,3 +360,22 @@ def test_view_says_why_the_run_stopped(monkeypatch):
         s = pub.msgs[-1]["status"]
         assert s["id"] == "sway" and s["state"] == end and "l1_0" in s["message"]
         assert s["op"] == ("on the robot" if enforce else "on isaac") and s["message"].startswith("would stop") != enforce
+
+
+def test_view_on_a_named_topic(monkeypatch):
+    """--studio-topic: the view on that fastmq topic (a studio's dryrun link reads it), one publisher per topic."""
+    from dryrun import view
+
+    made = []
+
+    class FakeView(view.View):
+        def __init__(self, robot, joints, ns=None, every=view.EVERY, pub=None, name=None):
+            made.append(name)
+            super().__init__(robot, joints, ns, every, pub=FakePub(), name=name)
+
+    monkeypatch.setattr(view, "View", FakeView)
+    monkeypatch.setattr(view, "_views", {})
+    a = view.get({"robot": "arm", "topic": "t_arm"}, ["a"])
+    assert view.get({"robot": "arm", "topic": "t_arm"}, ["a"]) is a
+    view.get({"robot": "arm"}, ["a"])
+    assert made == ["t_arm", None]

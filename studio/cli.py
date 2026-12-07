@@ -242,7 +242,8 @@ def _dryrun(args) -> int:
                                   phases=args.gif_phases) else 1
     if args.compare:
         return main_compare(args.spec, args.compare, args.out, cfg, simulator=args.simulator)
-    view = {"robot": args.studio, "live": args.live or 0.0} if args.studio else None
+    view = ({"robot": args.studio or args.studio_topic, "live": args.live or 0.0, "topic": args.studio_topic}
+            if args.studio or args.studio_topic else None)
     if args.on == "hardware":
         return main_hardware(args.spec, args.out, cfg, only=args.only, yes=args.yes, force=args.force, after=args.after,
                              report=not args.no_report, cdn=args.cdn, gif=args.gif, media=not args.no_media, view=view)
@@ -372,6 +373,8 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--no-media", action="store_true", help="no pictures in the report (drawn by the MuJoCo worker)")
     y.add_argument("--studio", metavar="ROBOT", help="show each command live on this robot element of a running "
                    "studio (control: external), through fastmq (dryrun/view.py)")
+    y.add_argument("--studio-topic", metavar="TOPIC", help="send the live view on this fastmq topic instead (the "
+                   "project's dryrun link: studio:dryrun_link.py and its config)")
     y.add_argument("--live", nargs="?", type=float, const=1.0, metavar="SPEED",
                    help="with --studio: pace the simulation to the wall clock (default 1x)")
     y.add_argument("--render", metavar="DIR", help="draw a finished run's folder as GIFs (NAME.gif per command)")

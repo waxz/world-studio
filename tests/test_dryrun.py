@@ -462,34 +462,172 @@ def test_dryrun_view_reaches_a_studio_robot(monkeypatch):
         fastmq.unlink(view.topic("anymal"))
 
 
-def test_dryrun_link_controller_logs_the_run():
-    """studio:dryrun_link.py, the inner controller of examples/anymal_dryrun: from the status dryrun sends with its
-    angles (dryrun/view.py), the link, each command, its phases, a trip and the end, in the controller's log."""
+def test_link_config(tmp_path):
+    """studio/dryrun/link.py: the config both dryrun link controllers read: robots, topics, joint names, runs."""
+    from studio.dryrun.link import load
+
+    (tmp_path / "link.yaml").write_text("""
+robots:
+  - robot: anymal
+    run: {spec: ../specs/a.yaml, on: isaac, only: walk, live: 2}
+  - robot: arm
+    topic: my_arm
+    joints: {shoulder_pan_joint: pan}
+    prefix: arm_
+""")
+    a, b = load(tmp_path / "link.yaml", ns="t")
+    assert a.topic == "t_anymal_dryrun" and a.name_of("LF_HAA") == "LF_HAA" and b.topic == "my_arm" and b.run is None
+    assert b.name_of("shoulder_pan_joint") == "pan" and b.name_of("elbow_joint") == "arm_elbow_joint"
+    r = a.run  # `on:` is YAML 1.1's true: read as "on"; paths relative to the file
+    assert r.on == "isaac" and r.only == ["walk"] and r.live == 2.0 and r.spec == (tmp_path.parent / "specs" / "a.yaml")
+    for bad, why in (("robots: [{topic: x}]", "needs a robot"), ("robots: [{robot: a}, {robot: a}]", "twice"),
+                     ("robots: [{robot: a, run: {spec: s.yaml, on: gazebo}}]", "run.on"),
+                     ("robots: [{robot: a, speed: 1}]", "unknown speed")):
+        (tmp_path / "bad.yaml").write_text(bad)
+        with pytest.raises(ValueError, match=why):
+            load(tmp_path / "bad.yaml")
+
+
+def test_link_commands(tmp_path):
+    """What the external controller studio:dryrun runs per robot: a simulator paced for the view; the robot only when
+    Start is its operator's go (run.yes and the entry's autostart: false), after the simulator run."""
+    from studio.dryrun.link import Link, Run, command
+
+    spec = tmp_path / "s.yaml"
+    sim = command(Link("arm", "t_arm", run=Run(spec=spec, on="isaac", only=["a", "b"], live=0.5, out=tmp_path / "o")))
+    assert sim[1:] == ["-m", "studio.cli", "dryrun", str(spec), "--studio-topic", "t_arm", "-o", str(tmp_path / "o"),
+                       "--only", "a", "--only", "b", "--simulator", "isaac", "--live", "0.5"]
+    hw = Link("arm", "t_arm", run=Run(spec=spec, on="hardware", after=tmp_path / "sim", yes=True, out=tmp_path / "h"))
+    with pytest.raises(ValueError, match="autostart: false"):
+        command(hw, autostart=True)
+    assert command(hw, autostart=False)[-5:] == ["--on", "hardware", "--yes", "--after", str(tmp_path / "sim")]
+    hw.run.yes = False
+    with pytest.raises(ValueError, match="run.yes"):
+        command(hw, autostart=False)
+
+
+class _FakeReader:
+    """A fastmq topic of the test: its messages and whether its writer is there."""
+    topics: dict = {}
+
+    def __init__(self, name):
+        self.name = name
+        _FakeReader.topics.setdefault(name, {"msgs": [], "connected": False})
+
+    @property
+    def connected(self):
+        return self.topics[self.name]["connected"]
+
+    def latest(self):
+        msgs = self.topics[self.name]["msgs"]
+        out = msgs[-1] if msgs else None
+        msgs.clear()
+        return out
+
+    def close(self):
+        pass
+
+
+def test_dryrun_link_controller(tmp_path, monkeypatch):
+    """studio:dryrun_link.py, by its config: per robot, dryrun's messages on its topic, the joints renamed, the robot
+    moved and linked; the run's state in the log; a robot of the config not in the project, and joints that do not
+    match, said."""
     import importlib.util
     from types import SimpleNamespace
 
-    from studio.project import CONTROLLER_EXAMPLES, Project
+    from studio import robot_link as rl
+    from studio.project import CONTROLLER_EXAMPLES
 
+    monkeypatch.setattr(rl, "Reader", _FakeReader)
+    _FakeReader.topics = {}
+    (tmp_path / "link.yaml").write_text("robots:\n  - {robot: arm, topic: t_arm, prefix: arm_, joints: {j3: tool}}\n"
+                                        "  - {robot: ghost, topic: t_ghost}\n")
     spec = importlib.util.spec_from_file_location("dryrun_link", CONTROLLER_EXAMPLES / "dryrun_link.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    lines = []
-    robot = SimpleNamespace(connected=False, status={})
-    io = SimpleNamespace(memory={}, params={}, robots=lambda: ["anymal"], robot=lambda rid: robot,
+
+    class Robot:
+        names = ["arm_j1", "arm_j2", "tool", "arm_j4"]
+
+        def __init__(self):
+            self.q, self.status, self.links, self.connected = {}, {}, [], False
+
+        def follow(self, q, status=None):
+            self.q.update(q)
+            self.status = dict(status or {})
+
+        def link(self, name, connected):
+            self.links.append((name, connected))
+
+    arm, lines = Robot(), []
+    io = SimpleNamespace(memory={}, params={}, config_path=str(tmp_path / "link.yaml"), robots=lambda: ["arm"],
+                         robot=lambda rid: arm,
                          **{lv: (lambda lv: lambda text: lines.append((lv, text)))(lv)
                             for lv in ("debug", "info", "warn", "error")})
     mod.reset(io)
-    mod.step(io)
-    assert lines == []  # no dryrun yet
-    st = {"source": "dryrun", "id": "fold", "op": "on the robot", "message": "", "t": 0.0}
-    for state, msg, connected in (("approach", "", True), ("record", "", True),
-                                  ("error", "base_0 and l2_0 4.1 mm apart", True), ("error", "base_0 and l2_0 4.1 mm apart", False)):
-        robot.connected, robot.status = connected, {**st, "state": state, "message": msg}
+    assert ("error", "dryrun link: no robot 'ghost' with control: external in the project") in lines
+    topic = _FakeReader.topics["t_arm"]
+    st = {"source": "dryrun", "id": "chirp", "op": "on mujoco", "message": "", "t": 1.0}
+    for state, msg, live in (("record", "", True), ("record", "would stop: arm_j1 at its limit", True),
+                             ("done", "would stop: arm_j1 at its limit", True), ("done", "", False)):
+        topic["connected"] = live
+        if live:
+            topic["msgs"].append({"q": {"j1": 0.1, "j2": 0.2, "j3": 0.3, "j9": 9.0}, "status": {**st, "state": state,
+                                                                                               "message": msg}})
         mod.step(io)
-    assert lines == [("info", "anymal: dryrun linked"), ("info", "anymal: fold on the robot"),
-                     ("debug", "anymal: fold: approach"), ("debug", "anymal: fold: record"),
-                     ("error", "anymal: fold: base_0 and l2_0 4.1 mm apart"), ("error", "anymal: fold stopped at t = 0.00 s"),
-                     ("info", "anymal: dryrun gone; the robot holds its last pose")]
-    p = Project.model_validate(__import__("yaml").safe_load((Path(__file__).resolve().parents[1] / "examples/anymal_dryrun/project.yaml").read_text()))
-    assert p.controller_files() == ["studio:dryrun_link.py"]
-    assert [e.control for e in p.elements if e.id == "anymal"] == ["external"]
+    assert arm.q == {"arm_j1": 0.1, "arm_j2": 0.2, "tool": 0.3}  # renamed; j9 is not the robot's
+    assert arm.links[-2:] == [("dryrun (t_arm)", True), ("dryrun (t_arm)", False)]
+    assert lines[1:] == [("info", "arm: waiting for dryrun on t_arm"),
+                         ("warn", "arm: not a joint of the robot: j9 (dryrun's names; set joints or prefix)"),
+                         ("info", "arm: not moved by dryrun: arm_j4"),
+                         ("info", "arm: dryrun linked"), ("info", "arm: chirp on mujoco"), ("debug", "arm: chirp: record"),
+                         ("warn", "arm: chirp: would stop: arm_j1 at its limit"), ("info", "arm: chirp done at t = 1.00 s"),
+                         ("info", "arm: dryrun gone; the robot holds its last pose")]
+
+
+def test_anymal_dryrun_project_links_its_robots():
+    """examples/anymal_dryrun: two external robots, the inner link and the external runner sharing one config, the
+    runner waiting for Start; the worker gets the config's path."""
+    import yaml
+
+    from studio.dryrun.link import load
+    from studio.project import Project, worker_payload
+
+    root = Path(__file__).resolve().parents[1] / "examples" / "anymal_dryrun"
+    p = Project.model_validate(yaml.safe_load((root / "project.yaml").read_text()))
+    inner, ext = p.controllers
+    assert (inner.use, inner.type, ext.use, ext.type, ext.autostart) == ("studio:dryrun_link.py", "inner", "studio:dryrun",
+                                                                         "external", False)
+    assert inner.config == ext.config == "dryrun_link.yaml"
+    links = load(root / inner.config)
+    robots = {e.id for e in p.elements if getattr(e, "control", "") == "external"}
+    assert {x.robot for x in links} == robots == {"anymal", "arm"} and all(x.run and x.run.spec.exists() for x in links)
+    from studio import library as lib
+
+    payload = worker_payload(p, root, library=lib.library_dirs(project_dir=root))
+    assert list(payload["controller_configs"].values()) == [str(root / "dryrun_link.yaml")]
+
+
+def test_external_controller_waits_for_start(tmp_path):
+    """An external entry with autostart: false is made, left stopped until Start; its config's path in its
+    environment (STUDIO_CONTROLLER_CONFIG)."""
+    from studio.external import ExternalControllers
+    from studio.project import Project
+
+    path = tmp_path / "project.yaml"
+    path.write_text("name: x\n")
+    p = Project.model_validate({"name": "x", "simulator": "mujoco", "controllers": [
+        {"use": "sleep 30", "type": "external", "autostart": False, "config": "link.yaml"}]})
+    ext = ExternalControllers(ask=False)
+    try:
+        ext.sync(p, path)
+        proc = ext.procs["sleep 30"]
+        assert proc.state == "stopped" and proc.proc is None
+        assert proc.env["STUDIO_CONTROLLER_CONFIG"] == str(tmp_path / "link.yaml")
+        assert proc.env["STUDIO_CONTROLLER_AUTOSTART"] == "0"
+        ext.sync(p, path)  # a sync (an edit, a rebuild) does not start it
+        assert ext.procs["sleep 30"] is proc and proc.state == "stopped"
+        ext.action("sleep 30", "start")
+        assert proc.state == "running"
+    finally:
+        ext.close()

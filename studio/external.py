@@ -5,10 +5,14 @@ An entry `{use, type: external, args, enabled}` runs as
   studio:robot_program      python -m studio.robot_program PROJECT ARGS          (args: --robot ID ...)
   studio:fieldbus_gateway   python -m studio.fieldbus.gateway PROJECT ARGS       (args: --config fieldbus.yaml)
   studio:plc_mock           python -m studio.fieldbus.plc_mock PROJECT ARGS      (args: --config F --channel C --program F)
+  studio:dryrun             python -m studio.dryrun.link PROJECT ARGS            (the entry's config: dryrun_link.yaml)
   a .py file with step(io)  python -m studio.external_controller FILE --project PROJECT ARGS   (a PLC: via the IO bridge)
   another .py file          python FILE ARGS
   anything else             the command itself, ARGS after it (a C++ program speaking fastmq ...)
-in the project's folder, with STUDIO_PROJECT (the project file) and STUDIO_LINK_NS (the topics' prefix) set. The
+in the project's folder, with STUDIO_PROJECT (the project file) and STUDIO_LINK_NS (the topics' prefix) set, and
+STUDIO_CONTROLLER_CONFIG (the entry's `config` file, absolute) when it has one, and STUDIO_CONTROLLER_AUTOSTART
+(1, or 0 for an entry that waits for Start). An entry with `autostart: false` is
+made but left stopped until Start is pressed; it runs once and stays ended until the next Start. The
 processes run as long as the project is open and their entry enabled, through rebuilds and resets (they re-attach to
 the simulation's topics by themselves); a changed entry restarts its process. They read the project file: save it
 for them to see an edit.
@@ -47,7 +51,7 @@ LINE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s+(DEBUG|INFO|WARN|ERROR)\s+(.*)$")
 
 
 FIELDBUS = {"studio:fieldbus_gateway": "studio.fieldbus.gateway", "studio:plc_mock": "studio.fieldbus.plc_mock"}
-BUILTIN_PROGRAMS = ("studio:robot_program", "studio:robot_program.py", *FIELDBUS)  # the studio's own: no approval needed
+BUILTIN_PROGRAMS = ("studio:robot_program", "studio:robot_program.py", "studio:dryrun", *FIELDBUS)  # the studio's own: no approval needed
 
 
 def _trust_file() -> Path:
@@ -118,6 +122,8 @@ def command_of(use: str, args: str, project: Path) -> list[str]:
     py = sys.executable
     if use in ("studio:robot_program", "studio:robot_program.py"):
         return [py, "-m", "studio.robot_program", str(project), *extra]
+    if use == "studio:dryrun":  # dry-runs shown on the project's robots (studio/dryrun/link.py)
+        return [py, "-m", "studio.dryrun.link", str(project), *extra]
     if use in FIELDBUS:  # the fieldbus on TCP (studio/fieldbus)
         return [py, "-m", FIELDBUS[use], str(project), *extra]
     if use.endswith(".py"):
@@ -330,20 +336,37 @@ class ExternalControllers:
             for key in list(self.procs):
                 p = self.procs[key]
                 c = want.get(key)
-                if c is None or p.args != c.args or p.cwd != Path(project_path).parent:
+                if c is None or not self._same(p, c, Path(project_path)):
                     p.stop()
                     if c is None:
                         del self.procs[key]
             for key, c in want.items():
                 p = self.procs.get(key)
-                if p is not None and p.args == c.args and p.cwd == Path(project_path).parent:
+                if p is not None and self._same(p, c, Path(project_path)):
                     if p.state == "running" or p.state in ("exited", "failed", "stopped") and p.proc is not None:
                         continue  # running, or ended / stopped by hand: left as it is
-                self.procs[key] = self._new(key, c.use, c.args, Path(project_path))
-                self.procs[key].start()
+                    if not c.autostart:
+                        continue  # waits for Start
+                self.procs[key] = self._new(key, c.use, c.args, Path(project_path), c.config, c.autostart)
+                if c.autostart:
+                    self.procs[key].start()
 
-    def _new(self, key: str, use: str, args: str, project_path: Path) -> Process:
+    @staticmethod
+    def _config(project_path: Path, config: str) -> str:
+        return str((project_path.parent / Path(config).expanduser()).resolve()) if config else ""
+
+    def _same(self, p: "Process", c, project_path: Path) -> bool:
+        """The process is this entry's as it is now (else it is stopped and made again)."""
+        return (p.args == c.args and p.cwd == project_path.parent
+                and p.env.get("STUDIO_CONTROLLER_CONFIG", "") == self._config(project_path, c.config)
+                and p.env.get("STUDIO_CONTROLLER_AUTOSTART", "1") == ("1" if c.autostart else "0"))
+
+    def _new(self, key: str, use: str, args: str, project_path: Path, config: str = "", autostart: bool = True) -> Process:
         env = dict(os.environ)
+        env.pop("STUDIO_CONTROLLER_CONFIG", None)
+        env["STUDIO_CONTROLLER_AUTOSTART"] = "1" if autostart else "0"
+        if config:
+            env["STUDIO_CONTROLLER_CONFIG"] = self._config(project_path, config)
         env["PYTHONPATH"] = os.pathsep.join([str(STUDIO_ROOT), *[x for x in [env.get("PYTHONPATH")] if x]])
         env["PYTHONUNBUFFERED"] = "1"
         env["STUDIO_PROJECT"] = str(project_path)

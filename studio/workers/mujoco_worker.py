@@ -234,7 +234,8 @@ class MujocoWorker(SimWorker, ContactLimits):
                              {e: [(bid(n), sh) for n, sh in parts] for e, parts in flow_parts.items()},
                              {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in flow_parcels.items()},
                              traction=opts.get("traction", "kinematic"), controllers=project.get("controller_files") or [],
-                             controller_params=project.get("controller_params") or {})
+                             controller_params=project.get("controller_params") or {},
+                             controller_configs=project.get("controller_configs") or {})
             warnings += [{"element": None, "message": x} for x in self.flow.warnings]
             for c in self.flow.ctrls:
                 if c["error"]:

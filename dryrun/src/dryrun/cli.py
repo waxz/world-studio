@@ -28,8 +28,8 @@ def _run(a) -> int:
     spec = load(a.spec)
     on = a.on or spec.simulator
     s = Session(spec)
-    if a.studio:
-        s.show_in_studio(a.studio, a.live or 0.0)
+    if a.studio or a.studio_topic:
+        s.show_in_studio(a.studio or a.studio_topic, a.live or 0.0, topic=a.studio_topic)
     elif a.live:
         s.log("[run] --live paces the run for the studio's view: it needs --studio ROBOT")
     if on == "hardware":
@@ -115,6 +115,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--gif", action="store_true", help="draw each command as NAME.gif after the run (dryrun gif)")
     r.add_argument("--studio", metavar="ROBOT", help="show the run live on this robot element of a running studio "
                    "(control: external; needs fastmq)")
+    r.add_argument("--studio-topic", metavar="TOPIC", help="send the live view on this fastmq topic instead (a studio's "
+                   "dryrun link: studio:dryrun_link.py and its config)")
     r.add_argument("--live", nargs="?", type=float, const=1.0, metavar="SPEED",
                    help="with --studio: pace a simulated run to the wall clock (default 1x)")
     r.set_defaults(func=_run)
