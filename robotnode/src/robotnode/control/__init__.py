@@ -1,0 +1,74 @@
+"""Controller algorithms and the loop that runs one on the link.
+
+A controller has `commands` and `phases` (names for RunStatus), `step(t, q) -> (command, status)` at the robot's time
+t with the measured angles q, and `done`. ControllerNode runs it on a ControllerSide: each new state, at most `rate`
+times a second of the robot's time, one step, one command, one status. A state written more than `max_age` s ago (its
+wall stamp) is skipped: a fastmq subscriber that attaches can be handed one old message first, and a plan started
+from it begins in the past.
+
+  kinematics.py  Pinocchio: tip pose, Jacobian, inverse kinematics, inverse dynamics
+  planner.py     JointMove (quintic, joint space), LineMove (straight tool line)
+  reach.py       Reach: the tool to each point in turn
+"""
+
+from __future__ import annotations
+
+import time
+
+from robotnode.config import Config
+
+
+def make(cfg: Config, log=print):
+    if cfg.controller.kind == "reach":
+        from robotnode.control.reach import Reach
+
+        return Reach(cfg, log=log)
+    raise ValueError(f"controller.kind is {cfg.controller.kind}: reach")
+
+
+class ControllerNode:
+    max_age = 0.1  # s
+
+    def __init__(self, cfg: Config, controller=None, bus=None, log=print):
+        from robotnode.link import ControllerSide
+
+        self.cfg, self.log = cfg, log
+        self.ctrl = controller or make(cfg, log)
+        self.side = ControllerSide(cfg, bus, self.ctrl.commands, self.ctrl.phases)
+        self.period = 1.0 / cfg.controller.rate
+        self.t_last = None
+        self.steps = 0
+        self.stale = 0
+
+    def poll(self) -> bool:
+        """One step if a new state is due. True when it stepped."""
+        st = self.side.state()
+        if st is not None and time.time() - st.wall > self.max_age:
+            self.stale += 1
+            return False
+        if st is None or (self.t_last is not None and st.t < self.t_last + self.period - 1e-9):
+            return False
+        self.t_last = st.t
+        cmd, status = self.ctrl.step(st.t, st.q)
+        self.side.command(st.t, **cmd)
+        self.side.status(st.t, status["command"], status["phase"], status["state"])
+        self.steps += 1
+        return True
+
+    def run(self, timeout: float = 5.0, linger: float = 1.0) -> int:
+        """Until the controller is done (then `linger` s more, holding), or no state for `timeout` s. 0 when done."""
+        last = time.monotonic()
+        done_at = None
+        while True:
+            if self.poll():
+                last = time.monotonic()
+            else:
+                time.sleep(0.0002)
+            if self.ctrl.done and done_at is None:
+                done_at = time.monotonic()
+            if done_at is not None and time.monotonic() - done_at > linger:
+                return 0
+            if time.monotonic() - last > timeout:
+                self.log(f"[control] no state from the robot for {timeout:g} s"
+                         + (" (none yet: is the runner running?)" if self.steps == 0 else ""))
+                return 1

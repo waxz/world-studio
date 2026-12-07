@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robotnode"
+version = "0.1.0"
+description = "A robot as nodes on fastmq: the data link (linkmsg), controller algorithms, runners (simulator, hardware)"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pyyaml>=6", "linkmsg"]
+
+[project.optional-dependencies]
+mujoco = ["mujoco>=3.2", "dryrun"]          # the MuJoCo runner (dryrun's URDF import)
+control = ["pin>=3"]                        # Pinocchio: kinematics, IK, inverse dynamics
+fastmq = ["fastmq @ git+https://github.com/waxz/fastmq"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+robotnode = "robotnode.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

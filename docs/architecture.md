@@ -125,8 +125,18 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    a reader that joins late, a changed layout). Check: 250 Hz JointState for 12 joints through fastmq, the cost per
    frame. Done: 320 bytes a frame (JSON 1059), encode 2.7 us and decode 1.7 us (JSON
    20.6 and 13.8), 2 500 of 2 500 frames at 250 Hz across two processes, latency median 99 us, p99 154 us.
-2. **dryrun on the new messages.** `view.py` writes `JointState` + `RunStatus` frames instead of JSON; `--studio-topic`
-   keeps working. Check: the PACE spec's `real_commands` and the UR5e's `lift_chirp`, every pose as today (1.5e-6 rad).
+2. **robotnode: a robot as nodes.** `robotnode/`, a new package in three parts: the **link** (on linkmsg: a robot side
+   writes `JointState` and reads `JointCommand`, a controller side the reverse plus `RunStatus`; joint names mapped;
+   fastmq or an in-process bus), **control** (Pinocchio kinematics, damped least-squares IK, a quintic joint planner
+   and a straight tool-line planner, the `reach` controller) and the **runner** (MuJoCo now, the hardware later: it
+   steps, applies the newest command as per-joint servos, publishes the state, holds when commands stop). One config
+   file for the three; `python -m robotnode sim|control|local CONFIG`. Check, the UR5e between two points 0.5 m apart,
+   twice: in one process (MuJoCo + Pinocchio, faster than real time) and as two processes over fastmq in real time
+   (the runner in the MuJoCo venv, the controller in the Pinocchio venv), every point within 0.01 mm and MuJoCo's own
+   tool frame within 0.01 mm of the last one; the line path stays within 3 mm of the line. Done. Found on the way: a
+   fixed base's links are welded to the world, so MuJoCo does not filter their parent-child contacts (the UR5e's
+   shoulder was locked by base_link_inertia); a new fastmq subscriber can be handed one old message (a controller
+   skips states older than 0.1 s). dryrun moving onto these messages (`view.py`) waits for step 5.
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both
