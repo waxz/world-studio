@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from studio.dryrun.actuator import DCMotorPD, frames
+from studio.workers.usd_fixes import fix_massless, fix_xform_joints
 
 BIG = 1e9
 
@@ -106,15 +107,9 @@ def run(msg: dict, convert, state: dict) -> dict:
         if a in bodies and b in bodies and a != b:
             UsdPhysics.FilteredPairsAPI.Apply(bodies[a]).CreateFilteredPairsRel().AddTarget(bodies[b].GetPath())
             filtered.append([a, b])
-    # a link without <inertial> is massless in the URDF (MuJoCo, Pinocchio); the converter gives it no MassAPI, and
-    # PhysX then makes its mass from its collision shapes at 1000 kg/m^3 (ANYmal's base: 51.7 kg, the robot 103 kg)
-    massless = []
-    for name, p in bodies.items():
-        if not p.HasAPI(UsdPhysics.MassAPI):
-            m = UsdPhysics.MassAPI.Apply(p)
-            m.CreateMassAttr(1e-3)
-            m.CreateDiagonalInertiaAttr(Gf.Vec3f(1e-6, 1e-6, 1e-6))
-            massless.append(name)
+    # a link without <inertial>: 1 g, not the mass of its shapes; joints from shapeless ones on their body (usd_fixes.py)
+    massless = [Path(p).name for p in fix_massless(root)]
+    rejoined = [Path(p).name for p in fix_xform_joints(root)]
     if model.get("ground"):
         plane = UsdGeom.Plane.Define(stage, "/World/ground")
         plane.CreateAxisAttr("Z")
@@ -230,7 +225,7 @@ def run(msg: dict, convert, state: dict) -> dict:
 
     out["info"] = {"simulator": "isaac", "isaacsim": md.version("isaacsim"), "mass": float(masses.sum()),
                    "range": lim.tolist(), "links": link_names, "collision_geoms": None,
-                   "start_pairs": [], "filtered_pairs": len(filtered), "massless_links": massless,
+                   "start_pairs": [], "filtered_pairs": len(filtered), "massless_links": massless, "rejoined_joints": rejoined,
                    "integrator": "PhysX TGS", "timestep": dt, "gravity": g.tolist(),
                    "solver_iterations": [int(phys.get("position_iterations", 4)), int(phys.get("velocity_iterations", 0))],
                    "self_collisions": bool(phys.get("self_collisions", True)), "actuator": act.get("kind"),

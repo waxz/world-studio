@@ -137,7 +137,9 @@ def write(dr, path: Path, cdn: bool = False) -> Path:
                   f"{info.get('solver_iterations')}, self-collisions {'on' if info.get('self_collisions') else 'off'}")
         coll = (f"; PhysX: {info.get('filtered_pairs', 0)} link pairs filtered (the pairs skipped above)"
                 + (f"; links without &lt;inertial&gt; given 1 g: {', '.join(info.get('massless_links', []))}"
-                   if info.get("massless_links") else "")) if info else ""
+                   if info.get("massless_links") else "")
+                + (f"; joints from a shapeless link moved onto its body: {', '.join(info.get('rejoined_joints', []))}"
+                   if info.get("rejoined_joints") else "")) if info else ""
     else:
         engine = f"MuJoCo {info.get('mujoco', '')}, integrator {info.get('integrator', '–')}"
         coll = (f"; MuJoCo: {info.get('collision_geoms')} geoms, parent-child pairs filtered, "

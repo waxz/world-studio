@@ -44,6 +44,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 from studio.workers.base import ContactLimits, SimWorker, serve  # noqa: E402
 from studio.workers.shapes import expand  # noqa: E402
 from studio.workers.urdf_packages import referenced_packages, resolve_uri  # noqa: E402
+from studio.workers.usd_fixes import fix_massless, fix_xform_joints  # noqa: E402
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "robot_studio" / "isaac"
 CONVERTER_VERSION = 1
@@ -655,6 +656,9 @@ class PhysxDynamics:
             prim = stage.DefinePrim(root, "Xform")
             prim.GetReferences().AddReference(str(robot.entry))
             UsdGeom.Xformable(prim).AddTransformOp().Set(Gf.Matrix4d(robot.place.T.tolist()))
+            # a joint from a shapeless massless link (an Xform inside a body, ANYmal's lidar_parent) would be taken
+            # for one to the world, and switched off below as the root joint (usd_fixes.py)
+            fix_xform_joints(prim)
             articulation = None
             for p in Usd.PrimRange(prim):
                 if p.HasAPI(UsdPhysics.ArticulationRootAPI):
@@ -681,6 +685,9 @@ class PhysxDynamics:
                     PhysxSchema.PhysxContactReportAPI.Apply(p).CreateThresholdAttr(0.0)
             if articulation is None:
                 raise RuntimeError(f"{eid}: no articulation root in {robot.entry}")
+            # a link without <inertial> (ANYmal's base): 1 g in PhysX (masses() reports the URDF's 0), not the mass of its
+            # shapes (usd_fixes.py)
+            fix_massless(prim)
             self.items.append((eid, robot, articulation))
         self.shapes = [sh for sh in shapes or []]
         for sh in self.shapes:
@@ -717,6 +724,8 @@ class PhysxDynamics:
                           and robot.parent[i] < 0)
             self.arts.append({"element": eid, "robot": robot, "view": av, "dofs": dofs, "targets": q.copy(),
                               "gains": None, "root": root_i})
+        # the mass PhysX simulates, per robot (its own, from its shapes where the USD sets none)
+        self.mass = {a["element"]: float(np.sum(a["view"].get_masses())) for a in self.arts}
         self.contacts: list = []
         self._contact_state: dict = {}
 
@@ -1031,7 +1040,8 @@ class IsaacWorker(SimWorker, ContactLimits):
             self.reset()
         joints = {eid: {j["name"]: j["value"] for j in r.joints} for eid, r in self.robots.items()}
         return {"poses": self._poses(), "time": self.dyn.t if self.dyn else 0.0, "joints": joints,
-                "contacts": self.dyn.contacts if self.dyn else [], "unstable": not ok}
+                "contacts": self.dyn.contacts if self.dyn else [], "unstable": not ok,
+                "physx_mass": self.dyn.mass if self.dyn else {}}
 
     def dryrun(self, msg: dict) -> dict:
         """One command on the robot alone, on a stage of its own (studio/dryrun, studio/workers/dryrun_isaac.py).

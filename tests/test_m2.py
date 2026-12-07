@@ -196,6 +196,34 @@ def test_isaac_props():
         assert len(w.request({"op": "body_mesh", "body": box})["faces"]) == 12
 
 
+@needs_isaac_physx
+def test_isaac_simulates_the_urdfs_mass():
+    """Links without <inertial> (studio/workers/usd_fixes.py). ANYmal's base got no MassAPI from the URDF converter,
+    and PhysX made its mass from its shapes (the robot 103 kg instead of 51.54). The lidar hangs from lidar_parent, a
+    shapeless massless link the converter made an Xform, so its joint went to the world, and with a floating base it
+    was switched off: a free 0.9 kg body. The mass PhysX simulates is the URDF's and the one the studio reports, and
+    the lidar stays on the base while the robot falls onto the ground."""
+    env = {"STUDIO_ISAAC_PHYSX": "1", "OMNI_KIT_ACCEPT_EULA": "YES"}
+    urdf = Path(__file__).parents[1] / "examples/robots/anymal_d/anymal_d_simple_description/urdf/anymal.urdf"
+    p = Project.model_validate({"name": "anymal", "simulator": "isaac", "elements": [
+        {"id": "ground", "type": "ground"},
+        {"id": "anymal", "type": "robot", "asset": str(urdf), "base": "floating", "pose": {"pos": [0, 0, 0.8]}}]})
+    with WorkerClient("isaac", ISAAC_PY, start_timeout=900, env=env) as w:
+        scene = w.request({"op": "build", "project": worker_payload(p, ASSETS)}, timeout=900)["scene"]
+        urdf_kg = scene["elements"]["anymal"]["source_mass"]
+        assert urdf_kg == pytest.approx(51.54, abs=0.01)
+        assert scene["elements"]["anymal"]["mass"] == pytest.approx(urdf_kg, abs=0.01)
+        names = [b["name"].split("/")[-1] for b in scene["bodies"]]
+        base, lidar = names.index("base"), names.index("velodyne_lidar")
+        gap = lambda pos: np.linalg.norm(np.subtract(pos[lidar], pos[base]))  # noqa: E731
+        start = w.request({"op": "reset"})["poses"]["pos"]
+        r = w.request({"op": "step", "n": 200})
+        assert r["physx_mass"]["anymal"] == pytest.approx(urdf_kg, abs=0.01)
+        assert not r["unstable"] and np.isfinite(r["poses"]["pos"]).all()
+        assert r["poses"]["pos"][base][2] < start[base][2] - 0.05  # it fell
+        assert gap(r["poses"]["pos"]) == pytest.approx(gap(start), abs=1e-3)
+
+
 @needs_mujoco
 def test_joint_target_while_playing():
     """While the physics plays, selecting a joint and moving it sets its target; the hold drives the joint there."""

@@ -97,6 +97,9 @@ What the Isaac run does, for each command:
      `UsdPhysics.FilteredPairsAPI`;
    - a link without `<inertial>` (ANYmal's base) gets no mass, and PhysX then gives it the mass of its collision shapes
      at 1000 kg/m³ (52 kg, the robot 103 kg). Such links get 1 g, as in Pinocchio and MuJoCo;
+   - a link without `<inertial>` and without shapes (ANYmal's `lidar_parent`) becomes a plain Xform inside its
+     parent's body, and the joint to its child (the lidar) then goes to the world. The joint is moved onto the body
+     that holds the Xform. Both fixes are `studio/workers/usd_fixes.py`, shared with the studio's Isaac scene;
 4. sets armature, friction (static = dynamic = the joint's friction, viscous = its damping), speed limits and the drive
    (explicit: stiffness 0, damping 0, no force limit; implicit: kp, kd, force limit = effort) through the tensor API;
 5. steps: reads q and dq, computes the torque, sets it as a joint force (or the target, for implicit), steps, and reads
@@ -180,8 +183,6 @@ Differences from the Isaac Lab dry-run that matter for safety:
 
 ## Not done yet
 
-- The studio's ordinary Isaac scene (`PhysxDynamics`) still has the importer's massless-base problem; only the dry-run
-  fixes it.
 - Isaac on the GPU pipeline (the dry-run runs PhysX on the CPU, one robot).
 - A tab in the web app; the engine is a library (`DryRun(spec).prepare / precheck / simulate / save`) so one can call it.
 - Velocity or torque commands (positions only), and a delay on the observation (PACE's `delay_mode: torque` only).
