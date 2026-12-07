@@ -287,6 +287,12 @@ On the UR5e example:
 
 For a real robot, replace `hardware: {driver: emulator}` with your connection. See [On the real robot](#on-the-real-robot).
 
+A second worked example, [`examples/dryrun/pace_anymal_in_air/`](../examples/dryrun/pace_anymal_in_air/README.md),
+reproduces PACE's ANYmal D in-air recording from a spec alone: the authors' actuator fit, the robot's start angles as
+numbers and the command as a closed-form curve, with no recording read. Its `verify.py` checks the run against
+PACE's own data: the command within 0.21° of the targets sent, the start exact, and the angles 1.08° RMS from the
+robot (PACE's simulation: 0.83°).
+
 ## The seven steps
 
 | step | module | what it does |

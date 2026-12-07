@@ -1,0 +1,72 @@
+# PACE's ANYmal D in-air experiment, written out as a dry-run spec: the robot, its actuator, the start and the
+# command, all in this folder. It reads no recording: the command is a closed-form curve, and the start is 12 numbers.
+#   OMNI_KIT_ACCEPT_EULA=YES studio dryrun examples/dryrun/pace_anymal_in_air/spec.yaml -o out/pace
+#                                                                     control and collection in Isaac Sim, as PACE
+#   ... --simulator mujoco                                            the same in MuJoCo (within 0.01 deg of Isaac)
+#   python examples/dryrun/pace_anymal_in_air/verify.py out/pace --official pace.zip   check against PACE's own data
+# The PACE dataset: ETH Zurich, CC BY 4.0, doi.org/10.3929/ethz-c-000783505 (1_in_air/anymal).
+name: pace_anymal_in_air
+
+# 1. The robot: ANYbotics' ANYmal D URDF, hung by its base 1 m up, in the air (no ground)
+robot:
+  urdf: ../../robots/anymal_d/anymal_d_simple_description/urdf/anymal.urdf
+  base_height: 1.0
+joints: [LF_HAA, LF_HFE, LF_KFE, RF_HAA, RF_HFE, RF_KFE, LH_HAA, LH_HFE, LH_KFE, RH_HAA, RH_HFE, RH_KFE]
+dt: 0.0025                          # PACE's control step (400 Hz)
+simulator: isaac                    # PhysX, as PACE's own simulation; or mujoco (--simulator mujoco)
+
+# 2. The actuator: PACE's PaceDCMotor with the authors' fit (armature, damping, friction, encoder bias, delay per
+#    joint, from the dataset's fitting.npy), and ANYmal's drive limits as PACE's environment sets them
+actuator:
+  kind: pd_dc_motor
+  kp: 85.0                          # N m/rad
+  kd: 0.6                           # N m s/rad
+  effort_limit: 89.0                # N m (the URDF says 80)
+  saturation: 140.0                 # N m, stall torque of the torque-speed line
+  velocity_limit: 8.5               # rad/s, its no-load speed
+  from_file: pace_authors.json
+
+# 3. The initial state: as on the real robot, which hung still at these angles when the recording began. They are a
+#    few degrees from the command's first target (HAA 6-7 deg), so the command starts with a step, as it did there.
+initial:
+  pose: {LF_HAA: -0.116103, LF_HFE: 0.259530, LF_KFE: -0.974845, RF_HAA: 0.092207, RF_HFE: 0.279784, RF_KFE: -0.967271,
+         LH_HAA: -0.091871, LH_HFE: -0.256702, LH_KFE: 0.969092, RH_HAA: 0.098534, RH_HFE: -0.290594, RH_KFE: 0.976067}
+  start: placed                     # the simulation starts there, at rest (on the robot: a move from where it is)
+  hold: 1.0                         # s still there before the command
+  hold_target: settle               # held against gravity, like a robot that has been standing still there
+  settle: {position: 0.02, speed: 0.05, time: 0.2, timeout: 3.0}
+
+# 4. The control: the command the real robot was sent, as one shape for all 12 joints. Each joint follows
+#    centre + sign * amplitude * w(t). w: a ramp to the crest in 2.27 s, waves whose frequency rises from 0.46 to
+#    2 Hz by 12.2 s, then 2 Hz to the end; 16.7 s in all (6680 ticks). `studio curve fit` found it in the recording's
+#    targets (within 0.21 deg rms); here it is only the curve.
+commands:
+  - name: pace_in_air
+    kind: wave
+    note: PACE's ANYmal D in-air command (1_in_air/anymal), as a closed-form curve
+    shape:
+      start: 0.043208
+      segments:
+      - ramp: 2.27
+        to: 1.0
+      - sweep: [[0.0, 0.46457], [1.5396, 0.50147], [2.4056, 0.66141], [3.1365, 0.71494], [3.8385, 0.70547],
+                [4.5285, 0.75207], [5.1286, 0.91376], [5.6661, 0.93508], [6.2122, 0.89926], [6.7306, 1.03098],
+                [7.2031, 1.08853], [7.6452, 1.16289], [8.0692, 1.21019], [8.461, 1.3254], [8.8345, 1.36535],
+                [9.1518, 1.7637], [9.4328, 1.83895], [9.6899, 2.01255], [9.9403, 1.99893]]
+      - sine: 4.4897
+        frequency: 1.99893
+    centre: {"*_HAA": 0.0, "?F_HFE": 0.3, "?F_KFE": -1.0, "?H_HFE": -0.3, "?H_KFE": 1.0}
+    amplitude: {"*_HAA": 0.2, "*_HFE": 0.4, "*_KFE": 0.5}
+    sign: [1, 1, 1, -1, 1, 1, 1, -1, -1, -1, -1, -1]   # PACE's directions: left/right HAA and front/hind mirrored
+    expect: [torque]                # from 12.3 s (2 Hz) the hips (HFE) reach the motor's torque-speed line: about
+                                    # 43 N m at their speed, 0.08 s in a second. PACE's own simulation peaks there
+                                    # too (41 N m); the robot's measured torque, another quantity, at 28 N m
+
+# 5. After the command: nothing (the recording ends with it). The monitor's limits on every tick.
+finish: {pose: none}
+safety:
+  max_tracking_error: 0.8           # rad (the real robot lagged up to 0.53)
+  max_target_step: 0.25             # rad between ticks (the first step is 0.12)
+
+# The collection needs no settings: each tick is recorded (see docs/dryrun.md, "The collection"), and
+# NAME.npz with phase == 4 is the command's 6680 samples, sample k the state before command k, as in PACE.
