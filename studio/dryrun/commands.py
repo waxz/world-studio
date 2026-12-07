@@ -290,8 +290,10 @@ def plan(cmd: Command, spec: DryRunSpec, names: list[str], fr: Frames, safety: d
             "settle": st.model_dump() if st is not None else None, "confirm": ini.confirm and hardware,
             "record": {"q": cmd.targets[n:], "dq": cmd.dq_targets[n:], "tau": cmd.tau_ff[n:], "kp": cmd.kp[n:],
                        "kd": cmd.kd[n:]},
+            "stop": spec.stop.model_dump(exclude={"enabled"}) if spec.stop.enabled else None,
             "finish": {"to": to, "time": fin.time, "max_speed": fin.max_speed, "profile": fin.profile, "hold": fin.hold},
-            "safety": safety or {}}
+            "safety": safety or {},
+            "damping": per_joint(spec.hardware.damping, names) if spec.hardware else 0.0}
 
 
 def executed(cmd: Command, out: dict, dt: float) -> Command:

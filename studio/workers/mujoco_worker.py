@@ -698,6 +698,12 @@ class MujocoWorker(SimWorker, ContactLimits):
 
         return run(msg)
 
+    def dryrun_render(self, msg: dict) -> dict:
+        """A dry-run's angles drawn offscreen (studio/dryrun/render.py)."""
+        from studio.workers.dryrun_mujoco import render
+
+        return render(msg)
+
     def _require(self):
         if self.m is None:
             raise RuntimeError("no scene: send 'build' first")

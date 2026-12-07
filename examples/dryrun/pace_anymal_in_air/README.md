@@ -30,15 +30,26 @@ The URDF is ANYbotics' `anymal.urdf` in `examples/robots/anymal_d`.
   
   `studio curve fit` found this shape in the recording's targets once. The spec holds only the curve.
 - **Collection.** Every tick is recorded: the command sent (q\*, dq\*, τ_ff, kp, kd) and the state (q, dq, τ, …).
-  The 6680 samples with `phase == 4` are the command, where sample k is the state before command k, as PACE records
-  it.
+  `pace_in_air.npz` holds the command alone: 6680 samples from t = 0, where sample k is the state before command k,
+  as PACE records it. `pace_in_air.log.npz` holds the whole run: the hold before, the command, the stop after.
+- **After the command.** PACE's command ends at 2 Hz, the knees at 6 rad/s. The stop brings the joints to rest:
+  - 0.14 s, no jump in speed;
+  - 0.41 rad on from the last target, inside the command's own swing;
+  - the same peak torque and tracking error as during the command.
+  
+  Then it holds them 0.5 s.
 
 ## Run and verify
 
 ```bash
-OMNI_KIT_ACCEPT_EULA=YES studio dryrun examples/dryrun/pace_anymal_in_air/spec.yaml -o out/pace
+OMNI_KIT_ACCEPT_EULA=YES studio dryrun examples/dryrun/pace_anymal_in_air/spec.yaml -o out/pace --gif
 python examples/dryrun/pace_anymal_in_air/verify.py out/pace --official path/to/pace.zip
 ```
+
+`--gif` also draws the run as `out/pace/pace_in_air.gif` (below; MuJoCo draws it offscreen, whichever simulator ran
+it).
+
+![The dry-run in MuJoCo: the hold, PACE's command, the stop](pace_in_air.gif)
 
 The spec runs in Isaac Sim (PhysX), as PACE's own simulation did. `--simulator mujoco` runs it in MuJoCo, without
 Isaac.

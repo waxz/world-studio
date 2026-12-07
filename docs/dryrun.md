@@ -10,7 +10,8 @@ robot hung by a fixed base in MuJoCo or Isaac Sim, and says what would go wrong 
 - two of the robot's own bodies pressed together;
 - beyond what the real robot already did in a reference recording.
 
-It writes one `.npz` per command, `result.json`, and an HTML report with tables and per-joint charts.
+It writes, per command, the command's collection (`NAME.npz`, from t = 0), the whole run (`NAME.log.npz`) and, with
+`--gif`, a picture of it (`NAME.gif`); then `result.json` and an HTML report with tables and per-joint charts.
 
 The same spec then runs on the real robot. Simulator and robot go through one run loop (`sequence.py`), with the same
 moves, safety monitor and recording, so their results compare directly:
@@ -19,7 +20,7 @@ moves, safety monitor and recording, so their results compare directly:
 |---|---|---|
 | 1. define | the spec (YAML): [Writing a spec](#writing-a-spec-step-by-step) | <ul><li>the robot (URDF), the actuator, the joints;</li><li>the start: pose, the move there, settling;</li><li>the commands: shapes (sine, chirp, sweep, square, triangle, PRBS, moves), replays, positions, speeds or torques;</li><li>the finish, the safety limits, the robot's connection.</li></ul> |
 | 2. simulate | `studio dryrun SPEC` | Each command in MuJoCo or Isaac Sim. The checks run and the report is written. The safety monitor says where it would stop the robot. |
-| 3. run on the robot | `studio dryrun SPEC --on hardware` | Only after a passing dry-run of the same commands. Each command runs like this: <ul><li>a move from where the joints are;</li><li>a hold until still;</li><li>the operator's go;</li><li>the command;</li><li>the finish.</li></ul> The monitor damps the robot at its first trip. The analysis and report are the same as in stage 2, plus loop timing, tracking error and measured vs model torque. |
+| 3. run on the robot | `studio dryrun SPEC --on hardware` | Only after a passing dry-run of the same commands. Each command runs like this: <ul><li>a move from where the joints are;</li><li>a hold until still;</li><li>the operator's go;</li><li>the command;</li><li>the stop: to rest, no jump in speed;</li><li>the finish.</li></ul> The monitor damps the robot at its first trip. The analysis and report are the same as in stage 2, plus loop timing, tracking error and measured vs model torque. |
 | 4. compare | `studio dryrun SPEC --compare HWDIR` | The robot's run replayed in the simulator from the angles it started at. The difference in angle per joint. |
 
 To rehearse stage 3 without the robot, set `hardware: {driver: emulator}`. The robot is then MuJoCo in real time, behind
@@ -166,7 +167,7 @@ initial:
 
 A command can override any of these with its own `initial: {...}`.
 
-### 4. The control: commands, finish, safety
+### 4. The control: commands, stop, finish, safety
 
 Every command starts at t = 0 from the pose and sends a full joint command every tick: q\*, dq\*, τ_ff, kp, kd. The
 example has one command of each common kind:
@@ -195,6 +196,7 @@ commands:
     amplitude: {shoulder_pan_joint: 0.4, "*": 0.0}
     expect: []
   - {name: hold_still, kind: hold, duration: 3.0, offset: *home, expect: []}   # the noise floor
+stop: {time: 0.0, max_accel: null, hold: 0.5, release: 0.0}     # the defaults: to rest after each command
 finish: {pose: initial, time: 1.5, max_speed: 0.5, profile: minjerk, hold: 0.3}
 safety:
   max_tracking_error: 0.2           # rad: |q* - q| while a position is held
@@ -212,6 +214,20 @@ safety:
   See [Command modes](#command-modes-position-velocity-torque).
 - **`expect`** lists the problems the checks must find: `[]` for a command that must pass, or kinds such as
   `[joint_limit]` for a deliberate positive control.
+- **`stop`** brings the joints to rest right after the command, from wherever it left them. A command can end
+  moving: PACE's ends at 2 Hz, its knees at 6 rad/s. Each joint's speed at the last tick falls to 0 along a
+  min-jerk curve, so the target goes on by speed × time / 2 and comes to rest with no jump in speed:
+  - `max_accel` (rad/s², default: the command's own peak acceleration) bounds the slow-down, which takes
+    1.875 × speed / `max_accel`, at least `time`;
+  - the feed-forward torque fades out, and the command's own gains go back to the actuator's;
+  - the targets stay inside the joint limits;
+  - then `hold` s there;
+  - `release` (s, default 0) lets the joints go at the very end: kp falls to 0 and kd rises to `hardware.damping`.
+    Leave it at 0 for an arm under gravity, which sinks when let go.
+
+  For a sine, stopping at the command's own acceleration ends within one amplitude (0.94 ×) of where it was.
+  PACE's command stops 0.41 rad on in 0.14 s, with the same peak torque and tracking error as during the command.
+  `enabled: false` goes straight from the command to the finish, as before.
 - **`finish`** moves the joints to a pose after the command and holds there. `initial` is the pose held before the
   command; `none` ends at the command's last target.
 - **`safety`** is checked on every tick, in the simulator and on the robot. On the robot, its first trip stops the
@@ -233,13 +249,25 @@ command's run goes through these phases:
 | 2 settle | on until still |
 | 3 ready | waiting for the operator (`confirm`) |
 | 4 record | the command, t ≥ 0 |
+| 7 stop | to rest after the command, and its hold |
 | 5 finish | the move back and its hold |
+| 8 release | the joints let go: kp to 0 |
 | 6 aborted | the safety monitor stopped the run |
+
+The phases run in this order. The numbers of the first seven are kept from before the stop was added.
 
 `time` is 0 at the command's first tick, and negative before it. As in PACE's `data_collection.py`, sample k is the
 state read before command k is sent.
 
-| array (`NAME.npz`) | what |
+Two files per command:
+- **`NAME.npz`, the collection**: the command alone, the ticks of the record phase. Its 1st sample is the state
+  at t = 0, before the 1st command tick. Nothing from the way to the pose, the stop or the finish is in it.
+- **`NAME.log.npz`, the whole run**: every tick from the start, `phase` saying which part it is. `--compare` and
+  the GIFs read it.
+
+Both have the same arrays:
+
+| array | what |
 |---|---|
 | `time`, `phase` | s from the command's start; the phase above |
 | `target`, `dq_target`, `tau_ff`, `kp`, `kd` | the command sent: q\*, dq\*, τ_ff and the gains |
@@ -249,13 +277,15 @@ state read before command k is sent.
 | simulator only | `q_sim`, `dq_next`, `friction`, `limit`, `contact`, `tau_joint`, `residual` (Pinocchio's inverse dynamics against the applied torque) |
 | robot only | `wall`, `late`, `read_latency`, `send_latency`, `t_robot`, `age`, and anything per joint the robot sends in `extra` (current, temperature, ...) |
 
-The command alone, for a fit or a plot:
+For a fit or a plot:
 
 ```python
 import numpy as np
-d = np.load("dryrun-ur5e_arm-mujoco/wrist_sine.npz")
-rec = d["phase"] == 4
-t, q, target, tau = d["time"][rec], d["q"][rec], d["target"][rec], d["tau"][rec]
+d = np.load("dryrun-ur5e_arm-mujoco/wrist_sine.npz")          # the command alone, t from 0
+t, q, target, tau = d["time"], d["q"], d["target"], d["tau"]
+# PACE's names: des_dof_pos = target, dof_pos = q, dof_vel = dq, dof_torques = tau
+log = np.load("dryrun-ur5e_arm-mujoco/wrist_sine.log.npz")    # the whole run
+stop = log["phase"] == 7
 ```
 
 The folders:
@@ -264,7 +294,7 @@ The folders:
 - `--compare` writes to `compare-NAME-SIMULATOR/`;
 - `-o DIR` sets any of them.
 
-Each folder has one `.npz` per command, `result.json` (findings, events, monitor trips, timing) and `report.html`. To
+Each folder has `NAME.npz` and `NAME.log.npz` per command (and `NAME.gif` with `--gif`), `result.json` (findings, events, monitor trips, timing) and `report.html`. To
 judge commands against what the real robot already did, set `reference: {file, key, ...}` to a recording of it. See
 [The checks](#the-checks).
 
@@ -274,7 +304,16 @@ judge commands against what the real robot already did, set `reference: {file, k
 studio dryrun examples/dryrun/ur5e_arm.yaml                          # 1. simulate: checks and report
 studio dryrun examples/dryrun/ur5e_arm.yaml --on hardware            # 2. the robot (here the emulator)
 studio dryrun examples/dryrun/ur5e_arm.yaml --compare hardware-ur5e_arm   # 3. the robot's run in the simulator
+studio dryrun examples/dryrun/ur5e_arm.yaml --gif                    # 1. and a GIF per command
+studio dryrun examples/dryrun/ur5e_arm.yaml --render hardware-ur5e_arm   # GIFs of a finished run
 ```
+
+**GIFs.** `--gif` draws each command's run as `NAME.gif`: the robot as it moved, with the phase and the time under
+it. MuJoCo draws it offscreen, whichever simulator ran it (or the robot: `--render` draws the measured angles of a
+hardware folder). No display is needed: MUJOCO_GL defaults to `egl`. The options:
+- `--gif-phases record`: the command alone;
+- `--gif-fps` (default 25) and `--gif-size` (default 480x360);
+- the whole PACE run (18.6 s) is 464 frames, 3.4 MB.
 
 On the UR5e example:
 
@@ -469,7 +508,9 @@ by tick (dt) through these phases:
 | settle | With `settle`: on until the joints are still at the pose, or `timeout`. |
 | ready | On the robot with `confirm`: holding until the operator says go. |
 | record | The command itself, t ≥ 0. |
-| finish | `finish: {pose: initial \| zero \| urdf \| {…} \| none, time, max_speed, profile, hold}`: a move there after the command, then a hold. |
+| stop | `stop: {time, max_accel, hold, release}`: from the command's last target and speed to rest along a min-jerk curve, inside the joint limits, then a hold. On by default (`enabled: false`: none). |
+| finish | `finish: {pose: initial \| zero \| urdf \| {…} \| none, time, max_speed, profile, hold}`: a move there after the stop, then a hold. |
+| release | With `stop.release` > 0: kp falls to 0 over that time, kd rises to `hardware.damping`. The monitor's tracking check is off: the angle may leave the target. |
 | aborted | The safety monitor stopped the run: kp = 0, kd = `hardware.damping`. |
 
 Each tick:
@@ -480,7 +521,7 @@ Each tick:
 4. The recorder keeps them.
 5. The backend applies the command.
 
-The recording (`NAME.npz`) has:
+The recording (`NAME.log.npz`; `NAME.npz` is its record phase) has:
 
 - `phase`;
 - the command sent: `target`, `dq_target`, `tau_ff`, `kp`, `kd`;
@@ -665,6 +706,7 @@ actuator:
   from_file: pace_authors.json         # or: armature, damping, friction, encoder_bias, delay_steps, kp, kd from a PACE fit
 initial: {pose: first_target, start: ramp, from: zero, ramp: 2.0, max_speed: null, profile: cosine, hold: 1.0,
           hold_target: pose, settle: null, confirm: false}   # or per command
+stop: {enabled: true, time: 0.0, max_accel: null, hold: 0.5, release: 0.0}   # to rest after the command
 finish: {pose: none, time: 2.0, hold: 0.5}       # or initial, zero, urdf, {joint: rad}, a row of a file
 safety: {enforce: hardware, position_margin: 0.02, max_tracking_error: 0.8, max_target_step: 0.25, watchdog: 0.05}
 hardware: {driver: tcp, host: 192.168.0.10, port: 5555, damping: 2.0}   # optional: the real robot
@@ -726,6 +768,7 @@ Differences from the Isaac Lab dry-run that matter for safety:
 
 - Isaac on the GPU pipeline (the dry-run runs PhysX on the CPU, one robot).
 - A tab in the web app; the engine is a library (`DryRun(spec).prepare / precheck / simulate / save`) so one can call it.
+  [dryrun_webui.md](dryrun_webui.md) weighs the ways to add it.
 - A delay on the observation in the simulator (PACE's `delay_mode: torque` only).
 - A concrete driver for a particular robot's SDK: there is a template, the TCP protocol and the emulator.
 - The web app does not show hardware runs yet; the HTML report does.

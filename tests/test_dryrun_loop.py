@@ -94,6 +94,57 @@ def test_loop_phases_and_recording():
     assert out["target"][0] == pytest.approx([0, 0]) and np.all(np.diff(out["target"][:50, 0]) >= 0)
 
 
+def test_stop_path_brings_the_joints_to_rest():
+    dt = 0.002
+    t = np.arange(0, 1.0, dt)
+    q = np.stack([0.4 * np.sin(2 * np.pi * 2 * t), np.full_like(t, 0.3)], 1)  # ends near the crossing at full speed
+    v = (q[-1] - q[-2]) / dt
+    acc = np.abs(np.diff(q, 2, axis=0)).max() / dt ** 2
+    qs, vs, fade = sequence.stop_path(q, dt, 0.0, acc)
+    assert vs[-1] == pytest.approx(np.zeros(2), abs=1e-9) and fade[-1] == pytest.approx(0.0)
+    assert qs[0] - q[-1] == pytest.approx(v * dt, abs=1e-3)  # goes on from the command, no jump in speed
+    assert qs[-1, 0] - q[-1, 0] == pytest.approx(v[0] * len(qs) * dt / 2, rel=0.01)  # speed x time / 2
+    assert abs(qs[-1, 0] - q[-1, 0]) < 0.4  # no further than the command's own swing
+    assert np.abs(np.diff(np.vstack([q[-1:], qs]), 2, axis=0)).max() / dt ** 2 <= 1.01 * acc
+    assert np.all(qs[:, 1] == 0.3)  # a joint at rest stays
+    lo = np.array([-1.0, -1.0])
+    qc, vc, _ = sequence.stop_path(q, dt, 0.0, acc, lower=lo, upper=np.array([q[-1, 0] + 0.05, 1.0]))
+    assert qc[:, 0].max() <= q[-1, 0] + 0.05 + 1e-12  # kept inside the limits
+
+
+def test_stop_and_release_after_the_command():
+    b = Toy()
+    rec = np.full((50, 2), 0.3) + np.linspace(0, 0.5, 50)[:, None]  # still moving at the end: 1 rad/s
+    p = _plan(record={"q": rec, "dq": np.zeros((50, 2)), "tau": np.ones((50, 2)), "kp": np.full((50, 2), 80.0),
+                      "kd": np.full((50, 2), 2.0)},
+              stop={"time": 0.0, "max_accel": 10.0, "hold": 0.1, "release": 0.2}, damping=3.0)
+    out = sequence.run(b, p, log=lambda *a: None)
+    ph = [sequence.PHASES[i] for i in out["phase"].astype(int)]
+    order = [x for i, x in enumerate(ph) if i == 0 or ph[i - 1] != x]
+    assert order == ["approach", "hold", "record", "stop", "finish", "release"]
+    stop = out["phase"] == sequence.PHASES.index("stop")
+    assert out["tau_ff"][stop][0] == pytest.approx(np.ones(2), abs=0.01) and out["tau_ff"][stop][-1] == pytest.approx(0)
+    assert out["kp"][stop][-1] == pytest.approx(50.0) and out["dq_target"][stop][-1] == pytest.approx(0)
+    rel = out["phase"] == sequence.PHASES.index("release")
+    assert out["kp"][rel][-1] == pytest.approx(0) and out["kd"][rel][-1] == pytest.approx(3.0)
+    assert out["completed"] and out["abort"] is None
+    assert any(e["event"] == "stopped" for e in out["events"])
+    # off: the command, then the finish, as before
+    out = sequence.run(Toy(), _plan(stop=None), log=lambda *a: None)
+    assert sequence.PHASES.index("stop") not in out["phase"]
+
+
+def test_collection_is_the_command_alone():
+    from studio.dryrun.run import collection
+
+    ph = np.array([0, 0, 1, 4, 4, 4, 7, 5])
+    arrays = {"phase": ph, "time": np.arange(8) - 3.0, "q": np.arange(16.0).reshape(8, 2), "joints": np.array(["a", "b"]),
+              "start": np.zeros(2)}
+    c = collection(arrays)
+    assert c["time"].tolist() == [0.0, 1.0, 2.0] and c["q"].shape == (3, 2) and c["joints"].tolist() == ["a", "b"]
+    assert np.all(c["phase"] == 4) and c["start"].shape == (2,)
+
+
 def test_settle_timeout_stops_on_the_robot_only():
     plan = _plan(settle={"position": 0.01, "speed": 0.05, "time": 0.1, "timeout": 0.3})
     sim = sequence.run(Toy(stuck=True), plan, log=lambda *a: None)
@@ -258,3 +309,19 @@ commands:
     d = np.load(tmp_path / "hw" / "square.npz")
     assert {"target", "dq_target", "tau_ff", "kp", "kd", "q", "dq", "tau", "wall", "phase"} <= set(d.files)
     assert (tmp_path / "hw" / "report.html").exists()
+
+
+def test_gif_writer(tmp_path):
+    from PIL import Image
+
+    from studio.dryrun.render import angles, write_gif
+
+    img = np.full((5, 40, 60, 3), 200, np.uint8)
+    img[:, 10:20, 10:20] = [30, 30, 30]
+    labels = [(f"t = {k:.1f}", sequence.PHASES[p], "") for k, p in zip(range(5), [4, 4, 7, 7, 5])]
+    path = write_gif(tmp_path / "x.gif", img, labels, 25.0, "test")
+    with Image.open(path) as g:
+        assert g.n_frames == 5 and g.size == (60, 84) and g.info["duration"] == 40
+    # a robot's measured angles are moved into the simulator's frame
+    assert angles({"q": np.zeros((3, 2))}, [0.1, -0.1])[0].tolist() == [0.1, -0.1]
+    assert angles({"q": np.zeros((3, 2)), "q_sim": np.ones((3, 2))}, 0.5)[0].tolist() == [1.0, 1.0]

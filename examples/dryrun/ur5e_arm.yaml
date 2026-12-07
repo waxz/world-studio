@@ -81,7 +81,9 @@ commands:
     offset: *home
     expect: []
 
-# 5. After each command, and the limits on every tick
+# 5. After each command: to rest (from wherever the command left the joints, no jump in speed), back to the pose;
+#    and the limits on every tick
+stop: {max_accel: null, hold: 0.3}  # rad/s^2; null: no harder than the command's own peak acceleration
 finish: {pose: initial, time: 1.5, max_speed: 0.5, profile: minjerk, hold: 0.3}
 safety:
   max_tracking_error: 0.2           # rad between target and angle while holding a position

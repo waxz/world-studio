@@ -9,6 +9,8 @@ and which commands to try. Everything the seven steps need; nothing is read from
     initial:  {pose: first_target | zero | urdf | {name: rad} | {file, key, row}, start: ramp | jump | placed,
                from: zero, ramp: 2.0, hold: 1.0, hold_target: pose | settle}                   # step 5
     commands: [{name, kind: wave | chirp | sine | hold | step | replay | pace_chirp, ..., initial: {...}}]  # step 2
+    stop:     {time: 0.0, max_accel, hold: 0.5, release: 0.0}       # after the command: to rest, then hold
+    finish:   {pose: none | initial | ..., time, hold}                  # then a move to a pose
     reference: {file, key, time_key}         # optional: a recording of the real robot ("beyond what it did")
     checks:   {stop_margin, contact_force, clearance_warn, shapes, stride, ...}
 
@@ -211,6 +213,27 @@ class FinishSpec(_Strict):
     hold: float = 0.5
 
 
+class StopSpec(_Strict):
+    """Right after the command, before the finish: the joints brought to rest from wherever the command left them.
+    Each joint's speed at the command's last tick falls to 0 along a min-jerk curve, so the target goes on a little
+    (speed x slow-down time / 2) and comes to rest with no jump in speed; the feed-forward torque fades out and the
+    command's own gains go back to the actuator's alongside. Then `hold` s there. enabled: false goes from the
+    command straight to the finish (or ends there).
+      time       s at least for the slow-down (0: as max_accel allows)
+      max_accel  rad/s^2 at most while slowing down (the slow-down takes at least 1.875 x speed / max_accel); none:
+                 the command's own peak acceleration, so that stopping is no harder than the command itself
+      hold       s held where it stopped
+      release    s over which kp falls to 0 at the very end, kd kept (at least hardware.damping): the joints are let
+                 go gently instead of being left holding. 0: no release, the last target is held (an arm under
+                 gravity sinks when let go)
+    The targets stay inside the joint limits (the safety monitor's margin)."""
+    enabled: bool = True
+    time: float = 0.0
+    max_accel: float | None = None
+    hold: float = 0.5
+    release: float = 0.0
+
+
 class SafetySpec(_Strict):
     """The monitor every tick goes through, on the robot and in the simulator. On the robot (enforce: hardware) a
     trip stops the run at once: the joints get kp = 0 and kd = hardware.damping. In the simulator it says where the
@@ -290,6 +313,7 @@ class DryRunSpec(_Strict):
     reference: ReferenceSpec | None = None
     checks: ChecksSpec = Field(default_factory=ChecksSpec)
     controls: bool = False  # also run the positive controls made from the model (commands.controls)
+    stop: StopSpec = Field(default_factory=StopSpec)
     finish: FinishSpec = Field(default_factory=FinishSpec)
     safety: SafetySpec = Field(default_factory=SafetySpec)
     hardware: HardwareSpec | None = None

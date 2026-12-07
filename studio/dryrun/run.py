@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import signal
 import subprocess
 import sys
 import threading
@@ -233,7 +234,8 @@ class DryRun:
                 arrays.update({k: v for k, v in o.sim.items() if isinstance(v, np.ndarray)})
                 arrays["tau_joint"] = analyze.joint_side(o.sim, self.act)
                 arrays["residual"] = o.checks["cross"]["residual"]
-            np.savez_compressed(out / f"{o.cmd.name}.npz", **arrays)
+            np.savez_compressed(out / f"{o.cmd.name}.log.npz", **arrays)
+            np.savez_compressed(out / f"{o.cmd.name}.npz", **collection(arrays))
             rows.append({"name": o.cmd.name, "hash": command_hash(o.planned or o.cmd, self.spec), "expect": o.cmd.expect, "note": o.cmd.note, "error": o.error,
                          "precheck": o.pre["findings"],
                          "found": o.checks["found"] if o.checks else None,
@@ -255,8 +257,19 @@ class DryRun:
         return out / "result.json"
 
 
+def collection(arrays: dict) -> dict:
+    """The command alone (NAME.npz): the ticks of the record phase, time from 0 at its first, sample k the state
+    before command k. The way there and back (approach, hold, settle, stop, finish, release) stays in NAME.log.npz."""
+    if "phase" not in arrays:
+        return arrays
+    rec = np.asarray(arrays["phase"]) == sequence.PHASES.index("record")
+    n = len(rec)
+    return {k: (v[rec] if k not in ("joints", "start") and isinstance(v, np.ndarray) and v.ndim and len(v) == n else v)
+            for k, v in arrays.items()}
+
+
 def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = False, only: list[str] | None = None,
-             report: bool = True, log=print, cdn: bool = False, simulator: str | None = None) -> int:
+             report: bool = True, log=print, cdn: bool = False, simulator: str | None = None, gif: bool = False) -> int:
     from studio.config import load_config
     from studio.dryrun.spec import load
     from studio.worker_client import WorkerClient
@@ -279,6 +292,10 @@ def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = Fa
 
         html = write(dr, folder / "report.html", cdn=cdn)
         log(f"[7 report] {html}")
+    if gif:
+        from studio.dryrun.render import render_folder
+
+        render_folder(spec_path, folder, cfg, only, log=log)
     verdicts = [o.checks["verdict"] for o in dr.outcomes if o.checks and o.checks["verdict"] is not None]
     failed = [o.cmd.name for o in dr.outcomes if o.error or (o.checks and o.checks["verdict"] and not o.checks["verdict"]["pass"])]
     if verdicts:
@@ -373,8 +390,22 @@ class _Operator:
         return False
 
 
+def _term_as_interrupt():
+    """SIGTERM (a stop from a process manager, e.g. the studio's external controllers) handled as Ctrl-C: the run loop
+    damps the joints before the program ends, instead of leaving them to the robot's watchdog. Returns the previous
+    handler (None off the main thread, where signals cannot be set)."""
+    if threading.current_thread() is not threading.main_thread():
+        return None
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    return signal.signal(signal.SIGTERM, interrupt)
+
+
 def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | None = None, yes: bool = False,
-                  force: bool = False, after: str | None = None, report: bool = True, log=print, cdn: bool = False) -> int:
+                  force: bool = False, after: str | None = None, report: bool = True, log=print, cdn: bool = False,
+                  gif: bool = False) -> int:
     """The spec's commands on the real robot (spec `hardware`), each as in the dry-run: approach, hold, settle, the
     operator's go, the command, the finish; the safety monitor stops the run (damping) at its first trip."""
     from studio.dryrun.spec import load
@@ -419,6 +450,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         hw = hw.model_copy(update={"port": port, "host": "127.0.0.1"})
     operator = _Operator(log)
     backend = None
+    term = _term_as_interrupt()
     try:
         backend = hardware.HardwareBackend(hardware.make_driver(hw, Path(spec.folder)), names, spec.dt, hw.joint_map,
                                            hw.sign, hw.offset, hw.send_gains, hw.rate, log)
@@ -458,6 +490,8 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         for o in dr.outcomes[len(results):]:
             o.error = f"not run: the run stopped ({stopped})"
     finally:
+        if term is not None:
+            signal.signal(signal.SIGTERM, term)
         if backend is not None:
             backend.close()
         if emu is not None:
@@ -467,6 +501,10 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         from studio.dryrun.report import write
 
         log(f"[7 report] {write(dr, folder / 'report.html', cdn=cdn)}")
+    if gif:
+        from studio.dryrun.render import render_folder
+
+        render_folder(spec_path, folder, cfg, only, log=log)
     return 1 if any(o.error or (o.sim and o.sim.get("abort")) for o in dr.outcomes) else 0
 
 
@@ -492,7 +530,9 @@ def main_compare(spec_path: str, hw_folder: str, out: str | None, cfg=None, simu
     rows, figs = [], []
     with WorkerClient.from_config(cfg, spec.simulator) as client:
         for r in res["commands"]:
-            f = hwdir / f"{r['name']}.npz"
+            f = hwdir / f"{r['name']}.log.npz"  # the whole run: from the angles it started at
+            if not f.exists():
+                f = hwdir / f"{r['name']}.npz"  # a folder from before the logs
             if not f.exists():
                 continue
             d = np.load(f)

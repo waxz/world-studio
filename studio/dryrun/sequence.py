@@ -13,6 +13,12 @@ Phases, one tick (dt) each step:
   record    the command: q*, dq*, tau_ff, kp, kd per step
   finish    a move to the finish pose and a hold there (none: no finish)
   aborted   the safety monitor stopped the run (studio/dryrun/safety.py): the damping command was sent
+  stop      right after the command: each joint's speed falls to 0 along a min-jerk curve (no jump in speed), the
+            feed-forward torque fades out and the gains go back to the actuator's; then a hold there (stop_path)
+  release   at the very end: kp falls to 0, kd kept at least at the damping; the joints are let go gently
+
+The order: approach, hold, settle, ready, record, stop, finish, release (the indices of PHASES are kept as they were:
+the new phases come last).
 
 Every tick: the state is read (sample k is the state before step k, as PACE's data_collection.py records), the
 command for it chosen, the monitor checks both, the recorder keeps them, the backend applies the command. A backend:
@@ -27,6 +33,7 @@ The plan (built by studio/dryrun/commands.py: plan()):
      controller's frame, for settle), "kp", "kd" (the gains outside the command),
      "approach": {"to", "ramp", "max_speed", "profile", "jump"}, "hold": s, "settle": {...} | None,
      "confirm": bool, "record": {"q", "dq", "tau", "kp", "kd"}, each (steps, joints),
+     "stop": {"time", "max_accel" | None, "hold", "release"} | None,
      "finish": {"to" | None, "time", "max_speed", "profile", "hold"}, "safety": Monitor's config, "damping": kd}
 
 The result: every recorded array (steps, joints), "phase" (index into PHASES), "k0" (the first record step),
@@ -42,7 +49,7 @@ import numpy as np
 from studio.dryrun.safety import Monitor
 from studio.dryrun.waves import profile as _profile
 
-PHASES = ["approach", "hold", "settle", "ready", "record", "finish", "aborted"]
+PHASES = ["approach", "hold", "settle", "ready", "record", "finish", "aborted", "stop", "release"]
 CHANNELS = ("q", "dq", "tau", "kp", "kd")  # a low-level joint command
 NAMES = {"q": "target", "dq": "dq_target", "tau": "tau_ff", "kp": "kp", "kd": "kd"}  # their names in the recording
 
@@ -59,6 +66,37 @@ def move(a: np.ndarray, b: np.ndarray, dt: float, ramp: float = 0.0, max_speed: 
     n = int(round(T / dt))
     w = _profile(np.arange(n) / max(1, n), profile)
     return a + w[:, None] * (b - a)
+
+
+def stop_path(q: np.ndarray, dt: float, time: float = 0.0, max_accel: float | None = None,
+              lower=None, upper=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """From the command's targets q (steps, joints) to rest: (targets, speeds, fade), each (n, ...), the first one the
+    tick after the command's last. The speed at the end v falls as v (1 - s(u)), s the min-jerk curve 10u^3 - 15u^4 +
+    6u^5, over T = max(time, 1.875 |v| / max_accel); the target is its integral, so it goes on v T / 2 and stops.
+    max_accel None: the command's own peak acceleration. fade (n,): 1 - s, for the torque and the gains. The
+    targets are kept within [lower, upper]."""
+    q = np.atleast_2d(np.asarray(q, float))
+    nj = q.shape[1]
+    v = (q[-1] - q[-2]) / dt if len(q) > 1 else np.zeros(nj)
+    if max_accel is None:
+        acc = np.abs(np.diff(q, 2, axis=0)).max() / dt ** 2 if len(q) > 2 else 0.0
+        max_accel = acc if acc > 1e-6 else 10.0
+    T = max(float(time), 1.875 * float(np.max(np.abs(v))) / float(max_accel), dt)
+    n = int(np.ceil(T / dt))
+    T = n * dt
+    u = np.arange(1, n + 1) / n
+    s = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5
+    S = 2.5 * u ** 4 - 3 * u ** 5 + u ** 6  # the integral of s from 0 to u
+    targets = q[-1] + np.outer(T * (u - S), v)
+    speeds = np.outer(1 - s, v)
+    if lower is not None and upper is not None:
+        lo, hi = np.asarray(lower, float), np.asarray(upper, float)
+        lo, hi = np.where(np.isfinite(lo), lo, -np.inf), np.where(np.isfinite(hi), hi, np.inf)
+        lo, hi = np.minimum(lo, q[-1]), np.maximum(hi, q[-1])  # never pulled back across: only not further out
+        clipped = (targets < lo) | (targets > hi)
+        targets = np.clip(targets, lo, hi)
+        speeds[clipped] = 0.0
+    return targets, speeds, 1 - s
 
 
 class Recorder:
@@ -136,15 +174,45 @@ def _schedule(plan: dict, ctx: dict, ready, log):
     for i in range(n):
         yield "record", {c: np.asarray(rec[c][i], float) for c in CHANNELS}
     ctx["completed"] = True
+    last = np.asarray(rec["q"][-1], float) if n else to
+    stp = plan.get("stop")
+    if stp and n:
+        sf = plan.get("safety") or {}
+        m = float(sf.get("position_margin") or 0.0)
+        lo = np.asarray(sf["lower"], float) + 2 * m if sf.get("lower") is not None else None
+        hi = np.asarray(sf["upper"], float) - 2 * m if sf.get("upper") is not None else None
+        tail = np.asarray(rec["q"][-3:] if n > 2 else rec["q"], float)
+        if stp.get("max_accel") is None:  # the command's own peak acceleration, over all of it
+            qa = np.asarray(rec["q"], float)
+            acc = np.abs(np.diff(qa, 2, axis=0)).max() / dt ** 2 if n > 2 else 0.0
+            stp = {**stp, "max_accel": acc if acc > 1e-6 else 10.0}
+        qs, vs, fade = stop_path(tail, dt, stp.get("time", 0.0), stp["max_accel"], lo, hi)
+        tau_end = np.asarray(rec["tau"][-1], float)
+        kp_end, kd_end = np.asarray(rec["kp"][-1], float), np.asarray(rec["kd"][-1], float)
+        for q, v, f in zip(qs, vs, fade):
+            yield "stop", {"q": q, "dq": v, "tau": f * tau_end, "kp": kp + f * (kp_end - kp), "kd": kd + f * (kd_end - kd)}
+        last = qs[-1]
+        ev.append({"event": "stopped", "step": ctx["k"], "after": len(qs) * dt,
+                   "text": f"at rest {len(qs) * dt:.2f} s after the command, at most "
+                           f"{np.max(np.abs(qs[-1] - rec['q'][-1])):.3f} rad on from its last target"})
+        for _ in range(int(round(stp.get("hold", 0.0) / dt))):
+            yield "stop", hold_cmd(last)
     fin = plan.get("finish") or {}
     if fin.get("to") is not None:
-        last = np.asarray(rec["q"][-1], float) if n else to
         b = np.asarray(fin["to"], float)
         for q in move(last, b, dt, fin.get("time", 0.0), fin.get("max_speed"), fin.get("profile", "cosine")):
             yield "finish", hold_cmd(q)
         for _ in range(int(round(fin.get("hold", 0.0) / dt))):
             yield "finish", hold_cmd(b)
-
+        last = b
+    r = (stp or {}).get("release") or 0.0
+    if r > 0 and (n or fin.get("to") is not None):
+        damping = np.maximum(kd, np.broadcast_to(np.asarray(plan.get("damping", 0.0), float), (nj,)))
+        m = int(round(r / dt))
+        for i in range(m):
+            w = 0.5 * (1 + np.cos(np.pi * (i + 1) / m))  # 1 to 0, gently at both ends
+            yield "release", {"q": last, "dq": zero, "tau": zero, "kp": w * kp, "kd": kd + (1 - w) * (damping - kd)}
+        ev.append({"event": "released", "step": ctx["k"]})
 
 def run(backend, plan: dict, ready=None, log=print, hardware: bool = False) -> dict:
     """Run the plan on the backend. ready(): True when the operator says go (hardware, confirm). hardware: a settle

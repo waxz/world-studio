@@ -231,3 +231,48 @@ def run(msg: dict) -> dict:
     out = sequence.run(b, plan, log=lambda *a: None)
     out.update(b.close())
     return out
+
+
+def render(msg: dict) -> dict:
+    """{"op": "dryrun_render", "model": {...} (as for dryrun), "q": (frames, joints) simulated angles, "width", "height",
+    "azimuth", "elevation"}: the robot drawn at each row, offscreen (MUJOCO_GL=egl without a display). Returns
+    "frames" (frames, height, width, 3) uint8 on a light background, and "camera". The camera looks at the middle of
+    the robot's bodies over all the rows, from far enough to keep them all in view."""
+    q = np.atleast_2d(np.asarray(msg["q"], float))
+    w, h = int(msg.get("width", 480)), int(msg.get("height", 360))
+    cfg = {**msg["model"], "start_sim": q[0].round(9).tolist()}
+    m, qadr, _, _, ground = compile_model(cfg)
+    m.vis.global_.offwidth, m.vis.global_.offheight = max(w, m.vis.global_.offwidth), max(h, m.vis.global_.offheight)
+    d = mujoco.MjData(m)
+    robot = [b for b in range(1, m.nbody)]
+    pts = []
+    for row in q[:: max(1, len(q) // 50)]:
+        d.qpos[qadr] = row
+        mujoco.mj_kinematics(m, d)
+        pts.append(d.xpos[robot].copy())
+    pts = np.concatenate(pts)
+    lo, hi = pts.min(0), pts.max(0)
+    cam = mujoco.MjvCamera()
+    cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+    cam.lookat[:] = (lo + hi) / 2
+    cam.distance = float(max(1.2 * np.linalg.norm(hi - lo), 0.5)) * float(msg.get("zoom", 1.0))
+    cam.azimuth, cam.elevation = float(msg.get("azimuth", 135.0)), float(msg.get("elevation", -20.0))
+    background = np.array(msg.get("background", [246, 246, 244]), np.uint8)
+    frames = np.empty((len(q), h, w, 3), np.uint8)
+    with mujoco.Renderer(m, h, w) as r:
+        for i, row in enumerate(q):
+            d.qpos[qadr] = row
+            mujoco.mj_forward(m, d)
+            r.update_scene(d, cam)
+            img = r.render()
+            r.enable_segmentation_rendering()
+            r.update_scene(d, cam)
+            seg = r.render()[..., 0]
+            r.disable_segmentation_rendering()
+            img = img.copy()
+            img[seg < 0] = background
+            if ground >= 0:
+                img[seg == ground] = (0.85 * background).astype(np.uint8)
+            frames[i] = img
+    return {"frames": frames, "camera": {"lookat": cam.lookat.tolist(), "distance": cam.distance,
+                                         "azimuth": cam.azimuth, "elevation": cam.elevation}}

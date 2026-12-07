@@ -234,13 +234,19 @@ def _dryrun(args) -> int:
     from studio.dryrun.run import main_compare, main_hardware, main_run
 
     cfg, _ = load_config(args.config)
+    if args.render:
+        from studio.dryrun.render import render_folder
+
+        size = tuple(int(x) for x in args.gif_size.lower().split("x"))
+        return 0 if render_folder(args.spec, args.render, cfg, args.only, fps=args.gif_fps, size=size,
+                                  phases=args.gif_phases) else 1
     if args.compare:
         return main_compare(args.spec, args.compare, args.out, cfg, simulator=args.simulator)
     if args.on == "hardware":
         return main_hardware(args.spec, args.out, cfg, only=args.only, yes=args.yes, force=args.force, after=args.after,
-                             report=not args.no_report, cdn=args.cdn)
+                             report=not args.no_report, cdn=args.cdn, gif=args.gif)
     return main_run(args.spec, args.out, cfg, with_controls=args.controls, only=args.only, report=not args.no_report,
-                    cdn=args.cdn, simulator=args.simulator)
+                    cdn=args.cdn, simulator=args.simulator, gif=args.gif)
 
 
 def _hardware_emulate(args) -> int:
@@ -361,6 +367,12 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--yes", action="store_true", help="with --on hardware: do not ask before moving the robot")
     y.add_argument("--compare", metavar="HWDIR", help="replay a hardware run (its folder) in the simulator and "
                                                       "compare the angles per joint")
+    y.add_argument("--gif", action="store_true", help="also draw each command's run as NAME.gif (MuJoCo, offscreen)")
+    y.add_argument("--render", metavar="DIR", help="draw a finished run's folder as GIFs (NAME.gif per command)")
+    y.add_argument("--gif-fps", type=float, default=25.0, help="frames per second of the GIF (default 25)")
+    y.add_argument("--gif-size", default="480x360", help="WIDTHxHEIGHT of the picture (default 480x360)")
+    y.add_argument("--gif-phases", choices=["all", "record"], default="all",
+                   help="all: the whole run (to the pose, the command, the stop); record: the command alone")
     y.set_defaults(func=_dryrun)
 
     hw = sub.add_parser("hardware", help="the real robot for the dry-run (studio/dryrun/hardware.py)")

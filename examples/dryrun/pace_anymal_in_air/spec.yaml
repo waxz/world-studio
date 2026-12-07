@@ -62,11 +62,14 @@ commands:
                                     # 43 N m at their speed, 0.08 s in a second. PACE's own simulation peaks there
                                     # too (41 N m); the robot's measured torque, another quantity, at 28 N m
 
-# 5. After the command: nothing (the recording ends with it). The monitor's limits on every tick.
+# 5. After the command: the recording ends with it, at 2 Hz, the knees at 6 rad/s. The stop brings the joints to rest
+#    (no jump in speed, no harder than the command itself: 0.14 s, 0.41 rad on) and holds them there. The monitor's
+#    limits on every tick.
+stop: {max_accel: null, hold: 0.5}
 finish: {pose: none}
 safety:
   max_tracking_error: 0.8           # rad (the real robot lagged up to 0.53)
   max_target_step: 0.25             # rad between ticks (the first step is 0.12)
 
-# The collection needs no settings: each tick is recorded (see docs/dryrun.md, "The collection"), and
-# NAME.npz with phase == 4 is the command's 6680 samples, sample k the state before command k, as in PACE.
+# The collection needs no settings: each tick is recorded (see docs/dryrun.md, "The collection"). NAME.npz is the
+# command's 6680 samples, sample k the state before command k, as in PACE; NAME.log.npz the whole run. --gif draws it.

@@ -7,7 +7,8 @@ encoder's angle: targets and angles compare directly):
   nan            a measured value is not a number
   joint_limit    a measured angle within `position_margin` of a real joint limit
   command_limit  a target beyond a real limit less the margin
-  tracking       |target - angle| above max_tracking_error while the PD holds a position (kp > 0)
+  tracking       |target - angle| above max_tracking_error while the PD holds a position (kp > 0; not while the
+                 joints are released at the end)
   speed          |speed| above max_speed
   torque         |torque| (the last measured or applied) above max_torque
   target_step    a target this far from the last one: a jump in the command
@@ -84,7 +85,8 @@ class Monitor:
                  lambda i: f"{n[i]} at {q[i]:+.3f} rad, within {self.margin} of its stop "
                            f"({self.lower[i]:+.3f}..{self.upper[i]:+.3f})")
             err = np.abs(target - q)
-            trip("tracking", (kp > 0) & (err > self.track), err, self.track,
+            holding = (kp > 0) & (phase != "release")  # let go on purpose: the angle may leave the target
+            trip("tracking", holding & (err > self.track), err, self.track,
                  lambda i: f"{n[i]} {err[i]:.3f} rad from its target (allowed {self.track[i]:g})")
             trip("speed", np.abs(dq) > self.speed, np.abs(dq), self.speed,
                  lambda i: f"{n[i]} at {abs(dq[i]):.2f} rad/s (allowed {self.speed[i]:g})")
