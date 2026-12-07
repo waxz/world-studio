@@ -10,7 +10,7 @@ as Isaac Lab sets them for an articulation, through the same tensor API (omni.ph
     the viscous coefficient = damping, PhysX's joint friction model, as PACE writes them through Isaac Lab), the
     joint velocity limit (physics.joint_velocity_limit; default unlimited);
   - actuator "pd_dc_motor" (Isaac Lab's explicit DCMotor / PACE's PaceDCMotor): drive stiffness and damping 0, max
-    force unlimited; each step the torque from studio/dryrun/actuator.py goes in as the joint's actuation force;
+    force unlimited; each step the torque from dryrun/src/dryrun/actuator.py goes in as the joint's actuation force;
   - actuator "implicit" (Isaac Lab's ImplicitActuator): drive stiffness kp, damping kd, max force = effort limit; each
     step the target (the encoder bias taken off) goes in as the drive's position target. The torque recorded is
     Isaac Lab's telemetry for it: the PD torque clipped to the effort limit (what the solver applies is not reported);
@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun.actuator import DCMotorPD, frames
+from dryrun.actuator import DCMotorPD, frames
 from studio.workers.usd_fixes import fix_massless, fix_xform_joints
 
 BIG = 1e9
@@ -162,7 +162,7 @@ def run(msg: dict, convert, state: dict) -> dict:
     masses = np.asarray(av.get_masses())[0]
     link_names = [Path(p).name for p in av.link_paths[0]] if hasattr(av, "link_paths") else []
 
-    from studio.dryrun import sequence
+    from dryrun import sequence
 
     motor = DCMotorPD(act["kp"], act["kd"], act["effort_limit"], act["saturation"], act["velocity_limit"],
                       act["delay_steps"], enc_offset)
@@ -171,7 +171,7 @@ def run(msg: dict, convert, state: dict) -> dict:
     sim.get_contact_report()  # drop the reports of the parsing step
     gains = {"kp": kp.copy(), "kd": kd.copy()}
 
-    class Backend:  # the run loop's view of the articulation (studio/dryrun/sequence.py)
+    class Backend:  # the run loop's view of the articulation (dryrun/src/dryrun/sequence.py)
         k, t, blew_up, tau = 0, dt, None, np.zeros(nj)
 
         def state(self):

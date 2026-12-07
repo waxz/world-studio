@@ -334,6 +334,13 @@ robot (PACE's simulation: 0.83°).
 
 ## The seven steps
 
+The modules are in two places:
+- `dryrun/src/dryrun/`, the standalone package: `spec.py`, `waves.py`, `commands.py`, `sequence.py`, `safety.py`,
+  `actuator.py`, `record.py` and the robot drivers in `backends/`. It needs numpy, PyYAML and pydantic only and
+  imports nothing from the studio ([dryrun/README.md](../dryrun/README.md)).
+- `studio/dryrun/`: the model checks (Pinocchio, Coal), the analysis, the report, `studio curve`, the GIFs, and the
+  simulator workers in `studio/workers/`.
+
 | step | module | what it does |
 |---|---|---|
 | 1. the model | `model.py` | Prepares the URDF (xacro, `package://`) and loads it with Pinocchio and Coal. Reports: <ul><li>total mass (every link; `computeTotalMass` leaves out a fixed root);</li><li>joints, limits (a placeholder limit, wider than ±6.2 rad, is flagged and not treated as a stop), effort and speed;</li><li>gravity torque and inertia at the start pose;</li><li>collision pairs (pairs on one body or joined by one joint are skipped, and so are pairs that already overlap at the start).</li></ul> |
@@ -411,7 +418,7 @@ stays 1.07° RMS: what is left is the model, not the start.
 ## Wave commands and `studio curve`
 
 A `wave` command is one normalized shape w(t) that every joint follows with its own centre, amplitude and sign:
-target = centre + sign · amplitude · w. The shape is built from segments (`studio/dryrun/waves.py`):
+target = centre + sign · amplitude · w. The shape is built from segments (`dryrun/src/dryrun/waves.py`):
 
 ```yaml
 - name: my_sweep
@@ -498,7 +505,7 @@ beside the drive, so the effort limit does not cover them there.
 
 ## The run loop: one command, simulated or real
 
-`studio/dryrun/sequence.py` runs a command the same way in the simulator worker and against the robot. It goes tick
+`dryrun/src/dryrun/sequence.py` runs a command the same way in the simulator worker and against the robot. It goes tick
 by tick (dt) through these phases:
 
 | phase | what happens |
@@ -580,7 +587,7 @@ hardware:
   emulator: {noise: 0.0005, latency_steps: 1, watchdog: 0.1}
 ```
 
-There are three drivers (`studio/dryrun/hardware.py`):
+There are three drivers (`dryrun/src/dryrun/backends`):
 
 - **`tcp`**: a bridge on the robot's side (its SDK, ROS, a fieldbus master) that speaks JSON lines:
   - `hello` → `{joints, rate}`;

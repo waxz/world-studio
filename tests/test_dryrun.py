@@ -1,4 +1,5 @@
-"""The dry-run workflow (studio/dryrun): the actuator, commands and model on their own, then a small arm through the
+"""The dry-run workflow in the studio (studio/dryrun, with the dryrun package): the actuator, commands and model on
+their own, then a small arm through the
 MuJoCo worker: a command within the limits passes, one beyond a limit is caught, a fast swing hits the torque limit,
 and MuJoCo agrees with Pinocchio's inverse dynamics on the simulated motion."""
 
@@ -13,10 +14,11 @@ from _env import MUJOCO_PY  # noqa: E402
 
 pytest.importorskip("pinocchio")
 
-from studio.dryrun import commands  # noqa: E402
-from studio.dryrun.actuator import DCMotorPD, frames  # noqa: E402
+import studio  # noqa: E402,F401  (puts the dryrun package of this repository on the path)
+from dryrun import commands, sequence  # noqa: E402
+from dryrun.actuator import DCMotorPD, frames  # noqa: E402
+from dryrun.spec import CommandSpec, DryRunSpec, per_joint  # noqa: E402
 from studio.dryrun.model import RobotModel  # noqa: E402
-from studio.dryrun.spec import CommandSpec, DryRunSpec, per_joint  # noqa: E402
 
 needs_mujoco = pytest.mark.skipif(not MUJOCO_PY.exists(), reason=f"no MuJoCo venv at {MUJOCO_PY}")
 
@@ -139,7 +141,7 @@ def test_start_pose_apart_from_the_first_target(arm, tmp_path):
 
 def test_wave_shapes():
     """A ramp to the crest, then oscillations that carry on without a jump; sweep and chirp phases; a step."""
-    from studio.dryrun import waves
+    from dryrun import waves
 
     dt = 0.001
     sh = waves.build({"start": 0.2, "segments": [{"ramp": 1.0, "to": 1.0}, {"sine": 2.0, "frequency": 1.0},
@@ -204,7 +206,7 @@ def test_wave_command_and_fit(arm, tmp_path):
 def test_dryrun_in_mujoco(arm, tmp_path):
     from studio.config import AppConfig, SimulatorConfig
     from studio.dryrun.run import DryRun
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     (tmp_path / "spec.yaml").write_text(f"""
@@ -252,10 +254,10 @@ needs_isaac_physx = pytest.mark.skipif(not (ISAAC_PY.exists() and os.environ.get
 
 LAB_CHECK = """
 import sys, numpy as np, torch
-sys.path.insert(0, sys.argv[1])
+sys.path[:0] = [sys.argv[1], sys.argv[1] + "/dryrun/src"]
 from isaaclab.actuators import DCMotor, DCMotorCfg
 from isaaclab.utils.types import ArticulationActions
-from studio.dryrun.actuator import DCMotorPD
+from dryrun.actuator import DCMotorPD
 cfg = DCMotorCfg(joint_names_expr=[".*"], saturation_effort=140.0, actuator_effort_limit=89.0,
                  actuator_velocity_limit=8.5, stiffness=85.0, damping=0.6)
 lab = DCMotor(cfg, joint_names=["a", "b", "c"], joint_ids=slice(None), num_envs=1, device="cpu", stiffness=85.0,
@@ -289,7 +291,7 @@ def test_actuator_is_isaac_labs_dc_motor():
 def test_dryrun_in_isaac(arm, tmp_path, kind):
     from studio.config import AppConfig, SimulatorConfig
     from studio.dryrun.run import DryRun
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     (tmp_path / "spec.yaml").write_text(f"""
@@ -321,3 +323,73 @@ commands:
     assert info["mass"] == pytest.approx(8.0, abs=1e-3)  # the USD's masses: the URDF's
     # away from the stops the residual is the joint friction PhysX keeps in its solver (0.05 N m here)
     assert np.nanmax(by["gentle"].checks["cross"]["rms"]) < 0.2
+
+
+# ---- the run loop through the studio: the emulator, the GIF (the loop itself: dryrun/tests) ----------------------
+# ---- a hardware run on the emulator --------------------------------------------------------------------------------
+@needs_mujoco
+def test_hardware_run_on_the_emulator(tmp_path):
+    import json
+
+    from studio.config import AppConfig, SimulatorConfig
+    from studio.dryrun.run import main_hardware, main_run
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_dryrun import ARM
+
+    (tmp_path / "arm.urdf").write_text(ARM)
+    (tmp_path / "spec.yaml").write_text("""
+name: arm
+robot: {urdf: arm.urdf, base_height: 1.0}
+dt: 0.004
+actuator: {kp: 60.0, kd: 1.0, armature: 0.01, damping: 0.5, friction: 0.05}
+initial: {from: zero, start: ramp, ramp: 0.3, hold: 0.1, max_speed: 2.0}
+finish: {pose: initial, time: 0.3}
+safety: {max_tracking_error: 0.6}
+hardware: {driver: emulator, damping: 2.0}
+commands:
+  - {name: square, kind: wave, shape: {segments: [{square: 1.0, frequency: 1.0, rise: 0.1}]}, centre: 0.2, amplitude: 0.1}
+  - {name: too_far, kind: step, duration: 1.0, offset: 0.2, to: {j1: 0.2, j2: 1.4}, at: 0.3}
+""")
+    cfg = AppConfig(simulators={"mujoco": SimulatorConfig(python=str(MUJOCO_PY)), "isaac": SimulatorConfig()})
+    spec = str(tmp_path / "spec.yaml")
+    log = []
+    # the gate: no dry-run yet
+    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, log=log.append, report=False) == 2
+    assert any("no simulator dry-run" in m for m in log)
+    main_run(spec, str(tmp_path / "sim"), cfg, report=False, log=lambda *a: None)
+    sim = json.loads((tmp_path / "sim" / "result.json").read_text())
+    trip = {r["name"]: r["trips"] for r in sim["commands"]}
+    assert not trip["square"] and trip["too_far"][0]["kind"] in ("tracking", "target_step")  # would stop
+    log.clear()
+    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, after=str(tmp_path / "sim"), log=log.append,
+                         report=False) == 2
+    assert any("too_far" in m and "would stop" in m for m in log)
+    # forced: square runs on the robot, too_far is stopped by the monitor and damped
+    log.clear()
+    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, force=True, log=log.append, report=True) == 1
+    res = json.loads((tmp_path / "hw" / "result.json").read_text())
+    by = {r["name"]: r for r in res["commands"]}
+    assert res["on"] == "hardware" and by["square"]["abort"] is None and not by["square"]["trips"]
+    assert by["too_far"]["abort"] in ("tracking", "target_step")
+    tm = by["square"]["timing"]
+    assert abs(tm["period_mean_ms"] - 4.0) < 0.2 and np.max(tm["tracking_max"]) < 0.3
+    d = np.load(tmp_path / "hw" / "square.npz")
+    assert {"target", "dq_target", "tau_ff", "kp", "kd", "q", "dq", "tau", "wall", "phase"} <= set(d.files)
+    assert (tmp_path / "hw" / "report.html").exists()
+
+
+def test_gif_writer(tmp_path):
+    from PIL import Image
+
+    from studio.dryrun.render import angles, write_gif
+
+    img = np.full((5, 40, 60, 3), 200, np.uint8)
+    img[:, 10:20, 10:20] = [30, 30, 30]
+    labels = [(f"t = {k:.1f}", sequence.PHASES[p], "") for k, p in zip(range(5), [4, 4, 7, 7, 5])]
+    path = write_gif(tmp_path / "x.gif", img, labels, 25.0, "test")
+    with Image.open(path) as g:
+        assert g.n_frames == 5 and g.size == (60, 84) and g.info["duration"] == 40
+    # a robot's measured angles are moved into the simulator's frame
+    assert angles({"q": np.zeros((3, 2))}, [0.1, -0.1])[0].tolist() == [0.1, -0.1]
+    assert angles({"q": np.zeros((3, 2)), "q_sim": np.ones((3, 2))}, 0.5)[0].tolist() == [1.0, 1.0]

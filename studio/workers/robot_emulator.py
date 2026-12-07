@@ -1,5 +1,5 @@
 """A stand-in for the real robot: the dry-run's robot in MuJoCo, stepped in real time, behind the TCP protocol of
-studio/dryrun/hardware.py. To rehearse a hardware run (the driver, the pacing, the monitor, the operator's steps)
+dryrun/src/dryrun/backends. To rehearse a hardware run (the driver, the pacing, the monitor, the operator's steps)
 without the robot. Runs in the MuJoCo venv:
 
     python -I robot_emulator.py --config emulator.json --port 5555     (`studio hardware emulate SPEC` writes it)

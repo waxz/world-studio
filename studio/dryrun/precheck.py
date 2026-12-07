@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from studio.dryrun.actuator import DCMotorPD
-from studio.dryrun.commands import Command
+from dryrun.actuator import DCMotorPD
+from dryrun.commands import Command
 from studio.dryrun.model import RobotModel
 
 

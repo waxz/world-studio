@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun import sequence
+from dryrun import sequence
 
 BACKGROUND = (246, 246, 244)
 INK, MUTED = (32, 33, 36), (95, 99, 104)
@@ -76,7 +76,7 @@ def render_folder(spec_path: str, folder: str | Path, cfg=None, only: list[str] 
 
     from studio.config import load_config
     from studio.dryrun.run import DryRun
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     folder = Path(folder).expanduser()

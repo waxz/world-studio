@@ -26,6 +26,9 @@ by the simulators' workers and the real robot (hardware.py: TCP or Python driver
 in studio/workers/robot_emulator.py). `studio dryrun SPEC --on hardware` runs the spec on the robot after a passing
 dry-run; `--compare HWDIR` replays the robot's run in the simulator.
 
-The simulator runs in its worker (its own venv); this package needs numpy, pinocchio (with Coal), pydantic, PyYAML,
-and plotly for the report.
+The core (spec, waves, commands, sequence, safety, actuator, the recording and the robot drivers) is the standalone
+package `dryrun` in dryrun/ at the top of this repository: numpy, PyYAML and pydantic only, no studio import, so it
+runs on a robot's own computer (docs/dryrun_standalone.md). studio/__init__.py puts it on the path. This package adds
+the model checks (pinocchio with Coal), the analysis, the report (plotly) and the GIFs; the simulator runs in its
+worker (its own venv).
 """

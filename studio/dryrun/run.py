@@ -17,10 +17,13 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun import analyze, commands, hardware, precheck, sequence
-from studio.dryrun.actuator import frames
+from dryrun import commands, sequence
+from dryrun.backends import Paced, make_driver
+from dryrun.record import collection, timing
+from studio.dryrun import analyze, hardware, precheck
+from dryrun.actuator import frames
 from studio.dryrun.model import RobotModel
-from studio.dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joint
+from dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joint
 
 SIM_NAME = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}
 SERIOUS = {"nan", "contact", "joint_limit", "command_limit", "torque"}  # findings that keep a command off the robot
@@ -207,7 +210,7 @@ class DryRun:
             for e in o.sim.get("events", []):
                 if e.get("text"):
                     self.log(f"[6 simulate] {o.cmd.name}: {e['text']}")
-            o.sim["timing"] = hardware.timing(o.sim, s.dt)
+            o.sim["timing"] = timing(o.sim, s.dt)
             o.checks = analyze.check(o.cmd, o.sim, self.model, self.act, s.checks, env, self.enc_offset,
                                      self.speed_limit, s.gravity)
             v = o.checks["verdict"]
@@ -257,21 +260,10 @@ class DryRun:
         return out / "result.json"
 
 
-def collection(arrays: dict) -> dict:
-    """The command alone (NAME.npz): the ticks of the record phase, time from 0 at its first, sample k the state
-    before command k. The way there and back (approach, hold, settle, stop, finish, release) stays in NAME.log.npz."""
-    if "phase" not in arrays:
-        return arrays
-    rec = np.asarray(arrays["phase"]) == sequence.PHASES.index("record")
-    n = len(rec)
-    return {k: (v[rec] if k not in ("joints", "start") and isinstance(v, np.ndarray) and v.ndim and len(v) == n else v)
-            for k, v in arrays.items()}
-
-
 def main_run(spec_path: str, out: str | None, cfg=None, with_controls: bool = False, only: list[str] | None = None,
              report: bool = True, log=print, cdn: bool = False, simulator: str | None = None, gif: bool = False) -> int:
     from studio.config import load_config
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     spec = load(spec_path)
@@ -408,7 +400,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
                   gif: bool = False) -> int:
     """The spec's commands on the real robot (spec `hardware`), each as in the dry-run: approach, hold, settle, the
     operator's go, the command, the finish; the safety monitor stops the run (damping) at its first trip."""
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
 
     spec = load(spec_path)
     hw = spec.hardware
@@ -452,7 +444,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
     backend = None
     term = _term_as_interrupt()
     try:
-        backend = hardware.HardwareBackend(hardware.make_driver(hw, Path(spec.folder)), names, spec.dt, hw.joint_map,
+        backend = Paced(make_driver(hw, Path(spec.folder)), names, spec.dt, hw.joint_map,
                                            hw.sign, hw.offset, hw.send_gains, hw.rate, log)
         log(f"[hardware] connected: {len(backend.robot_info.get('joints') or names)} joints"
             + (f" at {backend.robot_info['rate']:g} Hz" if backend.robot_info.get("rate") else ""))
@@ -474,7 +466,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
                 break
         for o, res in zip(dr.outcomes, results):
             o.sim = hardware.as_sim(res, dr.act)
-            o.sim["timing"] = hardware.timing(res, spec.dt)
+            o.sim["timing"] = timing(res, spec.dt)
             o.planned = o.cmd
             o.cmd = commands.executed(o.cmd, res, spec.dt)
             if len(o.cmd.t) != len(o.planned.t):
@@ -513,7 +505,7 @@ def main_compare(spec_path: str, hw_folder: str, out: str | None, cfg=None, simu
     """The robot's run replayed in the simulator: the commands the robot got (every tick, as recorded), from the angles
     it started at, at rest. Per joint, how far the simulated angle is from the measured one."""
     from studio.config import load_config
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
     from studio.worker_client import WorkerClient
 
     spec = load(spec_path)

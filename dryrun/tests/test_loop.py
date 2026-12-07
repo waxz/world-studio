@@ -1,20 +1,12 @@
-"""The run loop shared by the simulators and the real robot (studio/dryrun/sequence.py), its safety monitor, the
-command modes and shapes, the hardware adapter's calibration, and a whole hardware run on the emulator (MuJoCo in
-real time behind the TCP protocol), stopped by the monitor when a command goes wrong."""
-
-import sys
-from pathlib import Path
+"""The run loop shared by the simulators and the real robot (sequence.py), its safety monitor, the stop after a
+command, the recording, the command modes and shapes, and the hardware adapter's calibration. numpy only: no
+simulator, no robot (robot_studio's tests run it on the emulator)."""
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent))
-from _env import MUJOCO_PY  # noqa: E402
-
-from studio.dryrun import sequence, waves  # noqa: E402
-from studio.dryrun.safety import Monitor  # noqa: E402
-
-needs_mujoco = pytest.mark.skipif(not MUJOCO_PY.exists(), reason=f"no MuJoCo venv at {MUJOCO_PY}")
+from dryrun import sequence, waves
+from dryrun.safety import Monitor
 
 
 # ---- shapes ------------------------------------------------------------------------------------------------------
@@ -135,7 +127,7 @@ def test_stop_and_release_after_the_command():
 
 
 def test_collection_is_the_command_alone():
-    from studio.dryrun.run import collection
+    from dryrun.record import collection
 
     ph = np.array([0, 0, 1, 4, 4, 4, 7, 5])
     arrays = {"phase": ph, "time": np.arange(8) - 3.0, "q": np.arange(16.0).reshape(8, 2), "joints": np.array(["a", "b"]),
@@ -190,8 +182,8 @@ def test_confirm_waits_for_the_operator():
 
 # ---- command modes -------------------------------------------------------------------------------------------------
 def test_modes():
-    from studio.dryrun import commands
-    from studio.dryrun.spec import CommandSpec, DryRunSpec
+    from dryrun import commands
+    from dryrun.spec import CommandSpec, DryRunSpec
 
     spec = DryRunSpec(name="t", robot={"urdf": "x.urdf"}, joints=["a", "b"], dt=0.01,
                       initial={"from": {"a": 0.1, "b": 0.2}, "start": "placed", "hold": 0.1}, commands=[])
@@ -242,7 +234,7 @@ class FakeRobot:
 
 
 def test_hardware_calibration():
-    from studio.dryrun.hardware import DriverError, HardwareBackend
+    from dryrun.backends import DriverError, HardwareBackend
 
     with pytest.raises(DriverError, match="not in the spec"):
         HardwareBackend(FakeRobot(), ["a", "b"], 0.01, {"a": "ra", "b": "rb"})
@@ -256,72 +248,3 @@ def test_hardware_calibration():
              "kp": np.array([1.0, 2.0, 3.0]), "kd": 0.5})
     q, dq, kp, kd, tau = r.cmds[-1]
     assert q == pytest.approx(r.q) and kp == pytest.approx([3.0, 2.0, 1.0]) and tau == pytest.approx([0.0, -1.0, 1.0])
-
-
-# ---- a hardware run on the emulator --------------------------------------------------------------------------------
-@needs_mujoco
-def test_hardware_run_on_the_emulator(tmp_path):
-    import json
-
-    from studio.config import AppConfig, SimulatorConfig
-    from studio.dryrun.run import main_hardware, main_run
-
-    sys.path.insert(0, str(Path(__file__).parent))
-    from test_dryrun import ARM
-
-    (tmp_path / "arm.urdf").write_text(ARM)
-    (tmp_path / "spec.yaml").write_text("""
-name: arm
-robot: {urdf: arm.urdf, base_height: 1.0}
-dt: 0.004
-actuator: {kp: 60.0, kd: 1.0, armature: 0.01, damping: 0.5, friction: 0.05}
-initial: {from: zero, start: ramp, ramp: 0.3, hold: 0.1, max_speed: 2.0}
-finish: {pose: initial, time: 0.3}
-safety: {max_tracking_error: 0.6}
-hardware: {driver: emulator, damping: 2.0}
-commands:
-  - {name: square, kind: wave, shape: {segments: [{square: 1.0, frequency: 1.0, rise: 0.1}]}, centre: 0.2, amplitude: 0.1}
-  - {name: too_far, kind: step, duration: 1.0, offset: 0.2, to: {j1: 0.2, j2: 1.4}, at: 0.3}
-""")
-    cfg = AppConfig(simulators={"mujoco": SimulatorConfig(python=str(MUJOCO_PY)), "isaac": SimulatorConfig()})
-    spec = str(tmp_path / "spec.yaml")
-    log = []
-    # the gate: no dry-run yet
-    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, log=log.append, report=False) == 2
-    assert any("no simulator dry-run" in m for m in log)
-    main_run(spec, str(tmp_path / "sim"), cfg, report=False, log=lambda *a: None)
-    sim = json.loads((tmp_path / "sim" / "result.json").read_text())
-    trip = {r["name"]: r["trips"] for r in sim["commands"]}
-    assert not trip["square"] and trip["too_far"][0]["kind"] in ("tracking", "target_step")  # would stop
-    log.clear()
-    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, after=str(tmp_path / "sim"), log=log.append,
-                         report=False) == 2
-    assert any("too_far" in m and "would stop" in m for m in log)
-    # forced: square runs on the robot, too_far is stopped by the monitor and damped
-    log.clear()
-    assert main_hardware(spec, str(tmp_path / "hw"), cfg, yes=True, force=True, log=log.append, report=True) == 1
-    res = json.loads((tmp_path / "hw" / "result.json").read_text())
-    by = {r["name"]: r for r in res["commands"]}
-    assert res["on"] == "hardware" and by["square"]["abort"] is None and not by["square"]["trips"]
-    assert by["too_far"]["abort"] in ("tracking", "target_step")
-    tm = by["square"]["timing"]
-    assert abs(tm["period_mean_ms"] - 4.0) < 0.2 and np.max(tm["tracking_max"]) < 0.3
-    d = np.load(tmp_path / "hw" / "square.npz")
-    assert {"target", "dq_target", "tau_ff", "kp", "kd", "q", "dq", "tau", "wall", "phase"} <= set(d.files)
-    assert (tmp_path / "hw" / "report.html").exists()
-
-
-def test_gif_writer(tmp_path):
-    from PIL import Image
-
-    from studio.dryrun.render import angles, write_gif
-
-    img = np.full((5, 40, 60, 3), 200, np.uint8)
-    img[:, 10:20, 10:20] = [30, 30, 30]
-    labels = [(f"t = {k:.1f}", sequence.PHASES[p], "") for k, p in zip(range(5), [4, 4, 7, 7, 5])]
-    path = write_gif(tmp_path / "x.gif", img, labels, 25.0, "test")
-    with Image.open(path) as g:
-        assert g.n_frames == 5 and g.size == (60, 84) and g.info["duration"] == 40
-    # a robot's measured angles are moved into the simulator's frame
-    assert angles({"q": np.zeros((3, 2))}, [0.1, -0.1])[0].tolist() == [0.1, -0.1]
-    assert angles({"q": np.zeros((3, 2)), "q_sim": np.ones((3, 2))}, 0.5)[0].tolist() == [1.0, 1.0]

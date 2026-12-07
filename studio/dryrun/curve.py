@@ -1,7 +1,7 @@
 """`studio curve`: make and look at joint commands before a dry-run.
 
     studio curve fit FILE --key real_des_dof_pos -o pace_real.yaml --html fit.html
-        A recording's targets as one `wave` command (studio/dryrun/waves.py): per joint centre, amplitude and sign,
+        A recording's targets as one `wave` command (dryrun/src/dryrun/waves.py): per joint centre, amplitude and sign,
         and one shared shape: a ramp to the first crest, a frequency sweep (piecewise linear, fitted to the phase at
         every crest and zero crossing) and a sine where the frequency stays constant. Prints how far the generated
         targets are from the recorded ones.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun import waves
+from dryrun import waves
 
 ROUND_T, ROUND_F = 4, 5  # decimals of the times (s) and frequencies (Hz) written out
 
@@ -283,7 +283,7 @@ def preview_figures(dr, refs: dict | None) -> list:
 
 # ---- CLI -------------------------------------------------------------------------------------------------------------
 def main_fit(args) -> int:
-    from studio.dryrun.commands import _load_targets
+    from dryrun.commands import _load_targets
 
     path = Path(args.file).expanduser()
     names = None
@@ -327,9 +327,9 @@ def main_fit(args) -> int:
 
 
 def main_preview(args) -> int:
-    from studio.dryrun.commands import _load_targets
+    from dryrun.commands import _load_targets
     from studio.dryrun.run import DryRun
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
 
     spec = load(args.spec)
     dr = DryRun(spec, log=print)

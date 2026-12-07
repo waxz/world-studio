@@ -251,7 +251,7 @@ def _dryrun(args) -> int:
 
 def _hardware_emulate(args) -> int:
     from studio.dryrun.run import DryRun, emulator_config, start_emulator
-    from studio.dryrun.spec import load
+    from dryrun.spec import load
 
     cfg, _ = load_config(args.config)
     spec = load(args.spec)
@@ -272,15 +272,15 @@ def _hardware_check(args) -> int:
 
     import numpy as np
 
-    from studio.dryrun import hardware
-    from studio.dryrun.spec import load
+    from dryrun.backends import Paced, make_driver
+    from dryrun.spec import load
 
     spec = load(args.spec)
     hw = spec.hardware
     if hw is None or hw.driver == "emulator":
         print("the spec's hardware: a tcp or python driver (an emulator: start it with `studio hardware emulate`)")
         return 2
-    b = hardware.HardwareBackend(hardware.make_driver(hw, Path(spec.folder)), spec.joints, spec.dt, hw.joint_map,
+    b = Paced(make_driver(hw, Path(spec.folder)), spec.joints, spec.dt, hw.joint_map,
                                  hw.sign, hw.offset, hw.send_gains, hw.rate)
     try:
         print(f"connected: {b.robot_info}")
@@ -375,7 +375,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="all: the whole run (to the pose, the command, the stop); record: the command alone")
     y.set_defaults(func=_dryrun)
 
-    hw = sub.add_parser("hardware", help="the real robot for the dry-run (studio/dryrun/hardware.py)")
+    hw = sub.add_parser("hardware", help="the real robot for the dry-run (dryrun/src/dryrun/backends)")
     hs = hw.add_subparsers(dest="hardware_command", required=True)
     e = hs.add_parser("emulate", help="the spec's robot in MuJoCo in real time, behind the TCP protocol (to rehearse)")
     e.add_argument("spec")

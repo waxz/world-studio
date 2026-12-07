@@ -25,8 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
-from studio.dryrun import sequence, waves
-from studio.dryrun.spec import CommandSpec, DryRunSpec, InitialSpec, PoseFile, per_joint
+from dryrun import sequence, waves
+from dryrun.spec import CommandSpec, DryRunSpec, InitialSpec, PoseFile, per_joint
 
 # PACE's data_collection.py (ANYmal, 12 joints in PACE's order): (sin(phase) + bias) * direction * scale
 PACE_SCRIPT = dict(f0=0.1, f1=10.0, duration=20.0, bias=[0.0, 0.4, 0.8] * 4, scale=[0.25, 0.5, -2.0] * 4,

@@ -26,7 +26,7 @@ finish: {pose: initial, time: 2.0, hold: 0.5}   # after each command, back to it
 safety:                                 # stops the robot at the first trip (in the simulator: would stop)
   max_tracking_error: 0.8               # the real run lagged up to 0.53 rad
   max_target_step: 0.25
-hardware:                               # the robot's side: a bridge speaking studio/dryrun/hardware.py's protocol
+hardware:                               # the robot's side: a bridge speaking dryrun/src/dryrun/backends's protocol
   driver: tcp                           # or python (module: hardware/driver_template.py, cls) or emulator
   host: 192.168.0.10                    # placeholder: your robot's bridge
   port: 5555

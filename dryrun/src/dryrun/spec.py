@@ -65,7 +65,7 @@ class ActuatorSpec(_Strict):
     Coulomb friction, which the simulator applies.
 
       pd_dc_motor  explicit (Isaac Lab's DCMotor; with encoder bias and torque delay, PACE's PaceDCMotor): the PD
-                   torque is computed every step (studio/dryrun/actuator.py), clipped by the DC motor's torque-speed
+                   torque is computed every step (actuator.py), clipped by the DC motor's torque-speed
                    line and the effort limit, delayed, and applied as a joint torque. Without `saturation`, a flat
                    effort limit (IdealPDActuator)
       implicit     Isaac Lab's ImplicitActuator: the simulator's own joint drive does the PD inside its solver (PhysX
@@ -174,7 +174,7 @@ class InitialSpec(_Strict):
 class CommandSpec(BaseModel):
     """One command. kind and its fields:
       wave       shape, centre, amplitude, sign               target = centre + sign amplitude w(t): one normalized
-                                                              shape w for every joint (studio/dryrun/waves.py), e.g.
+                                                              shape w for every joint (waves.py), e.g.
                                                               PACE's real ANYmal command (`studio curve fit` makes one
                                                               from a recording)
       chirp      f0, f1, duration, offset, amplitude          target = offset + amplitude sin(2 pi (f0 t + k t^2))
@@ -254,7 +254,7 @@ class SafetySpec(_Strict):
 
 
 class HardwareSpec(_Strict):
-    """The real robot (studio/dryrun/hardware.py). driver:
+    """The real robot (backends/). driver:
       tcp       a bridge on the robot speaking JSON lines over TCP (host, port; the protocol is in hardware.py)
       python    a Python class of yours around the robot's SDK (module: file.py, cls: its name, args: its settings)
       emulator  a simulated robot behind the TCP protocol, in real time (studio hardware emulate): to rehearse

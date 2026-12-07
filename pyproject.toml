@@ -30,4 +30,4 @@ include = ["studio*"]
 "studio" = ["web/*", "ik_solvers/*.py", "controllers/*.py", "workers/*.c"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "dryrun/tests"]

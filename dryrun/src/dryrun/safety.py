@@ -1,4 +1,4 @@
-"""The safety monitor every tick of a run goes through (studio/dryrun/sequence.py), on the real robot and in the
+"""The safety monitor every tick of a run goes through (sequence.py), on the real robot and in the
 simulator alike. numpy only: the simulator's worker runs it too.
 
 It looks at the state measured before a tick and the command about to be sent, all in the controller's frame (the

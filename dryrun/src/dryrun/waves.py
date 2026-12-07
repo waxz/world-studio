@@ -22,7 +22,7 @@ Oscillating segments (sine, chirp, sweep) take `amplitude` (1) and `centre` (0),
 the current value, in the direction the curve was moving. So a ramp to 1 followed by a sine starts the sine at its
 crest, with no jump. A number sets the phase in radians.
 
-numpy only; shared by the dry-run (studio/dryrun/commands.py) and `studio curve` (studio/dryrun/curve.py).
+numpy only; shared by the dry-run (commands.py) and `studio curve`.
 """
 
 from __future__ import annotations

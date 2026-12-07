@@ -1,5 +1,5 @@
 """A driver for `hardware: {driver: python, module: hardware/driver_template.py, cls: MyRobot, args: {...}}`: the
-five methods studio/dryrun/hardware.py calls, around your robot's SDK. Arrays are in the robot's joint order (the
+five methods the run loop calls through Paced (dryrun/src/dryrun/backends/base.py), around your robot's SDK. Arrays are in the robot's joint order (the
 `joints` connect() returns), in rad, rad/s and N m. The dry-run's loop calls read() then command() once per tick and
 keeps the rate itself; keep both short (no sleeping).
 

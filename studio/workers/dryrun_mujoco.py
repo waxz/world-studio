@@ -1,15 +1,15 @@
 """Step 6 in MuJoCo: run one command on the robot alone, hung by a fixed base, and record what a real test would.
 Runs inside the MuJoCo worker (mujoco and numpy only); the studio sends the arrays (studio/dryrun/run.py).
 
-    {"op": "dryrun", "model": {...}, "actuator": {...}, "plan": {...}}    (the plan: studio/dryrun/sequence.py)
+    {"op": "dryrun", "model": {...}, "actuator": {...}, "plan": {...}}    (the plan: dryrun/src/dryrun/sequence.py)
 
 model: urdf (prepared: absolute paths), joints (names, the order of every array), dt, gravity, base_height, ground,
        integrator, armature / damping / friction (per joint; MuJoCo's dof_armature, dof_damping, dof_frictionloss)
 actuator: kind, kp, kd, effort_limit, saturation, velocity_limit, delay_steps, encoder_bias, bias_convention
-          pd_dc_motor: studio/dryrun/actuator.py, the torque goes into qfrc_applied; implicit: a position actuator
+          pd_dc_motor: dryrun/src/dryrun/actuator.py, the torque goes into qfrc_applied; implicit: a position actuator
           per joint (kp, kv = kd, force range +-effort), its force recorded as tau
 
-The run loop (studio/dryrun/sequence.py) drives MujocoBackend: the way to the pose, the hold, the command, the
+The run loop (dryrun/src/dryrun/sequence.py) drives MujocoBackend: the way to the pose, the hold, the command, the
 finish, the safety monitor; it records the command sent each step (target, dq_target, tau_ff, kp, kd, phase).
 Recording follows PACE's data_collection.py: sample k is the state before step k, when target k is sent. Arrays:
 q (the angle the encoder records), q_sim (the simulated angle, for limits and collisions), dq, tau_pd, tau_clip, tau
@@ -30,7 +30,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from studio.dryrun.actuator import DCMotorPD, frames
+from dryrun.actuator import DCMotorPD, frames
 
 _CACHE: dict[str, tuple] = {}
 FRICTION = int(mujoco.mjtConstraint.mjCNSTR_FRICTION_DOF)
@@ -120,7 +120,7 @@ def compile_model(cfg: dict):
 
 
 class MujocoBackend:
-    """The robot hung in MuJoCo, one tick a step, for the run loop (studio/dryrun/sequence.py); also the robot behind
+    """The robot hung in MuJoCo, one tick a step, for the run loop (dryrun/src/dryrun/sequence.py); also the robot behind
     the hardware emulator (studio/workers/robot_emulator.py)."""
 
     def __init__(self, model: dict, act: dict, start: np.ndarray):
@@ -222,9 +222,9 @@ class MujocoBackend:
 
 
 def run(msg: dict) -> dict:
-    """{"op": "dryrun", "model", "actuator", "plan"} (studio/dryrun/sequence.py): the loop's recording and the
+    """{"op": "dryrun", "model", "actuator", "plan"} (dryrun/src/dryrun/sequence.py): the loop's recording and the
     simulator's own arrays."""
-    from studio.dryrun import sequence
+    from dryrun import sequence
 
     plan = msg["plan"]
     b = MujocoBackend(msg["model"], msg["actuator"], plan["start"])

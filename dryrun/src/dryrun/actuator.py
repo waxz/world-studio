@@ -1,5 +1,5 @@
 """Step 4, the actuator: a PD controller on the encoder's angle, a DC motor's torque-speed limit and a torque delay.
-numpy only: the simulator's worker runs it in its own venv, and the studio uses it to explain a run.
+numpy only: the simulators run it, and the analysis uses it to explain a run.
 
 This is PACE's PaceDCMotor (Isaac Lab's DCMotor with an encoder bias and a delay on the torque), the "pd_dc_motor"
 actuator; tests/test_dryrun.py checks it against Isaac Lab's own class when Isaac Lab is installed:

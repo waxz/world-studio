@@ -1,6 +1,6 @@
-"""The run loop: one command on a robot, simulated or real, the same way. numpy only: the simulator's worker runs it
-(studio/workers/dryrun_mujoco.py, dryrun_isaac.py), and the studio runs it against the real robot
-(studio/dryrun/hardware.py).
+"""The run loop: one command on a robot, simulated or real, the same way. numpy only: a simulator runs it (in
+robot_studio, its worker: studio/workers/dryrun_mujoco.py, dryrun_isaac.py), and so does a real robot through a driver
+(backends/).
 
 Phases, one tick (dt) each step:
 
@@ -12,7 +12,7 @@ Phases, one tick (dt) each step:
   ready     on the robot, with confirm: holding until the operator says go
   record    the command: q*, dq*, tau_ff, kp, kd per step
   finish    a move to the finish pose and a hold there (none: no finish)
-  aborted   the safety monitor stopped the run (studio/dryrun/safety.py): the damping command was sent
+  aborted   the safety monitor stopped the run (safety.py): the damping command was sent
   stop      right after the command: each joint's speed falls to 0 along a min-jerk curve (no jump in speed), the
             feed-forward torque fades out and the gains go back to the actuator's; then a hold there (stop_path)
   release   at the very end: kp falls to 0, kd kept at least at the damping; the joints are let go gently
@@ -27,7 +27,7 @@ command for it chosen, the monitor checks both, the recorder keeps them, the bac
     apply({"q", "dq", "tau", "kp", "kd"}) -> extras of this step ({"stop": True} ends the run, e.g. a blow-up)
     damp(kd)                                 kp = 0, kd: what the robot does when the monitor stops it
 
-The plan (built by studio/dryrun/commands.py: plan()):
+The plan (built by commands.py: plan()):
 
     {"dt", "joints", "start" (recorded frame: where a simulator puts the robot), "pose" (the pose's target: the
      controller's frame, for settle), "kp", "kd" (the gains outside the command),
@@ -46,8 +46,8 @@ import time
 
 import numpy as np
 
-from studio.dryrun.safety import Monitor
-from studio.dryrun.waves import profile as _profile
+from dryrun.safety import Monitor
+from dryrun.waves import profile as _profile
 
 PHASES = ["approach", "hold", "settle", "ready", "record", "finish", "aborted", "stop", "release"]
 CHANNELS = ("q", "dq", "tau", "kp", "kd")  # a low-level joint command
