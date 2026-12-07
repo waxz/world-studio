@@ -314,10 +314,12 @@ def executed(cmd: Command, out: dict, dt: float) -> Command:
 # ---- positive controls -------------------------------------------------------------------------------------------
 def controls(names: list[str], lower: np.ndarray, upper: np.ndarray, placeholder: np.ndarray, effort: np.ndarray,
              inertia: np.ndarray, damping: np.ndarray, centre: np.ndarray, kp, speed_limit: np.ndarray | None = None,
-             duration: float = 4.0) -> list[CommandSpec]:
+             duration: float = 4.0, collision: tuple | None = None) -> list[CommandSpec]:
     """Commands that break one check each, from the model's own numbers, around a centre pose that passes them all.
     Each says what the checks must find (`expect`); extra findings are allowed (a stalled joint at its stop also
-    commands beyond the limit). inertia: the joint's own inertia + armature (kg m^2), damping: N m s/rad."""
+    commands beyond the limit). inertia: the joint's own inertia + armature (kg m^2), damping: N m s/rad.
+    collision: (pose, moved joint indices, body, body) where two of the robot's own bodies overlap
+    (analysis/model.py RobotModel.collision_pose): a command held there must trip the collision guard."""
     out = []
 
     def cmd(name, kind, expect, note, **kw):
@@ -361,6 +363,11 @@ def controls(names: list[str], lower: np.ndarray, upper: np.ndarray, placeholder
         out.append(CommandSpec(name=f"control_torque_brief_{names[i]}", kind="sine", expect=["torque"],
                                note="the same for 0.25 s: a short burst at the torque limit", duration=0.25,
                                frequency=f, offset=centre.tolist(), amplitude=amp.tolist()))
+    if collision is not None:
+        pose, moved, a, b = collision
+        cmd("control_collision", "hold", ["collision"],
+            f"{', '.join(f'{names[i]} {pose[i]:+.2f}' for i in moved)} rad: {a} and {b} overlap; the collision guard "
+            f"must stop it", offset=np.asarray(pose, float).tolist())
     if speed_limit is not None:  # faster than allowed, where the motor still can
         a = 0.3
         w = 1.25 * speed_limit / a

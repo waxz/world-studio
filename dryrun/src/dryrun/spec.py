@@ -244,7 +244,11 @@ class SafetySpec(_Strict):
       max_speed          rad/s (none: the actuator's velocity limit x 1.2)
       max_torque         N m, the measured or applied torque (none: the effort limit x 1.2)
       max_target_step    rad between two ticks' targets (a jump in the command)
-      watchdog           s without a new state from the robot"""
+      watchdog           s without a new state from the robot
+      collision_margin   m: two of the robot's own collision shapes (the URDF's, Pinocchio + Coal) closer than this,
+                         at the measured angles or the targets; a pair already closer in the start pose gets half its
+                         start distance. On the robot every tick (needs Pinocchio there); after a simulated run the
+                         analysis applies it to every tick. none: off"""
     enforce: Literal["hardware", "always", "never"] = "hardware"
     position_margin: float = 0.02
     max_tracking_error: PerJoint | None = 0.8  # PACE's real ANYmal chirp lagged up to 0.53 rad
@@ -252,6 +256,7 @@ class SafetySpec(_Strict):
     max_torque: PerJoint | None = None
     max_target_step: PerJoint | None = 0.25
     watchdog: float = 0.05
+    collision_margin: float | None = 0.003  # ANYmal: the PACE commands pass 6.5..8.8 mm close; contact is below 0
 
 
 class HardwareSpec(_Strict):

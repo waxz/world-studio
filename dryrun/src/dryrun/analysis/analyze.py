@@ -28,7 +28,7 @@ import numpy as np
 from dryrun import commands
 from dryrun.actuator import frames
 from dryrun.analysis import checks, precheck
-from dryrun.analysis.model import RobotModel
+from dryrun.analysis.model import Guard, RobotModel
 from dryrun.record import collection, spec_dump
 from dryrun.spec import CommandSpec, DryRunSpec, actuator_arrays, per_joint
 
@@ -86,6 +86,13 @@ class Analysis:
         self.q0 = commands.initial_pose(s, names, self.model.lower, self.model.upper)
         self.start_overlaps = self.model.allow_start_overlaps(self.q0 + self.shift)
         self.summary = self.model.summary(self.q0 + self.shift)
+        self.guard = None
+        if s.safety.collision_margin is not None and self.model.geom is not None:
+            self.guard = Guard(self.model, self.model.near_pairs(), s.safety.collision_margin, start=self.q0 + self.shift)
+            close = int(np.sum(self.guard.margins[self.guard.active] < self.guard.margin))
+            self.log(f"[1 model] collision guard: {len(self.guard.active)} of {self.summary['collision_pairs']} pairs "
+                     f"can come close, margin {self.guard.margin * 1e3:g} mm"
+                     + (f" ({close} pairs closer at the start: half their distance)" if close else ""))
         self.log(f"[1 model] {Path(s.robot.urdf).name}: {self.summary['mass']:.2f} kg, {len(names)} joints, "
                  f"{self.summary['collision_shapes']} collision shapes, {self.summary['collision_pairs']} pairs checked")
         for w in self.summary["warnings"]:
@@ -108,7 +115,8 @@ class Analysis:
             self.specs += commands.controls(
                 names, self.model.lower, self.model.upper, np.array([j.placeholder for j in self.model.joints]),
                 self.act["effort_limit"], inertia + self.act["armature"], self.act["damping"], centre,
-                self.act["kp"], speed_limit=per_joint(s.checks.max_speed, names) if s.checks.max_speed is not None else None)
+                self.act["kp"], speed_limit=per_joint(s.checks.max_speed, names) if s.checks.max_speed is not None else None,
+                collision=self._collision(centre))
         self.cmds = [commands.build(c, s, names, self.frames) for c in self.specs]
         for c in self.cmds:
             if c.spec.get("initial"):
@@ -124,6 +132,17 @@ class Analysis:
                      {x.name for x in self.cmds}]
         self.enc_offset = self.shift = np.zeros(len(self.model.names))
         return fr
+
+    def _collision(self, centre: np.ndarray):
+        """The collision control's pose (model.collision_pose), with its bodies' names; None without one."""
+        if self.guard is None:
+            return None
+        found = self.model.collision_pose(centre)
+        if found is None:
+            self.log("[2 commands] no pose near the centre where the robot's own shapes overlap: no collision control")
+            return None
+        pose, moved, a, b = found
+        return pose, moved, self.model.body_of(a), self.model.body_of(b)
 
     def _centre(self) -> np.ndarray:
         """A pose that passes every check: the first command's mean target, else the start pose."""
@@ -156,7 +175,8 @@ class Analysis:
                 "max_speed": pj(sf.max_speed, self.act["velocity_limit"] * 1.2),
                 "max_torque": pj(sf.max_torque, self.act["effort_limit"] * 1.2),
                 "max_target_step": pj(sf.max_target_step, None), "watchdog": sf.watchdog if hardware else None,
-                "enforce": sf.enforce == "always" or (hardware and sf.enforce == "hardware")}
+                "enforce": sf.enforce == "always" or (hardware and sf.enforce == "hardware"),
+                "urdf_offset": np.broadcast_to(np.asarray(fr.enc_offset, float), (len(names),)).copy()}
 
     def set_reference(self, replay: tuple[commands.Command, dict] | None = None) -> dict:
         """The reference's envelope (checks.envelope): its recorded range, and from its replay in the simulator
@@ -195,7 +215,7 @@ class Analysis:
         if o.planned is not None and len(o.cmd.t) != len(o.planned.t):  # held longer (settle): the precheck on what ran
             o.pre = precheck.precheck(o.cmd, self.model, self.act, s.gravity, s.checks, self.speed_limit, self.enc_offset)
         o.checks = checks.check(o.cmd, o.sim, self.model, self.act, s.checks, self.env, self.enc_offset,
-                                self.speed_limit, s.gravity)
+                                self.speed_limit, s.gravity, getattr(self, "guard", None))
         o.checks["risks"] = checks.risks(o.cmd, o.sim, self.model, self.act, s.checks, o.checks["speed_limit"],
                                          self.enc_offset)
         return o.checks

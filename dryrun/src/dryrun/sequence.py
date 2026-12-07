@@ -215,12 +215,13 @@ def _schedule(plan: dict, ctx: dict, ready, log):
             yield "release", {"q": last, "dq": zero, "tau": zero, "kp": w * kp, "kd": kd + (1 - w) * (damping - kd)}
         ev.append({"event": "released", "step": ctx["k"]})
 
-def run(backend, plan: dict, ready=None, log=print, hardware: bool = False) -> dict:
+def run(backend, plan: dict, ready=None, log=print, hardware: bool = False, guard=None) -> dict:
     """Run the plan on the backend. ready(): True when the operator says go (hardware, confirm). hardware: a settle
-    timeout stops the run; the monitor enforces unless the plan's safety says otherwise."""
+    timeout stops the run; the monitor enforces unless the plan's safety says otherwise. guard: the collision guard
+    (analysis/model.py Guard) the monitor checks every tick."""
     dt = float(plan["dt"])
     names = plan["joints"]
-    mon = Monitor({**(plan.get("safety") or {})}, names, dt)
+    mon = Monitor({**(plan.get("safety") or {})}, names, dt, guard)
     damping = np.broadcast_to(np.asarray(plan.get("damping", 1.0), float), (len(names),))
     rec = Recorder()
     ctx = {"state": None, "events": [], "k": 0, "k0": None, "completed": False, "abort": None, "hardware": hardware}

@@ -205,6 +205,9 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
             return 2
         log(f"[hardware] the simulator's dry-run passed for {len(dr.cmds)} commands")
     safety = dr.safety(hardware=True, frames=fr)
+    guard = getattr(dr, "guard", None)  # built in prepare (the start pose's pairs): every tick on the robot
+    if guard is None and spec.safety.collision_margin is not None:
+        log("[hardware] no collision guard: the model has no collision shapes")
     total = sum(c.t[-1] - c.t[0] + spec.dt for c in dr.cmds)
     log(f"[hardware] {hw.driver}" + (f" {hw.host}:{hw.port}" if hw.driver == "tcp" else "") + f": {len(dr.cmds)} commands, "
         f"about {total:.0f} s plus the moves; safety: {'stops at the first trip' if safety['enforce'] else 'NOT ENFORCED'}"
@@ -236,7 +239,7 @@ def main_hardware(spec_path: str, out: str | None, cfg=None, only: list[str] | N
         for o, p in zip(dr.outcomes, plans):
             log(f"[hardware] {o.cmd.name}: {o.cmd.mode}, {o.cmd.t[-1] + spec.dt:.2f} s")
             res = sequence.run(backend, p, ready=operator, log=lambda m, n=o.cmd.name: log(f"[hardware] {n}: {m}"),
-                               hardware=True)
+                               hardware=True, guard=guard)
             results.append(res)
             if res["abort"]:
                 stopped = res["abort"]

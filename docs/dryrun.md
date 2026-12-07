@@ -570,6 +570,7 @@ encoder angles compare directly.
 | `torque` | the last measured (or, in the simulator, applied) torque above `max_torque` (default: the effort limit × 1.2) |
 | `target_step` | a target jumps more than `max_target_step` (0.25 rad) in one tick |
 | `watchdog` | no new state from the robot for `watchdog` s (0.05) |
+| `collision` | two of the robot's own collision shapes closer than `collision_margin` (3 mm) at the measured angles or at the target: the collision guard, below |
 
 `enforce`:
 
@@ -579,6 +580,28 @@ encoder angles compare directly.
 
 In the simulator the dry-run log and report list every trip as "the monitor would stop at …". A hardware run needs a
 dry-run with none.
+
+### The collision guard
+
+A simulator builds its own collision shapes from the URDF (MuJoCo a mesh's convex hull, Isaac a convex
+decomposition), and a real robot has no simulator. The guard uses the URDF's own shapes in Pinocchio + Coal, the
+same code on the robot and after a simulated run (`analysis/model.py`, `Guard`):
+
+- **The pairs.** Before a run, a sweep over the joint ranges (4 000 poses, cached in `~/.cache/dryrun/guard`) keeps
+  the pairs that ever come within 5 cm; the others cannot touch. ANYmal: 180 of 702 pairs.
+- **The margin.** `safety.collision_margin` (3 mm; `null`: off). A pair already closer than twice that in the start
+  pose (shapes built close) gets half its start distance.
+- **Every tick on the robot**, at the measured angle and at the target (the target leads, so it sees a collision
+  coming): about 16 us a check for ANYmal. A hit trips the monitor like a joint limit. A robot run needs Pinocchio
+  where it runs; without it the run is refused unless `collision_margin: null`.
+- **After a simulated run** the analysis applies the same guard to every tick (a `collision` finding, serious: the
+  gate refuses it), so the simulators' venvs need no Pinocchio. The simulator's own contacts (`contact`) are a second
+  opinion.
+- **`control_collision`**, a positive control with `controls: true`: the smallest swing near the centre pose where
+  two of the robot's own shapes overlap by 5 mm (ANYmal: the hind thighs together); the guard must find it.
+
+The default comes from ANYmal: the PACE commands (the real robot's among them) pass 6.5 to 8.8 mm close (base and
+thighs, at the angles and at the targets); a 1 cm margin stopped them all. Commands that collide go below 0.
 
 ## On the real robot
 

@@ -1,6 +1,6 @@
 # The studio link and the collision guard
 
-Status: step A done (the view); B and C are designed, not built. It follows step 3 of [dryrun_standalone.md](dryrun_standalone.md) and comes before
+Status: steps A (the view) and B (the guard) done; C is designed, not built. It follows step 3 of [dryrun_standalone.md](dryrun_standalone.md) and comes before
 step 4 (motorlab).
 
 ## The idea
@@ -90,9 +90,14 @@ A. **The view.** Done: `dryrun/view.py`, a watcher the run loop calls every tick
    MuJoCo worker holding ANYmal as an external robot: every pose the studio showed was one of the run's (1.5e-6 rad),
    it ended on the run's last pose, `--live 4` took 5.5 s for 21 s of motion, and the run's 22 arrays are
    bit-identical with and without the view. Not yet tried on a real robot or with the web app open.
-B. **The guard.** `analysis/model.py`: the pair pruning (a sweep, cached by the URDF's hash) and a `Guard` (yes/no
-   per tick); the monitor trips on it; `safety.collision_margin`. A new positive control, `control_collision` (a
-   command that drives two legs together), must trip it, in MuJoCo and on the emulator.
+B. **The guard.** Done: `RobotModel.near_pairs` (the sweep, cached) and `Guard` in `analysis/model.py`; the
+   monitor's `collision` trip on the robot (dryrun's Session and `studio dryrun --on hardware`; refused without
+   Pinocchio unless `safety.collision_margin: null`); the analysis applies it after a simulated run (a serious
+   `collision` finding); `control_collision`. Measured on ANYmal: 180 of 702 pairs, 16 us a check, the same answer as
+   Coal's exact distances on 2 000 poses. The margin is 3 mm, not the 1 cm planned: ANYmal's PACE commands pass
+   6.5 to 8.8 mm close, and 1 cm stopped every one of them. A pair built closer than twice the margin at the start gets
+   half its start distance. The PACE spec: 11/11 expectations met, the two real commands pass the guard, and
+   `self_collision` and `control_collision` are found. Checked on the emulator with a test arm folded into its base.
 C. **The second opinion.** The report's contact section: Coal against the simulator's contacts, per pair;
    `checks.sim_self_collision`. Checked on a robot with mesh collisions (UR5e) as well as ANYmal.
 

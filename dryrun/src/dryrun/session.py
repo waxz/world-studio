@@ -33,7 +33,7 @@ from dryrun.robot import Robot
 from dryrun.spec import DryRunSpec, actuator_arrays, per_joint
 
 SIM_NAME = {"mujoco": "MuJoCo", "isaac": "Isaac Sim"}
-SERIOUS = {"nan", "contact", "joint_limit", "command_limit", "torque"}  # findings that keep a command off the robot
+SERIOUS = {"nan", "contact", "collision", "joint_limit", "command_limit", "torque"}  # findings that keep a command off the robot
 
 
 def command_hash(cmd: commands.Command, spec: DryRunSpec) -> str:
@@ -200,6 +200,25 @@ class Session:
         a.prepare(with_controls=True)
         return a.specs[len(self.spec.commands):]
 
+    def collision_guard(self):
+        """The robot's collision guard (analysis/model.py Guard: Pinocchio + Coal), or None when
+        safety.collision_margin is null. Raises ImportError without Pinocchio."""
+        s = self.spec
+        if s.safety.collision_margin is None:
+            return None
+        from dryrun.analysis.model import Guard, RobotModel
+
+        model = RobotModel.load(s.path(s.robot.urdf), self.names, [s.path(p) for p in s.robot.packages],
+                                s.checks.placeholder_limit, s.checks.shapes)
+        if model.geom is None:
+            self.log("[hardware] no collision shapes for the guard: " + "; ".join(model.warnings))
+            return None
+        start = np.asarray(self.q0, float) + np.asarray(self.shift, float)
+        model.allow_start_overlaps(start)
+        g = Guard(model, model.near_pairs(), s.safety.collision_margin, start=start)
+        self.log(f"[hardware] collision guard: {len(g.active)} pairs, margin {g.margin * 1e3:g} mm, every tick")
+        return g
+
     def safety(self, hardware: bool = False) -> dict:
         """The monitor's settings (safety.py), in the controller's frame."""
         sf, names, r = self.spec.safety, self.names, self.robot
@@ -211,7 +230,8 @@ class Session:
                 "max_speed": pj(sf.max_speed, self.act["velocity_limit"] * 1.2),
                 "max_torque": pj(sf.max_torque, self.act["effort_limit"] * 1.2),
                 "max_target_step": pj(sf.max_target_step, None), "watchdog": sf.watchdog if hardware else None,
-                "enforce": sf.enforce == "always" or (hardware and sf.enforce == "hardware")}
+                "enforce": sf.enforce == "always" or (hardware and sf.enforce == "hardware"),
+                "urdf_offset": np.broadcast_to(np.asarray(self.enc_offset, float), (len(names),)).copy()}
 
     def model_message(self, filter_pairs: list | None = None) -> dict:
         """The robot as a simulator backend builds it (backends/mujoco.py, backends/isaac.py)."""
@@ -321,6 +341,12 @@ class Session:
                 return 2
             self.log(f"[hardware] the simulator run passed for {len(self.cmds)} commands")
         safety = self.safety(hardware=True)
+        try:
+            guard = self.collision_guard()
+        except ImportError as e:
+            self.log(f"[hardware] the collision guard needs Pinocchio here ({e}): pip install 'dryrun[pinocchio]', "
+                     f"or set safety.collision_margin: null to run without it")
+            return 2
         self.log(f"[hardware] {len(self.cmds)} commands; safety: "
                  f"{'stops at the first trip' if safety['enforce'] else 'NOT ENFORCED'}")
         if not yes:
@@ -348,7 +374,7 @@ class Session:
                 self.log(f"[hardware] {c.name}: {c.mode}, {c.t[-1] + s.dt:.2f} s")
                 t0 = time.perf_counter()
                 res = sequence.run(backend, p, ready=operator, log=lambda m, n=c.name: self.log(f"[hardware] {n}: {m}"),
-                                   hardware=True)
+                                   hardware=True, guard=guard)
                 self._done(c, res, time.perf_counter() - t0)
                 if res["abort"]:
                     stopped = res["abort"]

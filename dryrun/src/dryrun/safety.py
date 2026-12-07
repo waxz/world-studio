@@ -13,6 +13,9 @@ encoder's angle: targets and angles compare directly):
   torque         |torque| (the last measured or applied) above max_torque
   target_step    a target this far from the last one: a jump in the command
   watchdog       no new state from the robot for `watchdog` s (the robot's own timestamp, when it sends one)
+  collision      two of the robot's own shapes closer than the guard's margin, at the measured angles or at the
+                 target (a Guard of analysis/model.py: Pinocchio + Coal on the URDF's shapes, in the URDF's frame:
+                 the simulated angle q_sim, else the controller's angle less `urdf_offset`)
 
 Every trip is kept (the first per kind and joint). With `enforce` the first one stops the run: the loop sends the
 damping command (kp = 0, kd = damping) and ends. In the simulator, without it, the trips say where the robot would
@@ -23,7 +26,7 @@ from __future__ import annotations
 
 import numpy as np
 
-KINDS = ["nan", "joint_limit", "command_limit", "tracking", "speed", "torque", "target_step", "watchdog"]
+KINDS = ["nan", "joint_limit", "command_limit", "tracking", "speed", "torque", "target_step", "watchdog", "collision"]
 
 
 def _vec(x, n, default=np.inf) -> np.ndarray:
@@ -33,9 +36,10 @@ def _vec(x, n, default=np.inf) -> np.ndarray:
 
 
 class Monitor:
-    def __init__(self, cfg: dict, joints: list[str], dt: float):
+    def __init__(self, cfg: dict, joints: list[str], dt: float, guard=None):
         """cfg: lower, upper (the controller's frame, +-inf where no real stop), position_margin, max_tracking_error,
-        max_speed, max_torque, max_target_step, watchdog (s), enforce (bool)."""
+        max_speed, max_torque, max_target_step, watchdog (s), enforce (bool), urdf_offset (the controller's angle
+        less the URDF's, for the guard). guard: check(q) -> None or (shape, shape, distance, margin)."""
         n = len(joints)
         self.names, self.dt = list(joints), dt
         self.lower = _vec(cfg.get("lower"), n, -np.inf)
@@ -47,6 +51,8 @@ class Monitor:
         self.step = _vec(cfg.get("max_target_step"), n)
         self.watchdog = cfg.get("watchdog")
         self.enforce = bool(cfg.get("enforce", False))
+        self.guard = guard
+        self.urdf_offset = _vec(cfg.get("urdf_offset"), n, 0.0)
         self.trips: list[dict] = []
         self._seen: set[tuple[str, str]] = set()
         self._last = None
@@ -55,7 +61,8 @@ class Monitor:
         f = lambda x: [None if not np.isfinite(v) else float(v) for v in x]  # noqa: E731
         return {"lower": f(self.lower), "upper": f(self.upper), "position_margin": self.margin,
                 "max_tracking_error": f(self.track), "max_speed": f(self.speed), "max_torque": f(self.torque),
-                "max_target_step": f(self.step), "watchdog": self.watchdog, "enforce": self.enforce}
+                "max_target_step": f(self.step), "watchdog": self.watchdog, "enforce": self.enforce,
+                "collision_guard": self.guard is not None}
 
     def check(self, k: int, t: float, phase: str, state: dict, cmd: dict) -> list[dict]:
         """The trips of this tick (new ones only: a kind and joint trips once)."""
@@ -111,5 +118,16 @@ class Monitor:
                 out.append({"kind": "watchdog", "joint": "", "step": k, "t": t, "phase": phase, "value": float(age),
                             "limit": float(self.watchdog),
                             "text": f"no new state from the robot for {age * 1e3:.0f} ms (allowed {self.watchdog * 1e3:.0f})"})
+        if self.guard is not None and ("collision", "") not in self._seen and not bad.any():
+            q_urdf = np.asarray(state["q_sim"], float) if "q_sim" in state else q - self.urdf_offset
+            for what, pose in (("at", q_urdf), ("commanded to", target - self.urdf_offset)):
+                hit = self.guard.check(pose)
+                if hit:
+                    a, b, d, m = hit
+                    self._seen.add(("collision", ""))
+                    out.append({"kind": "collision", "joint": "", "step": k, "t": t, "phase": phase, "value": d,
+                                "limit": m, "text": f"{a} and {b} {d * 1e3:.1f} mm apart {what} this tick "
+                                                    f"(the guard's margin {m * 1e3:.1f} mm)"})
+                    break
         self.trips += out
         return out

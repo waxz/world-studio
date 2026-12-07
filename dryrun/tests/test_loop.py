@@ -310,3 +310,36 @@ def test_no_fastmq_no_view(monkeypatch):
     said = []
     out = sequence.run(Toy(), _plan(view={"robot": "arm"}), log=said.append)
     assert out["completed"] and any("fastmq is not installed" in s for s in said)
+
+
+# ---- the collision guard in the monitor --------------------------------------------------------------------------
+class FakeGuard:
+    """Trips when the first joint's URDF angle is above `at`."""
+
+    def __init__(self, at):
+        self.at, self.seen = at, []
+
+    def check(self, q):
+        self.seen.append(np.asarray(q, float).copy())
+        return ("l1_0", "base_0", -0.001, 0.01) if q[0] > self.at else None
+
+
+def test_monitor_collision_guard():
+    g = FakeGuard(0.35)
+    mon = Monitor({"urdf_offset": [0.05, 0.0]}, ["a", "b"], 0.01, guard=g)
+    st = {"q_enc": np.array([0.3, 0.0]), "dq": np.zeros(2)}
+    assert mon.check(0, 0.0, "record", st, {"q": np.array([0.3, 0.0]), "kp": 1.0}) == []
+    # the URDF angle is the controller's less urdf_offset: 0.25 here, and the target 0.25
+    assert g.seen[-2][0] == pytest.approx(0.25) and g.seen[-1][0] == pytest.approx(0.25)
+    out = mon.check(1, 0.01, "record", st, {"q": np.array([0.45, 0.0]), "kp": 1.0})  # the target is beyond
+    assert [t["kind"] for t in out] == ["collision"] and "commanded to" in out[0]["text"] and out[0]["limit"] == 0.01
+    st2 = {**st, "q_sim": np.array([0.5, 0.0])}  # a simulator's own angle is used as it is
+    assert mon.check(2, 0.02, "record", st2, {"q": np.array([0.3, 0.0]), "kp": 1.0}) == []  # once per run
+    assert mon.config()["collision_guard"] is True
+
+
+def test_guard_stops_the_run():
+    plan = _plan(safety={"enforce": True})
+    out = sequence.run(Toy(), plan, log=lambda *a: None, guard=FakeGuard(0.32))
+    assert out["abort"] == "collision" and out["trips"][0]["kind"] == "collision"
+    assert sequence.PHASES[int(out["phase"][-1])] == "aborted"

@@ -43,7 +43,8 @@ CHECKS = [
      "heats and may not hold", ["torque", "torque_margin"]),
     ("speed", "Speed", "faster than the speed limit, or near it", ["speed", "speed_margin"]),
     ("collision", "Self-collision", "two of the robot's own bodies touch (the simulator's contact force, or the shapes "
-     "overlap along the angles), or come close", ["contact", "clearance"]),
+     "overlap along the angles), come closer than the collision guard allows (on the robot it stops the run), or "
+     "come close", ["contact", "collision", "clearance"]),
     ("tracking", "Tracking", "the angle far from its target during the command: lag, overshoot; the robot does "
      "something else than the command says", ["tracking"]),
     ("drift", "Drift", "a slow offset of the angle from its target (gravity against a low kp, friction): the pose "
@@ -52,6 +53,11 @@ CHECKS = [
      ["range"]),
     ("numeric", "Simulation", "the simulation blew up (NaN): the command or the model is broken", ["nan"]),
 ]
+
+
+def _guard_margin(dr) -> str:
+    g = getattr(dr, "guard", None)
+    return "off" if g is None else f"{g.margin * 1e3:g} mm"
 
 
 def _pack(x: np.ndarray) -> dict:
@@ -206,7 +212,8 @@ def _checklist(dr, o, r) -> str:
     }
     limit = {"monitor": "spec safety", "limits": f"real stops; care within {ck.limit_margin:g} rad",
              "torque": f"effort limit; care above {ck.margin * 100:.0f} %", "speed": f"care above {ck.margin * 100:.0f} %",
-             "collision": f"contact {ck.contact_force:g} N; care under {ck.clearance_warn * 1e3:g} mm",
+             "collision": f"contact {ck.contact_force:g} N; guard {_guard_margin(dr)}; care under "
+                          f"{ck.clearance_warn * 1e3:g} mm",
              "tracking": f"{ck.tracking_error:g} rad", "drift": f"{ck.drift:g} rad over {ck.drift_window:g} s; end {ck.settle_error:g} rad",
              "range": "the reference ± its margin", "numeric": "–"}
     rows = []

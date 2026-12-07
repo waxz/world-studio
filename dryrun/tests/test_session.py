@@ -14,7 +14,7 @@ URDF = """<robot name="arm">
   <link name="l1"><collision><geometry><box size="0.05 0.05 0.3"/></geometry></collision>
     <inertial><origin xyz="0 0 0.15"/><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
   <link name="l1_cap"><collision><geometry><sphere radius="0.03"/></geometry></collision></link>
-  <link name="l2"><collision><geometry><box size="0.05 0.05 0.3"/></geometry></collision>
+  <link name="l2"><collision><origin xyz="0 0 0.15"/><geometry><box size="0.05 0.05 0.3"/></geometry></collision>
     <inertial><origin xyz="0 0 0.15"/><mass value="0.5"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
   <link name="tip"><inertial><mass value="0.01"/><inertia ixx="1e-5" iyy="1e-5" izz="1e-5" ixy="0" ixz="0" iyz="0"/></inertial></link>
   <joint name="z_shoulder" type="revolute"><parent link="base"/><child link="l1"/><axis xyz="0 1 0"/>
@@ -144,3 +144,52 @@ def test_analysis_of_a_robot_run(tmp_path, arm):
     j, c = load_trajectory(hw / "export" / "sway.json"), load_trajectory(hw / "export" / "sway.csv")
     assert j["joints"] == ["z_shoulder", "a_elbow"] == c["joints"] and np.allclose(j["q"], c["q"], atol=1e-5)
     assert len(j["time"]) == len(np.load(hw / "sway.log.npz")["time"])
+
+
+def test_collision_guard_on_the_arm(arm):
+    """The guard (Pinocchio + Coal): only the pairs that can come close, a margin per pair from the start pose, the
+    pose of the collision control, and the first tick of a motion where it trips."""
+    pytest.importorskip("pinocchio")
+    from dryrun.analysis.model import Guard, RobotModel
+
+    m = RobotModel.load(arm, ["z_shoulder", "a_elbow"])
+    m.allow_start_overlaps(np.zeros(2))
+    pairs = m.near_pairs(cache=False)
+    assert ("base_0", "l2_0") in pairs and len(pairs) <= len(m.pair_names())
+    g = Guard(m, pairs, 0.01, start=np.zeros(2))
+    assert g.check(np.zeros(2)) is None
+    found = m.collision_pose(np.zeros(2))
+    assert found is not None
+    pose, moved, a, b = found
+    assert moved and g.check(pose) is not None and m._distances(pose).min() < -0.005
+    Q = np.linspace(np.zeros(2), pose, 50)
+    k, hit, what = g.first(Q)
+    assert 0 < k < 50 and what == "at" and hit[2] < hit[3]  # closer than its margin
+    assert g.first(np.zeros((5, 2)), np.vstack([np.zeros((4, 2)), pose]))[:3:2] == (4, "commanded to")
+
+
+def test_collision_control_trips_the_guard(tmp_path, arm):
+    """control_collision is found by the analysis in the simulator (the guard applied after the run); on the robot
+    (the emulator; positive controls never go to a robot) the guard stops a command that folds the arm into its
+    base."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    from dryrun.cli import main
+
+    fold = {"name": "fold", "kind": "hold", "duration": 1.0, "offset": {"z_shoulder": 0.0, "a_elbow": 3.0},
+            "initial": {"pose": "first_target", "start": "ramp", "from": "zero", "ramp": 1.5, "hold": 0.2}}
+    spec = _spec(tmp_path, arm, controls=True)
+    import yaml
+
+    d = yaml.safe_load(spec.read_text())
+    d["commands"].append(fold)
+    spec.write_text(yaml.safe_dump(d))
+    sim, hw = tmp_path / "sim", tmp_path / "hw"
+    main(["run", str(spec), "--on", "mujoco", "-o", str(sim), "--only", "control_collision", "--analyze",
+          "--no-report"])
+    a = json.loads((sim / "analysis.json").read_text())
+    c = a["commands"][0]
+    assert c["name"] == "control_collision" and "collision" in c["found"] and c["verdict"]["pass"]
+    assert main(["run", str(spec), "--on", "hardware", "--yes", "--force", "--only", "fold", "-o", str(hw)]) == 1
+    r = json.loads((hw / "result.json").read_text())["commands"][0]
+    assert r["abort"] == "collision" and r["trips"][0]["kind"] == "collision"

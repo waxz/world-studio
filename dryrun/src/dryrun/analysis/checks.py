@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import numpy as np
 
-KINDS = ["nan", "contact", "joint_limit", "command_limit", "torque", "speed", "range"]
+KINDS = ["nan", "contact", "collision", "joint_limit", "command_limit", "torque", "speed", "range"]
 
 
 def runs(mask: np.ndarray) -> int:
@@ -75,7 +75,7 @@ def envelope(ref_q: np.ndarray | None, ref_sim: dict | None, dt: float, spec_ref
 
 
 def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.ndarray, speed_limit: np.ndarray,
-          gravity) -> dict:
+          gravity, guard=None) -> dict:
     t, names = cmd.t, model.names
     dt = float(np.median(np.diff(t)))
     q = sim["q_sim"]
@@ -99,9 +99,16 @@ def check(cmd, sim: dict, model, act: dict, checks, env: dict, enc_offset: np.nd
         add("contact", "", int(clear["index"][k]),
             f"{model.body_of(a)} and {model.body_of(b)} shapes overlap by {-clear['min'][k] * 1e3:.1f} mm (Pinocchio + Coal)")
 
+    target = cmd.targets - enc_offset
+    if guard is not None:  # what the robot's collision guard would do, every tick (on the robot it stops the run)
+        hit = guard.first(q, target)
+        if hit:
+            k, (a, b, d, mg), what = hit
+            add("collision", "", k, f"the collision guard would stop the robot: {model.body_of(a)} and "
+                                    f"{model.body_of(b)} {d * 1e3:.1f} mm apart {what} this tick (its margin "
+                                    f"{mg * 1e3:.1f} mm)")
     m = checks.stop_margin
     at_stop = ((q < lo + m) | (q > hi - m)) & real
-    target = cmd.targets - enc_offset
     beyond = ((target < lo) | (target > hi)) & real
     sat = saturated(sim)
     window = env.get("torque_window", 1.0)

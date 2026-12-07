@@ -256,6 +256,61 @@ class RobotModel:
             per_pair = np.minimum(per_pair, d)
         return {"index": idx, "min": mins, "pair": which, "pairs": self.pair_names(), "per_pair": per_pair}
 
+    def near_pairs(self, margin: float = 0.05, samples: int = 4000, seed: int = 0, cache: bool = True) -> list:
+        """The collision pairs that come within `margin` of each other somewhere in the joints' ranges (a random
+        sweep, continuous joints over +-pi), as (shape, shape) names: the only pairs a guard has to watch. Cached
+        in ~/.cache/dryrun/guard by the URDF, the joints, their ranges and the pairs checked."""
+        if self.geom is None or not len(self.geom.collisionPairs):
+            return []
+        import hashlib
+        import json
+        import os
+
+        names = self.pair_names()
+        lo, hi = np.maximum(self.lower, -np.pi), np.minimum(self.upper, np.pi)
+        key = hashlib.sha256(json.dumps([Path(self.urdf).read_text(), self.names, lo.round(9).tolist(),
+                                         hi.round(9).tolist(), names, margin, samples, seed]).encode()).hexdigest()[:20]
+        path = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "dryrun" / "guard" / f"{key}.json"
+        if cache and path.exists():
+            return [tuple(p) for p in json.loads(path.read_text())]
+        rng = np.random.default_rng(seed)
+        closest = np.full(len(names), np.inf)
+        for q in rng.uniform(lo, hi, (samples, len(lo))):
+            closest = np.minimum(closest, self._distances(q))
+        out = [names[k] for k in np.where(closest < margin)[0]]
+        if cache:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(out))
+        return out
+
+    def collision_pose(self, centre: np.ndarray, depth: float = 0.005, inside: float = 0.05, samples: int = 4000,
+                       seed: int = 1):
+        """A pose near `centre`, `inside` the joints' real limits, where two of the robot's own shapes overlap by at
+        least `depth` m, moving as few joints as it can: the target of the collision control. A random sweep keeps
+        the overlapping pose nearest the centre; then each joint, the least moved first, goes back to the centre
+        while the overlap stays. (pose, moved joint indices, shape a, shape b) or None."""
+        if self.geom is None or not len(self.geom.collisionPairs):
+            return None
+        centre = np.asarray(centre, float)
+        lo, hi = np.maximum(self.lower, -np.pi) + inside, np.minimum(self.upper, np.pi) - inside
+        hits = lambda q: self._distances(q).min() < -depth  # noqa: E731
+        best = None
+        for q in np.random.default_rng(seed).uniform(lo, hi, (samples, len(centre))):
+            far = float(np.linalg.norm(q - centre))
+            if (best is None or far < best[0]) and hits(q):
+                best = (far, q)
+        if best is None:
+            return None
+        q = best[1].copy()
+        for i in np.argsort(np.abs(q - centre)):
+            back = q.copy()
+            back[i] = centre[i]
+            if hits(back):
+                q = back
+        d = self._distances(q)
+        a, b = self.pair_names()[int(np.argmin(d))]
+        return q, [int(i) for i in np.where(np.abs(q - centre) > 1e-12)[0]], a, b
+
     # ---- the report of step 1 --------------------------------------------------------------------------------------
     def summary(self, q0: np.ndarray) -> dict:
         model = self.kin.model
@@ -273,3 +328,64 @@ class RobotModel:
             "pairs_skipped": [list(p) for p in self.pairs_skipped],
             "warnings": self.warnings,
         }
+
+
+class Guard:
+    """The collision guard of a run (safety.py, every tick on the robot; the analysis applies it after a simulated
+    run): are two of the robot's own shapes closer than `margin` at these angles? Pinocchio + Coal on the URDF's own
+    shapes (meshes as BVHs, not a simulator's hulls), only on the pairs that can come close (RobotModel.near_pairs):
+    about 43 us a pose for ANYmal's 192 pairs.
+
+        guard = Guard(model, model.near_pairs(), margin=0.01)
+        guard.check(q)  -> None, or (shape a, shape b, distance m, the pair's margin m)"""
+
+    def __init__(self, model: RobotModel, pairs: list, margin: float = 0.01, start: np.ndarray | None = None):
+        """start: the run's start pose. A pair already closer than 2 margin there (shapes built close, as ANYmal's
+        base and its HFE drives, 8 mm) gets half its start distance as its margin, so the start does not trip it."""
+        pin = model.kin.pin
+        self.model, self.margin = model, float(margin)
+        self.data = model.kin.model.createData()
+        self.gdata = pin.GeometryData(model.geom)
+        index = {tuple(p): k for k, p in enumerate(model.pair_names())}
+        self.active = sorted({index[tuple(p)] for p in pairs if tuple(p) in index})
+        keep = set(self.active)
+        for k in range(len(model.geom.collisionPairs)):
+            if k in keep:
+                self.gdata.activateCollisionPair(k)
+            else:
+                self.gdata.deactivateCollisionPair(k)
+        self.margins = np.full(len(model.geom.collisionPairs), self.margin)
+        if start is not None and self.active:
+            pin.computeDistances(model.kin.model, self.data, model.geom, self.gdata, model.full_q(start))
+            for k in self.active:
+                d0 = self.gdata.distanceResults[k].min_distance
+                self.margins[k] = min(self.margin, max(d0, 0.0) / 2)
+        for k, r in enumerate(self.gdata.collisionRequests):
+            r.security_margin = float(self.margins[k])
+        self.names = model.pair_names()
+
+    def first(self, Q: np.ndarray, T: np.ndarray | None = None):
+        """The first tick where the guard trips, at the angle Q[k] or at the target T[k], as the monitor checks a
+        run: (k, hit, "at" | "commanded to") or None."""
+        for k in range(len(Q)):
+            for what, rows in (("at", Q), ("commanded to", T)):
+                if rows is None or not np.all(np.isfinite(rows[k])):
+                    continue
+                hit = self.check(rows[k])
+                if hit:
+                    return k, hit, what
+        return None
+
+    def check(self, q: np.ndarray):
+        if not self.active:
+            return None
+        pin = self.model.kin.pin
+        x = self.model.full_q(q)
+        if not pin.computeCollisions(self.model.kin.model, self.data, self.model.geom, self.gdata, x, True):
+            return None
+        for k in self.active:
+            if self.gdata.collisionResults[k].isCollision():
+                d = pin.computeDistance(self.model.geom, self.gdata, k).min_distance
+                return (*self.names[k], float(d), float(self.margins[k]))
+        return None
+

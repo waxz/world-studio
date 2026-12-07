@@ -84,6 +84,10 @@ dryrun curve fit rec.npz --key des_dof_pos -o cmd.yaml  # a recording's targets 
   des_dof_pos, joint_names). robot_studio plays a `.json`, `.csv` or `.npz` in its 3D view:
   `python -m studio.dryrun.player PROJECT --robot ID export/NAME.json --loop`, a robot program for a robot element
   with `control: external` (an external controller entry, so the web app needs no change).
+- **The collision guard.** `safety.collision_margin` (3 mm): two of the robot's own URDF collision shapes closer
+  than that (Pinocchio + Coal, only the pairs that can come close) stop the robot, checked every tick at the measured
+  angle and the target; after a simulated run the analysis applies it to every tick (`collision`, serious). A robot
+  run needs Pinocchio; `controls: true` adds `control_collision`. See docs/dryrun.md, "The collision guard".
 - **Live in the studio.** `dryrun run SPEC --studio ROBOT` sends every tick's URDF angles to the robot element ROBOT
   of a running robot_studio (`control: external` in its project), over fastmq on its `command` topic (`view.py`;
   needs `dryrun[studio]`). One way: the run never waits for the studio, and its arrays are the same with or without
