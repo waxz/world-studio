@@ -73,11 +73,28 @@ RecordSample = MessageType(
         "torque sensor), and the command sent (angle, speed, feed-forward torque).",
     meta=("phases", "task", "units"))
 
+TaskRequest = MessageType(
+    "TaskRequest", 9, 1,
+    (Field("t"), Field("task", "u4"), Field("action", "u4")),
+    doc="A task asked of a robot's nodes (robotnode/tasks.py): action 1 start, 2 stop; task its id. The request is the "
+        "layout's meta: kind (hold, home, teleop, replay, record, disturb, ...) and params. Every node reads it and "
+        "serves the kinds it knows.",
+    meta=("kind", "params"))
+
+TaskStatus = MessageType(
+    "TaskStatus", 10, 1,
+    (Field("t"), Field("running", "u4")),
+    doc="A node's tasks: running is how many run now; meta.tasks the table (the newest last): id, kind, exclusive, "
+        "state (pending, running, done, stopped, error), phase, message, progress (0 to 1, or null), started, ended "
+        "(the robot's time), result; meta.node names the node (controller, runner).",
+    meta=("node", "tasks"))
+
 TASK_CAPACITY = 1024  # messages a task topic keeps: a task's waypoints go at once
 
 POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
 
-TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget, TrajectoryPoint, RecordSample)
+TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget, TrajectoryPoint, RecordSample,
+         TaskRequest, TaskStatus)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

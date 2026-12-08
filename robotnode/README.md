@@ -30,7 +30,49 @@ Pinocchio. Inside this repository `linkmsg/src` is put on the path when not inst
 `../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `sim`, `control`, `local`,
 `isaac`, `demo`, `test`).
 
-## Teleoperation: `controller.kind: teleop`
+## Tasks: `controller.kind: task`
+
+A robot's nodes take **tasks** (`robotnode/tasks.py`). A request (`TaskRequest` on `link.request`) starts or stops
+one. Each node serves its kinds and publishes its task table (`TaskStatus` on `{link.tasks}_controller` and
+`_runner`): every task's state, phase, message, progress and result.
+
+| kind | node | exclusive | params |
+|---|---|---|---|
+| hold | controller | yes | none: the arm to rest, held |
+| home | controller | yes | `q` (default `controller.home`, else `robot.initial`): there, then done |
+| teleop | controller | yes | `frame`, `path`: the pose and joint targets followed, until stopped |
+| replay | controller | yes | `settle`, `feedforward`; the waypoints on `link.task` (below) |
+| record | controller | no | `duration` (none: until stopped): every control step on `link.record` |
+| disturb | runner | no | `link`, `force` (N), `torque` (N m; world frame, at the link's centre of mass), `duration`, `ramp` |
+
+- **Exclusive tasks** drive the arm, one at a time; a new one preempts the one running. A stopped one brings the arm
+  to rest as quickly as its limits allow (the shortest jerk-limited stop) and holds it. With none, the controller
+  holds.
+- **Alongside:** record and disturb run beside them.
+- **Targets** (`link.target`, `link.joint_target`) are taken only while a teleop task runs. `controller.kind: teleop`
+  (the older configs) starts a teleop task at once.
+
+```bash
+python -m robotnode task examples/ur5e_teleop.yaml --kind home
+python -m robotnode task examples/ur5e_teleop.yaml --kind disturb --params '{"link": "wrist_3_link", "force": [0, 0, -30], "duration": 1.5}'
+python -m robotnode task examples/ur5e_teleop.yaml --kind record --params '{"duration": 5}'
+python -m robotnode task examples/ur5e_teleop.yaml --csv traj.csv --deg     # a replay
+python -m robotnode task examples/ur5e_teleop.yaml --stop 123456
+```
+
+In Python, `TaskClient(cfg).start(kind, **params)`, `start_replay(t, q, ...)` and `stop(id)`; in one process,
+`controller.start_task(kind, **params)`.
+
+Checked in MuJoCo:
+- home reached;
+- a replay preempted by hold, and hold stopped (the arm at rest);
+- a 1 s record task beside them, 250 samples;
+- a replay that never settles ends in error;
+- targets ignored until a teleop task runs;
+- a 50 N disturbance on the wrist bends the arm down and loads the shoulder (more than 5 N m), and the arm comes back
+  when it ends.
+
+## Teleoperation (a teleop task)
 
 The end-effector follows the target pose another program sends on `link.target` (linkmsg's `PoseTarget`), or the
 joints follow a joint target on `link.joint_target` (`JointTarget`, from jogging a joint); the newer of the two
@@ -132,7 +174,7 @@ runner:
   off without it, and the runner warns at the start. The example, `pd_gravity`, applies the commanded PD plus the
   feed-forward torque, or gravity compensation when there is no feed-forward. MuJoCo only for now (Isaac refuses it).
 
-## Replay tasks: a joint trajectory, collected
+## Replay tasks: a joint trajectory, collected (a replay task)
 
 The teleop controller also runs **tasks**: a joint trajectory with timestamps, sent on `link.task` (`TrajectoryPoint`,
 one message a waypoint, the header in the layout: the initial state, the settle rule, feed-forward, gains).

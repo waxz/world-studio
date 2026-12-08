@@ -393,6 +393,8 @@ function renderAll() {
   renderTop(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
   renderTeleop();
   if (typeof renderReplay === "function") renderReplay();
+  if (typeof renderTasks === "function") renderTasks();
+  if (typeof renderMonitor === "function") renderMonitor();
 }
 
 async function loadState() {
@@ -417,20 +419,22 @@ function onEvent(ev) {
     if (S.tab === "kin") renderKin();
     if (S.tab === "link") renderLink();
     teleopLive(ev.teleop);
-    if (typeof replayLive === "function") replayLive(ev.replay);
+    plotsLive(ev.monitor);
+    if (typeof tasksLive === "function") tasksLive(ev.tasks);
+    if (typeof recordingsLive === "function") recordingsLive(ev.recordings);
   }
 }
 
 function openTab(name) {
-  if (S.tab === "replay" && name !== "replay" && typeof RP !== "undefined" && RP.robot) {
+  if (S.tab === "tasks" && name !== "tasks" && typeof RP !== "undefined" && RP.robot) {
     act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
   }
   $$(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
-  if (name === "teleop") { renderTeleop(); drawPlots(true); }
-  if (name === "replay" && typeof renderReplay === "function") { renderReplay(); drawPreview(); drawRec(); }
+  if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
+  if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
 }
 
 // ---------- wiring ----------
@@ -500,12 +504,6 @@ const tpRobot = () => st() && st().teleop.robots.find((r) => r.name === st().tel
 function renderTeleop() {
   const s = st(), T = s.teleop, r = tpRobot();
   if (!r) return;
-  const sel = $("#tp-robot");
-  if (sel.dataset.sig !== T.robots.map((x) => x.name).join()) {
-    sel.replaceChildren(...T.robots.map((x) => h("option", { value: x.name }, x.name + (x.main ? " (main)" : ""))));
-    sel.dataset.sig = T.robots.map((x) => x.name).join();
-  }
-  sel.value = T.selected;
   const fr = $("#tp-frame");
   if (fr.dataset.sig !== r.name + r.frames.join()) {
     fr.replaceChildren(...r.frames.map((f) => h("option", { value: f }, f + (f === r.tip ? " (tip)" : ""))));
@@ -525,7 +523,9 @@ function renderTeleop() {
     : `each joint at most ${r.max_speed} rad/s, ${r.max_acc} rad/s², ${r.max_jerk} rad/s³`;
   $("#tp-gizmo").checked = T.gizmo;
   $("#tp-trail").checked = T.trail;
-  if (r.name !== TP.robot) { TP.robot = r.name; TP.states = []; TP.cmds = []; buildPlots(r); buildJointJog(r); loadHistory(); }
+  if (r.name !== TP.jogRobot) { TP.jogRobot = r.name; buildJointJog(r); }
+  const c = s.tasks && s.tasks.robots[T.selected] && s.tasks.robots[T.selected].control;
+  $("#tk-teleop").classList.toggle("hidden", !(c && c.kind === "teleop"));  // the targets: a teleop task's
   renderTeleopNow(T);
 }
 
@@ -533,20 +533,16 @@ function renderTeleopNow(T) {
   const r = tpRobot();
   if (!r) return;
   const run = T.run, link = T.link;
-  const ctrlOk = r.controller === "teleop";
   $("#tp-run").replaceChildren(
-    h("span", { class: "pill " + (link && link.connected ? "good" : "neutral") }, link && link.connected ? `runner ${link.rate.toFixed(0)}/s` : "no runner"),
-    run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the teleop controller's RunStatus" },
+    run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the controller's RunStatus" },
       `${run.command} · ${run.phase}`) : h("span", { class: "pill neutral" }, "no controller"),
-    link && link.commands ? h("span", { class: "hint" }, `${link.commands} commands read`) : null,
-    !ctrlOk ? h("span", { class: "hint" }, `this config's controller is ${r.controller}: run one with controller.kind teleop`) : null,
-    run && run.message ? h("div", { class: "issue warning", style: "width:100%" }, h("b", {}, "controller"), run.message) : null,
-    h("span", { class: "hint" }, `targets on ${r.target_topic}`));
+    run && run.message ? h("span", { class: "hint" }, run.message) : null,
+    h("span", { class: "hint", style: "margin-left:auto" }, `targets on ${r.target_topic}`));
   const tool = T.tool, tg = T.target;
   const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
   // the fields: the target; with none (another robot chosen, or a new end-effector), the tool's pose, once. Not
   // while a switch is on its way (the state still the old robot's: its numbers are not this robot's)
-  const caughtUp = $("#tp-robot").value === T.selected && $("#tp-frame").value === r.frame;
+  const caughtUp = $("#tk-robot").value === T.selected && $("#tp-frame").value === r.frame;
   const src = !caughtUp ? null : tg || (tool && TP.filledFor !== r.name + "/" + r.frame ? tool : null);
   if (src) {
     ["x", "y", "z"].forEach((a, i) => fill("#tp-" + a, src.pos[i].toFixed(4)));
@@ -562,9 +558,6 @@ function renderTeleopNow(T) {
     ["angle", e && e.rot_deg !== undefined && e.rot_deg !== null ? `${fmt(e.rot_deg, 3)}°`
       : tg && !tg.orientation ? "– (position only)" : "–"]));
   renderJointJog(T);
-  const tc = $("#tab-tp");
-  tc.textContent = run && run.phase === "move" ? "●" : "";
-  tc.className = "count" + (run && run.phase === "move" ? " warn" : "");
 }
 
 // ---- the joint jog: a row a joint (name, now, - +, the target, its range) ----
@@ -600,9 +593,11 @@ function renderJointJog(T) {
     ? `furthest joint from its target: ${(e.joint_max * DEG).toFixed(3)}°` : "";
 }
 
+const plotRobot = () => st() && st().teleop.robots.find((r) => r.name === TP.robot);
+
 async function loadHistory() {
   const name = TP.robot;
-  const r = await act("teleop_history", { window: TP.keep });
+  const r = await act("monitor_history", { robot: name, window: TP.keep });
   if (!r.ok || r.robot !== name) return;
   TP.states = r.states; TP.cmds = r.cmds;
   drawPlots(true);
@@ -646,14 +641,14 @@ function tEnd() {
 function col(row, n, j, q) { return row[1 + q.off * n + j]; }
 
 function drawPlots(now) {
-  if (S.tab !== "teleop") return;
+  if (S.tab !== "monitor") return;
   const t = performance.now();
   if (!now && t - TP.drawAt < 200) {  // at most 5 times a second
     if (!TP.drawTimer) TP.drawTimer = setTimeout(() => { TP.drawTimer = null; drawPlots(true); }, 200);
     return;
   }
   TP.drawAt = t;
-  const r = tpRobot();
+  const r = plotRobot();
   if (!r) return;
   const n = r.joints.length, t1 = tEnd(), t0 = t1 - TP.window;
   const css = getComputedStyle(document.documentElement);
@@ -719,7 +714,7 @@ function plotHover(ev, c) {
   const t = m.t0 + ((ev.clientX - rect.left - m.L) / (m.R - m.L)) * (m.t1 - m.t0);
   TP.hoverT = Math.min(Math.max(t, m.t0), m.t1);
   drawPlots(true);
-  const r = tpRobot(), n = r.joints.length, j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
+  const r = plotRobot(), n = r.joints.length, j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
   const k = q.k(p), u = q.unit(p);
   const ms = nearest(TP.states, TP.hoverT), cm = nearest(TP.cmds, TP.hoverT);
   let tip = $("#tp-tipbox");
@@ -732,41 +727,56 @@ function plotHover(ev, c) {
 }
 
 function teleopLive(ev) {
+  if (!ev || !st()) return;
+  Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
+    joints: ev.joints, joint_goal: ev.joint_goal });
+  if (S.tab === "tasks") renderTeleopNow(st().teleop);
+}
+
+// the Monitor's live plots: its robot's samples, each once (monitor.py)
+function plotsLive(ev) {
   if (!ev || ev.robot !== TP.robot) return;
   const cut = (rows) => { const t1 = tEnd(); let i = 0; while (i < rows.length && rows[i][0] < t1 - TP.keep) i++; return i ? rows.slice(i) : rows; };
   const restart = (rows, add) => rows.length && add.length && add[0][0] < rows[rows.length - 1][0] - 0.5;  // the runner started again
   if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
   TP.states = cut(TP.states.concat(ev.states));
   TP.cmds = cut(TP.cmds.concat(ev.cmds));
-  if (st()) Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
-    joints: ev.joints, joint_goal: ev.joint_goal });
-  if (S.tab === "teleop") { renderTeleopNow(st().teleop); drawPlots(false); }
+  if (S.tab === "monitor") drawPlots(false);
+}
+
+function plotsFor(name) {  // the live plots to another robot
+  const r = st().teleop.robots.find((x) => x.name === name);
+  if (!r || TP.robot === name) return;
+  TP.robot = name; TP.states = []; TP.cmds = [];
+  buildPlots(r); loadHistory();
 }
 
 function teleopCsv() {
-  const r = tpRobot(), t0 = tEnd() - TP.window;
+  const r = plotRobot(), t0 = tEnd() - TP.window;
   const head = ["source", "t", ...["q", "dq", "tau"].flatMap((f) => r.joints.map((j) => `${f}_${j}`))];
   const rows = [head.join(",")];
   for (const row of TP.states) if (row[0] >= t0) rows.push(["measured", ...row].join(","));
   for (const row of TP.cmds) if (row[0] >= t0) rows.push(["commanded", ...row].join(","));
-  const a = h("a", { href: URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), download: `${r.name}_teleop.csv` });
+  const a = h("a", { href: URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), download: `${r.name}_live.csv` });
   a.click();
 }
+
+var tpBlank;  // the teleop fields blanked (another robot or end-effector): tasks.js. No initializer: set before this line runs
 
 function wireTeleop() {
   // another robot or end-effector: the fields are blank until its tool's pose fills them (no stale numbers sent)
   const blank = () => ["x", "y", "z", "r", "p", "w"].forEach((a) => { $("#tp-" + a).value = ""; });
-  $("#tp-robot").addEventListener("change", (ev) => { blank(); act("teleop_select", { robot: ev.target.value }); });
+  tpBlank = blank;  // (a var: wireTeleop runs before the rest of this file has, TP included)
   $("#tp-frame").addEventListener("change", (ev) => { blank(); act("teleop_select", { frame: ev.target.value }); });
   $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
   $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
-  $("#tp-clear").addEventListener("click", () => { TP.states = []; TP.cmds = []; act("teleop_clear"); drawPlots(true); });
+  $("#tp-clear").addEventListener("click", () => act("teleop_clear"));
   $("#tp-csv").addEventListener("click", teleopCsv);
   $("#tp-from").addEventListener("click", () => act("teleop_from_tool"));
   $("#tp-send").addEventListener("click", () => {
     const r = tpRobot();
-    if (!r || $("#tp-robot").value !== st().teleop.selected || $("#tp-frame").value !== r.frame
+    if (!r || $("#tk-robot").value !== st().teleop.selected || $("#tp-frame").value !== r.frame
         || ["x", "y", "z", "r", "p", "w"].some((a) => $("#tp-" + a).value.trim() === "")) {
       return toast("error", "the target is not filled in yet");
     }

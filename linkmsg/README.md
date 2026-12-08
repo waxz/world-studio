@@ -32,6 +32,8 @@ f.t, f["q"], f.by_name("q"), f.names, r.connected
 | `JointTarget` | t; q per joint | joints | units |
 | `TrajectoryPoint` | t; index, count, task (u32); q, dq, tau_ff per joint | joints | task, initial, settle, feedforward, kp, kd, units |
 | `RecordSample` | t, tr; task, phase (u32); q, dq, tau, q_cmd, dq_cmd, tau_ff per joint | joints | phases, task, units |
+| `TaskRequest` | t; task, action (u32: 1 start, 2 stop) | none | kind, params |
+| `TaskStatus` | t; running (u32) | none | node, tasks (the node's task table) |
 
 SI units; NaN where not measured or not commanded. A change to a type's fields bumps its version; a reader refuses a
 version it does not know.

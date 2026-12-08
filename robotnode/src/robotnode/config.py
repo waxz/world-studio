@@ -12,8 +12,10 @@
       status: ur5e_status
       target: ur5e_target                              # teleop: the end-effector's target pose (PoseTarget)
       joint_target: ur5e_joint_target                  # teleop: the joints' target (JointTarget: jogging a joint)
-      task: ur5e_task                                  # teleop: replay tasks (TrajectoryPoint)
-      record: ur5e_record                              # teleop: what a task collects (RecordSample)
+      task: ur5e_task                                  # replay tasks' waypoints (TrajectoryPoint)
+      record: ur5e_record                              # what record and replay tasks collect (RecordSample)
+      request: ur5e_request                            # tasks asked of the nodes (TaskRequest)
+      tasks: ur5e_tasks                                # the nodes' task tables: ur5e_tasks_controller, _runner
       state_copies: []                                 # the same states on more topics, one per other reader: only
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
@@ -105,6 +107,8 @@ class LinkConfig:
     joint_target: str = ""  # teleop: the joints' target (JointTarget)
     task: str = ""  # teleop: replay tasks (TrajectoryPoint, one a waypoint; the task in the layout's meta)
     record: str = ""  # teleop: what a task collects (RecordSample, a control step each)
+    request: str = ""  # tasks asked of the nodes (TaskRequest; robotnode/tasks.py)
+    tasks: str = ""  # the nodes' task tables: {tasks}_controller, {tasks}_runner (TaskStatus)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -169,13 +173,15 @@ class ControllerConfig:
     max_ang_jerk: float = 15.0
     planners: dict[str, str] = field(default_factory=dict)  # teleop: more planners, name -> "file.py:Class"
     record_dir: str = ""  # teleop tasks: each recording also saved here (npz), when set
+    home: np.ndarray | None = None  # the home task's joints (default robot.initial)
     points: list[Point] = field(default_factory=list)
     hold: float = 0.5
     cycles: int = 1
 
 
 SHAPES = {"box": 3, "cylinder": 2, "sphere": 1}
-CONTROLLERS = ("reach", "teleop", "replay")  # replay: teleop (it runs replay tasks too)
+CONTROLLERS = ("reach", "task", "teleop", "replay")  # task: the task controller; teleop, replay: the same, with a
+# teleop task from the start (the older configs)
 
 
 @dataclass
@@ -229,10 +235,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                       target=str(lk.get("target") or f"{name}_target"),
                       joint_target=str(lk.get("joint_target") or f"{name}_joint_target"),
                       task=str(lk.get("task") or f"{name}_task"), record=str(lk.get("record") or f"{name}_record"),
+                      request=str(lk.get("request") or f"{name}_request"), tasks=str(lk.get("tasks") or f"{name}_tasks"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
     taken = [link.state, link.command, link.status, link.target, link.joint_target, link.task, link.record,
-             *link.state_copies]
+             link.request, f"{link.tasks}_controller", f"{link.tasks}_runner", *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
@@ -287,6 +294,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
                             max_ang_jerk=float(c.get("max_ang_jerk", 15.0)),
                             planners=planners, record_dir=str(c.get("record_dir") or ""),
+                            home=None if c.get("home") is None else _vec(c["home"], n, "controller.home"),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
 

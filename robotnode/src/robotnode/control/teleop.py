@@ -33,6 +33,8 @@ Phases (RunStatus): wait (no target yet), move (on its way), hold (there). It is
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 
 from robotnode.config import Config
@@ -40,7 +42,8 @@ from robotnode.control.kinematics import Kinematics
 from robotnode.control.scurve import move_peaks, move_time_jerk, track_jerk
 from robotnode.control.task import sample
 
-PHASES = ["wait", "move", "hold", "approach", "settle", "replay", "done", "stopped"]  # the last five: a replay task
+PHASES = ["wait", "move", "hold", "approach", "settle", "replay", "done", "stopped", "pending"]
+COMMANDS = ("idle", "hold", "home", "teleop", "replay")  # RunStatus.command: the exclusive task running
 PATHS = ("joint", "line")  # built in; controller.planners adds yours
 
 
@@ -108,9 +111,9 @@ def _axis_limits(d: np.ndarray, moving: np.ndarray, V: float, A: float, J: float
 
 class Teleop:
     def __init__(self, cfg: Config, kin: Kinematics | None = None, bus=None, log=print, reader=None,
-                 joint_reader=None, task_reader=None):
+                 joint_reader=None, task_reader=None, request_reader=None, board_writer=None):
         self.cfg, self.c, self.log = cfg, cfg.controller, log
-        self.commands = ["teleop", "task"]
+        self.commands = list(COMMANDS)
         self.phases = PHASES
         self._kins: dict[str, Kinematics] = {}
         if kin is not None:
@@ -145,11 +148,22 @@ class Teleop:
         self._last_jkey = None
         self._plugin_pending = False  # a plugin's target before the first state: started at the first step
         from robotnode.control.task import Recorder, TaskInbox
+        from robotnode.tasks import RequestInbox, TaskBoard
 
-        self.tasks = TaskInbox(cfg, bus, task_reader)
+        self.tasks = TaskInbox(cfg, bus, task_reader)  # replays' waypoints, by task id
         self.rec = Recorder(cfg, bus)
-        self.task = None  # the replay task running (control/task.py), or the last one, done or stopped
+        self.requests = RequestInbox(cfg, bus, request_reader)
+        self.board = TaskBoard(cfg, "controller", bus, board_writer)
+        self.control = None  # the exclusive task driving the arm {"id", "kind", "params"}; None: holding
+        self.task = None  # the replay run (control/task.py) of a replay task, or the last one
+        self.loaded: dict[int, dict] = {}  # replays' waypoints that came, by task id
+        self.pending: dict[int, tuple] = {}  # replay requests waiting for their waypoints: (request, since)
+        self.records: dict[int, dict] = {}  # record tasks running
         self.meas = None  # the newest state, whole (observe)
+        if self.c.kind in ("teleop", "replay"):  # the older configs: a teleop task from the start
+            req = {"id": 0, "kind": "teleop", "params": {}}
+            self.board.add(req, 0.0, "running", "a teleop task from the start (controller.kind teleop)")
+            self.control = req
 
     def observe(self, state) -> None:
         """The state the next step is for: its speed and torque too (a task settles on them and records them)."""
@@ -169,8 +183,9 @@ class Teleop:
 
     # ---- the targets ------------------------------------------------------------------------------------------------
     def _read_targets(self) -> None:
-        f, g = self.target_r.latest(), self.joint_r.latest()
-        new = [(x.wall, kind, x) for x, kind in ((f, "pose"), (g, "joints")) if x is not None]
+        """The requests, the replays' waypoints, then the targets (taken by a teleop task; the newer wins)."""
+        for req in self.requests.poll():
+            self._request(req)
         try:
             got = self.tasks.poll()
         except ValueError as e:
@@ -181,40 +196,183 @@ class Teleop:
             self.message, self.tasks.note = self.tasks.note, ""
             self.log(f"[task] {self.message}")
         if got is not None:
-            new.append((got[1], "task", got[0]))
-        for _, kind, x in sorted(new, key=lambda y: y[0]):  # the newer last: it wins
+            self.loaded[got[0]["id"]] = got[0]
+        f, g = self.target_r.latest(), self.joint_r.latest()
+        for _, kind, x in sorted([(x.wall, kind, x) for x, kind in ((f, "pose"), (g, "joints")) if x is not None],
+                                 key=lambda y: y[0]):
             if kind == "pose":
                 self._take_pose(x)
-            elif kind == "joints":
-                self._take_joints(x)
             else:
-                self._start_task(x)
+                self._take_joints(x)
 
-    # ---- a replay task (control/task.py) ----------------------------------------------------------------------------
-    def _task_running(self) -> bool:
-        return self.task is not None and self.task["phase"] in ("approach", "settle", "replay")
+    # ---- tasks (robotnode/tasks.py) ---------------------------------------------------------------------------------
+    def start_task(self, kind: str, tid: int | None = None, **params) -> int:
+        """A task in this process (as a request would): its id."""
+        from robotnode.tasks import new_id
 
-    def _start_task(self, task: dict) -> None:
-        self._stop_task("stopped: a new task came")
+        tid = new_id() if tid is None else int(tid)
+        self._request({"id": tid, "action": "start", "kind": kind, "params": params, "wall": time.time()})
+        return tid
+
+    def stop_task(self, tid: int) -> None:
+        self._request({"id": int(tid), "action": "stop", "kind": "", "params": {}, "wall": time.time()})
+
+    def _now(self) -> float:
+        return float(self.t) if self.t is not None else 0.0
+
+    def _request(self, req: dict) -> None:
+        from robotnode.tasks import KINDS
+
+        t = self._now()
+        if req["action"] == "stop":
+            if self.control is not None and self.control["id"] == req["id"]:
+                self._end_control("stopped", "stopped")
+            elif req["id"] in self.records:
+                self._end_record(req["id"], "stopped")
+            elif req["id"] in self.pending:
+                self.pending.pop(req["id"])
+                self.board.end(req["id"], t, "stopped", "stopped before its waypoints came")
+            return
+        k = KINDS.get(req["kind"])
+        if k is None:
+            self.board.refuse(req, t, f"no task kind {req['kind']!r} ({', '.join(KINDS)})")
+            return
+        if k["node"] != "controller":
+            return  # another node's
+        try:
+            if req["kind"] == "record":
+                self._start_record(req)
+            else:
+                self._start_control(req)
+        except (ValueError, KeyError, TypeError) as e:
+            self.board.refuse(req, t, f"refused: {e}")
+            self.log(f"[task] {req['id']} {req['kind']} refused: {e}")
+
+    def _hold_here(self) -> None:
+        """The arm to rest as quickly as the limits allow, held there."""
+        from robotnode.tasks import stop_point
+
+        if self.q is None:
+            return
+        kin = self.kin(self.tip)
+        goal = stop_point(self.q, self.v, self.a, self.c.max_jerk, self.c.max_acc)
+        self.goal = np.clip(goal, kin.lower, kin.upper)
+        self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None}
+        self.cart = None
+
+    def _start_control(self, req: dict) -> None:
+        kind, params, t = req["kind"], req["params"], self._now()
+        kin = self.kin(self.tip)
+        if kind == "home":
+            q = params.get("q", self.c.home if self.c.home is not None else self.cfg.robot.initial)
+            q = np.asarray(q, float)
+            if q.shape != (len(self.cfg.robot.joints),) or not np.all(np.isfinite(q)):
+                raise ValueError(f"home: q needs {len(self.cfg.robot.joints)} angles")
+            home = np.clip(q, kin.lower, kin.upper)
+        if kind == "replay" and req["id"] not in self.loaded:  # its waypoints first
+            self._end_control("stopped", f"preempted by task {req['id']} (replay)")
+            self.pending[req["id"]] = (req, time.monotonic())
+            self.board.add(req, t, "pending", "waiting for its waypoints")
+            self._hold_here()
+            return
+        self._end_control("stopped", f"preempted by task {req['id']} ({kind})")
+        self.control = req
+        self.board.add(req, t, "running")
+        self._last_key = self._last_jkey = None
+        if kind == "hold":
+            self._hold_here()
+            self.board.update(req["id"], phase="hold", message="held")
+        elif kind == "home":
+            self.goal = home
+            self.target = {"joints": home.copy(), "path": "joint", "frame": self.tip, "R": None}
+            self.cart = None
+            self.board.update(req["id"], phase="move", message="to the home pose")
+        elif kind == "teleop":
+            self._hold_here()
+            if params.get("path") in self.paths:
+                self.default_path = params["path"]
+            self.board.update(req["id"], phase="wait", message="following targets")
+        elif kind == "replay":
+            self._start_replay(req)
+        self.log(f"[task] {req['id']} {kind}: started")
+
+    def _end_control(self, state: str, message: str) -> None:
+        """The exclusive task ends (done, stopped, preempted, error): its recording saved; stopped: the arm to rest."""
+        if self.control is None:
+            return
+        c, t = self.control, self._now()
+        if c["kind"] == "replay" and self._task_running():
+            self.task["phase"], self.task["why"] = "stopped", message
+        if c["kind"] == "replay" and self.task is not None and self.task["id"] == c["id"]:
+            path = self.rec.save(c["id"], self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+            self.board.update(c["id"], result={**self.board.tasks.get(c["id"], {}).get("result", {}),
+                                               "samples": self.task["samples"], "file": None if path is None else str(path)})
+        self.board.end(c["id"], t, state, message)
+        self.control = None
+        if state != "done":
+            self._hold_here()
+        self.log(f"[task] {c['id']} {c['kind']}: {state} ({message})")
+
+    def _start_replay(self, req: dict) -> None:
+        task = self.loaded.pop(req["id"])
+        p = req["params"]
+        if p.get("settle"):
+            task["settle"] = {**task["settle"], **{k: float(v) for k, v in p["settle"].items() if k in task["settle"]}}
+        for key in ("feedforward",):
+            if key in p:
+                task[key] = bool(p[key])
         self.task = task
-        self.rec.rows = []
         kin = self.kin(self.tip)
         self.goal = np.clip(task["initial"], kin.lower, kin.upper)
         self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None, "task": task["id"]}
         self.cart = None
-        self._last_key = self._last_jkey = None
         self.message = f"task {task['id']}: loaded, {len(task['t'])} points, {task['t'][-1]:.2f} s"
+        self.board.update(req["id"], phase="approach", message=self.message, progress=0.0)
         self.log(f"[task] {self.message}")
 
-    def _stop_task(self, why: str) -> None:
-        if not self._task_running():
+    def _check_pending(self) -> None:
+        now = time.monotonic()
+        for tid, (req, since) in list(self.pending.items()):
+            if tid in self.loaded:
+                self.pending.pop(tid)
+                self.board.tasks.pop(tid, None)
+                self._start_control(req)
+            elif now - since > 5.0:
+                self.pending.pop(tid)
+                self.board.end(tid, self._now(), "error", "its waypoints did not come (link.task) within 5 s")
+
+    def _start_record(self, req: dict) -> None:
+        dur = req["params"].get("duration")
+        dur = None if dur in (None, "", 0) else float(dur)
+        if dur is not None and dur <= 0:
+            raise ValueError("duration: more than 0 s, or none (until stopped)")
+        self.records[req["id"]] = {"id": req["id"], "t0": None, "duration": dur}
+        self.board.add(req, self._now(), "running", "recording" + (f" {dur:g} s" if dur else " until stopped"))
+        self.log(f"[task] {req['id']} record: started")
+
+    def _end_record(self, tid: int, state: str) -> None:
+        r = self.records.pop(tid, None)
+        if r is None:
             return
-        task = self.task
-        task["phase"] = "stopped"
-        task["why"] = why
-        self.message = f"task {task['id']}: {why} ({task['samples']} samples)"
-        self.log(f"[task] {self.message}")
-        self.rec.save(task, self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+        n = self.rec.count(tid)
+        path = self.rec.save(tid, self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+        self.board.end(tid, self._now(), state, f"{n} samples" + (f", saved in {path}" if path else ""),
+                       samples=n, file=None if path is None else str(path))
+
+    def _step_records(self, t: float, cmd: dict) -> None:
+        for tid, r in list(self.records.items()):
+            if r["t0"] is None:
+                r["t0"] = t
+            tr = t - r["t0"]
+            self.rec.write(tid, t, tr, "record", self.meas, cmd)
+            if r["duration"] is not None:
+                self.board.update(tid, progress=round(min(tr / r["duration"], 1.0), 3))
+                if tr >= r["duration"]:
+                    self._end_record(tid, "done")
+
+    # ---- a replay task (control/task.py) ----------------------------------------------------------------------------
+    def _task_running(self) -> bool:
+        return self.task is not None and self.task["phase"] in ("approach", "settle", "replay")
 
     def _step_task(self, t: float, dt: float):
         """One step of the task: (command, phase). Records it."""
@@ -241,9 +399,10 @@ class Teleop:
                 else:
                     task["steady"] = None
                 if task["phase"] == "settle" and t - task["since"] > se["timeout"]:
-                    self._stop_task(f"not steady after {se['timeout']:g} s (within {err * 1e3:.2f} mrad of the "
-                                    f"initial state, {speed:.4f} rad/s): stopped")
                     task["error"] = True
+                    task["phase"] = "stopped"
+                    self.message = (f"task {task['id']}: not steady after {se['timeout']:g} s (within "
+                                    f"{err * 1e3:.2f} mrad of the initial state, {speed:.4f} rad/s): stopped")
         if task["phase"] == "replay":
             tr = t - task["t0"]
             q, dq, ddq, ff_task = sample(task, tr)
@@ -266,12 +425,23 @@ class Teleop:
         cmd = {"q": self.q.copy(), "dq": self.v.copy(), "tau_ff": tau, "kp": kp, "kd": kd}
         phase = task["phase"]
         if phase in ("approach", "settle", "replay") or (phase == "done" and task["t0"] is not None):
-            self.rec.write(task, t, "replay" if phase == "done" else phase, self.meas, cmd)
-        if phase == "done":
-            self.message = f"task {task['id']}: done, {task['samples']} samples"
-            self.log(f"[task] {self.message}")
-            self.rec.save(task, self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+            tr = float(t - task["t0"]) if task["t0"] is not None else float("nan")
+            self.rec.write(task["id"], t, tr, "replay" if phase == "done" else phase, self.meas, cmd)
+            task["samples"] += 1
+        tid = task["id"]
+        if phase in ("approach", "settle", "replay"):
+            prog = 0.0 if task["t0"] is None else min((t - task["t0"]) / max(float(task["t"][-1]), 1e-9), 1.0)
+            self.board.update(tid, phase=phase, progress=round(prog, 3), message=self.message)
+        elif phase == "done":
+            self.message = f"task {tid}: done, {task['samples']} samples"
+            self.board.update(tid, phase="done", progress=1.0)
+            self._end_control("done", self.message)
+        elif phase == "stopped" and task.get("error"):
+            self._end_control("error", self.message)
         return cmd, phase
+
+    def _teleop(self) -> bool:
+        return self.control is not None and self.control["kind"] == "teleop"
 
     def _take_pose(self, f) -> None:
         meta = f.layout.meta or {}
@@ -283,7 +453,9 @@ class Teleop:
         if key == self._last_key:  # the same target again (a sender repeats it for controllers that start later)
             return
         self._last_key = key
-        self._stop_task("stopped by a pose target")
+        if not self._teleop():
+            self.message = "pose target ignored: no teleop task running (start one)"
+            return
         try:
             pos = np.array([vals["x"], vals["y"], vals["z"]])
             R = None if meta.get("orientation") == "position" else quat_matrix(vals["qw"], vals["qx"], vals["qy"],
@@ -300,7 +472,9 @@ class Teleop:
         if key == self._last_jkey:
             return
         self._last_jkey = key
-        self._stop_task("stopped by a joint target")
+        if not self._teleop():
+            self.message = "joint target ignored: no teleop task running (start one)"
+            return
         if self.set_joint_target(q):
             self._last_key = None
 
@@ -537,13 +711,40 @@ class Teleop:
             self.q = np.asarray(q_measured, float).copy()
             self.v = np.zeros_like(self.q)
             self.a = np.zeros_like(self.q)
-        self._read_targets()
-        dt = 0.0 if self.t is None else min(max(float(t) - self.t, 0.0), 0.05)
+        self.t = float(t) if self.t is None else self.t
+        dt = min(max(float(t) - self.t, 0.0), 0.05)
         self.t = float(t)
-        if self._task_running():
+        self._read_targets()
+        self._check_pending()
+        kind = None if self.control is None else self.control["kind"]
+        if kind == "replay" and self._task_running():
             cmd, phase = self._step_task(float(t), dt)
-            err = bool(self.task.get("error"))
-            return cmd, {"command": 1, "phase": phase, "state": "error" if err else "running", "message": self.message}
+            out = {"command": COMMANDS.index("replay"), "phase": phase,
+                   "state": "error" if self.task.get("error") else "running", "message": self.message}
+        elif kind == "teleop":
+            cmd, out = self._step_teleop(dt)
+            out["command"] = COMMANDS.index("teleop")
+        else:  # hold, home, or no task: the joints to the goal (where the arm was, or home)
+            if self.goal is None:
+                self._hold_here()
+            a = self._step_joint(dt)
+            at = np.array_equal(self.goal, self.q) and not np.any(self.v) and not np.any(self.a)
+            if kind == "home" and at:
+                self._end_control("done", "at the home pose")
+                kind = None
+            tau = self.kin(self.tip).inverse_dynamics(self.q, self.v, a) if self.c.feedforward else None
+            cmd = {"q": self.q.copy(), "dq": self.v.copy(), "tau_ff": tau, "kp": self.c.kp, "kd": self.c.kd}
+            out = {"command": COMMANDS.index(kind or "idle"), "phase": "hold" if at else "move", "state": "running",
+                   "message": self.message}
+            if kind is not None:
+                self.board.update(self.control["id"], phase=out["phase"])
+        self._step_records(float(t), cmd)
+        if self.control is not None and self.control["kind"] == "teleop":
+            self.board.update(self.control["id"], phase=out["phase"], message=out["message"] or "following targets")
+        self.board.publish(float(t))
+        return cmd, out
+
+    def _step_teleop(self, dt: float):
         if self._plugin_pending and self.target is not None and self.target["path"] in self.plugins:
             self._plugin_pending = False
             self._start_plugin()
@@ -572,9 +773,4 @@ class Teleop:
         msg = self.message or (self.limited if line else "")
         if plugin and not msg:
             msg = getattr(self.plugins[self.target["path"]], "message", "") or ""
-        if self.task is not None and self.task["phase"] in ("done", "stopped") and self.target is not None \
-                and self.target.get("path") == "joint" and "joints" in self.target and self.message.startswith("task"):
-            # the last task's end, said until the next target
-            state = "error" if self.task.get("error") else "done"
-            return cmd, {"command": 1, "phase": self.task["phase"], "state": state, "message": self.message}
-        return cmd, {"command": 0, "phase": phase, "state": "running", "message": msg}
+        return cmd, {"phase": phase, "state": "running", "message": msg}

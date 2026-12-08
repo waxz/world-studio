@@ -37,6 +37,7 @@ def test_plugin_loader(tmp_path):
     with pytest.raises(ValueError):
         load_plugin(QUINTIC.replace("QuinticPlanner", "Nope"), EXAMPLES)
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.planners = {"joint": QUINTIC}
     from robotnode.config import from_dict  # noqa: F401  (the config refuses a built-in name: checked below)
 
@@ -59,6 +60,7 @@ def test_planner_plugin_in_mujoco():
     from robotnode.control.kinematics import rpy_matrix
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.planners = {"quintic": QUINTIC}
     _, runner, node = _sim(cfg)
     runner.run(duration=0.1, poll=node.poll)
@@ -81,6 +83,7 @@ def test_joint_controller_plugin_in_mujoco():
     reports is the one it applied (within the effort limits)."""
     pytest.importorskip("mujoco")
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.runner.joint_controller = PD_GRAVITY
     # a torque law runs explicitly, each step: stable while kd dt / I < 2, so the joints need their drives' armature
     # (the UR5e's last wrist has 0.0002 kg m^2 of its own; without it, it spins off)
@@ -106,6 +109,7 @@ def test_torque_reported_is_the_joints():
     from robotnode.control.kinematics import Kinematics
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     _, runner, node = _sim(cfg)
     goal = np.asarray(cfg.robot.initial, float) + [0, 0.4, -0.5, 0.3, 0, 0]
     runner.run(duration=0.1, poll=node.poll)
@@ -128,66 +132,145 @@ def _replay_task(cfg, seconds=2.0, rate=100.0):
     return t, q, q0
 
 
-def test_replay_task_in_mujoco(tmp_path):
-    """A task on the bus: to the initial state, steady, the replay, every step recorded on link.record (and saved),
-    then held at the last waypoint."""
-    pytest.importorskip("mujoco")
-    from linkmsg import RecordSample
-    from robotnode.control.task import TASK_PHASES, send_task, task_writer
+def _board(bus, cfg, node="controller"):
+    from linkmsg import TaskStatus
     from robotnode.link import _reader
 
+    return _reader(f"{cfg.link.tasks}_{node}", TaskStatus, bus)
+
+
+def _table(reader, table={}):  # noqa: B006  (the last table seen, kept between calls)
+    for f in reader.read():
+        table[id(reader)] = {x["id"]: x for x in (f.layout.meta or {}).get("tasks", [])}
+    return table.get(id(reader), {})
+
+
+def test_replay_task_in_mujoco(tmp_path):
+    """A replay task: its waypoints, then its request; to the initial state, steady, the replay, every step recorded
+    on link.record (and saved), held at the last waypoint; its row in the controller's table says done."""
+    pytest.importorskip("mujoco")
+    from linkmsg import RecordSample
+    from robotnode.control.task import TASK_PHASES
+    from robotnode.link import _reader
+    from robotnode.tasks import TaskClient
+
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.record_dir = str(tmp_path)
     bus, runner, node = _sim(cfg)
     rec_r = _reader(cfg.link.record, RecordSample, bus)
+    board = _board(bus, cfg)
     runner.run(duration=0.1, poll=node.poll)
     t, q, q0 = _replay_task(cfg)
-    assert send_task(task_writer(cfg, bus), 7, t, q, settle={"hold": 0.3}) == len(t)
+    tid = TaskClient(cfg, bus).start_replay(t, q, tid=7, settle={"hold": 0.3})
+    assert tid == 7
     seen = []
     for _ in range(400):  # up to 8 s
         runner.run(duration=0.02, poll=node.poll)
         seen += rec_r.read()
-        if node.ctrl.task is not None and node.ctrl.task["phase"] == "done":
+        if _table(board).get(7, {}).get("state") == "done":
             break
-    task = node.ctrl.task
-    assert task["id"] == 7 and task["phase"] == "done", node.ctrl.message
+    row = _table(board)[7]
+    assert row["state"] == "done" and row["kind"] == "replay" and row["progress"] == 1.0, row
+    assert node.ctrl.control is None  # holding at the end
     phases = [TASK_PHASES[int(np.asarray(f["phase"]).ravel()[0])] for f in seen]
     assert phases[0] == "approach" and "settle" in phases and phases[-1] == "replay"
     rep = [f for f, ph in zip(seen, phases) if ph == "replay"]
     assert abs(len(rep) - 2.0 * 250) <= 3  # every control step of the 2 s
     q_cmd = np.array([f["q_cmd"] for f in rep])
     q_meas = np.array([f["q"] for f in rep])
-    tau = np.array([f["tau"] for f in rep])
-    assert np.max(np.abs(q_meas - q_cmd)) < 0.01 and np.all(np.isfinite(tau))
+    assert np.max(np.abs(q_meas - q_cmd)) < 0.01 and np.all(np.isfinite(np.array([f["tau"] for f in rep])))
     tr = np.array([float(np.asarray(f["tr"]).ravel()[0]) for f in rep])
-    expect = np.array([np.interp(x, t, q[:, 0]) for x in tr])
-    np.testing.assert_allclose(q_cmd[:, 0], expect, atol=1e-9)  # the commands are the waypoints
+    np.testing.assert_allclose(q_cmd[:, 0], np.interp(tr, t, q[:, 0]), atol=1e-9)  # the commands are the waypoints
     files = list(tmp_path.glob("*_task7_*.npz"))
-    assert len(files) == 1 and len(np.load(files[0])["t"]) == task["samples"]
+    assert len(files) == 1 and row["result"]["file"] == str(files[0]) and row["result"]["samples"] == len(seen)
     runner.run(duration=0.3, poll=node.poll)
-    np.testing.assert_allclose(runner.robot.state()[1], q[-1], atol=3e-3)  # held at the last waypoint
+    np.testing.assert_allclose(runner.robot.state()[1], q[-1], atol=3e-3)
 
 
-def test_task_not_steady_stops_and_a_target_stops_a_task():
+def test_tasks_exclusive_concurrent_and_stopped():
+    """home, then hold preempting a replay; record beside them; a replay never steady ends in error; stop."""
     pytest.importorskip("mujoco")
-    from robotnode.control.task import send_task, task_writer
+    from robotnode.tasks import TaskClient
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "task"  # no teleop task from the start
     bus, runner, node = _sim(cfg)
+    board = _board(bus, cfg)
+    client = TaskClient(cfg, bus)
     runner.run(duration=0.1, poll=node.poll)
-    t, q, _ = _replay_task(cfg)
-    send_task(task_writer(cfg, bus), 1, t, q, settle={"tol_q": 1e-9, "timeout": 0.5})  # never steady enough
+    home = np.asarray(cfg.robot.initial, float) + [0.3, -0.2, 0.2, 0, 0, 0]
+    rec = client.start("record", duration=1.0)
+    h = client.start("home", q=home)
     runner.run(duration=3.0, poll=node.poll)
-    assert node.ctrl.task["phase"] == "stopped" and node.ctrl.task.get("error")
-    assert "not steady" in node.ctrl.message
-    send_task(task_writer(cfg, bus), 2, t, q)
+    tab = _table(board)
+    assert tab[h]["state"] == "done" and tab[h]["exclusive"]
+    np.testing.assert_allclose(runner.robot.state()[1], home, atol=3e-3)
+    assert tab[rec]["state"] == "done" and abs(tab[rec]["result"]["samples"] - 250) <= 2  # 1 s at 250 Hz
+    # a replay that never settles: an error, said
+    t, q, _ = _replay_task(cfg)
+    bad = client.start_replay(t, q, settle={"tol_q": 1e-9, "timeout": 0.5})
+    runner.run(duration=2.0, poll=node.poll)
+    tab = _table(board)
+    assert tab[bad]["state"] == "error" and "not steady" in tab[bad]["message"]
+    # a replay preempted by hold; hold stopped
+    r = client.start_replay(t, q)
     runner.run(duration=0.5, poll=node.poll)
-    assert node.ctrl.task["id"] == 2 and node.ctrl.task["phase"] in ("approach", "settle", "replay")
-    node.ctrl.set_joint_target(np.asarray(cfg.robot.initial, float))  # a target from the code: no stop
+    assert _table(board)[r]["state"] == "running"
+    hold = client.start("hold")
+    runner.run(duration=0.3, poll=node.poll)
+    tab = _table(board)
+    assert tab[r]["state"] == "stopped" and f"preempted by task {hold}" in tab[r]["message"]
+    client.stop(hold)
+    runner.run(duration=0.5, poll=node.poll)
+    assert _table(board)[hold]["state"] == "stopped" and node.ctrl.control is None
+    assert np.max(np.abs(runner.robot.state()[2])) < 1e-2  # at rest
+    # targets: only a teleop task's
     from linkmsg import JointTarget
     from robotnode.link import _writer
 
     jw = _writer(cfg.link.joint_target, JointTarget, cfg.link.link_names(cfg.robot.joints), {"units": "rad"}, bus)
-    jw.write(t=0.0, q=np.asarray(cfg.robot.initial, float))
-    runner.run(duration=0.1, poll=node.poll)
-    assert node.ctrl.task["phase"] == "stopped" and "joint target" in node.ctrl.task["why"]
+    before = runner.robot.state()[1].copy()
+    jw.write(t=0.0, q=before + 0.2)
+    runner.run(duration=0.5, poll=node.poll)
+    assert "no teleop task" in node.ctrl.message
+    np.testing.assert_allclose(runner.robot.state()[1], before, atol=2e-3)
+    tele = client.start("teleop")
+    runner.run(duration=0.05, poll=node.poll)
+    jw.write(t=0.0, q=before + 0.2)
+    runner.run(duration=2.5, poll=node.poll)
+    np.testing.assert_allclose(runner.robot.state()[1], before + 0.2, atol=3e-3)
+    assert _table(board)[tele]["state"] == "running"
+    unknown = client.start.__func__  # an unknown kind is refused by the client before it is sent
+    with pytest.raises(ValueError):
+        unknown(client, "dance")
+
+
+def test_disturb_task_in_mujoco():
+    """The runner's disturb task: a downward force on the tool for 1 s bends the arm and loads the shoulder; when it
+    ends, the arm comes back."""
+    pytest.importorskip("mujoco")
+    from robotnode.tasks import TaskClient
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
+    bus, runner, node = _sim(cfg)
+    board = _board(bus, cfg, "runner")
+    client = TaskClient(cfg, bus)
+    runner.run(duration=0.5, poll=node.poll)
+    p0 = runner.robot.body_pos("wrist_3_link")
+    tau0 = runner.robot.state()[3].copy()
+    d = client.start("disturb", link="wrist_3_link", force=[0, 0, -50], duration=1.0, ramp=0.05)
+    runner.run(duration=0.8, poll=node.poll)
+    dz = runner.robot.body_pos("wrist_3_link")[2] - p0[2]
+    dtau = runner.robot.state()[3] - tau0
+    assert _table(board)[d]["state"] == "running"
+    assert dz < -1e-4  # pushed down
+    assert abs(dtau[1]) > 5.0  # the shoulder carries the 50 N
+    runner.run(duration=1.5, poll=node.poll)
+    assert _table(board)[d]["state"] == "done"
+    assert abs(runner.robot.body_pos("wrist_3_link")[2] - p0[2]) < 1e-3  # back
+    bad = client.start("disturb", link="nope", force=[0, 0, 1])
+    runner.run(duration=0.05, poll=node.poll)
+    tab = _table(board)
+    assert tab[bad]["state"] == "error" and "no body" in tab[bad]["message"]

@@ -14,7 +14,7 @@ worldstudio/run.sh setup              # once: the sim venv (uv) and fastmq's bui
 worldstudio/run.sh verify             # the model's report in the terminal (exit 1 on an error)
 worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8090
 worldstudio/run.sh drive              # studio + runner, no controller: tick "Drive the robot", move the sliders
-worldstudio/run.sh teleop             # studio + a runner and a teleop controller for the UR5e and the CRX-10iA
+worldstudio/run.sh tasks              # studio + a runner and a task controller for the UR5e and the CRX-10iA
 ```
 
 | command | what |
@@ -26,7 +26,7 @@ worldstudio/run.sh teleop             # studio + a runner and a teleop controlle
 | `control [CONFIG]` | the controller alone; it exits when done |
 | `demo [CONFIG]` | the page, then the runner, then the controller; the page and the runner stay up after the controller exits |
 | `drive [CONFIG]` | the page and the runner |
-| `teleop [CONFIG ...]` | the page with every config's robot, and a runner and a teleop controller each (default: `ur5e_teleop.yaml`, `crx10ia_teleop.yaml`) |
+| `tasks [CONFIG ...]` (or `teleop`) | the page with every config's robot, and a runner and a task controller each (default: `ur5e_teleop.yaml`, `crx10ia_teleop.yaml`) |
 | `local [CONFIG]` | runner and controller in one process, as fast as it goes: a check, exit 0 when every point is reached |
 | `isaac [CONFIG]` | the same in Isaac Sim |
 | `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
@@ -97,49 +97,50 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
 | Kinematics | the tool frame at the pose shown (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
 | Link | the topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | verify (below) |
-| Teleop | teleoperation: below |
-| Replay | design a joint trajectory, send it, collect and export what the robot did: below |
+| Tasks | ask a robot's nodes for tasks (control: hold, home, teleop, replay; alongside: disturb, record) and follow them: below |
+| Monitor | the joints live; recordings sliced and exported: below |
 
-**Teleop:**
-- **Robot and end-effector.** Choose a robot: the studio takes several configs (`python -m worldstudio A.yaml
-  B.yaml`). The first is the one the other tabs show, and its world is drawn; the others stand at their
-  `robot.base_pos` and follow their own runners. Then choose an end-effector: any frame of its URDF that moves.
-- **Target.** Type it (position, rpy, orientation on or off), take it from the tool, jog it (x y z and roll pitch
-  yaw, in steps from 1 mm / 0.1° to 5 cm / 5°), or tick *drag in 3D* and drag its frame. Every target goes on the
-  robot's `link.target` to its teleop controller (robotnode, `controller.kind: teleop`).
-- **Planner.** *Joint space* or *Cartesian line*, per robot, sent with every target; changing it sends the target
-  again with the new planner. *Cartesian line* moves the end-effector on a straight line and turns it in place when
-  only the orientation changes. The hint beside it shows the limits in force. Both are S-curves: speed, acceleration and jerk
-  limited.
-- **Errors.** Beside the end-effector and the target: the distance (mm) and the angle between their orientations
-  (degrees; "–" when the orientation does not count).
-- **Joints.** Each joint has −/+ buttons that jog it by a step (0.1° to 10°). The jog is sent as a joint target
-  (`link.joint_target`), moved in joint space, from the joint's target or from where it is. The panel shows each
-  joint now and its target, its range, and the furthest joint from its target. A pose target afterwards takes over
-  again.
-- **What it shows.** The controller's phase (wait, move, hold) and refusals, the tool against the target and the
-  distance, and the tool's path in the 3D view (blue, as measured).
-- **Plots.** Per joint, small multiples of position, velocity and torque over the last 5, 10 or 30 s: commanded
-  (dashed orange; the torque column shows the feed-forward torque) and measured (solid blue). The torque is the
-  runner's. A shared crosshair with a tooltip; *CSV* for the samples. They are thinned to 50 Hz of the robot's time
-  and need fastmq's broadcast mode to read the command topic beside the runner.
+**Tasks** (robotnode/tasks.py):
+- **Robot.** Choose a robot: the studio takes several configs; the first is the one the other tabs show. Both of its
+  nodes (controller, runner) are shown up or down, with the control task running (kind, phase, progress, message,
+  Stop). With none, the controller holds the arm.
+- **Control:** one task at a time; starting one stops the one running.
 
-**Replay:**
-- **Robot and initial state.** Choose a robot. Its initial state is typed per joint or taken from the robot; *Show*
-  draws it as a see-through robot.
-- **Trajectory.** A generator per joint (hold, sine, chirp, square with smoothed edges, triangle, or keyframes
-  `t:angle, …`), all over a duration at a waypoint rate, faded in and out by the taper so the motion starts and ends
-  at rest. Or a CSV's waypoints (*import*: a header `t`, then the joints' names; degrees or radians). Also: the
-  steady rule, and feed-forward on or off.
-- **Preview.** Position and velocity per joint (the joint's range in red where the motion comes near it). The checks
-  list what is out of range (blocks the run), over `max_speed` or `max_acc`, or a jump from the initial state
-  (warnings). A scrub bar and *Play* move the see-through robot along the trajectory.
-- **Send and run.** The task goes to the robot's teleop controller, which goes to the initial state, waits until
-  steady, replays and records. The status shows each phase. *Stop* sends a joint target where the robot is, which
-  stops the task.
-- **Recordings.** Each task's samples come back as it runs (`link.record`). Plots per joint show the position,
-  velocity and torque measured (solid) against the command (dashed; torque: feed-forward), for the replay or all
-  phases. *CSV*, *JSON* or *NPZ* exports them (`GET /api/export?robot=&id=&format=&phases=`).
+  | task | what you set |
+  |---|---|
+  | Hold | nothing: the arm comes to rest as quickly as its limits allow, and is held |
+  | Home | the joints (typed, from the robot, or the config's `controller.home`, else `robot.initial`), *Show* draws them; done when there |
+  | Teleop | the end-effector (any frame that moves) and the planner (*Joint space*, *Cartesian line*, or the config's own) |
+  | Replay | the trajectory, described below |
+
+  - **Teleop controls.** While a teleop task runs, they appear: the target typed, taken from the tool, jogged (x y z,
+    roll pitch yaw) or dragged as a frame in 3D; the tool's path; the distance and angle to the target; and per joint
+    −/+ jogs (a joint target). Without a teleop task the studio refuses targets.
+  - **Replay.** The initial state; a generator per joint (hold, sine, chirp, smoothed square, triangle, keyframes
+    `t:angle, …`) or a CSV's waypoints (`t`, then the joints' names); the taper, so it starts and ends at rest; the
+    steady rule; feed-forward. The preview shows the plots and the checks (out of range blocks the start; over the
+    speed or acceleration limit, or a jump from the initial state, warns), and the see-through robot, scrubbed or
+    played. Started, it goes to the initial state, waits until steady, replays, and holds at the end; every step is
+    recorded.
+- **Alongside:** tasks that run beside the control task.
+  - *Disturb* (the runner): a force and torque on a link (world frame, at its centre of mass), for a duration or
+    until stopped, ramped on and off. While it acts, a red arrow at the link shows it in the 3D view.
+  - *Record* (the controller): every control step, for a duration or until stopped.
+- **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
+  progress, message, result (samples, the file saved). *Stop* on what runs; *Monitor* opens a task's recording.
+
+**Monitor:**
+- **Live.** Per joint, position, velocity and torque, commanded (dashed; torque: feed-forward) against measured,
+  over the last 5, 10 or 30 s. A crosshair with a tooltip; *CSV*. *● Record* starts a record task and
+  *■ Stop recording* ends it.
+- **Recordings.** Every record and replay task's samples, as the controller streams them (`link.record`, every
+  control step). Each recording has:
+  - plots per joint (measured against commanded);
+  - **a slice:** drag over any plot, type from and to, *Replay part* (the replay phase alone), or *All*. *Save slice*
+    keeps it as a recording of its own; *Delete*; a name you can edit;
+  - **export of the slice** as CSV, JSON or NPZ (`GET /api/export?robot=&id=&format=&all=1`). Columns: `x` (s from
+    the recording's start), `t` (the robot's time), `tr` (the replay's time), `phase`, then q, dq, tau, q_cmd,
+    dq_cmd, tau_ff per joint.
 
 **Signing in** is the studio's: from this machine and its user there is none. From another machine (`--host 0.0.0.0`),
 through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for the access key (`--access-key`, or

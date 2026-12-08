@@ -43,6 +43,11 @@ class Runner:
         self.hits: list[dict] = []  # a hit: pair, from t, to t, closest m
         self._hit = None  # the hit going on
         self.tripped = False
+        from robotnode.tasks import RequestInbox, TaskBoard
+
+        self.requests = RequestInbox(cfg, bus)  # tasks: the runner serves disturb (robotnode/tasks.py)
+        self.board = TaskBoard(cfg, "runner", bus)
+        self.disturb: dict[int, dict] = {}
 
     def _guard(self):
         from robotnode.model import Guard, RobotModel
@@ -101,8 +106,62 @@ class Runner:
         fill = lambda a, d: np.where(np.isfinite(a), a, d)  # noqa: E731
         return c.q, fill(c.dq, 0.0), fill(c.tau_ff, 0.0), fill(c.kp, self.kp), fill(c.kd, self.kd)
 
+    # ---- tasks: disturb ------------------------------------------------------------------------------------------
+    def _tasks(self, t: float) -> None:
+        from robotnode.tasks import KINDS
+
+        for req in self.requests.poll():
+            if req["action"] == "stop":
+                if req["id"] in self.disturb:
+                    self.disturb.pop(req["id"])
+                    self.board.end(req["id"], t, "stopped", "stopped")
+                continue
+            if KINDS.get(req["kind"], {}).get("node") != "runner":
+                continue
+            p = req["params"]
+            try:
+                if not hasattr(self.robot, "set_wrenches"):
+                    raise ValueError(f"the {self.cfg.runner.kind} runner applies no external force")
+                link = str(p.get("link") or self.cfg.robot.tip)
+                f = np.asarray(p.get("force", [0, 0, 0]), float)
+                tau = np.asarray(p.get("torque", [0, 0, 0]), float)
+                if f.shape != (3,) or tau.shape != (3,) or not (np.all(np.isfinite(f)) and np.all(np.isfinite(tau))):
+                    raise ValueError("force and torque: 3 numbers each")
+                dur = p.get("duration")
+                dur = None if dur in (None, "", 0) else float(dur)
+                self.robot.set_wrenches({link: (np.zeros(3), np.zeros(3))})  # the link is there
+            except (ValueError, KeyError) as e:
+                self.board.refuse(req, t, f"refused: {e}")
+                self.log(f"[task] {req['id']} disturb refused: {e}")
+                continue
+            self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "t0": t, "duration": dur,
+                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0)}
+            self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m on {link}"
+                           + (f" for {dur:g} s" if dur else " until stopped"))
+            self.log(f"[task] {req['id']} disturb: {link}, force {f.tolist()} N, torque {tau.tolist()} N m")
+        if not self.disturb and not getattr(self, "_wrenched", False):
+            return
+        wrenches: dict[str, list] = {}
+        for tid, d in list(self.disturb.items()):
+            e = t - d["t0"]
+            if d["duration"] is not None and e >= d["duration"]:
+                self.disturb.pop(tid)
+                self.board.end(tid, t, "done", "done", applied=d["duration"])
+                continue
+            r = d["ramp"]  # smooth on and off: no impulse
+            k = 1.0 if r <= 0 else min(e / r, 1.0, (d["duration"] - e) / r if d["duration"] is not None else 1.0)
+            k = max(k, 0.0)
+            w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
+            w[0], w[1] = w[0] + k * d["f"], w[1] + k * d["tau"]
+            if d["duration"] is not None:
+                self.board.update(tid, progress=round(min(e / d["duration"], 1.0), 3))
+        self.robot.set_wrenches({k: tuple(v) for k, v in wrenches.items()})
+        self._wrenched = bool(wrenches)
+
     def tick(self) -> None:
         t, q, dq, tau = self.robot.state()
+        self._tasks(t)
+        self.board.publish(t)
         if self.k % self.cfg.runner.publish_every == 0:
             self.side.publish(t, q, dq, tau)
             if self.guard is not None:

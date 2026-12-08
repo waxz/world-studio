@@ -24,13 +24,13 @@ def make(cfg: Config, log=print, bus=None):
         from robotnode.control.reach import Reach
 
         return Reach(cfg, log=log)
-    if cfg.controller.kind in ("teleop", "replay"):
+    if cfg.controller.kind in ("task", "teleop", "replay"):
         from robotnode.control.teleop import Teleop
 
         if not cfg.robot.tip:
-            raise ValueError("controller teleop: robot.tip (the default end-effector) is needed")
+            raise ValueError("controller task: robot.tip (the default end-effector) is needed")
         return Teleop(cfg, bus=bus, log=log)
-    raise ValueError(f"controller.kind is {cfg.controller.kind}: reach or teleop")
+    raise ValueError(f"controller.kind is {cfg.controller.kind}: reach, task or teleop")
 
 
 class ControllerNode:

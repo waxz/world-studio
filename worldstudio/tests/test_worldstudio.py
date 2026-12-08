@@ -261,11 +261,23 @@ def two_robots():
 
     bus = Bus()
     ur, crx = load(str(TELEOP[0])), load(str(TELEOP[1]))
+    for c in (ur, crx):  # never into the repo (the examples save recordings in robotnode/examples/recordings)
+        c.controller.record_dir = ""
     app = WorldApp(ur, live=Live(ur, bus=bus), bus=bus, log=lambda *a: None, extras=[(crx, Live(crx, bus=bus))])
     try:
         yield app, bus, ur, crx
     finally:
         app.stop()
+
+
+def _start(app, ctrl, robot, q, kind="teleop", t=0.0, **params):
+    """A task from the studio (tasks_start) taken by a robotnode controller on the same bus; the studio reads its
+    table. The task's id."""
+    app.action("tasks_select", {"robot": robot})
+    tid = app.action("tasks_start", {"robot": robot, "kind": kind, "params": params})["id"]
+    ctrl.step(t, q)
+    app.tasks.poll()
+    return tid
 
 
 def test_teleop_sends_targets_a_controller_follows(two_robots):
@@ -278,16 +290,22 @@ def test_teleop_sends_targets_a_controller_follows(two_robots):
     assert "ee_link" in crx_frames and "J6_link" in crx_frames and "base_link" not in crx_frames  # only what moves
     assert "crx10ia" in app.scene.extra
 
-    ctrl = Teleop(crx, bus=bus, log=lambda *a: None)  # the CRX's controller, on the same bus
-    app.action("teleop_select", {"robot": "crx10ia"})
+    ctrl = Teleop(crx, bus=bus, log=lambda *a: None)  # the CRX's controller (kind task), on the same bus
+    q_crx = np.asarray(crx.robot.initial, float)
+    with pytest.raises(RuntimeError, match="no teleop task"):  # targets: a teleop task's
+        app.action("tasks_select", {"robot": "crx10ia"})
+        app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
+    tid = _start(app, ctrl, "crx10ia", q_crx)
+    assert ctrl.control["kind"] == "teleop" and ctrl.control["id"] == tid
+    assert app.tasks.control("crx10ia")["id"] == tid and app.state()["teleop"]["selected"] == "crx10ia"
     app.action("teleop_select", {"frame": "J6_link"})
     app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
-    ctrl.step(0.0, np.asarray(crx.robot.initial, float))
+    ctrl.step(0.004, q_crx)
     assert ctrl.target["frame"] == "J6_link" and ctrl.target["R"] is None
     np.testing.assert_allclose(ctrl.kin("J6_link").tip_pose(ctrl.goal)[0], [0.55, 0.25, 1.1], atol=1e-4)
 
     app.action("teleop_jog", {"axis": "z", "step": -0.05})  # from the target
-    ctrl.step(0.004, np.asarray(crx.robot.initial, float))
+    ctrl.step(0.008, q_crx)
     np.testing.assert_allclose(ctrl.target["pos"], [0.55, 0.25, 1.05], atol=1e-9)
     assert ctrl.targets == 2
 
@@ -295,15 +313,22 @@ def test_teleop_sends_targets_a_controller_follows(two_robots):
     assert "crx10ia" in app.scene.teleop_targets
     app.teleop._dragged("crx10ia", np.array([0.5, 0.3, 1.0]), np.array([1.0, 0, 0, 0]))  # within 20 ms of the jog
     app.teleop.step()  # the loop's next tick sends it
-    ctrl.step(0.008, np.asarray(crx.robot.initial, float))
+    ctrl.step(0.012, q_crx)
     np.testing.assert_allclose(ctrl.target["pos"], [0.5, 0.3, 1.0], atol=1e-9)
+    # stopped from the studio: the arm held, targets no longer taken
+    app.action("tasks_stop", {"robot": "crx10ia", "id": tid})
+    ctrl.step(0.016, q_crx)
+    app.tasks.poll()
+    assert ctrl.control is None and app.tasks.control("crx10ia") is None
+    row = next(x for x in app.state()["tasks"]["robots"]["crx10ia"]["tasks"] if x["id"] == tid)
+    assert row["state"] == "stopped" and row["node"] == "controller"
     # the UR5e's controller got none of it
     ur_ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
     ur_ctrl.step(0.0, np.asarray(ur.robot.initial, float))
-    assert ur_ctrl.goal is None
+    assert ur_ctrl.control is None and ur_ctrl.targets == 0
 
 
-def test_teleop_history_and_trail(two_robots):
+def test_monitor_history_and_trail(two_robots):
     app, bus, ur, _ = two_robots
     robot = RobotSide(ur, bus)
     ctrl = ControllerSide(ur, bus, ["teleop"], ["wait", "move", "hold"])
@@ -314,15 +339,16 @@ def test_teleop_history_and_trail(two_robots):
         robot.publish(0.004 * k, q, np.full(6, 0.25), np.ones(6))
     app.live.poll()
     app.step()
-    r = app.action("teleop_history", {"window": 10})
+    r = app.action("monitor_history", {"robot": "ur5e", "window": 10})
     assert r["robot"] == "ur5e"
     assert 19 <= len(r["states"]) <= 21 and 19 <= len(r["cmds"]) <= 21  # thinned to 50 Hz
     row = r["cmds"][-1]
     assert len(row) == 1 + 3 * 6 and row[1 + 2 * 6:] == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]  # tau_ff
     assert len(app.teleop.robot.trail) >= 19  # the tool's path
-    ev = app.teleop.event()
-    assert len(ev["states"]) >= 19 and ev["tool"] is not None
-    assert app.teleop.event()["states"] == []  # each sample once
+    ev = app.monitor.event()
+    assert len(ev["states"]) >= 19 and ev["link"] is not None
+    assert app.monitor.event()["states"] == []  # each sample once
+    assert app.teleop.event()["tool"] is not None
 
 
 def test_teleop_planner_goes_with_the_target(two_robots):
@@ -332,11 +358,12 @@ def test_teleop_planner_goes_with_the_target(two_robots):
     ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
     q0 = np.asarray(ur.robot.initial, float)
     assert app.state()["teleop"]["robots"][0]["path"] == "line"  # the example's default
+    _start(app, ctrl, "ur5e", q0)
     app.action("teleop_from_tool", {})
-    ctrl.step(0.0, q0)
+    ctrl.step(0.004, q0)
     assert ctrl.target["path"] == "line" and ctrl.cart is not None
     app.action("teleop_planner", {"path": "joint"})  # the same target again, by the other planner
-    ctrl.step(0.004, q0)
+    ctrl.step(0.008, q0)
     assert ctrl.target["path"] == "joint" and ctrl.cart is None and ctrl.targets == 2
     with pytest.raises(ValueError):
         app.action("teleop_planner", {"path": "spline"})
@@ -351,7 +378,7 @@ def test_teleop_joint_jog_and_errors(two_robots):
     robot.publish(0.0, q0, np.zeros(6), np.zeros(6))
     app.live.poll()
     ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
-    ctrl.step(0.0, q0)
+    _start(app, ctrl, "ur5e", q0)
 
     # the errors: the tool at the target's position, turned 2 degrees from it
     t = app.teleop.robot.tool(q0)
@@ -412,52 +439,111 @@ def test_replay_generators_checks_and_csv():
         R.parse_csv("t,a\n0,1\n1,2\n2,3\n", joints, degrees=False)
 
 
-def test_replay_send_record_export(two_robots):
-    """The Replay tab's run: the task reaches robotnode's task inbox whole; what a controller records on link.record
-    comes back as a recording, plotted and exported."""
+def test_replay_task_record_slice_export(two_robots):
+    """A replay task from the Tasks tab: its waypoints and request reach the controller, which starts it; what it
+    records comes back to the Monitor: plotted, sliced, the slice saved and exported; stopped from the studio."""
     import io as _io
     import json as _json
 
-    from robotnode.control.task import TaskInbox, Recorder
+    from robotnode.control.teleop import Teleop
 
     app, bus, ur, _ = two_robots
     robot = RobotSide(ur, bus)
     q0 = np.asarray(ur.robot.initial, float)
     robot.publish(0.0, q0, np.zeros(6), np.zeros(6))
     app.live.poll()
-    inbox = TaskInbox(ur, bus)
+    ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
+    ctrl.step(0.0, q0)
     design = {"duration": 2.0, "rate": 50, "taper": 0.5, "initial": q0.tolist(),
               "joints": {"shoulder_pan_joint": {"kind": "sine", "amp": 0.1, "freq": 0.5}}}
     prev = app.action("replay_preview", {"robot": "ur5e", "design": design})
     assert prev["count"] == 101 and prev["issues"] == []
-    tid = app.action("replay_run", {"robot": "ur5e", "design": design})["id"]
-    got = None
-    for _ in range(100):
-        got = inbox.poll()
-        if got:
+    State = type("S", (), {})
+    st = State()
+    st.q, st.dq, st.tau = q0.copy(), np.zeros(6), np.full(6, 2.0)
+    ctrl.observe(st)  # what the robot measures (ControllerNode's observe)
+    tid = app.action("tasks_start", {"robot": "ur5e", "kind": "replay", "design": design})["id"]
+    for _ in range(200):  # the waypoints go in a thread, then the request (the controller's time held at 0.996 s)
+        ctrl.step(0.996, q0)
+        if ctrl.control is not None:
             break
         time.sleep(0.01)
-    task, _ = got
-    assert task["id"] == tid and len(task["t"]) == 101
-    np.testing.assert_allclose(task["initial"], q0)
-    # a controller recording three replay steps
-    rec = Recorder(ur, bus)
-    task.update(phase="replay", t0=1.0)
-    for k in range(3):
-        cmd = {"q": q0 + 0.01 * k, "dq": np.zeros(6), "tau_ff": np.ones(6) * k}
-        meas = type("S", (), {"q": q0 + 0.009 * k, "dq": np.zeros(6), "tau": np.full(6, 2.0)})()
-        rec.write(task, 1.0 + 0.004 * k, "replay", meas, cmd)
+    assert ctrl.control["id"] == tid and ctrl.task["id"] == tid and len(ctrl.task["t"]) == 101
+    app.tasks.poll()
+    assert app.tasks.control("ur5e")["kind"] == "replay"
+    # the controller records each step (from the one it started on: at the initial state already, settling)
+    for k in range(30):
+        ctrl.observe(st)
+        ctrl.step(1.0 + 0.004 * k, q0)
     app.step()
-    s = app.state()["replay"]["robots"]["ur5e"]["recordings"]
-    assert s[0]["id"] == tid and s[0]["replay"] == 3 and s[0]["torque"]
-    d = app.action("replay_data", {"robot": "ur5e", "id": tid})
-    assert d["samples"] == 3 and d["tau"][2][0] == 2.0 and d["tau_ff"][2][0] == 2.0
-    body, ctype, name = app.export({"robot": "ur5e", "id": str(tid), "format": "csv"})
+    recs = app.state()["monitor"]["robots"]["ur5e"]["recordings"]
+    rec = next(x for x in recs if x["id"] == str(tid))
+    assert rec["samples"] == 31 and rec["torque"] and rec["kind"] == "replay"
+    d = app.action("monitor_data", {"robot": "ur5e", "id": str(tid)})
+    assert d["samples"] == 31 and d["tau"][5][0] == 2.0 and abs(d["x"][-1] - 30 * 0.004) < 1e-9
+    assert app.action("monitor_slice", {"robot": "ur5e", "id": str(tid), "t0": 0.02, "t1": 0.06})["slice"] == [0.02, 0.06]
+    body, _, name = app.export({"robot": "ur5e", "id": str(tid), "format": "csv"})
     lines = body.decode().strip().split("\n")
-    assert len(lines) == 4 and lines[0].startswith("t,tr,phase,q.shoulder_pan_joint") and name.endswith(".csv")
-    doc = _json.loads(app.export({"robot": "ur5e", "id": str(tid), "format": "json"})[0])
-    assert doc["joints"][0] == "shoulder_pan_joint" and len(doc["q"]) == 3
-    npz = np.load(_io.BytesIO(app.export({"robot": "ur5e", "id": str(tid), "format": "npz"})[0]))
-    assert npz["q_cmd"].shape == (3, 6)
+    assert len(lines) == 1 + 11 and lines[0].startswith("x,t,tr,phase,q.shoulder_pan_joint")  # 0.02 .. 0.06 s
+    assert len(app.export({"robot": "ur5e", "id": str(tid), "format": "csv", "all": "1"})[0].decode().strip().split("\n")) == 32
+    nid = app.action("monitor_save_slice", {"robot": "ur5e", "id": str(tid)})["id"]
+    d2 = app.action("monitor_data", {"robot": "ur5e", "id": nid})
+    assert d2["samples"] == 11 and d2["x"][0] == 0.0
+    doc = _json.loads(app.export({"robot": "ur5e", "id": nid, "format": "json"})[0])
+    assert doc["joints"][0] == "shoulder_pan_joint" and len(doc["q"]) == 11
+    npz = np.load(_io.BytesIO(app.export({"robot": "ur5e", "id": nid, "format": "npz"})[0]))
+    assert npz["q_cmd"].shape == (11, 6)
+    app.action("monitor_rename", {"robot": "ur5e", "id": nid, "name": "the middle"})
+    app.action("monitor_delete", {"robot": "ur5e", "id": nid})
+    assert all(x["id"] != nid for x in app.state()["monitor"]["robots"]["ur5e"]["recordings"])
+    # stopped from the studio
+    app.action("tasks_stop", {"robot": "ur5e", "id": tid})
+    ctrl.step(2.0, q0)
+    app.tasks.poll()
+    row = next(x for x in app.state()["tasks"]["robots"]["ur5e"]["tasks"] if x["id"] == tid)
+    assert row["state"] == "stopped" and row["result"]["samples"] == 31
     app.action("replay_ghost", {"robot": "ur5e", "q": q0.tolist()})
     assert "ur5e" in app.scene._ghosts
+
+
+def test_tasks_alongside_and_refused(two_robots):
+    """A record and a disturb task from the studio: each node takes its own kind; an unknown kind is refused."""
+    from robotnode.control.teleop import Teleop
+    from robotnode.tasks import RequestInbox
+
+    app, bus, ur, _ = two_robots
+    ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
+    runner_inbox = RequestInbox(ur, bus)  # what the runner would read
+    q0 = np.asarray(ur.robot.initial, float)
+    rec = _start(app, ctrl, "ur5e", q0, "record", duration=0.02)
+    dist = app.action("tasks_start", {"robot": "ur5e", "kind": "disturb", "params": {"link": "tool0",
+                                                                                      "force": [0, 0, -5]}})["id"]
+    reqs = runner_inbox.poll()
+    assert [r["kind"] for r in reqs] == ["record", "disturb"] and reqs[1]["params"]["force"] == [0, 0, -5]
+    for k in range(10):
+        ctrl.step(0.004 * (k + 1), q0)
+    app.tasks.poll()
+    rows = {x["id"]: x for x in app.state()["tasks"]["robots"]["ur5e"]["tasks"]}
+    assert rows[rec]["state"] == "done" and rows[rec]["kind"] == "record"
+    assert dist not in rows  # the runner's: no runner here, the controller left it alone
+    with pytest.raises(ValueError):
+        app.action("tasks_start", {"robot": "ur5e", "kind": "dance"})
+
+
+def test_disturbance_arrow(two_robots):
+    """A disturb task running on the runner: an arrow at its link in the 3D view, gone when it ends."""
+    from robotnode.tasks import TaskBoard
+
+    app, bus, ur, _ = two_robots
+    robot = RobotSide(ur, bus)
+    robot.publish(0.0, np.asarray(ur.robot.initial, float), np.zeros(6), np.zeros(6))
+    app.live.poll()
+    board = TaskBoard(ur, "runner", bus)  # what the runner would publish
+    board.add({"id": 5, "kind": "disturb", "params": {"link": "wrist_3_link", "force": [0, 0, -20]}}, 0.0)
+    board.publish(0.0)
+    app.tasks.poll()
+    assert ("ur5e", 5) in app.scene._arrows
+    board.end(5, 1.0, "done", "done")
+    board.publish(1.0)
+    app.tasks.poll()
+    assert ("ur5e", 5) not in app.scene._arrows

@@ -61,6 +61,8 @@ bridge's codec already does (`studio/bridge_codec.py`).
 | `JointTarget` | f64 q[n] | joint names |
 | `TrajectoryPoint` | f64 t; u32 index, count, task; f64 q[n], dq[n], tau_ff[n] | joint names; the task's header |
 | `RecordSample` | f64 t, tr; u32 task, phase; f64 q, dq, tau, q_cmd, dq_cmd, tau_ff [n] | joint names; phases |
+| `TaskRequest` | f64 t; u32 task, action | the kind, the params |
+| `TaskStatus` | f64 t; u32 running | the node, its task table |
 
 Header (24 bytes): magic `b"LMSG"`, u16 type, u16 version, u32 layout id, u32 sequence, f64 wall time. A reader that
 gets a frame whose layout it does not have yet waits for the layout. A C or C++ program reads the same frames from a
@@ -181,7 +183,10 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    (`scurve.py`, online), the distance and angle errors, and a jog per joint (linkmsg's `JointTarget`). Then
    your own code (`plugins.py`: planners for teleop, a joint controller for the MuJoCo runner) and replay tasks
    (`TrajectoryPoint`, `RecordSample`; `control/task.py`): designed in the studio's Replay tab, run (approach,
-   settle, replay), recorded at every control step, exported. Next: designing the world with 3D assets (glTF, gizmos, manifests).
+   settle, replay), recorded at every control step, exported. Then one task model (`robotnode/tasks.py`:
+   `TaskRequest`, `TaskStatus`): exclusive control tasks (hold, home, teleop, replay) and tasks alongside (record on
+   the controller, disturb on the runner), each node publishing its task table; the studio's Tasks tab asks for them
+   and shows their tables, its Monitor tab holds the live plots and the recordings (slice, export). Next: designing the world with 3D assets (glTF, gizmos, manifests).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

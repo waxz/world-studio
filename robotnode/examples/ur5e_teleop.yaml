@@ -1,7 +1,9 @@
-# Teleoperation of the UR5e: the teleop controller moves an end-effector (default tool0) to the target pose that
-# worldstudio's Teleop tab (or `python -m robotnode target`) sends on link.target; the arm in MuJoCo.
+# The UR5e's tasks: the task controller holds the arm until asked (worldstudio's Tasks tab, or
+# `python -m robotnode task`): hold, home, teleop (an end-effector, default tool0, to the target poses on
+# link.target), replay, record; the runner applies disturbances. The arm in MuJoCo.
 #   python -m robotnode sim examples/ur5e_teleop.yaml       (the runner)
-#   python -m robotnode control examples/ur5e_teleop.yaml   (the teleop controller, until Ctrl-C)
+#   python -m robotnode control examples/ur5e_teleop.yaml   (the task controller, until Ctrl-C)
+#   python -m robotnode task examples/ur5e_teleop.yaml --kind home                 (a task, followed)
 #   python -m robotnode target examples/ur5e_teleop.yaml --target 0.45 0.2 0.35   (a target from the terminal)
 #   python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35    (one process, a check)
 robot:
@@ -29,7 +31,7 @@ runner:
     margin: 0.005           # m
     on_hit: hold            # log | hold
 controller:
-  kind: teleop
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record; the runner: disturb
   path: line                # the default planner: line (the end-effector on a straight line) | joint
   rate: 250
   kp: [2000, 2000, 1000, 200, 200, 100]

@@ -48,8 +48,8 @@
       <button data-tab="kin" class="tab" title="the tool frame, the Jacobian, inverse kinematics, the controller's points">Kinematics</button>
       <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
       <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
-      <button data-tab="teleop" class="tab" title="teleoperation: a robot's end-effector to a target pose (typed, jogged or dragged in 3D); its path and every joint's command, position, velocity and torque">Teleop <span id="tab-tp" class="count"></span></button>
-      <button data-tab="replay" class="tab" title="a joint trajectory for all joints: design and preview it, send it (to the initial state, steady, replay), record angle, speed and torque, export">Replay <span id="tab-rp" class="count"></span></button>
+      <button data-tab="tasks" class="tab" title="tasks for a robot's nodes: control (hold, home, teleop, replay: one at a time) and alongside (disturb, record); what they say back">Tasks <span id="tab-tk" class="count"></span></button>
+      <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
 
     <section id="tab-explore" class="tabpane active">
@@ -129,33 +129,84 @@
       </div>
       <div id="report" class="card"></div>
     </section>
-    <section id="tab-teleop" class="tabpane">
+    <section id="tab-tasks" class="tabpane">
       <div class="card">
-        <div class="card-title">Robot <span class="hint">the teleop controller moves the end-effector to the target (robotnode control CONFIG, controller.kind teleop)</span></div>
-        <div class="ik-grid">
-          <span class="k">robot</span><select id="tp-robot"></select>
-          <span class="k">end-effector</span><select id="tp-frame" title="any frame that moves; the target is for this frame"></select>
-        </div>
-        <div id="tp-run" class="tp-run"></div>
+        <div class="card-title">Robot <span class="hint">its nodes take task requests and say how they go</span></div>
+        <div class="ik-grid"><span class="k">robot</span><select id="tk-robot"></select></div>
+        <div id="tk-nodes" class="tp-run"></div>
+        <div id="tk-control" class="tk-control"></div>
       </div>
       <div class="card">
-        <div class="card-title">Target <span class="hint">in the robot's base frame</span></div>
+        <div class="card-title">Control <span class="hint">one at a time: a new one stops the one running; with none, the arm holds</span></div>
+        <div class="row-actions">
+          <span class="seg" id="tk-kind">
+            <button data-kind="hold" title="the arm to rest, held there">Hold</button>
+            <button data-kind="home" title="the joints to the home pose, then done">Home</button>
+            <button data-kind="teleop" title="an end-effector follows the targets you send (below, while it runs)">Teleop</button>
+            <button data-kind="replay" title="a joint trajectory: to its initial state, steady, replayed, every step recorded">Replay</button>
+          </span>
+          <button id="tk-start" class="btn small primary" style="margin-left:auto">Start</button>
+        </div>
+        <div id="tk-ed-hold" class="tk-ed hint">Brings the arm to rest as quickly as its limits allow, and holds it there until another task.</div>
+        <div id="tk-ed-home" class="tk-ed">
+          <div class="row-actions"><button id="hm-robot" class="btn small">From the robot</button><button id="hm-config" class="btn small" title="controller.home, else robot.initial">The config's</button><button id="hm-show" class="btn small">Show</button></div>
+          <div id="hm-joints" class="rp-grid"></div>
+        </div>
+        <div id="tk-ed-teleop" class="tk-ed">
+          <div class="ik-grid">
+            <span class="k">end-effector</span><select id="tp-frame" title="any frame that moves; the targets are for this frame"></select>
+            <span class="k">planner</span>
+            <span><span class="seg small" id="tp-path" title="how the controller gets to a target"></span> <span id="tp-path-hint" class="hint"></span></span>
+          </div>
+        </div>
+        <div id="tk-ed-replay" class="tk-ed">
+          <div class="section-title">Initial state <span class="hint">degrees (mm for a prismatic joint)</span></div>
+          <div class="row-actions">
+            <button id="rp-from-robot" class="btn small">From the robot</button>
+            <button id="rp-show-initial" class="btn small" title="the initial state as a see-through robot in the 3D view">Show</button>
+          </div>
+          <div id="rp-initial" class="rp-grid"></div>
+          <div class="section-title">Trajectory <span class="hint">a generator per joint, or a CSV's waypoints</span></div>
+          <div class="ik-grid">
+            <span class="k">timing</span>
+            <span>duration <input id="rp-dur" class="num tiny" type="number" step="0.5" min="0.1" value="6"> s · rate
+              <input id="rp-rate" class="num tiny" type="number" step="10" min="1" max="1000" value="100"> Hz · taper
+              <input id="rp-taper" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s</span>
+            <span class="k">import</span>
+            <span><input type="file" id="rp-file" accept=".csv,text/csv"> <label class="chk"><input type="checkbox" id="rp-deg" checked> degrees</label>
+              <button id="rp-clear-import" class="btn small ghost hidden">Use the generators</button> <span id="rp-import-note" class="hint"></span></span>
+            <span class="k">steady</span>
+            <span>within <input id="rp-tolq" class="num tiny" type="number" step="0.05" min="0" value="0.1"> ° and
+              <input id="rp-toldq" class="num tiny" type="number" step="0.1" min="0" value="0.5"> °/s for
+              <input id="rp-hold" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s (at most
+              <input id="rp-timeout" class="num tiny" type="number" step="1" min="0.5" value="10"> s)</span>
+            <span class="k">torque</span><label class="chk"><input type="checkbox" id="rp-ff" checked> feed-forward (RNEA of the motion)</label>
+          </div>
+          <div id="rp-gens" class="rp-gens"></div>
+          <div class="section-title">Preview <span id="rp-pinfo" class="hint"></span></div>
+          <div class="row-actions">
+            <button id="rp-play" class="btn small" title="the trajectory on the see-through robot, in real time">▶ Play</button>
+            <input type="range" id="rp-scrub" min="0" max="1000" value="0" style="flex:1">
+            <span id="rp-scrub-t" class="simtime">0.00 s</span>
+          </div>
+          <div id="rp-issues"></div>
+          <div id="rp-plots" class="tp-plots"></div>
+        </div>
+      </div>
+      <div class="card hidden" id="tk-teleop">
+        <div class="card-title">Teleop <span class="hint">the targets of the teleop task running; in the robot's base frame</span></div>
+        <div id="tp-run" class="tp-run"></div>
         <div class="ik-grid">
           <span class="k">position m</span><span><input id="tp-x" class="num tiny" type="number" step="0.01"><input id="tp-y" class="num tiny" type="number" step="0.01"><input id="tp-z" class="num tiny" type="number" step="0.01"></span>
           <span class="k">rpy deg</span><span><input id="tp-r" class="num tiny" type="number" step="1"><input id="tp-p" class="num tiny" type="number" step="1"><input id="tp-w" class="num tiny" type="number" step="1">
             <label class="chk" title="off: only the position counts; the controller chooses the orientation"><input type="checkbox" id="tp-ori" checked> orientation</label></span>
         </div>
-        <div class="ik-grid">
-          <span class="k">planner</span>
-          <span><span class="seg small" id="tp-path" title="how the controller gets to the target">
-            <button data-path="joint" title="the joints to the IK solution, each under its speed and acceleration limits: quick, but the end-effector's path is not a line">Joint space</button>
-            <button data-path="line" title="the end-effector on a straight line, turning about one axis at the same time: a target that only turns it turns it in place">Cartesian line</button>
-          </span> <span id="tp-path-hint" class="hint"></span></span>
-        </div>
         <div class="row-actions">
           <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
           <button id="tp-send" class="btn small primary">Send</button>
           <label class="switch mini" title="a frame in the 3D view: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
+          <label class="switch mini" title="the end-effector's path, as measured"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>
+          <button id="tp-clear" class="btn small ghost">Clear path</button>
         </div>
         <div class="jog">
           <span class="k">jog</span>
@@ -165,9 +216,7 @@
           <span class="seg small" id="tp-jog"></span>
         </div>
         <div id="tp-now"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Joints <span class="hint">jog one joint: a joint target, in joint space (the pose target is over until the next one)</span></div>
+        <div class="section-title">Joints <span class="hint">jog one joint: a joint target, in joint space</span></div>
         <div class="jog">
           <span class="k">step</span>
           <select id="tp-jstep" title="each click moves the joint by this (prismatic joints: the same number in mm)">
@@ -177,75 +226,66 @@
         <div id="tp-joints" class="tp-joints"></div>
       </div>
       <div class="card">
-        <div class="card-title">Motion <span class="hint">the end-effector's path is drawn in the 3D view; per joint: commanded (dashed) and measured</span></div>
+        <div class="card-title">Alongside <span class="hint">tasks that run beside the control task</span></div>
         <div class="row-actions">
-          <label class="switch mini"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>
-          <button id="tp-clear" class="btn small">Clear</button>
+          <span class="seg" id="tk-side">
+            <button data-side="disturb" class="active" title="a force and a torque on a link (the runner)">Disturb</button>
+            <button data-side="record" title="every control step recorded (the controller): see Monitor">Record</button>
+          </span>
+          <button id="tk-side-start" class="btn small primary" style="margin-left:auto">Start</button>
+        </div>
+        <div id="tk-ed-disturb" class="ik-grid">
+          <span class="k">link</span><select id="ds-link" title="the force acts at the link's centre of mass"></select>
+          <span class="k">force N</span><span><input id="ds-fx" class="num tiny" type="number" step="1" value="0"><input id="ds-fy" class="num tiny" type="number" step="1" value="0"><input id="ds-fz" class="num tiny" type="number" step="1" value="-20"> <span class="hint">world frame</span></span>
+          <span class="k">torque N m</span><span><input id="ds-tx" class="num tiny" type="number" step="0.5" value="0"><input id="ds-ty" class="num tiny" type="number" step="0.5" value="0"><input id="ds-tz" class="num tiny" type="number" step="0.5" value="0"></span>
+          <span class="k">duration</span><span><input id="ds-dur" class="num tiny" type="number" step="0.5" min="0" value="1"> s <span class="hint">(empty or 0: until stopped)</span> · ramp
+            <input id="ds-ramp" class="num tiny" type="number" step="0.05" min="0" value="0.05"> s</span>
+        </div>
+        <div id="tk-ed-record" class="ik-grid hidden">
+          <span class="k">duration</span><span><input id="rc-dur" class="num tiny" type="number" step="1" min="0" value=""> s <span class="hint">(empty: until stopped) · the recording: Monitor</span></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Tasks <span class="hint">what the robot's nodes say: the newest first</span></div>
+        <div id="tk-table"></div>
+      </div>
+    </section>
+
+    <section id="tab-monitor" class="tabpane">
+      <div class="card">
+        <div class="card-title">Live <span class="hint">per joint: commanded (dashed) and measured</span></div>
+        <div class="row-actions">
+          <select id="mn-robot"></select>
+          <span id="mn-link" class="hint"></span>
+          <button id="mn-rec" class="btn small" style="margin-left:auto" title="a record task: every control step, measured beside commanded">● Record</button>
+        </div>
+        <div class="row-actions">
           <span class="seg small" id="tp-window" title="the time shown"><button data-w="5">5 s</button><button data-w="10" class="active">10 s</button><button data-w="30">30 s</button></span>
-          <button id="tp-csv" class="btn small ghost" title="the samples shown, as CSV (a table view)">CSV</button>
+          <button id="tp-csv" class="btn small ghost" title="the samples shown, as CSV">CSV</button>
         </div>
         <div id="tp-legend" class="tp-legend"></div>
         <div id="tp-plots" class="tp-plots"></div>
       </div>
-    </section>
-
-    <section id="tab-replay" class="tabpane">
       <div class="card">
-        <div class="card-title">Robot <span class="hint">a task for its teleop controller: to the initial state, steady, replay, every step recorded</span></div>
-        <div class="ik-grid"><span class="k">robot</span><select id="rp-robot"></select></div>
-        <div id="rp-status" class="tp-run"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Initial state <span class="hint">degrees (mm for a prismatic joint); the robot goes here and waits until steady</span></div>
-        <div class="row-actions">
-          <button id="rp-from-robot" class="btn small">From the robot</button>
-          <button id="rp-show-initial" class="btn small" title="the initial state as a see-through robot in the 3D view">Show</button>
+        <div class="card-title">Recordings <span class="hint">record and replay tasks: every control step; drag over a plot to slice</span></div>
+        <div id="mn-recs"></div>
+        <div id="mn-sel" class="hidden">
+          <div class="ik-grid">
+            <span class="k">name</span><input id="mn-name" class="text" type="text">
+            <span class="k">slice</span><span>from <input id="mn-t0" class="num tiny" type="number" step="0.01" min="0"> to
+              <input id="mn-t1" class="num tiny" type="number" step="0.01" min="0"> s <span id="mn-slice-info" class="hint"></span></span>
+          </div>
+          <div class="row-actions">
+            <button id="mn-replay-part" class="btn small" title="the slice to the replay phase">Replay part</button>
+            <button id="mn-reset" class="btn small">All</button>
+            <button id="mn-save" class="btn small" title="the slice as a recording of its own">Save slice</button>
+            <button id="mn-del" class="btn small danger">Delete</button>
+            <span class="hint" style="margin-left:auto">export the slice</span>
+            <a id="mn-csv" class="btn small">CSV</a><a id="mn-json" class="btn small">JSON</a><a id="mn-npz" class="btn small">NPZ</a>
+          </div>
+          <div id="rp-legend" class="tp-legend"></div>
+          <div id="rp-rplots" class="tp-plots"></div>
         </div>
-        <div id="rp-initial" class="rp-grid"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Trajectory <span class="hint">a generator per joint, or a CSV's waypoints</span></div>
-        <div class="ik-grid">
-          <span class="k">timing</span>
-          <span>duration <input id="rp-dur" class="num tiny" type="number" step="0.5" min="0.1" value="6"> s · rate
-            <input id="rp-rate" class="num tiny" type="number" step="10" min="1" max="1000" value="100"> Hz · taper
-            <input id="rp-taper" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s</span>
-          <span class="k">import</span>
-          <span><input type="file" id="rp-file" accept=".csv,text/csv"> <label class="chk"><input type="checkbox" id="rp-deg" checked> degrees</label>
-            <button id="rp-clear-import" class="btn small ghost hidden">Use the generators</button> <span id="rp-import-note" class="hint"></span></span>
-          <span class="k">steady</span>
-          <span>within <input id="rp-tolq" class="num tiny" type="number" step="0.05" min="0" value="0.1"> ° and
-            <input id="rp-toldq" class="num tiny" type="number" step="0.1" min="0" value="0.5"> °/s for
-            <input id="rp-hold" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s (at most
-            <input id="rp-timeout" class="num tiny" type="number" step="1" min="0.5" value="10"> s)</span>
-          <span class="k">torque</span><label class="chk"><input type="checkbox" id="rp-ff" checked> feed-forward (RNEA of the motion)</label>
-        </div>
-        <div id="rp-gens" class="rp-gens"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Preview <span id="rp-pinfo" class="hint"></span></div>
-        <div class="row-actions">
-          <button id="rp-play" class="btn small" title="the trajectory on the see-through robot, in real time">▶ Play</button>
-          <input type="range" id="rp-scrub" min="0" max="1000" value="0" style="flex:1">
-          <span id="rp-scrub-t" class="simtime">0.00 s</span>
-        </div>
-        <div id="rp-issues"></div>
-        <div id="rp-plots" class="tp-plots"></div>
-        <div class="row-actions" style="margin-top:8px">
-          <button id="rp-run" class="btn small primary">Send and run</button>
-          <button id="rp-stop" class="btn small danger" title="a joint target where the robot is: the task stops there">Stop</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-title">Recordings <span class="hint">what the robot measured beside what it was commanded, every control step</span></div>
-        <div id="rp-recs"></div>
-        <div class="row-actions">
-          <span class="seg small" id="rp-phases"><button data-ph="replay" class="active">Replay</button><button data-ph="all" title="the approach and the settling too">All phases</button></span>
-          <span class="hint">export</span>
-          <a id="rp-csv" class="btn small">CSV</a><a id="rp-json" class="btn small">JSON</a><a id="rp-npz" class="btn small">NPZ</a>
-        </div>
-        <div id="rp-legend" class="tp-legend"></div>
-        <div id="rp-rplots" class="tp-plots"></div>
       </div>
     </section>
   </aside>
@@ -253,5 +293,7 @@
 <div id="toasts"></div>
 <script src="/static/app.js"></script>
 <script src="/static/replay.js"></script>
+<script src="/static/tasks.js"></script>
+<script src="/static/monitor.js"></script>
 </body>
 </html>

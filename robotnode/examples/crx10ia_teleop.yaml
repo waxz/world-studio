@@ -30,7 +30,7 @@ runner:
     margin: 0.005
     on_hit: hold
 controller:
-  kind: teleop
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record; the runner: disturb
   path: line                # the default planner: line (the end-effector on a straight line) | joint
   rate: 250
   kp: [4000, 4000, 2000, 300, 300, 200]

@@ -15,13 +15,13 @@ const KIND_PARAMS = {
 };
 const ANGLE_KEYS = new Set(["amp", "phase", "offset"]);
 
-const rpState = () => st() && st().replay;
-const rpRobot = () => rpState() && rpState().robots[RP.robot];
+const rpState = () => st() && st().replay;  // per robot: joints, limits, q, home, links
+const rpRobot = () => rpState() && rpState()[RP.robot];
 const unitK = (r, i) => (r.prismatic[i] ? 1000 : DEG);   // rad -> ° (m -> mm)
 const unitS = (r, i) => (r.prismatic[i] ? "mm" : "°");
 
 function design(name) {
-  const r = rpState().robots[name];
+  const r = rpState()[name];
   if (!RP.designs[name]) {
     RP.designs[name] = { initial: r.q ? [...r.q] : r.joints.map(() => 0), gens: Object.fromEntries(r.joints.map((j, i) =>
       [j, i === 0 ? { kind: "sine", amp: 10, freq: 0.5, phase: 0, offset: 0 } : { kind: "hold", offset: 0 }])), imported: null };
@@ -53,32 +53,9 @@ function designJSON() {
 // ---- the panel ----
 function renderReplay() {
   const R = rpState();
-  if (!R) return;
-  const names = Object.keys(R.robots);
-  if (!RP.robot || !R.robots[RP.robot]) RP.robot = R.selected in R.robots ? R.selected : names[0];
-  const sel = $("#rp-robot");
-  if (sel.dataset.sig !== names.join()) { sel.replaceChildren(...names.map((n) => h("option", { value: n }, n))); sel.dataset.sig = names.join(); }
-  sel.value = RP.robot;
-  const r = rpRobot();
-  if ($("#rp-initial").dataset.robot !== RP.robot) { buildInitial(); buildGens(); buildRecPlots(); schedulePreview(); }
-  renderStatus(); renderRecs();
-}
-
-function renderStatus() {
-  const r = rpRobot();
-  if (!r) return;
-  const s = r.status, snd = r.sending;
-  const busy = s && s.command === "task" && ["approach", "settle", "replay"].includes(s.phase);
-  $("#rp-status").replaceChildren(
-    r.controller === "reach" ? h("span", { class: "hint" }, "this config's controller is reach: tasks need controller.kind teleop") : null,
-    snd ? h("span", { class: "pill " + (snd.state === "taken" ? "good" : snd.state === "failed" ? "bad" : "mid") },
-      `task ${snd.id}: ${snd.state === "sending" ? `sending ${snd.count} waypoints (try ${snd.attempt})` : snd.state}`) : null,
-    s ? h("span", { class: "pill " + (busy ? "mid" : s.state === "error" ? "bad" : "neutral"), title: "the controller's RunStatus" },
-      `${s.command} · ${s.phase} · ${s.state}`) : h("span", { class: "pill neutral" }, "no controller"),
-    s && s.message ? h("span", { class: "hint", style: "width:100%" }, s.message) : null,
-    snd && snd.state === "failed" ? h("div", { class: "issue error", style: "width:100%" }, h("b", {}, "send"), snd.message) : null);
-  const tc = $("#tab-rp");
-  tc.textContent = busy ? "●" : ""; tc.className = "count" + (busy ? " warn" : "");
+  if (!R || !st().tasks) return;
+  RP.robot = st().tasks.selected in R ? st().tasks.selected : Object.keys(R)[0];
+  if ($("#rp-initial").dataset.robot !== RP.robot) { buildInitial(); buildGens(); schedulePreview(); }
 }
 
 function buildInitial() {
@@ -139,7 +116,7 @@ function buildPreviewGrid(r) {
 
 function drawPreview() {
   const r = rpRobot(), p = RP.preview;
-  if (!r || !p || S.tab !== "replay") return;
+  if (!r || !p || S.tab !== "tasks") return;
   if ($("#rp-plots").dataset.robot !== RP.robot) buildPreviewGrid(r);
   const css = getComputedStyle(document.documentElement);
   const ink = { grid: css.getPropertyValue("--line").trim(), text: css.getPropertyValue("--muted").trim(), cross: css.getPropertyValue("--line-hover").trim() };
@@ -193,90 +170,7 @@ function playPreview() {
 }
 
 // ---- the recordings ----
-function renderRecs() {
-  const r = rpRobot();
-  if (!r) return;
-  const recs = r.recordings;
-  const line = (x) => (x.phase ? `${x.phase}${x.tr !== null ? ` · ${x.tr.toFixed(2)} s` : ""}` : "nothing yet");
-  const count = (x) => `${x.replay} replay samples` + (x.duration ? ` of ${x.duration.toFixed(2)} s` : "");
-  const sig = RP.robot + "|" + RP.rec + "|" + recs.map((x) => x.id + (x.replay && !x.torque ? "n" : "")).join(",");
-  if ($("#rp-recs").dataset.sig === sig) {  // the same rows: their numbers in place (a click is not lost to a rebuild)
-    for (const x of recs) {
-      const row = document.querySelector(`#rp-recs [data-rec="${x.id}"]`);
-      if (row) { row.querySelector(".cnt").textContent = count(x); row.querySelector(".meta").textContent = line(x); }
-    }
-  } else {
-  $("#rp-recs").dataset.sig = sig;
-  $("#rp-recs").replaceChildren(...(recs.length ? recs.map((x) => h("div", { "data-rec": x.id,
-    class: "rp-rec" + (RP.rec === x.id ? " selected" : ""), onclick: () => { RP.rec = x.id; renderRecs(); loadRec(); },
-  }, h("b", {}, `task ${x.id}`), h("span", { class: "hint" }, new Date(x.started * 1000).toLocaleTimeString()),
-    h("span", { class: "cnt" }, count(x)),
-    x.replay && !x.torque ? h("span", { class: "pill mid", title: "the robot reports no torque (NaN): no torque sensor" }, "no torque") : null,
-    h("span", { class: "meta" }, line(x)))) :
-    [h("div", { class: "empty" }, "No recordings yet: send a task.")]));
-  }
-  for (const [id, fmt] of [["#rp-csv", "csv"], ["#rp-json", "json"], ["#rp-npz", "npz"]]) {
-    const a = $(id);
-    if (RP.rec) { a.href = `/api/export?robot=${encodeURIComponent(RP.robot)}&id=${RP.rec}&format=${fmt}&phases=${RP.phases}`; a.classList.remove("disabled"); a.removeAttribute("aria-disabled"); }
-    else { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); }
-  }
-  const cur = recs.find((x) => x.id === RP.rec);  // still recording: the plots follow
-  if (cur && RP.lastSamples[cur.id] !== cur.samples) { RP.lastSamples[cur.id] = cur.samples; loadRecSoon(); }
-}
-
-let recTimer = null;
-function loadRecSoon() { if (!recTimer) recTimer = setTimeout(() => { recTimer = null; loadRec(); }, 700); }
-
-async function loadRec() {
-  if (!RP.rec) return;
-  const res = await api("/api/replay_data", { robot: RP.robot, id: RP.rec, phases: RP.phases });
-  if (!res.ok) { RP.recData = null; $("#rp-rplots").replaceChildren(h("div", { class: "empty" }, res.error || "")); return; }
-  RP.recData = res;
-  if ($("#rp-rplots").dataset.robot !== RP.robot || !$("#rp-rplots canvas")) buildRecPlots();
-  drawRec();
-}
-
-function buildRecPlots() {
-  const r = rpRobot();
-  if (!r) return;
-  const svgLine = (color, dash) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("width", "22"); s.setAttribute("height", "8");
-    const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); l.setAttribute("x1", "1"); l.setAttribute("x2", "21"); l.setAttribute("y1", "4"); l.setAttribute("y2", "4");
-    l.setAttribute("stroke", color); l.setAttribute("stroke-width", "2"); if (dash) l.setAttribute("stroke-dasharray", "5 3"); s.append(l); return s; };
-  $("#rp-legend").replaceChildren(h("span", {}, svgLine(SERIES.meas, false), "measured (angle, speed, torque)"),
-    h("span", {}, svgLine(SERIES.cmd, true), "commanded (torque: feed-forward)"));
-  const kids = [h("span"), ...["position", "velocity", "torque"].map((x) => h("span", { class: "hd" }, x))];
-  r.joints.forEach((j, i) => { kids.push(h("span", { class: "jn", title: j }, j)); for (const q of ["q", "dq", "tau"]) kids.push(h("canvas", { "data-rj": i, "data-rq": q })); });
-  $("#rp-rplots").replaceChildren(...kids);
-  $("#rp-rplots").dataset.robot = RP.robot;
-}
-
-function drawRec() {
-  const r = rpRobot(), d = RP.recData;
-  if (!r || !d || S.tab !== "replay") return;
-  const css = getComputedStyle(document.documentElement);
-  const ink = { grid: css.getPropertyValue("--line").trim(), text: css.getPropertyValue("--muted").trim(), cross: css.getPropertyValue("--line-hover").trim() };
-  const x = RP.phases === "replay" ? d.tr : d.t.map((v) => v - d.t[0]);
-  const xs = x.filter((v) => v !== null);
-  const t0 = Math.min(...xs), t1 = Math.max(...xs);
-  const cmdOf = { q: "q_cmd", dq: "dq_cmd", tau: "tau_ff" };
-  for (const c of document.querySelectorAll("#rp-rplots canvas")) {
-    const i = +c.dataset.rj, q = c.dataset.rq, k = q === "tau" ? 1 : unitK(r, i);
-    const pick = (arr) => arr.map((row, n) => [x[n], row && row[i] !== null ? row[i] * k : null]).filter((p) => p[0] !== null && p[1] !== null);
-    const unit = q === "tau" ? (r.prismatic[i] ? "N" : "N m") : q === "dq" ? unitS(r, i) + "/s" : unitS(r, i);
-    const saved = TP.hoverT; TP.hoverT = null;
-    drawChart(c, [{ pts: pick(d[cmdOf[q]]), color: SERIES.cmd, dash: true }, { pts: pick(d[q]), color: SERIES.meas, dash: false }], t0, t1, unit, ink);
-    TP.hoverT = saved;
-  }
-}
-
-function replayLive(R) {
-  if (!R || !st()) return;
-  st().replay = R;
-  if (S.tab === "replay") { renderStatus(); renderRecs(); }
-}
-
 function wireReplay() {
-  $("#rp-robot").addEventListener("change", (ev) => { RP.robot = ev.target.value; RP.rec = null; RP.recData = null; act("replay_select", { robot: RP.robot }); renderReplay(); });
   for (const id of ["#rp-dur", "#rp-rate", "#rp-taper"]) $(id).addEventListener("input", schedulePreview);
   $("#rp-from-robot").addEventListener("click", () => {
     const r = rpRobot();
@@ -298,17 +192,7 @@ function wireReplay() {
     buildInitial(); buildGens(); schedulePreview();
   });
   $("#rp-clear-import").addEventListener("click", () => { design(RP.robot).imported = null; buildGens(); schedulePreview(); });
-  $("#rp-run").addEventListener("click", async () => {
-    if (RP.playing) playPreview();
-    act("replay_ghost", { robot: RP.robot, q: null });  // the real robot from here on
-    const res = await act("replay_run", { robot: RP.robot, design: designJSON() });
-    if (res.ok) { RP.rec = res.id; toast("info", `task ${res.id}: ${res.count} waypoints sent`); renderRecs(); }
-  });
-  $("#rp-stop").addEventListener("click", () => act("replay_stop", { robot: RP.robot }));
-  $$("#rp-phases button").forEach((b) => b.addEventListener("click", () => {
-    RP.phases = b.dataset.ph; $$("#rp-phases button").forEach((x) => x.classList.toggle("active", x === b)); renderRecs(); loadRec();
-  }));
-  window.addEventListener("resize", () => { drawPreview(); drawRec(); });
+  window.addEventListener("resize", drawPreview);
 }
 
 // replay.js loads after app.js, whose start has already run: wire this tab now (and draw it if the state is in)

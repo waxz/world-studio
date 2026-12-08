@@ -237,6 +237,20 @@ class MujocoRobot:
             raise KeyError(link)
         return self.d.xpos[b].copy()
 
+    def set_wrenches(self, wrenches: dict) -> None:
+        """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's
+        centre of mass), in place of the last ones: MuJoCo's xfrc_applied. An unknown link: KeyError."""
+        ids = {}
+        for link in wrenches:
+            b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"robot/{link}")
+            if b < 0:
+                raise KeyError(f"no body {link} in the simulator (links fixed to their parent are merged)")
+            ids[link] = b
+        self.d.xfrc_applied[:] = 0.0
+        for link, (f, tau) in wrenches.items():
+            self.d.xfrc_applied[ids[link], :3] += np.asarray(f, float)
+            self.d.xfrc_applied[ids[link], 3:] += np.asarray(tau, float)
+
     def close(self) -> None:
         pass
 

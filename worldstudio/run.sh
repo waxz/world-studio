@@ -8,8 +8,8 @@
 #   worldstudio/run.sh control [CONFIG] ...  the controller (reach), exits when done
 #   worldstudio/run.sh demo    [CONFIG]      studio + sim + control; studio and sim stay up until Ctrl-C
 #   worldstudio/run.sh drive   [CONFIG]      studio + sim, no controller: drive the robot from the sliders
-#   worldstudio/run.sh teleop  [CONFIG ...]  studio + a sim and a teleop controller per robot (default: the UR5e and
-#                                            the FANUC CRX-10iA): move them from the Teleop tab
+#   worldstudio/run.sh tasks   [CONFIG ...]  studio + a sim and a task controller per robot (default: the UR5e and
+#                                            the FANUC CRX-10iA): their tasks from the Tasks tab (teleop: the same)
 #   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
@@ -129,7 +129,7 @@ case "$cmd" in
     export OMNI_KIT_ACCEPT_EULA=YES PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src${PYTHONPATH:+:$PYTHONPATH}"
     exec "$ISAAC_PY" -m robotnode local "$CONFIG" --runner isaac "${EXTRA[@]}"
     ;;
-  teleop)
+  tasks|teleop)
     trap cleanup EXIT INT TERM
     CONFIGS=()
     [[ "$CONFIG" != "$DEFAULT_CONFIG" ]] && CONFIGS+=("$CONFIG")
@@ -142,7 +142,7 @@ case "$cmd" in
       > >(sed -u "s/^/[studio] /") 2>&1 &
     PIDS+=($!)
     wait_port
-    say "studio: http://$HOST:$PORT (the Teleop tab)"
+    say "studio: http://$HOST:$PORT (the Tasks and Monitor tabs)"
     for c in "${CONFIGS[@]}"; do
       n="$(basename "$c" .yaml)"
       ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
@@ -154,7 +154,7 @@ case "$cmd" in
       ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$c" ) > >(sed -u "s/^/[control $n] /") 2>&1 &
       PIDS+=($!)
     done
-    say "teleop: choose a robot and its end-effector, then type, jog or drag a target (Ctrl-C to stop)"
+    say "tasks: choose a robot, start hold, home, teleop or replay; disturb or record alongside (Ctrl-C to stop)"
     wait
     ;;
   demo|drive)

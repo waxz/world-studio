@@ -10,6 +10,20 @@ from robotnode.config import load
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
+class NullWriter:
+    """A task board's writer that sends nothing (the kinematic tests: no bus, many controllers in one process)."""
+
+    class enc:  # noqa: N801
+        class layout:  # noqa: N801
+            meta: dict = {}
+
+    def set_layout(self, **kw):
+        pass
+
+    def write(self, **kw):
+        return True
+
+
 def test_track_limits_and_no_overshoot():
     from robotnode.control.teleop import track
 
@@ -62,12 +76,13 @@ def test_teleop_follows_targets_in_mujoco():
     from robotnode.runner import Runner, make_robot
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.runner.speed = 0.0
     quiet = lambda *a: None  # noqa: E731
     bus = Bus()
     runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
     node = ControllerNode(cfg, bus=bus, log=quiet)
-    assert node.ctrl.commands == ["teleop", "task"]
+    assert node.ctrl.commands == ["idle", "hold", "home", "teleop", "replay"]
     runner.run(duration=0.2, poll=node.poll)
     assert node.ctrl.goal is None  # no target yet: waiting, holding
 
@@ -102,6 +117,7 @@ def test_teleop_config_needs_a_tip():
     from robotnode.control import make
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.robot.tip = ""
     with pytest.raises(ValueError, match="robot.tip"):
         make(cfg)
@@ -115,6 +131,7 @@ def _deviation_in_mujoco(path: str):
     from robotnode.runner import Runner, make_robot
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.runner.speed = 0.0
     quiet = lambda *a: None  # noqa: E731
     bus = Bus()
@@ -156,9 +173,13 @@ def test_line_keeps_the_joint_limits():
         def latest(self):
             return None
 
+        def read(self):
+            return []
+
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     for dpos, rot in (([0, 0.2, 0], rpy_matrix([np.pi / 3, 0, 0])), ([0.05, -0.35, -0.15], rpy_matrix([0, 0, np.pi / 2]))):
-        t = Teleop(cfg, log=lambda *a: None, reader=NoReader(), joint_reader=NoReader())
+        t = Teleop(cfg, log=lambda *a: None, reader=NoReader(), joint_reader=NoReader(), request_reader=NoReader(), board_writer=NullWriter())
         q0 = np.asarray(cfg.robot.initial, float)
         t.step(0.0, q0)
         kin = t.kin("tool0")
@@ -190,6 +211,9 @@ class _NoReader:
     def latest(self):
         return None
 
+    def read(self):
+        return []
+
 
 def test_joint_planner_is_an_s_curve():
     """Joint space: every joint within max_speed, max_acc and max_jerk, on the goal at the end."""
@@ -198,8 +222,9 @@ def test_joint_planner_is_an_s_curve():
     from robotnode.control.teleop import Teleop
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     c = cfg.controller
-    t = Teleop(cfg, log=lambda *a: None, reader=_NoReader(), joint_reader=_NoReader())
+    t = Teleop(cfg, log=lambda *a: None, reader=_NoReader(), joint_reader=_NoReader(), request_reader=_NoReader(), board_writer=NullWriter())
     q0 = np.asarray(cfg.robot.initial, float)
     t.step(0.0, q0)
     p0, R0 = t.kin("tool0").tip_pose(q0)
@@ -227,6 +252,7 @@ def test_joint_target_in_mujoco():
     from robotnode.runner import Runner, make_robot
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.runner.speed = 0.0
     quiet = lambda *a: None  # noqa: E731
     bus = Bus()

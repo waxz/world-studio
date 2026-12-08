@@ -242,6 +242,29 @@ class Scene:
         self.trails[name] = self.server.scene.add_line_segments(f"{self.root(name)}/trail", seg, colors=(37, 125, 224),
                                                                 thickness=0.006)
 
+    def set_arrow(self, name: str, key, pos, force) -> None:
+        """A force as an arrow ending at pos (a robot's base frame): 1 cm a newton, at most 40 cm; None: removed."""
+        if not hasattr(self, "_arrows"):
+            self._arrows = {}
+        k = (name, key)
+        old = self._arrows.pop(k, None)
+        if old is not None:
+            for h in old:
+                h.remove()
+        if pos is None or force is None or not np.any(force):
+            return
+        f = np.asarray(force, float)
+        L = min(0.01 * float(np.linalg.norm(f)), 0.4)
+        d = f / np.linalg.norm(f)
+        tail = np.asarray(pos, float) - d * L
+        side = np.cross(d, [0, 0, 1.0]) if abs(d[2]) < 0.9 else np.cross(d, [1.0, 0, 0])
+        side = side / np.linalg.norm(side) * 0.02
+        head = [[pos - d * 0.04 + side, pos], [pos - d * 0.04 - side, pos]]
+        seg = np.array([[tail, pos], *head])
+        root = self.root(name)
+        self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=(220, 38, 38),
+                                                               thickness=0.006)]
+
     def ghost(self, name: str, cfg, q) -> None:
         """A see-through copy of a robot at q (a designed pose: a replay's initial state, a moment of it); None: hidden."""
         from viser.extras import ViserUrdf

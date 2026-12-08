@@ -408,11 +408,6 @@ class Teleop:
         self.scene.set_trail(r.name, None)
         return {}
 
-    def _a_history(self, window: float = 10.0) -> dict:
-        r = self.robot
-        s, c, *_ = r.samples(0, 0, -np.inf, -np.inf, window=float(window))
-        return {"robot": r.name, "states": s, "cmds": c}
-
     # ---- the loop (app.py's, about 30 times a second) ----
     def step(self) -> None:
         with self.lock:
@@ -430,12 +425,10 @@ class Teleop:
                 self.scene.set_trail(r.name, list(r.trail))
 
     def event(self) -> dict:
-        """The live event's teleop part: the selected robot's new plot samples, its tool, its target, its run."""
+        """The live event's teleop part: the selected robot's tool, target, errors, run (its plots: monitor.py)."""
         with self.lock:
             r = self.robot
-            s, c, r.ev_state, r.ev_cmd, r.ev_t_state, r.ev_t_cmd = r.samples(r.ev_state, r.ev_cmd, r.ev_t_state,
-                                                                             r.ev_t_cmd)
-            return {"robot": r.name, "states": s, "cmds": c, **self._now(r)}
+            return {"robot": r.name, **self._now(r)}
 
     def _now(self, r: TeleopRobot) -> dict:
         q = r.measured()

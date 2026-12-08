@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-TASK_PHASES = ["approach", "settle", "replay", "done", "stopped"]
+TASK_PHASES = ["approach", "settle", "replay", "done", "stopped", "record"]
 SETTLE = {"tol_q": 0.002, "tol_dq": 0.01, "hold": 0.5, "timeout": 10.0}  # rad, rad/s, s, s
 
 
@@ -109,47 +109,49 @@ def sample(task: dict, tr: float):
 
 
 class Recorder:
-    """link.record: a RecordSample a control step of a task; the samples kept for record_dir."""
+    """link.record: a RecordSample a control step of each recording task (replay, record); their samples kept by task
+    id for record_dir."""
 
     def __init__(self, cfg, bus=None):
         self.cfg, self.bus = cfg, bus
         self.w = None
-        self.rows: list = []
+        self.rows: dict[int, list] = {}
 
-    def write(self, task: dict, t: float, phase: str, meas, cmd) -> None:
+    def write(self, tid: int, t: float, tr: float, phase: str, meas, cmd) -> None:
         from linkmsg import RecordSample
 
         from robotnode.link import _writer
 
         if self.w is None:
             self.w = _writer(self.cfg.link.record, RecordSample, self.cfg.link.link_names(self.cfg.robot.joints),
-                             {"phases": TASK_PHASES, "task": task["id"], "units": "rad"}, self.bus)
-        elif self.w.enc.layout.meta.get("task") != task["id"]:
-            self.w.set_layout(meta={"phases": TASK_PHASES, "task": task["id"], "units": "rad"})
+                             {"phases": TASK_PHASES, "units": "rad"}, self.bus)
         n = len(self.cfg.robot.joints)
         nan = np.full(n, np.nan)
         q, dq, tau = (nan, nan, nan) if meas is None else (meas.q, meas.dq, meas.tau)
-        tr = float(t - task["t0"]) if task["t0"] is not None else float("nan")
         ff = cmd["tau_ff"] if cmd["tau_ff"] is not None else nan
-        self.w.write(t=t, tr=tr, task=task["id"], phase=TASK_PHASES.index(phase), q=q, dq=dq, tau=tau,
+        self.w.write(t=t, tr=tr, task=int(tid), phase=TASK_PHASES.index(phase), q=q, dq=dq, tau=tau,
                      q_cmd=cmd["q"], dq_cmd=cmd["dq"], tau_ff=ff)
-        self.rows.append((t, tr, TASK_PHASES.index(phase), np.array(q), np.array(dq), np.array(tau),
-                          np.array(cmd["q"]), np.array(cmd["dq"]), np.array(ff)))
-        task["samples"] += 1
+        self.rows.setdefault(int(tid), []).append((t, tr, TASK_PHASES.index(phase), np.array(q), np.array(dq),
+                                                   np.array(tau), np.array(cmd["q"]), np.array(cmd["dq"]),
+                                                   np.array(ff)))
 
-    def save(self, task: dict, folder: str, base: Path | None, log=print) -> Path | None:
-        if not folder or not self.rows:
+    def count(self, tid: int) -> int:
+        return len(self.rows.get(int(tid), []))
+
+    def save(self, tid: int, folder: str, base: Path | None, log=print) -> Path | None:
+        rows = self.rows.pop(int(tid), [])
+        if not folder or not rows:
             return None
         d = Path(folder).expanduser()
         if not d.is_absolute() and base is not None:
             d = base / d
         d.mkdir(parents=True, exist_ok=True)
-        path = d / f"{self.cfg.robot.name}_task{task['id']}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
-        cols = list(zip(*self.rows))
+        path = d / f"{self.cfg.robot.name}_task{tid}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
+        cols = list(zip(*rows))
         np.savez(path, joints=np.array(self.cfg.robot.joints), phases=np.array(TASK_PHASES), t=np.array(cols[0]),
                  tr=np.array(cols[1]), phase=np.array(cols[2]), q=np.array(cols[3]), dq=np.array(cols[4]),
                  tau=np.array(cols[5]), q_cmd=np.array(cols[6]), dq_cmd=np.array(cols[7]), tau_ff=np.array(cols[8]))
-        log(f"[task] {task['id']}: {len(self.rows)} samples saved in {path}")
+        log(f"[task] {tid}: {len(rows)} samples saved in {path}")
         return path
 
 

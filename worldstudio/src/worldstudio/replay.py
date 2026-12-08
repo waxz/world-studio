@@ -1,6 +1,6 @@
-"""Replay tasks from the studio: design a joint trajectory (an initial state and, per joint, a generator or imported
-waypoints), check it, send it to the robot's teleop controller (robotnode/control/task.py: to the initial state,
-steady, replay, record), gather what it records and export it.
+"""The replay task's editor (the Tasks tab): a joint trajectory designed (an initial state and, per joint, a generator
+or imported waypoints), checked, previewed; sent by tasks.py (robotnode: to the initial state, steady, replay, every
+step recorded); a recording exported (export, for the Monitor tab).
 
 A design (JSON, from the Replay tab):
 
@@ -21,9 +21,6 @@ from __future__ import annotations
 
 import io
 import json
-import threading
-import time
-
 import numpy as np
 
 KINDS = ("hold", "sine", "chirp", "square", "triangle", "keyframes")
@@ -164,136 +161,23 @@ def parse_csv(text: str, joints: list[str], degrees: bool) -> dict:
     return {"t": data[:, 0].tolist(), "q": q.tolist()}
 
 
-# ---- a robot's tasks: sending, the recordings ------------------------------------------------------------------------
-class ReplayRobot:
-    """One robot's replay: the task topic (sent until its controller has it), the record topic (read when it is a
-    broadcast topic, or on the in-process bus), the recordings by task id."""
-
-    def __init__(self, cfg, live, bus=None):
-        from linkmsg import RecordSample
-
-        from robotnode.link import _reader
-
-        self.cfg, self.live, self.bus = cfg, live, bus
-        self.writer = None
-        self.rec_r = _reader(cfg.link.record, RecordSample, bus)
-        self._rec_ok = bus is not None
-        from robotnode.link import _Order
-
-        self._order = _Order(cfg.link.link_names(cfg.robot.joints))
-        self.recordings: dict[int, dict] = {}
-        self.sending: dict | None = None  # {"id", "state": sending | taken | failed, "message", "attempt"}
-        self.lock = threading.RLock()
-        self.next_id = int(time.time()) % 100000 * 10
-
-    def send(self, t, q, initial, settle: dict, feedforward: bool) -> int:
-        """The task in a thread: sent, then sent again (slower) until the status says the controller has it."""
-        from robotnode.control.task import send_task, task_writer
-
-        with self.lock:
-            if self.writer is None:
-                self.writer = task_writer(self.cfg, self.bus)
-            self.next_id += 1
-            tid = self.next_id
-            self.sending = {"id": tid, "state": "sending", "message": "", "attempt": 0, "count": len(t)}
-            self.recordings[tid] = {"id": tid, "rows": [], "started": time.time(), "count": len(t),
-                                    "duration": float(t[-1] - t[0]), "t_plan": np.asarray(t, float).tolist(),
-                                    "q_plan": np.asarray(q, float).tolist()}
-
-        def work():
-            pause = 0.02
-            for attempt in range(1, 4):
-                with self.lock:
-                    self.sending["attempt"] = attempt
-                send_task(self.writer, tid, t, q, initial=initial, settle=settle, feedforward=feedforward,
-                          pause=pause)
-                until = time.monotonic() + 3.0
-                while time.monotonic() < until:
-                    st = self.live.snapshot()["status"] if self.live is not None else None
-                    msg = (st or {}).get("message", "")
-                    if f"task {tid}:" in msg and "incomplete" not in msg:
-                        with self.lock:
-                            self.sending.update(state="taken", message=msg)
-                        return
-                    if f"task {tid}:" in msg and "incomplete" in msg:
-                        break
-                    time.sleep(0.05)
-                pause *= 3  # slower next time
-            with self.lock:
-                self.sending.update(state="failed", message="the controller did not take it: is `robotnode control` "
-                                    "running with controller.kind teleop, and fastmq in broadcast mode?")
-
-        threading.Thread(target=work, daemon=True).start()
-        return tid
-
-    def poll(self) -> int:
-        """The recorded samples waiting; the number."""
-        if not self._rec_ok:
-            sub = self.rec_r.sub
-            if not getattr(sub, "attached", True) or not getattr(sub, "broadcast", False):
-                return 0
-            self._rec_ok = True
-        frames = self.rec_r.read()
-        o = self._order
-        with self.lock:
-            for f in frames:
-                tid = int(np.asarray(f["task"]).ravel()[0])
-                rec = self.recordings.setdefault(tid, {"id": tid, "rows": [], "started": time.time(), "count": None,
-                                                       "duration": None, "t_plan": None, "q_plan": None})
-                phases = (f.layout.meta or {}).get("phases") or []
-                ph = int(np.asarray(f["phase"]).ravel()[0])
-                rec["rows"].append((float(f.t), float(np.asarray(f["tr"]).ravel()[0]),
-                                    phases[ph] if ph < len(phases) else str(ph),
-                                    *(o.take(f, x) for x in ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff"))))
-        return len(frames)
-
-    def summary(self) -> list[dict]:
-        with self.lock:
-            out = []
-            for tid, r in sorted(self.recordings.items(), reverse=True):
-                rows = r["rows"]
-                replay = [x for x in rows if x[2] == "replay"]
-                tau_ok = bool(replay) and bool(np.all(np.isfinite(np.array([x[5] for x in replay]))))
-                out.append({"id": tid, "samples": len(rows), "replay": len(replay), "started": r["started"],
-                            "duration": r["duration"], "count": r["count"], "torque": tau_ok,
-                            "phase": rows[-1][2] if rows else None,
-                            "tr": round(replay[-1][1], 3) if replay else None})
-            return out
-
-    def data(self, tid: int, phases: str = "replay") -> dict:
-        """A recording as arrays: t, tr, phase, q, dq, tau, q_cmd, dq_cmd, tau_ff (rad, rad/s, N m)."""
-        with self.lock:
-            rec = self.recordings.get(int(tid))
-            if rec is None:
-                raise ValueError(f"no recording {tid}")
-            rows = [x for x in rec["rows"] if phases == "all" or x[2] == "replay"]
-        if not rows:
-            raise ValueError(f"recording {tid}: no samples{' in the replay yet' if phases == 'replay' else ''}")
-        cols = list(zip(*rows))
-        names = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")
-        out = {"joints": list(self.cfg.robot.joints), "robot": self.cfg.robot.name, "task": int(tid),
-               "t": np.array(cols[0]), "tr": np.array(cols[1]), "phase": list(cols[2])}
-        for k, n in enumerate(names):
-            out[n] = np.array(cols[3 + k])
-        return out
-
-
 def export(d: dict, fmt: str) -> tuple[bytes, str, str]:
     """(bytes, content type, file name) of a recording: csv, json or npz."""
-    stem = f"{d['robot']}_task{d['task']}"
+    stem = f"{d['robot']}_{d.get('recording', d['task'])}"
     names = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")
     if fmt == "csv":
-        head = ["t", "tr", "phase"] + [f"{n}.{j}" for n in names for j in d["joints"]]
+        head = ["x", "t", "tr", "phase"] + [f"{n}.{j}" for n in names for j in d["joints"]]
         buf = io.StringIO()
         buf.write(",".join(head) + "\n")
         for i in range(len(d["t"])):
-            row = [f"{d['t'][i]:.6f}", f"{d['tr'][i]:.6f}", d["phase"][i]]
+            row = [f"{d['x'][i]:.6f}", f"{d['t'][i]:.6f}", f"{d['tr'][i]:.6f}", d["phase"][i]]
             row += [f"{x:.9g}" for n in names for x in d[n][i]]
             buf.write(",".join(row) + "\n")
         return buf.getvalue().encode(), "text/csv", stem + ".csv"
     if fmt == "json":
         doc = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in d.items()}
-        doc["units"] = {"t": "s", "q": "rad (m)", "dq": "rad/s", "tau": "N m (N); NaN: no torque sensor"}
+        doc["units"] = {"x": "s from the recording's start", "t": "s (the robot's)", "q": "rad (m)", "dq": "rad/s",
+                        "tau": "N m (N); NaN: no torque sensor"}
         return json.dumps(doc, allow_nan=True).encode(), "application/json", stem + ".json"
     if fmt == "npz":
         buf = io.BytesIO()

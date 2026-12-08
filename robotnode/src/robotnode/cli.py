@@ -4,8 +4,9 @@
   control  the controller on the link (fastmq), until it is done (teleop: until Ctrl-C)
   local    both in one process on an in-process bus (no fastmq), as fast as it goes: a check
            (teleop: --target X Y Z [R P Y], for --duration s, then the tool's distance from the target)
-  task     send a replay task to the teleop controller: --csv FILE (a header t, then the joints' names; rad, or deg
-           with --deg); it goes to the first row, waits until steady, replays, records (controller.record_dir)
+  task     ask for a task (robotnode/tasks.py) and follow it: --kind hold|home|teleop|record|disturb [--params JSON]
+           (e.g. --kind disturb --params '{"link": "tool0", "force": [0, 0, -20], "duration": 1}'), --csv FILE (a
+           replay: a header t, then the joints' names; rad, or deg with --deg), or --stop ID
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
            [--position-only] [--path joint|line]; it is repeated for --duration s (default 1)
 """
@@ -61,7 +62,10 @@ def _main(argv, load) -> int:
     ap.add_argument("--position-only", action="store_true", help="target, local (teleop): the orientation left free")
     ap.add_argument("--csv", help="task: the trajectory (t, then a column a joint)")
     ap.add_argument("--deg", action="store_true", help="task: the CSV's angles in degrees")
-    ap.add_argument("--id", type=int, help="task: its id (default: the time)")
+    ap.add_argument("--id", type=int, help="task: its id (default: from the time)")
+    ap.add_argument("--kind", help="task: the kind to start")
+    ap.add_argument("--params", help="task: the kind's params, JSON")
+    ap.add_argument("--stop", type=int, help="task: stop this task")
     ap.add_argument("--path", choices=["joint", "line"],
                     help="target, local (teleop): the planner (joint space, or the end-effector on a straight line; "
                          "default controller.path)")
@@ -78,7 +82,7 @@ def _main(argv, load) -> int:
         return _send_target(cfg, a, log)
     if a.mode == "task":
         return _send_task(cfg, a, log)
-    if a.mode == "local" and cfg.controller.kind in ("teleop", "replay"):
+    if a.mode == "local" and cfg.controller.kind in ("task", "teleop", "replay"):
         return _local_teleop(cfg, a, log)
     if a.mode == "sim":
         from robotnode.runner import Runner, make_robot
@@ -94,7 +98,7 @@ def _main(argv, load) -> int:
     if a.mode == "control":
         node = ControllerNode(cfg, log=log)
         log(f"[control] {cfg.controller.kind} on {node.side.state_r.topic} -> {node.side.cmd_w.topic}")
-        if cfg.controller.kind in ("teleop", "replay"):
+        if cfg.controller.kind in ("task", "teleop", "replay"):
             log(f"[teleop] targets from {node.ctrl.target_r.topic}; the end-effector by default {cfg.robot.tip}; "
                 "Ctrl-C to stop")
             try:
@@ -143,6 +147,11 @@ def _send_target(cfg, a, log) -> int:
     from robotnode.link import _writer
 
     pos, R = _pose(a)
+    from robotnode.tasks import TaskClient
+
+    tid = TaskClient(cfg).start("teleop")  # targets are a teleop task's (it preempts the one running)
+    log(f"[target] teleop task {tid} started")
+    time.sleep(0.2)
     if R is None and not a.position_only:  # the orientation of the tool now is not known here: position only
         a.position_only = True
     quat = pin.Quaternion(R) if R is not None else pin.Quaternion(1, 0, 0, 0)
@@ -159,56 +168,69 @@ def _send_target(cfg, a, log) -> int:
     return 0
 
 
-def _send_task(cfg, a, log) -> int:
-    """A replay task from a CSV, sent until the controller has it, then followed to its end (RunStatus)."""
-    import csv
+def _follow(cfg, tid: int, log, timeout: float) -> int:
+    """Both nodes' task tables, until task tid ends: 0 done, 1 otherwise."""
     import time
 
-    from linkmsg import RunStatus
-    from robotnode.control.task import send_task, task_writer
+    from linkmsg import TaskStatus
     from robotnode.link import _reader
 
-    if not a.csv:
-        raise SystemExit("task: --csv FILE")
-    with open(a.csv) as f:
-        rows = list(csv.reader(f))
-    head, body = rows[0], [r for r in rows[1:] if r]
-    names = list(cfg.robot.joints)
-    missing = [n for n in ["t", *names] if n not in head]
-    if missing:
-        raise SystemExit(f"{a.csv}: no column {', '.join(missing)} (header: t, then {', '.join(names)})")
-    data = np.array([[float(r[head.index(c)]) for c in ["t", *names]] for r in body])
-    t, q = data[:, 0], data[:, 1:] * (np.pi / 180 if a.deg else 1.0)
-    tid = a.id if a.id is not None else int(time.time()) % 1_000_000
-    w, st = task_writer(cfg), _reader(cfg.link.status, RunStatus)
-    end = None
-    for attempt in range(3):
-        log(f"[task] {tid}: {len(t)} waypoints, {t[-1] - t[0]:.2f} s, to {cfg.link.task} (attempt {attempt + 1})")
-        send_task(w, tid, t, q)
-        until = time.monotonic() + 3.0
-        while time.monotonic() < until:
-            f = st.latest(timeout=0.1)
-            msg = (f.layout.meta or {}).get("message", "") if f is not None else ""
-            if f"task {tid}:" in msg and "incomplete" not in msg:
-                end = time.monotonic() + t[-1] - t[0] + 60.0
-                break
-        if end is not None:
-            break
-    if end is None:
-        log(f"[task] {tid}: the controller did not take it (is `robotnode control` running with kind teleop?)")
-        return 1
-    last = ""
+    readers = [_reader(f"{cfg.link.tasks}_{node}", TaskStatus) for node in ("controller", "runner")]
+    last, end = None, time.monotonic() + timeout
     while time.monotonic() < end:
-        f = st.latest(timeout=0.2)
-        if f is None:
-            continue
-        msg = (f.layout.meta or {}).get("message", "")
-        if msg != last:
-            log(f"[task] {msg}")
-            last = msg
-        if f"task {tid}: done" in msg or (f"task {tid}:" in msg and "stopped" in msg):
-            return 0 if "done" in msg else 1
+        for r in readers:
+            f = r.latest(timeout=0.05)
+            if f is None:
+                continue
+            for x in (f.layout.meta or {}).get("tasks", []):
+                if x["id"] != tid:
+                    continue
+                line = (f"[task] {tid} {x['kind']} ({(f.layout.meta or {}).get('node')}): {x['state']}"
+                        + (f", {x['phase']}" if x.get("phase") else "") + (f": {x['message']}" if x.get("message") else ""))
+                if line != last:
+                    log(line)
+                    last = line
+                if x["state"] in ("done", "stopped", "error"):
+                    if x.get("result"):
+                        log(f"[task] {tid} result: {x['result']}")
+                    return 0 if x["state"] == "done" else 1
+    log(f"[task] {tid}: no end within {timeout:g} s (are the runner and the controller running?)")
     return 1
+
+
+def _send_task(cfg, a, log) -> int:
+    """Start a task (--kind KIND --params JSON, or --csv: a replay), or stop one (--stop ID); then follow it."""
+    import csv
+    import json
+
+    from robotnode.tasks import TaskClient
+
+    client = TaskClient(cfg)
+    if a.stop is not None:
+        client.stop(a.stop)
+        log(f"[task] stop {a.stop} sent")
+        return _follow(cfg, a.stop, log, 10.0)
+    if a.csv:
+        with open(a.csv) as f:
+            rows = list(csv.reader(f))
+        head, body = rows[0], [r for r in rows[1:] if r]
+        names = list(cfg.robot.joints)
+        missing = [n for n in ["t", *names] if n not in head]
+        if missing:
+            raise SystemExit(f"{a.csv}: no column {', '.join(missing)} (header: t, then {', '.join(names)})")
+        data = np.array([[float(r[head.index(c)]) for c in ["t", *names]] for r in body])
+        t, q = data[:, 0], data[:, 1:] * (np.pi / 180 if a.deg else 1.0)
+        tid = client.start_replay(t, q, tid=a.id)
+        log(f"[task] {tid} replay: {len(t)} waypoints, {t[-1] - t[0]:.2f} s")
+        timeout = float(t[-1] - t[0]) + 60.0
+    else:
+        if not a.kind:
+            raise SystemExit("task: --kind KIND [--params JSON], --csv FILE (a replay), or --stop ID")
+        params = json.loads(a.params) if a.params else {}
+        tid = client.start(a.kind, tid=a.id, **params)
+        log(f"[task] {tid} {a.kind}: {params}")
+        timeout = float(params.get("duration") or 0) + 60.0
+    return _follow(cfg, tid, log, timeout)
 
 
 def _local_teleop(cfg, a, log) -> int:
@@ -223,6 +245,7 @@ def _local_teleop(cfg, a, log) -> int:
     runner = Runner(cfg, make_robot(cfg, log), bus=bus, log=log)
     node = ControllerNode(cfg, bus=bus, log=log)
     frame = a.frame or cfg.robot.tip
+    node.ctrl.start_task("teleop")
     if not node.ctrl.set_target(pos, None if a.position_only else R, frame, a.path):
         log(f"[teleop] {node.ctrl.message}")
         return 1
