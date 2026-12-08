@@ -380,3 +380,84 @@ def test_teleop_joint_jog_and_errors(two_robots):
     # a pose again: the joint target is over
     app.action("teleop_from_tool", {})
     assert app.state()["teleop"]["joint_goal"] is None
+
+
+# ---- replay tasks (replay.py) ----------------------------------------------------------------------------------------
+def test_replay_generators_checks_and_csv():
+    from worldstudio import replay as R
+
+    joints = ["a", "b", "c"]
+    design = {"duration": 4.0, "rate": 100, "taper": 0.5, "initial": [0.1, 0.2, 0.3],
+              "joints": {"a": {"kind": "sine", "amp": 0.2, "freq": 0.5},
+                         "b": {"kind": "keyframes", "keys": [[1.0, 0.5], [3.0, 0.2]]},
+                         "c": {"kind": "square", "amp": 0.1, "freq": 0.5, "rise": 0.3}}}
+    t, q, initial = R.generate(design, joints)
+    assert len(t) == 401 and q.shape == (401, 3)
+    np.testing.assert_allclose(q[0], initial, atol=1e-12)  # tapered: starts at the initial state
+    np.testing.assert_allclose(q[-1], [0.1, 0.2, 0.3], atol=1e-9)  # and ends at rest where it began (b: its last key)
+    assert np.isclose(q[np.searchsorted(t, 1.0), 1], 0.5)  # the keyframe
+    assert np.max(np.abs(q[:, 0] - 0.1)) > 0.15  # the sine is there
+    lim = {"lower": [-3, -3, -3], "upper": [3, 3, 0.35], "max_speed": 0.1, "max_acc": 100}
+    issues = R.check(t, q, initial, lim, joints)
+    assert any(i["joint"] == "c" and i["level"] == "error" for i in issues)  # over c's range
+    assert any("speed" in i["message"] for i in issues)
+    for kind in ("hold", "chirp", "triangle"):
+        R.generate({**design, "joints": {"a": {"kind": kind, "amp": 0.1}}}, joints)
+    with pytest.raises(ValueError):
+        R.generate({**design, "joints": {"a": {"kind": "nope"}}}, joints)
+    imp = R.parse_csv("t,b,a,c\n0,10,0,0\n0.5,12,1,0\n1,10,0,0\n", joints, degrees=True)
+    t2, q2, _ = R.generate({**design, "imported": imp}, joints)
+    np.testing.assert_allclose(q2[1], np.radians([1, 12, 0]))  # columns by name
+    with pytest.raises(ValueError, match="no column"):
+        R.parse_csv("t,a\n0,1\n1,2\n2,3\n", joints, degrees=False)
+
+
+def test_replay_send_record_export(two_robots):
+    """The Replay tab's run: the task reaches robotnode's task inbox whole; what a controller records on link.record
+    comes back as a recording, plotted and exported."""
+    import io as _io
+    import json as _json
+
+    from robotnode.control.task import TaskInbox, Recorder
+
+    app, bus, ur, _ = two_robots
+    robot = RobotSide(ur, bus)
+    q0 = np.asarray(ur.robot.initial, float)
+    robot.publish(0.0, q0, np.zeros(6), np.zeros(6))
+    app.live.poll()
+    inbox = TaskInbox(ur, bus)
+    design = {"duration": 2.0, "rate": 50, "taper": 0.5, "initial": q0.tolist(),
+              "joints": {"shoulder_pan_joint": {"kind": "sine", "amp": 0.1, "freq": 0.5}}}
+    prev = app.action("replay_preview", {"robot": "ur5e", "design": design})
+    assert prev["count"] == 101 and prev["issues"] == []
+    tid = app.action("replay_run", {"robot": "ur5e", "design": design})["id"]
+    got = None
+    for _ in range(100):
+        got = inbox.poll()
+        if got:
+            break
+        time.sleep(0.01)
+    task, _ = got
+    assert task["id"] == tid and len(task["t"]) == 101
+    np.testing.assert_allclose(task["initial"], q0)
+    # a controller recording three replay steps
+    rec = Recorder(ur, bus)
+    task.update(phase="replay", t0=1.0)
+    for k in range(3):
+        cmd = {"q": q0 + 0.01 * k, "dq": np.zeros(6), "tau_ff": np.ones(6) * k}
+        meas = type("S", (), {"q": q0 + 0.009 * k, "dq": np.zeros(6), "tau": np.full(6, 2.0)})()
+        rec.write(task, 1.0 + 0.004 * k, "replay", meas, cmd)
+    app.step()
+    s = app.state()["replay"]["robots"]["ur5e"]["recordings"]
+    assert s[0]["id"] == tid and s[0]["replay"] == 3 and s[0]["torque"]
+    d = app.action("replay_data", {"robot": "ur5e", "id": tid})
+    assert d["samples"] == 3 and d["tau"][2][0] == 2.0 and d["tau_ff"][2][0] == 2.0
+    body, ctype, name = app.export({"robot": "ur5e", "id": str(tid), "format": "csv"})
+    lines = body.decode().strip().split("\n")
+    assert len(lines) == 4 and lines[0].startswith("t,tr,phase,q.shoulder_pan_joint") and name.endswith(".csv")
+    doc = _json.loads(app.export({"robot": "ur5e", "id": str(tid), "format": "json"})[0])
+    assert doc["joints"][0] == "shoulder_pan_joint" and len(doc["q"]) == 3
+    npz = np.load(_io.BytesIO(app.export({"robot": "ur5e", "id": str(tid), "format": "npz"})[0]))
+    assert npz["q_cmd"].shape == (3, 6)
+    app.action("replay_ghost", {"robot": "ur5e", "q": q0.tolist()})
+    assert "ur5e" in app.scene._ghosts

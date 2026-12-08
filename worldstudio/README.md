@@ -48,7 +48,7 @@ Without the script, put `worldstudio/src` and fastmq's build on the path:
 
 Checked on w1 (2026-12-08):
 - `setup` into a fresh venv;
-- `test`: 6 and 24 passed (now 12 and 28);
+- `test`: 6 and 24 passed (now 16 and 42);
 - `local`: 4 points at 0.00 mm;
 - `demo`: 4 points at 0.00 mm, with the page following;
 - `drive`: in a browser, shoulder_pan was driven to 0.6 rad and the measured pose read 0.6 back;
@@ -98,6 +98,7 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
 | Link | the topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | verify (below) |
 | Teleop | teleoperation: below |
+| Replay | design a joint trajectory, send it, collect and export what the robot did: below |
 
 **Teleop:**
 - **Robot and end-effector.** Choose a robot: the studio takes several configs (`python -m worldstudio A.yaml
@@ -122,6 +123,23 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   (dashed orange; the torque column shows the feed-forward torque) and measured (solid blue). The torque is the
   runner's. A shared crosshair with a tooltip; *CSV* for the samples. They are thinned to 50 Hz of the robot's time
   and need fastmq's broadcast mode to read the command topic beside the runner.
+
+**Replay:**
+- **Robot and initial state.** Choose a robot. Its initial state is typed per joint or taken from the robot; *Show*
+  draws it as a see-through robot.
+- **Trajectory.** A generator per joint (hold, sine, chirp, square with smoothed edges, triangle, or keyframes
+  `t:angle, …`), all over a duration at a waypoint rate, faded in and out by the taper so the motion starts and ends
+  at rest. Or a CSV's waypoints (*import*: a header `t`, then the joints' names; degrees or radians). Also: the
+  steady rule, and feed-forward on or off.
+- **Preview.** Position and velocity per joint (the joint's range in red where the motion comes near it). The checks
+  list what is out of range (blocks the run), over `max_speed` or `max_acc`, or a jump from the initial state
+  (warnings). A scrub bar and *Play* move the see-through robot along the trajectory.
+- **Send and run.** The task goes to the robot's teleop controller, which goes to the initial state, waits until
+  steady, replays and records. The status shows each phase. *Stop* sends a joint target where the robot is, which
+  stops the task.
+- **Recordings.** Each task's samples come back as it runs (`link.record`). Plots per joint show the position,
+  velocity and torque measured (solid) against the command (dashed; torque: feed-forward), for the replay or all
+  phases. *CSV*, *JSON* or *NPZ* exports them (`GET /api/export?robot=&id=&format=&phases=`).
 
 **Signing in** is the studio's: from this machine and its user there is none. From another machine (`--host 0.0.0.0`),
 through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for the access key (`--access-key`, or

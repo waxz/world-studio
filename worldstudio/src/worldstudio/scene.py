@@ -242,6 +242,29 @@ class Scene:
         self.trails[name] = self.server.scene.add_line_segments(f"{self.root(name)}/trail", seg, colors=(37, 125, 224),
                                                                 thickness=0.006)
 
+    def ghost(self, name: str, cfg, q) -> None:
+        """A see-through copy of a robot at q (a designed pose: a replay's initial state, a moment of it); None: hidden."""
+        from viser.extras import ViserUrdf
+
+        if not hasattr(self, "_ghosts"):
+            self._ghosts = {}
+        g = self._ghosts.get(name)
+        if q is None:
+            if g is not None:
+                g["urdf"].show_visual = False
+            return
+        if g is None:
+            urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/ghost",
+                             mesh_color_override=(0.35, 0.6, 1.0, 0.35), load_collision_meshes=False)
+            names = list(urdf.get_actuated_joint_names())
+            g = self._ghosts[name] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints],
+                                      "q": np.zeros(len(names))}
+        g["urdf"].show_visual = True
+        q = np.asarray(q, float)
+        if np.all(np.isfinite(q)):
+            g["q"][g["index"]] = q
+            g["urdf"].update_cfg(g["q"])
+
     def set_display(self, **kw) -> dict:
         for k, v in kw.items():
             if k not in self.display:

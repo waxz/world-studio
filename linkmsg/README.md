@@ -30,6 +30,8 @@ f.t, f["q"], f.by_name("q"), f.names, r.connected
 | `Signals` | t; values per tag | tags | units |
 | `PoseTarget` | t; values per name: x, y, z, qw, qx, qy, qz | the seven | frame (the end-effector), orientation (`pose` or `position`), units |
 | `JointTarget` | t; q per joint | joints | units |
+| `TrajectoryPoint` | t; index, count, task (u32); q, dq, tau_ff per joint | joints | task, initial, settle, feedforward, kp, kd, units |
+| `RecordSample` | t, tr; task, phase (u32); q, dq, tau, q_cmd, dq_cmd, tau_ff per joint | joints | phases, task, units |
 
 SI units; NaN where not measured or not commanded. A change to a type's fields bumps its version; a reader refuses a
 version it does not know.

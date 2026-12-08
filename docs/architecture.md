@@ -59,6 +59,8 @@ bridge's codec already does (`studio/bridge_codec.py`).
 | `Signals` | f64 values[m] | tag names (the IO bridge's tags) |
 | `PoseTarget` | f64 values[7]: x y z, qw qx qy qz | the seven names; the end-effector frame, whether the orientation counts |
 | `JointTarget` | f64 q[n] | joint names |
+| `TrajectoryPoint` | f64 t; u32 index, count, task; f64 q[n], dq[n], tau_ff[n] | joint names; the task's header |
+| `RecordSample` | f64 t, tr; u32 task, phase; f64 q, dq, tau, q_cmd, dq_cmd, tau_ff [n] | joint names; phases |
 
 Header (24 bytes): magic `b"LMSG"`, u16 type, u16 version, u32 layout id, u32 sequence, f64 wall time. A reader that
 gets a frame whose layout it does not have yet waits for the layout. A C or C++ program reads the same frames from a
@@ -176,7 +178,10 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    Then a Cartesian planner for teleop (`path: line`): the end-effector on a straight line, turning in place; a
    look-ahead keeps the joints within their limits; chosen per target from the page. Checked: a 45° tilt in place
    moved the simulated tool 0.1 mm (joint space: 28.8 mm). Then jerk-limited S-curves for both planners
-   (`scurve.py`, online), the distance and angle errors, and a jog per joint (linkmsg's `JointTarget`). Next: designing the world with 3D assets (glTF, gizmos, manifests).
+   (`scurve.py`, online), the distance and angle errors, and a jog per joint (linkmsg's `JointTarget`). Then
+   your own code (`plugins.py`: planners for teleop, a joint controller for the MuJoCo runner) and replay tasks
+   (`TrajectoryPoint`, `RecordSample`; `control/task.py`): designed in the studio's Replay tab, run (approach,
+   settle, replay), recorded at every control step, exported. Next: designing the world with 3D assets (glTF, gizmos, manifests).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

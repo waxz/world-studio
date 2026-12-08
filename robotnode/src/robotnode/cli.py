@@ -4,6 +4,8 @@
   control  the controller on the link (fastmq), until it is done (teleop: until Ctrl-C)
   local    both in one process on an in-process bus (no fastmq), as fast as it goes: a check
            (teleop: --target X Y Z [R P Y], for --duration s, then the tool's distance from the target)
+  task     send a replay task to the teleop controller: --csv FILE (a header t, then the joints' names; rad, or deg
+           with --deg); it goes to the first row, waits until steady, replays, records (controller.record_dir)
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
            [--position-only] [--path joint|line]; it is repeated for --duration s (default 1)
 """
@@ -46,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _main(argv, load) -> int:
     ap = argparse.ArgumentParser(prog="robotnode", description=__doc__.split("\n\n")[0])
-    ap.add_argument("mode", choices=["sim", "control", "local", "target"])
+    ap.add_argument("mode", choices=["sim", "control", "local", "target", "task"])
     ap.add_argument("config")
     ap.add_argument("--duration", type=float, help="sim: s of the robot's time (default: the config's, else until Ctrl-C)")
     ap.add_argument("--speed", type=float, help="sim, local: override runner.speed (0: as fast as it goes; local's default)")
@@ -57,6 +59,9 @@ def _main(argv, load) -> int:
                     help="target, local (teleop): X Y Z [ROLL PITCH YAW], m and rad, in the robot's base frame")
     ap.add_argument("--frame", help="target, local (teleop): the end-effector frame (default robot.tip)")
     ap.add_argument("--position-only", action="store_true", help="target, local (teleop): the orientation left free")
+    ap.add_argument("--csv", help="task: the trajectory (t, then a column a joint)")
+    ap.add_argument("--deg", action="store_true", help="task: the CSV's angles in degrees")
+    ap.add_argument("--id", type=int, help="task: its id (default: the time)")
     ap.add_argument("--path", choices=["joint", "line"],
                     help="target, local (teleop): the planner (joint space, or the end-effector on a straight line; "
                          "default controller.path)")
@@ -71,7 +76,9 @@ def _main(argv, load) -> int:
     log = lambda *x: print(*x, flush=True)  # noqa: E731
     if a.mode == "target":
         return _send_target(cfg, a, log)
-    if a.mode == "local" and cfg.controller.kind == "teleop":
+    if a.mode == "task":
+        return _send_task(cfg, a, log)
+    if a.mode == "local" and cfg.controller.kind in ("teleop", "replay"):
         return _local_teleop(cfg, a, log)
     if a.mode == "sim":
         from robotnode.runner import Runner, make_robot
@@ -87,7 +94,7 @@ def _main(argv, load) -> int:
     if a.mode == "control":
         node = ControllerNode(cfg, log=log)
         log(f"[control] {cfg.controller.kind} on {node.side.state_r.topic} -> {node.side.cmd_w.topic}")
-        if cfg.controller.kind == "teleop":
+        if cfg.controller.kind in ("teleop", "replay"):
             log(f"[teleop] targets from {node.ctrl.target_r.topic}; the end-effector by default {cfg.robot.tip}; "
                 "Ctrl-C to stop")
             try:
@@ -150,6 +157,58 @@ def _send_target(cfg, a, log) -> int:
         + ("" if a.position_only else " with the orientation") + f" on {w.topic}")
     w.close()
     return 0
+
+
+def _send_task(cfg, a, log) -> int:
+    """A replay task from a CSV, sent until the controller has it, then followed to its end (RunStatus)."""
+    import csv
+    import time
+
+    from linkmsg import RunStatus
+    from robotnode.control.task import send_task, task_writer
+    from robotnode.link import _reader
+
+    if not a.csv:
+        raise SystemExit("task: --csv FILE")
+    with open(a.csv) as f:
+        rows = list(csv.reader(f))
+    head, body = rows[0], [r for r in rows[1:] if r]
+    names = list(cfg.robot.joints)
+    missing = [n for n in ["t", *names] if n not in head]
+    if missing:
+        raise SystemExit(f"{a.csv}: no column {', '.join(missing)} (header: t, then {', '.join(names)})")
+    data = np.array([[float(r[head.index(c)]) for c in ["t", *names]] for r in body])
+    t, q = data[:, 0], data[:, 1:] * (np.pi / 180 if a.deg else 1.0)
+    tid = a.id if a.id is not None else int(time.time()) % 1_000_000
+    w, st = task_writer(cfg), _reader(cfg.link.status, RunStatus)
+    end = None
+    for attempt in range(3):
+        log(f"[task] {tid}: {len(t)} waypoints, {t[-1] - t[0]:.2f} s, to {cfg.link.task} (attempt {attempt + 1})")
+        send_task(w, tid, t, q)
+        until = time.monotonic() + 3.0
+        while time.monotonic() < until:
+            f = st.latest(timeout=0.1)
+            msg = (f.layout.meta or {}).get("message", "") if f is not None else ""
+            if f"task {tid}:" in msg and "incomplete" not in msg:
+                end = time.monotonic() + t[-1] - t[0] + 60.0
+                break
+        if end is not None:
+            break
+    if end is None:
+        log(f"[task] {tid}: the controller did not take it (is `robotnode control` running with kind teleop?)")
+        return 1
+    last = ""
+    while time.monotonic() < end:
+        f = st.latest(timeout=0.2)
+        if f is None:
+            continue
+        msg = (f.layout.meta or {}).get("message", "")
+        if msg != last:
+            log(f"[task] {msg}")
+            last = msg
+        if f"task {tid}: done" in msg or (f"task {tid}:" in msg and "stopped" in msg):
+            return 0 if "done" in msg else 1
+    return 1
 
 
 def _local_teleop(cfg, a, log) -> int:

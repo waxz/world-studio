@@ -235,7 +235,7 @@ def test_simulator_self_contacts_option():
 def test_config_errors():
     with pytest.raises(ValueError, match="urdf and joints"):
         from_dict({"robot": {"joints": ["a"]}}, Path("."))
-    with pytest.raises(ValueError, match="joint or line"):
+    with pytest.raises(ValueError, match="joint, line"):
         from_dict({"robot": {"urdf": "x.urdf", "joints": ["a"]}, "controller": {"path": "arc"}}, Path("."))
     with pytest.raises(ValueError, match="unknown self"):
         from_dict({"robot": {"urdf": "x.urdf", "joints": ["a"]}, "runner": {"collision": {"self": False}}}, Path("."))

@@ -49,6 +49,7 @@
       <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
       <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
       <button data-tab="teleop" class="tab" title="teleoperation: a robot's end-effector to a target pose (typed, jogged or dragged in 3D); its path and every joint's command, position, velocity and torque">Teleop <span id="tab-tp" class="count"></span></button>
+      <button data-tab="replay" class="tab" title="a joint trajectory for all joints: design and preview it, send it (to the initial state, steady, replay), record angle, speed and torque, export">Replay <span id="tab-rp" class="count"></span></button>
     </nav>
 
     <section id="tab-explore" class="tabpane active">
@@ -187,9 +188,70 @@
         <div id="tp-plots" class="tp-plots"></div>
       </div>
     </section>
+
+    <section id="tab-replay" class="tabpane">
+      <div class="card">
+        <div class="card-title">Robot <span class="hint">a task for its teleop controller: to the initial state, steady, replay, every step recorded</span></div>
+        <div class="ik-grid"><span class="k">robot</span><select id="rp-robot"></select></div>
+        <div id="rp-status" class="tp-run"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Initial state <span class="hint">degrees (mm for a prismatic joint); the robot goes here and waits until steady</span></div>
+        <div class="row-actions">
+          <button id="rp-from-robot" class="btn small">From the robot</button>
+          <button id="rp-show-initial" class="btn small" title="the initial state as a see-through robot in the 3D view">Show</button>
+        </div>
+        <div id="rp-initial" class="rp-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Trajectory <span class="hint">a generator per joint, or a CSV's waypoints</span></div>
+        <div class="ik-grid">
+          <span class="k">timing</span>
+          <span>duration <input id="rp-dur" class="num tiny" type="number" step="0.5" min="0.1" value="6"> s · rate
+            <input id="rp-rate" class="num tiny" type="number" step="10" min="1" max="1000" value="100"> Hz · taper
+            <input id="rp-taper" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s</span>
+          <span class="k">import</span>
+          <span><input type="file" id="rp-file" accept=".csv,text/csv"> <label class="chk"><input type="checkbox" id="rp-deg" checked> degrees</label>
+            <button id="rp-clear-import" class="btn small ghost hidden">Use the generators</button> <span id="rp-import-note" class="hint"></span></span>
+          <span class="k">steady</span>
+          <span>within <input id="rp-tolq" class="num tiny" type="number" step="0.05" min="0" value="0.1"> ° and
+            <input id="rp-toldq" class="num tiny" type="number" step="0.1" min="0" value="0.5"> °/s for
+            <input id="rp-hold" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s (at most
+            <input id="rp-timeout" class="num tiny" type="number" step="1" min="0.5" value="10"> s)</span>
+          <span class="k">torque</span><label class="chk"><input type="checkbox" id="rp-ff" checked> feed-forward (RNEA of the motion)</label>
+        </div>
+        <div id="rp-gens" class="rp-gens"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Preview <span id="rp-pinfo" class="hint"></span></div>
+        <div class="row-actions">
+          <button id="rp-play" class="btn small" title="the trajectory on the see-through robot, in real time">▶ Play</button>
+          <input type="range" id="rp-scrub" min="0" max="1000" value="0" style="flex:1">
+          <span id="rp-scrub-t" class="simtime">0.00 s</span>
+        </div>
+        <div id="rp-issues"></div>
+        <div id="rp-plots" class="tp-plots"></div>
+        <div class="row-actions" style="margin-top:8px">
+          <button id="rp-run" class="btn small primary">Send and run</button>
+          <button id="rp-stop" class="btn small danger" title="a joint target where the robot is: the task stops there">Stop</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Recordings <span class="hint">what the robot measured beside what it was commanded, every control step</span></div>
+        <div id="rp-recs"></div>
+        <div class="row-actions">
+          <span class="seg small" id="rp-phases"><button data-ph="replay" class="active">Replay</button><button data-ph="all" title="the approach and the settling too">All phases</button></span>
+          <span class="hint">export</span>
+          <a id="rp-csv" class="btn small">CSV</a><a id="rp-json" class="btn small">JSON</a><a id="rp-npz" class="btn small">NPZ</a>
+        </div>
+        <div id="rp-legend" class="tp-legend"></div>
+        <div id="rp-rplots" class="tp-plots"></div>
+      </div>
+    </section>
   </aside>
 </div>
 <div id="toasts"></div>
 <script src="/static/app.js"></script>
+<script src="/static/replay.js"></script>
 </body>
 </html>

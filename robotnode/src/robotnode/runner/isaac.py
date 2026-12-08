@@ -93,6 +93,8 @@ def add_world(stage, cfg: Config) -> None:
 
 class IsaacRobot:
     def __init__(self, cfg: Config, log=print):
+        if cfg.runner.joint_controller:
+            raise ValueError("runner.joint_controller: the MuJoCo runner only, for now (runner.kind mujoco)")
         app()
         import omni.physics.tensors as tensors
         import omni.physx

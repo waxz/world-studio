@@ -392,6 +392,7 @@ function renderAll() {
   if (!st()) return;
   renderTop(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
   renderTeleop();
+  if (typeof renderReplay === "function") renderReplay();
 }
 
 async function loadState() {
@@ -416,15 +417,20 @@ function onEvent(ev) {
     if (S.tab === "kin") renderKin();
     if (S.tab === "link") renderLink();
     teleopLive(ev.teleop);
+    if (typeof replayLive === "function") replayLive(ev.replay);
   }
 }
 
 function openTab(name) {
+  if (S.tab === "replay" && name !== "replay" && typeof RP !== "undefined" && RP.robot) {
+    act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
+  }
   $$(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
   if (name === "teleop") { renderTeleop(); drawPlots(true); }
+  if (name === "replay" && typeof renderReplay === "function") { renderReplay(); drawPreview(); drawRec(); }
 }
 
 // ---------- wiring ----------
@@ -507,8 +513,14 @@ function renderTeleop() {
   }
   fr.value = r.frame;
   $("#tp-ori").checked = T.orientation;
+  const seg = $("#tp-path"), labels = { joint: "Joint space", line: "Cartesian line" };
+  if (seg.dataset.sig !== r.paths.join()) {  // the built-in planners and the config's own (controller.planners)
+    seg.dataset.sig = r.paths.join();
+    seg.replaceChildren(...r.paths.map((p) => h("button", { "data-path": p, title: labels[p] ? null : `your planner (controller.planners: ${p})`,
+      onclick: () => act("teleop_planner", { path: p }) }, labels[p] || p)));
+  }
   for (const b of document.querySelectorAll("#tp-path button")) b.classList.toggle("active", b.dataset.path === r.path);
-  $("#tp-path-hint").textContent = r.path === "line"
+  $("#tp-path-hint").textContent = !["joint", "line"].includes(r.path) ? `your planner: ${r.path}` : r.path === "line"
     ? `at most ${r.lin[0]} m/s, ${r.lin[1]} m/s², ${r.lin[2]} m/s³; ${r.lin[3]} rad/s, ${r.lin[4]} rad/s², ${r.lin[5]} rad/s³; the joints within their limits`
     : `each joint at most ${r.max_speed} rad/s, ${r.max_acc} rad/s², ${r.max_jerk} rad/s³`;
   $("#tp-gizmo").checked = T.gizmo;
@@ -747,7 +759,6 @@ function wireTeleop() {
   $("#tp-robot").addEventListener("change", (ev) => { blank(); act("teleop_select", { robot: ev.target.value }); });
   $("#tp-frame").addEventListener("change", (ev) => { blank(); act("teleop_select", { frame: ev.target.value }); });
   $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
-  for (const b of document.querySelectorAll("#tp-path button")) b.addEventListener("click", () => act("teleop_planner", { path: b.dataset.path }));
   $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
   $("#tp-clear").addEventListener("click", () => { TP.states = []; TP.cmds = []; act("teleop_clear"); drawPlots(true); });

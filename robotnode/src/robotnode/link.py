@@ -79,17 +79,18 @@ class Bus:
         self.alive[topic] = False
 
 
-def _writer(name, mtype, names, meta=None, bus: Bus | None = None) -> Writer:
+def _writer(name, mtype, names, meta=None, bus: Bus | None = None, **kw) -> Writer:
+    """kw: Writer's (capacity, max_size): both ends of a topic the same."""
     if bus is None:
-        return Writer(name, mtype, names, meta)
+        return Writer(name, mtype, names, meta, **kw)
     from linkmsg.topic import topic_name
 
     return Writer(name, mtype, names, meta, pub=bus.publisher(topic_name(name)))
 
 
-def _reader(name, mtype, bus: Bus | None = None) -> Reader:
+def _reader(name, mtype, bus: Bus | None = None, **kw) -> Reader:
     if bus is None:
-        return Reader(name, mtype)
+        return Reader(name, mtype, **kw)
     from linkmsg.topic import topic_name
 
     return Reader(name, mtype, sub=bus.subscriber(topic_name(name)))

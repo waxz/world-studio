@@ -108,6 +108,62 @@ Checked in MuJoCo:
   to put the base on the ground. Its targets are in the URDF root's frame.
 - **Gains** (`crx10ia_actuator.yaml`): not identified. Holding the initial pose takes up to 18% of J3's effort limit.
 
+## Your own code: planners and joint controllers
+
+Both are named in the config by `file.py:Class` (from the config's folder) or `module:Class`; `plugins.py` has the
+interfaces, `examples/plugins/` one of each, used by the tests.
+
+```yaml
+controller:
+  planners:                                  # teleop: more planners, chosen like joint and line
+    quintic: plugins/quintic_planner.py:QuinticPlanner
+runner:
+  joint_controller: plugins/pd_gravity.py:PDGravity    # MuJoCo: your torque law, every physics step
+```
+
+- **A planner** gets `start(q, v, a, target)` for each new target (a pose `{pos, R, frame}` or `{joints}`), then
+  `step(dt) -> (q, v, a)` every control step until `done`. The teleop controller sends what it returns, with the
+  feed-forward torque. A planner that raises is said in RunStatus, and the arm is held. worldstudio's planner switch
+  lists the config's planners beside the built-in ones. The example, `quintic`, moves every joint on one quintic
+  from the current speed and acceleration.
+- **A joint controller** replaces the runner's drives: `__call__(t, q, dq, cmd) -> tau` every physics step, then
+  clipped to the effort limits; the reported torque is what it applied. It runs explicitly, so a PD needs
+  kd·dt/I < 2: give light joints their drives' armature (`runner.actuator.armature`). The UR5e's last wrist spins
+  off without it, and the runner warns at the start. The example, `pd_gravity`, applies the commanded PD plus the
+  feed-forward torque, or gravity compensation when there is no feed-forward. MuJoCo only for now (Isaac refuses it).
+
+## Replay tasks: a joint trajectory, collected
+
+The teleop controller also runs **tasks**: a joint trajectory with timestamps, sent on `link.task` (`TrajectoryPoint`,
+one message a waypoint, the header in the layout: the initial state, the settle rule, feed-forward, gains).
+
+| phase | what |
+|---|---|
+| approach | the joints to the initial state on the joint S-curve |
+| settle | held there until steady: every joint within `tol_q` and slower than `tol_dq` for `hold` s (defaults 2 mrad, 0.01 rad/s, 0.5 s); not steady within `timeout` (10 s): stopped, an error |
+| replay | the waypoints at the robot's time since the replay began, interpolated; feed-forward RNEA plus the task's own torque |
+| done | held at the last waypoint; teleop goes on from there |
+
+- **Recording:** every control step of a task goes out on `link.record` (`RecordSample`): the measured angle, speed
+  and torque beside the command. Where the robot has no torque sensor its torque is NaN and stays NaN. With
+  `controller.record_dir` set, each recording is also saved as npz.
+- **Stopping a task:** a pose or joint target that comes later stops it.
+- **Sending:** waypoints go in paced chunks; the topic keeps 1024. RunStatus says "task N: loaded", or "incomplete"
+  if waypoints were lost; the senders resend until loaded.
+
+```bash
+python -m robotnode task examples/ur5e_teleop.yaml --csv traj.csv --deg   # header: t, then the joints' names
+```
+
+**Torque:** every runner's state carries each joint's torque: in MuJoCo the drive's force (implicit) or the applied
+torque (explicit, or your joint controller). At rest it is the gravity torque: checked against RNEA within 5%.
+
+Checked in MuJoCo:
+- a 2 s two-joint sine task: approach, settle, replay; 500 recorded steps; tracked within 0.01 rad; saved;
+- a task that never settles stops with the reason, and a joint target stops a running task;
+- the quintic planner reaches its target within the speed limit;
+- with the PD + gravity joint controller (armature 0.05), the arm holds and follows a joint target.
+
 ## The world: `world:`
 
 ```yaml

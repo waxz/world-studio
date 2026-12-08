@@ -125,7 +125,17 @@ class MujocoRobot:
 
         self.mj = mujoco
         self.act_cfg = a = actuator(cfg)
-        self.implicit = a["kind"] == "implicit"
+        self.custom = None  # runner.joint_controller: your torque law (plugins.py), explicit: no MuJoCo actuators
+        if cfg.runner.joint_controller:
+            from robotnode.plugins import load
+
+            base = cfg.path.parent if cfg.path else None
+            self.custom = load(cfg.runner.joint_controller, base)(cfg, list(cfg.robot.joints))
+            if hasattr(self.custom, "reset"):
+                self.custom.reset()
+            log(f"[mujoco] joint controller: {cfg.runner.joint_controller} (the torque each step, clipped to the "
+                "effort limits)")
+        self.implicit = a["kind"] == "implicit" and self.custom is None
         self.m, self.d, self.qa, self.da, self.act, self.info = build(cfg, self.implicit, log)
         for w in self.info["warnings"]:
             log(f"[mujoco] {w}")
@@ -182,6 +192,16 @@ class MujocoRobot:
             d.qfrc_applied[self.da] = np.where(pos, 0.0, kd * dq + tau_ff)
             return
         qs, dqs = d.qpos[self.qa], d.qvel[self.da]
+        if self.custom is not None:
+            from robotnode.link import Command
+
+            cmd = Command(t=float(d.time), q=np.where(pos, q, np.nan), dq=dq, tau_ff=tau_ff, kp=kp, kd=kd, wall=0.0)
+            tau = np.asarray(self.custom(float(d.time), qs + self.enc_offset, dqs.copy(), cmd), float)
+            if tau.shape != (len(self.names),) or not np.all(np.isfinite(tau)):
+                raise ValueError(f"runner.joint_controller returned {tau!r}: one finite torque per joint")
+            self.tau = np.clip(tau, -self.effort, self.effort)
+            d.qfrc_applied[self.da] = self.tau
+            return
         target = np.where(pos, q, qs + self.enc_offset)
         _, _, self.tau = self.motor(target, qs, dqs, dq_target=dq, tau_ff=tau_ff, kp=np.where(pos, kp, 0.0), kd=kd)
         d.qfrc_applied[self.da] = self.tau

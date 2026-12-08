@@ -24,7 +24,7 @@ def make(cfg: Config, log=print, bus=None):
         from robotnode.control.reach import Reach
 
         return Reach(cfg, log=log)
-    if cfg.controller.kind == "teleop":
+    if cfg.controller.kind in ("teleop", "replay"):
         from robotnode.control.teleop import Teleop
 
         if not cfg.robot.tip:
@@ -56,6 +56,8 @@ class ControllerNode:
         if st is None or (self.t_last is not None and st.t < self.t_last + self.period - 1e-9):
             return False
         self.t_last = st.t
+        if hasattr(self.ctrl, "observe"):  # the whole state (speed, torque), for a controller that wants it
+            self.ctrl.observe(st)
         cmd, status = self.ctrl.step(st.t, st.q)
         self.side.command(st.t, **cmd)
         self.side.status(st.t, status["command"], status["phase"], status["state"], status.get("message"))

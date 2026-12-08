@@ -44,6 +44,9 @@ controller:
   max_ang_speed: 1.0        # rad/s
   max_ang_acc: 3.0          # rad/s^2
   max_ang_jerk: 15.0        # rad/s^3
+  planners:                 # your own planners (robotnode/plugins.py), chosen like joint and line
+    quintic: plugins/quintic_planner.py:QuinticPlanner
+  record_dir: recordings    # replay tasks: each recording also saved here (npz)
 world:                      # the simulators build it, the studio shows it
   ground: true
   objects:

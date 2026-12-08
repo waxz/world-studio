@@ -38,9 +38,10 @@ import numpy as np
 from robotnode.config import Config
 from robotnode.control.kinematics import Kinematics
 from robotnode.control.scurve import move_peaks, move_time_jerk, track_jerk
+from robotnode.control.task import sample
 
-PHASES = ["wait", "move", "hold"]
-PATHS = ("joint", "line")
+PHASES = ["wait", "move", "hold", "approach", "settle", "replay", "done", "stopped"]  # the last five: a replay task
+PATHS = ("joint", "line")  # built in; controller.planners adds yours
 
 
 def quat_matrix(w: float, x: float, y: float, z: float) -> np.ndarray:
@@ -107,15 +108,23 @@ def _axis_limits(d: np.ndarray, moving: np.ndarray, V: float, A: float, J: float
 
 class Teleop:
     def __init__(self, cfg: Config, kin: Kinematics | None = None, bus=None, log=print, reader=None,
-                 joint_reader=None):
+                 joint_reader=None, task_reader=None):
         self.cfg, self.c, self.log = cfg, cfg.controller, log
-        self.commands = ["teleop"]
+        self.commands = ["teleop", "task"]
         self.phases = PHASES
         self._kins: dict[str, Kinematics] = {}
         if kin is not None:
             self._kins[kin.model.frames[kin.tip].name] = kin
         self.tip = cfg.robot.tip
-        self.default_path = self.c.path if self.c.path in PATHS else "joint"
+        # your planners (controller.planners, plugins.py): name -> an instance
+        from robotnode.plugins import load
+
+        base = cfg.path.parent if cfg.path else None
+        self.plugins = {name: load(spec, base)(cfg, self.kin) for name, spec in self.c.planners.items()}
+        for name, spec in self.c.planners.items():
+            log(f"[teleop] planner {name}: {spec}")
+        self.paths = (*PATHS, *self.plugins)
+        self.default_path = self.c.path if self.c.path in self.paths else "joint"
         from linkmsg import JointTarget, PoseTarget
 
         from robotnode.link import _Order, _reader
@@ -134,6 +143,17 @@ class Teleop:
         self.done = False
         self._last_key = None
         self._last_jkey = None
+        self._plugin_pending = False  # a plugin's target before the first state: started at the first step
+        from robotnode.control.task import Recorder, TaskInbox
+
+        self.tasks = TaskInbox(cfg, bus, task_reader)
+        self.rec = Recorder(cfg, bus)
+        self.task = None  # the replay task running (control/task.py), or the last one, done or stopped
+        self.meas = None  # the newest state, whole (observe)
+
+    def observe(self, state) -> None:
+        """The state the next step is for: its speed and torque too (a task settles on them and records them)."""
+        self.meas = state
 
     def kin(self, frame: str) -> Kinematics:
         if frame not in self._kins:
@@ -150,12 +170,108 @@ class Teleop:
     # ---- the targets ------------------------------------------------------------------------------------------------
     def _read_targets(self) -> None:
         f, g = self.target_r.latest(), self.joint_r.latest()
-        new = [x for x in ((f, "pose"), (g, "joints")) if x[0] is not None]
-        for frame, kind in sorted(new, key=lambda x: x[0].wall):  # the newer last: it wins
+        new = [(x.wall, kind, x) for x, kind in ((f, "pose"), (g, "joints")) if x is not None]
+        try:
+            got = self.tasks.poll()
+        except ValueError as e:
+            self.message = str(e)
+            self.log(f"[task] {e}")
+            got = None
+        if self.tasks.note:
+            self.message, self.tasks.note = self.tasks.note, ""
+            self.log(f"[task] {self.message}")
+        if got is not None:
+            new.append((got[1], "task", got[0]))
+        for _, kind, x in sorted(new, key=lambda y: y[0]):  # the newer last: it wins
             if kind == "pose":
-                self._take_pose(frame)
+                self._take_pose(x)
+            elif kind == "joints":
+                self._take_joints(x)
             else:
-                self._take_joints(frame)
+                self._start_task(x)
+
+    # ---- a replay task (control/task.py) ----------------------------------------------------------------------------
+    def _task_running(self) -> bool:
+        return self.task is not None and self.task["phase"] in ("approach", "settle", "replay")
+
+    def _start_task(self, task: dict) -> None:
+        self._stop_task("stopped: a new task came")
+        self.task = task
+        self.rec.rows = []
+        kin = self.kin(self.tip)
+        self.goal = np.clip(task["initial"], kin.lower, kin.upper)
+        self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None, "task": task["id"]}
+        self.cart = None
+        self._last_key = self._last_jkey = None
+        self.message = f"task {task['id']}: loaded, {len(task['t'])} points, {task['t'][-1]:.2f} s"
+        self.log(f"[task] {self.message}")
+
+    def _stop_task(self, why: str) -> None:
+        if not self._task_running():
+            return
+        task = self.task
+        task["phase"] = "stopped"
+        task["why"] = why
+        self.message = f"task {task['id']}: {why} ({task['samples']} samples)"
+        self.log(f"[task] {self.message}")
+        self.rec.save(task, self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+
+    def _step_task(self, t: float, dt: float):
+        """One step of the task: (command, phase). Records it."""
+        task = self.task
+        a = np.zeros_like(self.q)
+        kp, kd = self.c.kp, self.c.kd
+        tau = None
+        if task["phase"] == "approach":
+            a = self._step_joint(dt)
+            if np.array_equal(self.goal, self.q) and not np.any(self.v) and not np.any(self.a):
+                task["phase"], task["since"] = "settle", t
+        if task["phase"] == "settle":
+            a = self._step_joint(dt)
+            st, se = self.meas, task["settle"]
+            if st is not None:
+                err = float(np.max(np.abs(st.q - task["initial"])))
+                speed = float(np.max(np.abs(st.dq))) if np.all(np.isfinite(st.dq)) else float("inf")
+                if err < se["tol_q"] and speed < se["tol_dq"]:
+                    task["steady"] = t if task["steady"] is None else task["steady"]
+                    if t - task["steady"] >= se["hold"]:
+                        task["phase"], task["t0"] = "replay", t
+                        self.message = f"task {task['id']}: steady (within {err * 1e3:.2f} mrad, {speed:.4f} rad/s): replay"
+                        self.log(f"[task] {self.message}")
+                else:
+                    task["steady"] = None
+                if task["phase"] == "settle" and t - task["since"] > se["timeout"]:
+                    self._stop_task(f"not steady after {se['timeout']:g} s (within {err * 1e3:.2f} mrad of the "
+                                    f"initial state, {speed:.4f} rad/s): stopped")
+                    task["error"] = True
+        if task["phase"] == "replay":
+            tr = t - task["t0"]
+            q, dq, ddq, ff_task = sample(task, tr)
+            self.q, self.v, self.a = q, dq, ddq
+            a = ddq
+            if tr >= task["t"][-1]:  # the last waypoint: held there, the teleop controller goes on from it
+                self.q, self.v, self.a = task["q"][-1].copy(), np.zeros_like(q), np.zeros_like(q)
+                a = self.a
+                self.goal = self.q.copy()
+                self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None}
+                task["phase"] = "done"
+            if task["feedforward"]:
+                tau = self.kin(self.tip).inverse_dynamics(self.q, self.v, a)
+            if ff_task is not None:
+                tau = ff_task if tau is None else tau + ff_task
+            kp = task["kp"] if task["kp"] is not None else kp
+            kd = task["kd"] if task["kd"] is not None else kd
+        if tau is None and self.c.feedforward:
+            tau = self.kin(self.tip).inverse_dynamics(self.q, self.v, a)
+        cmd = {"q": self.q.copy(), "dq": self.v.copy(), "tau_ff": tau, "kp": kp, "kd": kd}
+        phase = task["phase"]
+        if phase in ("approach", "settle", "replay") or (phase == "done" and task["t0"] is not None):
+            self.rec.write(task, t, "replay" if phase == "done" else phase, self.meas, cmd)
+        if phase == "done":
+            self.message = f"task {task['id']}: done, {task['samples']} samples"
+            self.log(f"[task] {self.message}")
+            self.rec.save(task, self.c.record_dir, self.cfg.path.parent if self.cfg.path else None, self.log)
+        return cmd, phase
 
     def _take_pose(self, f) -> None:
         meta = f.layout.meta or {}
@@ -167,6 +283,7 @@ class Teleop:
         if key == self._last_key:  # the same target again (a sender repeats it for controllers that start later)
             return
         self._last_key = key
+        self._stop_task("stopped by a pose target")
         try:
             pos = np.array([vals["x"], vals["y"], vals["z"]])
             R = None if meta.get("orientation") == "position" else quat_matrix(vals["qw"], vals["qx"], vals["qy"],
@@ -183,6 +300,7 @@ class Teleop:
         if key == self._last_jkey:
             return
         self._last_jkey = key
+        self._stop_task("stopped by a joint target")
         if self.set_joint_target(q):
             self._last_key = None
 
@@ -205,8 +323,8 @@ class Teleop:
         reachable; else refused, the goal kept."""
         frame = frame or self.tip
         path = path or self.default_path
-        if path not in PATHS:
-            self.message = f"target refused: path {path} ({' or '.join(PATHS)})"
+        if path not in self.paths:
+            self.message = f"target refused: path {path} ({', '.join(self.paths)})"
             return False
         seed = self.q if self.q is not None else np.asarray(self.cfg.robot.initial, float)
         try:
@@ -218,15 +336,50 @@ class Teleop:
         new_frame = self.target is None or self.target["frame"] != frame or "joints" in self.target
         self.goal = goal
         self.target = {"pos": np.asarray(pos, float), "R": R, "frame": frame, "path": path}
+        self.message = ""
         if path == "line" and self.q is not None:
             if new_frame or self.cart is None:
                 self._start_line(kin)
             self._plan_line(kin)
         else:
             self.cart = None
+        if path in self.plugins:
+            self._plugin_pending = self.q is None
+            if self.q is not None and not self._start_plugin():
+                return False
         self.targets += 1
-        self.message = ""
         return True
+
+    def _start_plugin(self) -> bool:
+        tg = self.target
+        try:
+            self.plugins[tg["path"]].start(self.q.copy(), self.v.copy(), self.a.copy(),
+                                           {"pos": tg["pos"], "R": tg["R"], "frame": tg["frame"]})
+        except Exception as e:  # noqa: BLE001  (your code: said, the arm held)
+            self.message = f"planner {tg['path']}: {type(e).__name__}: {e}"
+            self.log(f"[teleop] {self.message}")
+            self.goal = self.q.copy()
+            self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None}
+            return False
+        return True
+
+    def _step_plugin(self, dt: float) -> np.ndarray:
+        pl = self.plugins[self.target["path"]]
+        try:
+            q, v, a = (np.asarray(x, float) for x in pl.step(dt))
+            if q.shape != self.q.shape or v.shape != self.q.shape or a.shape != self.q.shape \
+                    or not (np.all(np.isfinite(q)) and np.all(np.isfinite(v)) and np.all(np.isfinite(a))):
+                raise ValueError(f"step returned shapes {q.shape}, {v.shape}, {a.shape} or not finite values")
+        except Exception as e:  # noqa: BLE001
+            self.message = f"planner {self.target['path']}: {type(e).__name__}: {e}"
+            self.log(f"[teleop] {self.message}")
+            self.goal = self.q.copy()
+            self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None}
+            self.v, self.a = np.zeros_like(self.q), np.zeros_like(self.q)
+            return self.a
+        kin = self.kin(self.tip)
+        self.q, self.v, self.a = np.clip(q, kin.lower, kin.upper), v, a
+        return a
 
     # ---- the line ---------------------------------------------------------------------------------------------------
     def _start_line(self, kin: Kinematics) -> None:
@@ -387,16 +540,27 @@ class Teleop:
         self._read_targets()
         dt = 0.0 if self.t is None else min(max(float(t) - self.t, 0.0), 0.05)
         self.t = float(t)
+        if self._task_running():
+            cmd, phase = self._step_task(float(t), dt)
+            err = bool(self.task.get("error"))
+            return cmd, {"command": 1, "phase": phase, "state": "error" if err else "running", "message": self.message}
+        if self._plugin_pending and self.target is not None and self.target["path"] in self.plugins:
+            self._plugin_pending = False
+            self._start_plugin()
         a = np.zeros_like(self.q)
         line = self.target is not None and self.target["path"] == "line"
         if line and self.cart is None:  # a line target before the first state
             kin = self.kin(self.target["frame"])
             self._start_line(kin)
             self._plan_line(kin)
+        plugin = self.target is not None and self.target["path"] in self.plugins
         if self.goal is not None:
-            a = self._step_line(dt) if line else self._step_joint(dt)
+            a = self._step_line(dt) if line else self._step_plugin(dt) if plugin else self._step_joint(dt)
+        plugin = self.target is not None and self.target["path"] in self.plugins  # (a failure falls back to joint)
         if self.goal is None:
             phase = "wait"
+        elif plugin:
+            phase = "hold" if self.plugins[self.target["path"]].done else "move"
         elif line:
             phase = "hold" if self._line_done() and float(np.max(np.abs(self.v))) < 1e-6 else "move"
         elif np.array_equal(self.goal, self.q) and not np.any(self.v) and not np.any(self.a):
@@ -406,4 +570,11 @@ class Teleop:
         tau = self.kin(self.tip).inverse_dynamics(self.q, self.v, a) if self.c.feedforward else None
         cmd = {"q": self.q.copy(), "dq": self.v.copy(), "tau_ff": tau, "kp": self.c.kp, "kd": self.c.kd}
         msg = self.message or (self.limited if line else "")
+        if plugin and not msg:
+            msg = getattr(self.plugins[self.target["path"]], "message", "") or ""
+        if self.task is not None and self.task["phase"] in ("done", "stopped") and self.target is not None \
+                and self.target.get("path") == "joint" and "joints" in self.target and self.message.startswith("task"):
+            # the last task's end, said until the next target
+            state = "error" if self.task.get("error") else "done"
+            return cmd, {"command": 1, "phase": self.task["phase"], "state": state, "message": self.message}
         return cmd, {"command": 0, "phase": phase, "state": "running", "message": msg}

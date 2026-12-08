@@ -69,7 +69,8 @@ class TeleopRobot:
         if cfg.robot.tip and cfg.robot.tip not in self.frames:
             self.frames.append(cfg.robot.tip)
         self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
-        self.path = cfg.controller.path if cfg.controller.path in ("joint", "line") else "joint"
+        self.paths = ["joint", "line", *cfg.controller.planners]  # the built-in planners, then the config's own
+        self.path = cfg.controller.path if cfg.controller.path in self.paths else "joint"
         self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
         self._kins: dict[str, object] = {}
         self.writer = None
@@ -314,9 +315,9 @@ class Teleop:
         return {}
 
     def _a_planner(self, path: str) -> dict:
-        if path not in ("joint", "line"):
-            raise ValueError("planner: joint or line")
         r = self.robot
+        if path not in r.paths:
+            raise ValueError(f"planner: {', '.join(r.paths)}")
         r.path = path
         if r.target is not None:  # the target again, by the new planner (from the motion as it is)
             r.send(force=True)
@@ -472,7 +473,7 @@ class Teleop:
                                 "tip": self.robots[n].cfg.robot.tip, "main": self.robots[n].main,
                                 "target_topic": self.robots[n].cfg.link.target,
                                 "controller": self.robots[n].cfg.controller.kind,
-                                "path": self.robots[n].path,
+                                "path": self.robots[n].path, "paths": self.robots[n].paths,
                                 "lin": [self.robots[n].cfg.controller.max_lin_speed,
                                         self.robots[n].cfg.controller.max_lin_acc,
                                         self.robots[n].cfg.controller.max_lin_jerk,

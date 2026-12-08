@@ -12,6 +12,8 @@
       status: ur5e_status
       target: ur5e_target                              # teleop: the end-effector's target pose (PoseTarget)
       joint_target: ur5e_joint_target                  # teleop: the joints' target (JointTarget: jogging a joint)
+      task: ur5e_task                                  # teleop: replay tasks (TrajectoryPoint)
+      record: ur5e_record                              # teleop: what a task collects (RecordSample)
       state_copies: []                                 # the same states on more topics, one per other reader: only
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
@@ -22,6 +24,7 @@
       publish_every: 2                                 # steps between states (250 Hz)
       actuator: ur5e_actuator.yaml                     # how the joints are driven: a file, or the keys inline
       command_timeout: 0.2                             # s without a new command: held where it is (actuator's kp, kd)
+      joint_controller: plugins/pd_gravity.py:PDGravity  # optional, MuJoCo: your torque law each step (plugins.py)
       collision:
         simulator: false                               # the simulator's own self-contacts (MuJoCo: meshes as hulls)
         check: coal                                    # none | coal: Pinocchio + Coal on the URDF's shapes, any runner
@@ -44,6 +47,8 @@
       max_ang_speed: 1.0                               # rad/s
       max_ang_acc: 3.0                                 # rad/s^2
       max_ang_jerk: 15.0                               # rad/s^3
+      planners: {quintic: plugins/quintic_planner.py:QuinticPlanner}  # teleop: your planners (plugins.py)
+      record_dir: recordings                           # teleop tasks: each recording saved here too (npz)
       points:                                          # in the robot's base frame
         - {pos: [0.45, 0.25, 0.30]}                    # orientation: rpy [r, p, y] (rad), or the start's
         - {pos: [0.45, -0.25, 0.30]}
@@ -98,6 +103,8 @@ class LinkConfig:
     status: str
     target: str = ""  # teleop: the end-effector's target pose (PoseTarget)
     joint_target: str = ""  # teleop: the joints' target (JointTarget)
+    task: str = ""  # teleop: replay tasks (TrajectoryPoint, one a waypoint; the task in the layout's meta)
+    record: str = ""  # teleop: what a task collects (RecordSample, a control step each)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -134,6 +141,7 @@ class RunnerConfig:
     actuator_folder: Path | None = None  # where the actuator's relative paths (from_file) start
     collision: CollisionConfig = field(default_factory=CollisionConfig)
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
+    joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
 
 
 @dataclass
@@ -159,13 +167,15 @@ class ControllerConfig:
     max_ang_speed: float = 1.0  # rad/s
     max_ang_acc: float = 3.0
     max_ang_jerk: float = 15.0
+    planners: dict[str, str] = field(default_factory=dict)  # teleop: more planners, name -> "file.py:Class"
+    record_dir: str = ""  # teleop tasks: each recording also saved here (npz), when set
     points: list[Point] = field(default_factory=list)
     hold: float = 0.5
     cycles: int = 1
 
 
 SHAPES = {"box": 3, "cylinder": 2, "sphere": 1}
-CONTROLLERS = ("reach", "teleop")
+CONTROLLERS = ("reach", "teleop", "replay")  # replay: teleop (it runs replay tasks too)
 
 
 @dataclass
@@ -218,9 +228,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                       status=str(lk.get("status") or f"{name}_status"),
                       target=str(lk.get("target") or f"{name}_target"),
                       joint_target=str(lk.get("joint_target") or f"{name}_joint_target"),
+                      task=str(lk.get("task") or f"{name}_task"), record=str(lk.get("record") or f"{name}_record"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
-    taken = [link.state, link.command, link.status, link.target, link.joint_target, *link.state_copies]
+    taken = [link.state, link.command, link.status, link.target, link.joint_target, link.task, link.record,
+             *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
@@ -248,16 +260,20 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
                           actuator=dict(act), actuator_folder=act_folder, collision=collision,
-                          isaac=dict(rn.get("isaac") or {}))
+                          isaac=dict(rn.get("isaac") or {}), joint_controller=str(rn.get("joint_controller") or ""))
     c = d.get("controller") or {}
     points = []
     for k, p in enumerate(c.get("points") or []):
         if "pos" not in p:
             raise ValueError(f"controller.points[{k}]: needs pos")
         points.append(Point(pos=_vec(p["pos"], 3, "pos"), rpy=None if p.get("rpy") is None else _vec(p["rpy"], 3, "rpy")))
+    planners = {str(k): str(v) for k, v in (c.get("planners") or {}).items()}
+    taken = {"joint", "line"} & set(planners)
+    if taken:
+        raise ValueError(f"controller.planners: {', '.join(taken)} is a built-in planner's name")
     path_kind = str(c.get("path", "joint"))
-    if path_kind not in ("joint", "line"):
-        raise ValueError(f"controller.path is {path_kind}: joint or line")
+    if path_kind not in ("joint", "line", *planners):
+        raise ValueError(f"controller.path is {path_kind}: joint, line{''.join(', ' + k for k in planners)}")
     if str(c.get("kind", "reach")) not in CONTROLLERS:
         raise ValueError(f"controller.kind is {c.get('kind')}: {' or '.join(CONTROLLERS)}")
     ctrl = ControllerConfig(kind=str(c.get("kind", "reach")), rate=float(c.get("rate", 250.0)),
@@ -270,6 +286,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             max_lin_jerk=float(c.get("max_lin_jerk", 5.0)),
                             max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
                             max_ang_jerk=float(c.get("max_ang_jerk", 15.0)),
+                            planners=planners, record_dir=str(c.get("record_dir") or ""),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
 

@@ -154,6 +154,10 @@ class WorldApp:
         self.teleop = Teleop([TeleopRobot(cfg, live, bus, main=True)]
                              + [TeleopRobot(c, lv, bus) for c, lv in extras], self.scene, log)
         self.extra_lives = [lv for _, lv in extras if lv is not None]
+        from worldstudio.replay import ReplayRobot
+
+        self.replays = {c.robot.name: ReplayRobot(c, lv, bus) for c, lv in [(cfg, live), *extras]}
+        self.replay_robot = cfg.robot.name
         self.q0 = np.asarray(cfg.robot.initial, float)
         self.q_sliders = self.q0.copy()
         self.q_shown = self.q0.copy()
@@ -266,7 +270,7 @@ class WorldApp:
                     "errors": self.report.errors, "warnings": self.report.warnings,
                     "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in self.report.findings]},
                 "verifying": self.verifying, "target": dict(self.target), "plan_error": self.plan_error,
-                "message": self.message, "teleop": self.teleop.state(),
+                "message": self.message, "teleop": self.teleop.state(), "replay": self.replay_state(),
                 **self.live_state(),
             }
 
@@ -309,7 +313,8 @@ class WorldApp:
                 self.step()
                 if t - last_live > 0.2:
                     last_live = t
-                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event()})
+                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(),
+                               "replay": self.replay_state()})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
                 if repr(e) != failed:
                     failed = repr(e)
@@ -326,6 +331,8 @@ class WorldApp:
             if self.driver is not None:
                 self.driver.step(self.q_sliders, self.live)
             self.teleop.step()
+            for rp in self.replays.values():
+                rp.poll()
             now = time.monotonic()
             if now - self._clearance_at > 0.2:
                 self._clearance_at = now
@@ -368,6 +375,11 @@ class WorldApp:
 
     # ---- actions ----------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
+        if name.startswith("replay_"):
+            out = self._replay_action(name[len("replay_"):], data)
+            if name not in ("replay_preview", "replay_data", "replay_ghost", "replay_import"):
+                self.changed()
+            return out
         if name.startswith("teleop_"):
             with self.lock:
                 if name in ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set") \
@@ -669,3 +681,88 @@ class WorldApp:
 
         threading.Thread(target=work, daemon=True).start()
         return {}
+
+    # ---- replay tasks (replay.py) -----------------------------------------------------------------------------------
+    def _replay_cfg(self, robot: str | None):
+        name = robot or self.replay_robot
+        if name not in self.replays:
+            raise ValueError(f"no robot {name}")
+        return name, self.replays[name], self.teleop.robots[name]
+
+    def replay_limits(self, name: str) -> dict:
+        tr = self.teleop.robots[name]
+        c = tr.cfg.controller
+        return {"lower": [float(x) if np.isfinite(x) else -1e9 for x in tr.lower],
+                "upper": [float(x) if np.isfinite(x) else 1e9 for x in tr.upper],
+                "max_speed": c.max_speed, "max_acc": c.max_acc}
+
+    def replay_state(self) -> dict:
+        out = {"selected": self.replay_robot, "robots": {}}
+        for name, rp in self.replays.items():
+            tr = self.teleop.robots[name]
+            snap = tr.live.snapshot() if tr.live is not None else None
+            with rp.lock:
+                sending = dict(rp.sending) if rp.sending else None
+            out["robots"][name] = {"joints": list(tr.cfg.robot.joints), "prismatic": tr.prismatic,
+                                   "limits": self.replay_limits(name), "sending": sending,
+                                   "recordings": rp.summary()[:20],
+                                   "status": None if snap is None else snap["status"],
+                                   "q": None if snap is None or snap["q"] is None else [float(x) for x in snap["q"]],
+                                   "controller": tr.cfg.controller.kind}
+        return out
+
+    def _replay_action(self, name: str, data: dict) -> dict:
+        from worldstudio import replay as R
+
+        robot, rp, tr = self._replay_cfg(data.get("robot"))
+        joints = list(tr.cfg.robot.joints)
+        if name == "select":
+            self.replay_robot = robot
+            return {}
+        if name == "import":
+            return {"imported": R.parse_csv(str(data["csv"]), joints, bool(data.get("degrees", False)))}
+        if name in ("preview", "run"):
+            design = data["design"]
+            t, q, initial = R.generate(design, joints, tr.measured())
+            issues = R.check(t, q, initial, self.replay_limits(robot), joints)
+            if name == "preview":
+                tp, qp = R.preview(t, q)
+                return {"t": tp.tolist(), "q": qp.tolist(), "initial": initial.tolist(), "issues": issues,
+                        "count": len(t), "duration": float(t[-1])}
+            if any(i["level"] == "error" for i in issues) and not data.get("force"):
+                raise ValueError("the trajectory has errors (see the checks): fix them first")
+            with self.lock:
+                if tr.main and self.live is not None and self.mode != FOLLOW:
+                    self._a_mode(FOLLOW)
+            tid = rp.send(t, q, initial, dict(design.get("settle") or {}), bool(design.get("feedforward", True)))
+            return {"id": tid, "count": len(t)}
+        if name == "stop":  # a joint target where the joints are: the controller stops the task (the newer wins)
+            q = tr.measured()
+            if q is None:
+                raise RuntimeError("no state from the robot")
+            with self.teleop.lock:
+                tr.joint_goal, tr.target = q.copy(), None
+                tr.send(force=True)
+            return {}
+        if name == "ghost":  # the design's pose at a time, drawn as a see-through robot
+            q = data.get("q")
+            self.scene.ghost(robot, tr.cfg, None if q is None else np.asarray(q, float))
+            return {}
+        if name == "data":
+            d = rp.data(int(data["id"]), str(data.get("phases", "replay")))
+            k = max(1, int(np.ceil(len(d["t"]) / int(data.get("limit", 1500)))))
+            sl = slice(None, None, k)
+            clean = lambda a: np.where(np.isfinite(a[sl]), a[sl], None).tolist()  # noqa: E731
+            return {"robot": robot, "id": d["task"], "joints": d["joints"], "t": d["t"][sl].tolist(),
+                    "tr": clean(d["tr"]), "phase": d["phase"][sl],
+                    **{n: clean(d[n]) for n in ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")},
+                    "samples": len(d["t"])}
+        raise ValueError(f"no replay action {name}")
+
+    def export(self, query: dict) -> tuple[bytes, str, str]:
+        """GET /api/export?robot=&id=&format=csv|json|npz&phases=replay|all: a recording as a file."""
+        from worldstudio import replay as R
+
+        _, rp, _ = self._replay_cfg(query.get("robot"))
+        d = rp.data(int(query["id"]), query.get("phases", "replay"))
+        return R.export(d, query.get("format", "csv"))

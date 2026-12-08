@@ -6,3 +6,6 @@ build/
 dist/
 .studio/
 MUJOCO_LOG.TXT
+
+# replay recordings the examples save (controller.record_dir)
+robotnode/examples/recordings/

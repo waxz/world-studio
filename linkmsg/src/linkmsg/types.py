@@ -53,9 +53,31 @@ JointTarget = MessageType(
         "the controller gets there in joint space under its limits.",
     meta=("units",))
 
+TrajectoryPoint = MessageType(
+    "TrajectoryPoint", 7, 1,
+    (Field("t"), Field("index", "u4"), Field("count", "u4"), Field("task", "u4"), Field("q", per_name=True),
+     Field("dq", per_name=True), Field("tau_ff", per_name=True)),
+    doc="One waypoint of a replay task (names: the joints): t s from the replay's start, the joints' angle, speed "
+        "(NaN: from the angles) and feed-forward torque (NaN: none); index of count. The task's header is the layout's "
+        "meta: task (its id), initial (the joints to start from), settle {tol_q, tol_dq, hold, timeout}, feedforward "
+        "(RNEA of the motion), kp, kd. Its topic keeps 1024 messages (TASK_CAPACITY): both ends must use it.",
+    meta=("task", "initial", "settle", "feedforward", "kp", "kd", "units"))
+
+RecordSample = MessageType(
+    "RecordSample", 8, 1,
+    (Field("t"), Field("tr"), Field("task", "u4"), Field("phase", "u4"), Field("q", per_name=True),
+     Field("dq", per_name=True), Field("tau", per_name=True), Field("q_cmd", per_name=True),
+     Field("dq_cmd", per_name=True), Field("tau_ff", per_name=True)),
+    doc="What a replay task collects, a control step each (names: the joints): the robot's time t, tr s from the "
+        "replay's start (NaN before it), the phase (into meta.phases), the measured angle, speed and torque (NaN: no "
+        "torque sensor), and the command sent (angle, speed, feed-forward torque).",
+    meta=("phases", "task", "units"))
+
+TASK_CAPACITY = 1024  # messages a task topic keeps: a task's waypoints go at once
+
 POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
 
-TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget)
+TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget, TrajectoryPoint, RecordSample)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

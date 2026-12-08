@@ -365,6 +365,22 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(self.app.state())
         if path == "/api/events":
             return self._events()
+        if path == "/api/export":  # a recording as a file (replay.py)
+            from urllib.parse import parse_qs, urlparse
+
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                body, ctype, name = self.app.export(q)
+            except (KeyError, ValueError) as e:
+                return self._send(400, str(e).encode(), "text/plain")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self._send(404, b"not found", "text/plain")
 
     # ---- the 3D view: viser behind /viser/ ---------------------------------------------------------------------------
