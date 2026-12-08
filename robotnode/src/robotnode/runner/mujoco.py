@@ -41,83 +41,118 @@ def actuator(cfg: Config) -> dict:
     return act
 
 
-def build(cfg: Config, implicit: bool, log=print):
-    """(model, data, qpos addresses, dof addresses, actuator ids or None, info) for the config's robot."""
+def build_model(robots: list, scene, timestep: float, name: str = "world", log=print):
+    """One MuJoCo model: robots [(config, ns, implicit)], each attached under ns/ (its joints, bodies, geoms), its
+    actuators ns/servo/<joint> (implicit) and sensors ns/sensor/<name>; scene(spec) adds the rest (the world, the line).
+    A robot's own pairs excluded as its runner.collision.simulator says (robots still meet each other, the world and the
+    parcels). (model, {ns: {"qa", "da", "act", "info"}})."""
     import mujoco
 
     from robotnode.urdf.mujoco import load_robot
 
+    loaded = {ns: load_robot(Path(cfg.robot.urdf), "fixed") for cfg, ns, _ in robots}
+
     def make(exclude):
         world = mujoco.MjSpec()
-        world.modelname = cfg.robot.name
+        world.modelname = name
         world.compiler.fusestatic = False  # every link a body: no mass merged into the world
-        world.option.timestep = cfg.runner.dt
+        world.option.timestep = float(timestep)
         world.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
-        spec, _, warnings = load_robot(Path(cfg.robot.urdf), "fixed")
-        frame = world.worldbody.add_frame(pos=cfg.robot.base_pos)
-        world.attach(spec, prefix="robot/", frame=frame)
-        add_world(world, cfg)
-        add_sensors(world, cfg)
-        for a, b in exclude:
-            world.add_exclude(bodyname1=a, bodyname2=b)
-        if implicit:
-            for j in cfg.robot.joints:
-                world.add_actuator(name=f"servo/{j}", target=f"robot/{j}", trntype=mujoco.mjtTrn.mjTRN_JOINT,
-                                   gaintype=mujoco.mjtGain.mjGAIN_FIXED, biastype=mujoco.mjtBias.mjBIAS_AFFINE)
-        return world.compile(), warnings
+        for cfg, ns, implicit in robots:
+            spec = load_robot(Path(cfg.robot.urdf), "fixed")[0]
+            frame = world.worldbody.add_frame(pos=cfg.robot.base_pos)
+            world.attach(spec, prefix=f"{ns}/", frame=frame)
+            add_sensors(world, cfg, ns)
+            if implicit:
+                for j in cfg.robot.joints:
+                    world.add_actuator(name=f"{ns}/servo/{j}", target=f"{ns}/{j}", trntype=mujoco.mjtTrn.mjTRN_JOINT,
+                                       gaintype=mujoco.mjtGain.mjGAIN_FIXED, biastype=mujoco.mjtBias.mjBIAS_AFFINE)
+        scene(world)
+        for x, y in exclude:
+            world.add_exclude(bodyname1=x, bodyname2=y)
+        return world.compile()
 
-    m, warnings = make([])
-    robot = sorted({m.body(int(m.geom_bodyid[g])).name for g in range(m.ngeom)
-                    if (m.geom_contype[g] or m.geom_conaffinity[g]) and int(m.geom_bodyid[g]) > 0})
-    if not cfg.runner.collision.simulator:
-        exclude = [(a, b) for i, a in enumerate(robot) for b in robot[i + 1:]]
-    else:
-        exclude = [(m.body(int(m.body_parentid[b])).name, m.body(b).name) for b in range(2, m.nbody)
-                   if m.body_parentid[b] > 0]
-    m, _ = make(exclude)
-    jid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"robot/{j}") for j in cfg.robot.joints]
-    missing = [j for j, i in zip(cfg.robot.joints, jid) if i < 0]
-    if missing:
-        raise ValueError(f"{cfg.robot.urdf}: no joint {', '.join(missing)} in MuJoCo")
-    qa = np.array([m.jnt_qposadr[i] for i in jid])
-    da = np.array([m.jnt_dofadr[i] for i in jid])
-    start = []
-    if cfg.runner.collision.simulator:  # pairs already touching at the start: shapes built overlapping at a joint
-        d = mujoco.MjData(m)
-        d.qpos[qa] = cfg.robot.initial
-        mujoco.mj_forward(m, d)
-        start = sorted({tuple(sorted((m.body(int(m.geom_bodyid[c.geom1])).name, m.body(int(m.geom_bodyid[c.geom2])).name)))
-                        for c in d.contact[:d.ncon] if c.dist < 0 and not c.exclude})
-        if start:
-            m, _ = make(exclude + start)
-            log(f"[mujoco] touching at the start, excluded: {'; '.join(f'{a} - {b}' for a, b in start)}")
-    act = (np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"servo/{j}") for j in cfg.robot.joints])
-           if implicit else None)
-    info = {"warnings": warnings, "self_contacts": cfg.runner.collision.simulator, "excluded_at_start": start,
-            "mass": float(m.body_subtreemass[0])}
-    return m, mujoco.MjData(m), qa, da, act, info
+    m = make([])
+    exclude, out = [], {}
+    for cfg, ns, _ in robots:
+        mine = lambda b: m.body(b).name.startswith(f"{ns}/")  # noqa: E731
+        bodies = sorted({m.body(int(m.geom_bodyid[g])).name for g in range(m.ngeom)
+                         if (m.geom_contype[g] or m.geom_conaffinity[g]) and int(m.geom_bodyid[g]) > 0
+                         and mine(int(m.geom_bodyid[g]))})
+        if not cfg.runner.collision.simulator:
+            exclude += [(x, y) for i, x in enumerate(bodies) for y in bodies[i + 1:]]
+        else:
+            exclude += [(m.body(int(m.body_parentid[b])).name, m.body(b).name) for b in range(1, m.nbody)
+                        if m.body_parentid[b] > 0 and mine(b)]
+    m = make(exclude)
+    start_all = []
+    for cfg, ns, implicit in robots:
+        jid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{ns}/{j}") for j in cfg.robot.joints]
+        missing = [j for j, i in zip(cfg.robot.joints, jid) if i < 0]
+        if missing:
+            raise ValueError(f"{cfg.robot.urdf}: no joint {', '.join(missing)} in MuJoCo")
+        out[ns] = {"qa": np.array([m.jnt_qposadr[i] for i in jid]), "da": np.array([m.jnt_dofadr[i] for i in jid]),
+                   "info": {"warnings": loaded[ns][2], "self_contacts": cfg.runner.collision.simulator,
+                            "excluded_at_start": []}}
+        if cfg.runner.collision.simulator:  # pairs already touching at the start: shapes built overlapping at a joint
+            d = mujoco.MjData(m)
+            d.qpos[out[ns]["qa"]] = cfg.robot.initial
+            mujoco.mj_forward(m, d)
+            start = sorted({tuple(sorted((m.body(int(m.geom_bodyid[c.geom1])).name, m.body(int(m.geom_bodyid[c.geom2])).name)))
+                            for c in d.contact[:d.ncon] if c.dist < 0 and not c.exclude
+                            and m.body(int(m.geom_bodyid[c.geom1])).name.startswith(f"{ns}/")
+                            and m.body(int(m.geom_bodyid[c.geom2])).name.startswith(f"{ns}/")})
+            if start:
+                out[ns]["info"]["excluded_at_start"] = start
+                start_all += start
+                log(f"[mujoco] {cfg.robot.name}: touching at the start, excluded: {'; '.join(f'{x} - {y}' for x, y in start)}")
+    if start_all:
+        m = make(exclude + start_all)
+    for cfg, ns, implicit in robots:
+        r = out[ns]
+        r["act"] = (np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"{ns}/servo/{j}") for j in cfg.robot.joints])
+                    if implicit else None)
+        root = [b for b in range(1, m.nbody) if m.body(b).name.startswith(f"{ns}/") and
+                not m.body(int(m.body_parentid[b])).name.startswith(f"{ns}/")]
+        r["info"]["mass"] = float(sum(m.body_subtreemass[b] for b in root))
+        r["bodies"] = np.array([b for b in range(1, m.nbody) if m.body(b).name.startswith(f"{ns}/")], int)
+    return m, out
+
+
+def build(cfg: Config, implicit: bool, log=print):
+    """(model, data, qpos addresses, dof addresses, actuator ids or None, info) for the config's robot alone, in its
+    world (ns robot/)."""
+    import mujoco
+
+    def scene(world):
+        add_world(world, cfg)
+
+    m, out = build_model([(cfg, "robot", implicit)], scene, cfg.runner.dt, cfg.robot.name, log)
+    r = out["robot"]
+    return m, mujoco.MjData(m), r["qa"], r["da"], r["act"], r["info"]
 
 
 SENSOR_TYPES = {"force_torque": ("FORCE", "TORQUE"), "imu": ("ACCELEROMETER", "GYRO")}
 
 
-def add_sensors(world, cfg: Config) -> None:
+def add_sensors(world, cfg: Config, ns: str = "robot") -> None:
     """The config's sensors: a site at each one's link (its frame), MuJoCo's sensors on it (3 values each)."""
     import mujoco
 
     for sd in cfg.sensors:
-        body = world.body(f"robot/{sd.link}")
+        body = world.body(f"{ns}/{sd.link}")
         if body is None:
             raise ValueError(f"sensors: {sd.name}: no link {sd.link} in MuJoCo")
-        site = body.add_site(name=f"sensor/{sd.name}", size=[0.005, 0.005, 0.005])
+        site = body.add_site(name=f"{ns}/sensor/{sd.name}", size=[0.005, 0.005, 0.005])
         for part, kind in zip(("a", "b"), SENSOR_TYPES[sd.kind]):
-            world.add_sensor(name=f"sensor/{sd.name}/{part}", type=getattr(mujoco.mjtSensor, f"mjSENS_{kind}"),
+            world.add_sensor(name=f"{ns}/sensor/{sd.name}/{part}", type=getattr(mujoco.mjtSensor, f"mjSENS_{kind}"),
                              objtype=mujoco.mjtObj.mjOBJ_SITE, objname=site.name)
 
 
-def add_world(world, cfg: Config) -> None:
+def add_world(world, cfg: Config, assets: bool = True) -> None:
     """The config's world: a ground plane at z = 0 and the objects, fixed geoms of the world body (collision false:
-    seen, not touched). MuJoCo's sizes are half-lengths."""
+    seen, not touched), and the assets' parts (assets False: left to the line, robotnode cell). MuJoCo's sizes are
+    half-lengths."""
     import mujoco
 
     from robotnode.world import rpy_quat
@@ -135,7 +170,7 @@ def add_world(world, cfg: Config) -> None:
                                  contype=1 if o.collision else 0, conaffinity=1 if o.collision else 0)
     from robotnode.assets import placed
 
-    for a in placed(cfg.world):  # the asset library's equipment: its parts, fixed in the world
+    for a in (placed(cfg.world) if assets else []):  # the asset library's equipment: its parts, fixed in the world
         for k, p in enumerate(a["parts"]):
             s = p["size"]
             size = {"box": [s[0] / 2, s[1] / 2, s[2] / 2], "cylinder": [s[0], s[1] / 2, 0], "sphere": [s[0], 0, 0]}[p["type"]]
@@ -146,7 +181,9 @@ def add_world(world, cfg: Config) -> None:
 
 
 class MujocoRobot:
-    def __init__(self, cfg: Config, log=print):
+    def __init__(self, cfg: Config, log=print, shared: dict | None = None):
+        """shared: one of robotnode cell's robots {"m", "d", "ns", "built": build_model's for ns}: the model is the
+        cell's, stepped by the cell (step() does nothing), its names under ns/."""
         import mujoco
 
         from robotnode.actuator import DCMotorPD, frames
@@ -164,14 +201,23 @@ class MujocoRobot:
             log(f"[mujoco] joint controller: {cfg.runner.joint_controller} (the torque each step, clipped to the "
                 "effort limits)")
         self.implicit = a["kind"] == "implicit" and self.custom is None
-        self.m, self.d, self.qa, self.da, self.act, self.info = build(cfg, self.implicit, log)
+        if shared is None:
+            self.ns, self.shared = "robot", False
+            self.m, self.d, self.qa, self.da, self.act, self.info = build(cfg, self.implicit, log)
+        else:
+            if shared["implicit"] != self.implicit:
+                raise ValueError(f"{cfg.robot.name}: the cell built it {'implicit' if shared['implicit'] else 'explicit'}")
+            self.ns, self.shared = shared["ns"], True
+            r = shared["built"]
+            self.m, self.d, self.qa, self.da, self.act, self.info = shared["m"], shared["d"], r["qa"], r["da"], r["act"], r["info"]
+        self._bodies = np.array([b for b in range(1, self.m.nbody) if self.m.body(b).name.startswith(f"{self.ns}/")], int)
         for w in self.info["warnings"]:
             log(f"[mujoco] {w}")
         self.names, self.dt = list(cfg.robot.joints), float(cfg.runner.dt)
         from robotnode.assets import world_sensors
 
         self._beams = world_sensors(cfg.world)  # the world's IR sensors and laser banners
-        self._sensor_ids = [mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SENSOR, f"sensor/{sd.name}/{p}")
+        self._sensor_ids = [mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SENSOR, f"{self.ns}/sensor/{sd.name}/{p}")
                             for sd in cfg.sensors for p in ("a", "b")]
         self.kp, self.kd = a["kp"], a["kd"]  # the runner's gains when a command has none
         self.effort = a["effort_limit"]
@@ -261,32 +307,35 @@ class MujocoRobot:
         d.qfrc_applied[self.da] = self.tau
 
     def step(self) -> None:
-        self.mj.mj_step(self.m, self.d)
+        if not self.shared:  # (in robotnode cell the cell steps every robot and the line at once)
+            self.mj.mj_step(self.m, self.d)
 
     def contacts(self) -> list[tuple[str, str, float]]:
         """The robot's own bodies touching now: (body, body, depth m)."""
         m, d = self.m, self.d
+        mine = set(self._bodies.tolist())
         return [(m.body(int(m.geom_bodyid[c.geom1])).name, m.body(int(m.geom_bodyid[c.geom2])).name, float(-c.dist))
                 for c in d.contact[:d.ncon] if c.dist < 0 and not c.exclude
-                and m.geom_bodyid[c.geom1] > 0 and m.geom_bodyid[c.geom2] > 0]
+                and int(m.geom_bodyid[c.geom1]) in mine and int(m.geom_bodyid[c.geom2]) in mine]
 
     def world_contacts(self) -> list[tuple[str, str, float]]:
         """The robot touching the world's objects or the ground: (link, object, depth m)."""
         m, d = self.m, self.d
+        mine = set(self._bodies.tolist())
         out = []
         for c in d.contact[:d.ncon]:
             if c.dist >= 0:
                 continue
             g = [c.geom1, c.geom2]
             w = [k for k in (0, 1) if m.geom_bodyid[g[k]] == 0]
-            if len(w) == 1:
+            if len(w) == 1 and int(m.geom_bodyid[g[1 - w[0]]]) in mine:
                 out.append((m.body(int(m.geom_bodyid[g[1 - w[0]]])).name.split("/", 1)[-1],
                             m.geom(int(g[w[0]])).name.split("/", 1)[-1], float(-c.dist)))
         return out
 
     def body_pos(self, link: str) -> np.ndarray:
         """A link's position in the world (a check on the controller's kinematics)."""
-        b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"robot/{link}")
+        b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"{self.ns}/{link}")
         if b < 0:
             raise KeyError(link)
         return self.d.xpos[b].copy()
@@ -296,11 +345,11 @@ class MujocoRobot:
         centre of mass), in place of the last ones: MuJoCo's xfrc_applied. An unknown link: KeyError."""
         ids = {}
         for link in wrenches:
-            b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"robot/{link}")
+            b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"{self.ns}/{link}")
             if b < 0:
                 raise KeyError(f"no body {link} in the simulator (links fixed to their parent are merged)")
             ids[link] = b
-        self.d.xfrc_applied[:] = 0.0
+        self.d.xfrc_applied[self._bodies] = 0.0  # its own bodies only (a cell: the others' and the parcels' stay)
         for link, (f, tau) in wrenches.items():
             self.d.xfrc_applied[ids[link], :3] += np.asarray(f, float)
             self.d.xfrc_applied[ids[link], 3:] += np.asarray(tau, float)

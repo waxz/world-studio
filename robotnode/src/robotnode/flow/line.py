@@ -76,15 +76,29 @@ def build(world, opts: dict | None = None, base: Path | None = None):
     shapes (for the studio's drawing)."""
     import mujoco
 
-    from robotnode.assets.shapes import expand
-    from robotnode.flow import flow as fl
-
     opts = dict(opts or {})
     spec = mujoco.MjSpec()
     spec.modelname = "line"
     spec.compiler.fusestatic = False
     spec.option.timestep = float(opts.get("timestep", 0.002))
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    made = add_line(spec, world, opts)
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    flow, scene = make_flow(m, d, made, opts, base)
+    return m, d, flow, scene
+
+
+def add_line(spec, world, opts: dict | None = None) -> dict:
+    """The world as the line has it, added to a MuJoCo spec (robotnode line's own, or robotnode cell's beside the
+    robots): the ground, the objects, the equipment (moving groups as mocap bodies), the parcels' pools.
+    {"elements", "parts", "pools", "moving"} for make_flow."""
+    import mujoco
+
+    from robotnode.assets.shapes import expand
+    from robotnode.flow import flow as fl
+
+    opts = dict(opts or {})
     kinds = {"box": mujoco.mjtGeom.mjGEOM_BOX, "sphere": mujoco.mjtGeom.mjGEOM_SPHERE,
              "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER, "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}
     els = elements(world)
@@ -138,8 +152,17 @@ def build(world, opts: dict | None = None, base: Path | None = None):
                               group=fl.PARCEL_GROUP, contype=0, conaffinity=0)
                 slots.append({"name": name, **ps})
             pools[el["id"]] = slots
-    m = spec.compile()
-    d = mujoco.MjData(m)
+    return {"elements": els, "parts": parts, "pools": pools, "moving": moving}
+
+
+def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = None):
+    """The material flow on a compiled model (add_line's bodies in it): (flow, scene)."""
+    import mujoco
+
+    from robotnode.flow import flow as fl
+
+    opts = dict(opts or {})
+    els, parts, pools, moving = made["elements"], made["parts"], made["pools"], made["moving"]
     bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731
     ctrls = [str((base / c) if base is not None and not Path(c).is_absolute() else Path(c))
              for c in opts.get("controllers") or []]
@@ -152,7 +175,7 @@ def build(world, opts: dict | None = None, base: Path | None = None):
              "moving": moving, "elements": [e["id"] for e in els if e["type"] == "generator"],
              "warnings": list(flow.warnings) + [f"controller {Path(c['file']).name}: {c['error']}" for c in flow.ctrls
                                                  if c["error"]]}
-    return m, d, flow, scene
+    return flow, scene
 
 
 def _plain(x):
@@ -170,7 +193,9 @@ def _plain(x):
 
 
 class LineNode:
-    def __init__(self, project, bus=None, log=print):
+    def __init__(self, project, bus=None, log=print, built: tuple | None = None):
+        """built: (model, data, flow, scene) made elsewhere (robotnode cell: the line in the cell's model; the cell
+        steps it and calls after_scan); None: the line's own model (build)."""
         import mujoco
 
         from linkmsg import NodeState, Signals, TaskRequest
@@ -183,7 +208,8 @@ class LineNode:
         self.opts = dict(project.line or {})
         self.name = str(self.opts.get("name", "line"))
         base = Path(project.path).parent if project.path else None
-        self.m, self.d, self.flow, self.scene = build(project.world, self.opts, base)
+        self.own = built is None
+        self.m, self.d, self.flow, self.scene = built if built is not None else build(project.world, self.opts, base)
         for w in self.scene["warnings"]:
             log(f"[line] {w}")
         self.dt = float(self.m.opt.timestep)
@@ -212,7 +238,10 @@ class LineNode:
             f"{self.bodies_w.topic}, {self.state_w.topic}, {self.req_r.topic}")
 
     def reset(self) -> None:
-        self.mj.mj_resetData(self.m, self.d)
+        """The line back to its start: its own model reset; in a cell (a model given) only the flow (the parcels off,
+        the counts 0), the robots left as they are."""
+        if self.own:
+            self.mj.mj_resetData(self.m, self.d)
         self.flow.reset()
         self.mj.mj_forward(self.m, self.d)
 
@@ -240,6 +269,11 @@ class LineNode:
             return
         flow.after_steps()
         self.mj.mj_kinematics(self.m, d)
+        self.after_scan()
+
+    def after_scan(self) -> None:
+        """A scan's end (the flow's after_steps done): the requests taken, the sensors, bodies and state sent."""
+        flow, d = self.flow, self.d
         self._requests()
         t = float(d.time)
         if self.sensor_w is not None:

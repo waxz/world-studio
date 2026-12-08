@@ -215,6 +215,13 @@ studio reads its topics: the parcels and moving parts (a pusher's plate, an elev
 drawn where it says (the assets' own copies of what moves hidden while it runs), its sensors join the robots' runners'
 (a beam is red when a parcel or a robot crosses it), and the Line tab drives it.
 
+### One simulator, or each its own
+
+With a `cell:` in the project (robotnode's README), `run.sh project` runs `robotnode cell` (the robots and the line
+in one MuJoCo, where they touch each other) and, standalone, what the cell leaves out: a robot in MuJoCo or Isaac, the
+line in robotnode line. Without one, every robot and the line run each in its own simulator as before. The studio is
+the same either way: it reads every robot's and the line's topics.
+
 ### Compared with the main studio (robot_studio)
 
 What came over (copied code, the same behaviour): the equipment generators and their numbers, the material flow (the
@@ -230,8 +237,8 @@ sees the same topics a real line would give.
 
 Not here yet (the main studio has them): a hover preview of a tool before the click (viser gives no pointer-move
 events: the main studio measured the camera to do it), alignment and polar tracking snaps, rectangles at an angle,
-polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, a robot in the line
-(picking parcels: here the robots and the line are separate simulations), the fieldbus (Modbus, OPC UA) to a real PLC,
+polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
+already push and block each other), the fieldbus (Modbus, OPC UA) to a real PLC,
 and a project browser.
 
 ## Known

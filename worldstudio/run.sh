@@ -11,7 +11,8 @@
 #   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a sim and a task controller per robot of a project
 #                                            (default robotnode/examples/two_arm_cell.yaml: the UR5e and the FANUC
 #                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab;
-#                                            a project's line: robotnode line too (project, teleop: the same)
+#                                            a project's line: robotnode line too; a project's cell: robotnode cell
+#                                            and what it leaves out standalone (MuJoCo, Isaac) (project, teleop: the same)
 #   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
@@ -154,16 +155,38 @@ case "$cmd" in
     PIDS+=($!)
     wait_port
     say "studio: http://$HOST:$PORT (the Tasks and Monitor tabs)"
-    for c in "${ROBOTS[@]}"; do
-      n="$(basename "$c" .yaml)"
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
-      PIDS+=($!)
-    done
-    if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode line "$PROJECT" ) > >(sed -u "s/^/[line] /") 2>&1 &
-      PIDS+=($!)
-      say "the line: its conveyors moving parcels (the Line tab)"
+    PLAN=()
+    if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).cell else 1)" "$PROJECT"); then
+      mapfile -t PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan)  # the project's cell: what runs where
+    else  # no cell: each robot in its own runner, the line in its own
+      for c in "${ROBOTS[@]}"; do PLAN+=("sim mujoco $c"); done
+      if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
+        PLAN+=("line")
+      fi
     fi
+    for item in "${PLAN[@]}"; do
+      read -r what kind c <<< "$item"
+      case "$what" in
+        cell)
+          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode cell "$PROJECT" ) > >(sed -u "s/^/[cell] /") 2>&1 &
+          PIDS+=($!)
+          say "the cell: its robots and line in one MuJoCo (robotnode cell)" ;;
+        sim)
+          n="$(basename "$c" .yaml)"
+          if [[ "$kind" == isaac ]]; then
+            need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
+            ( need_fastmq; export OMNI_KIT_ACCEPT_EULA=YES PYTHONUNBUFFERED=1 PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
+              exec "$ISAAC_PY" -m robotnode sim "$c" --runner isaac "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[isaac $n] /") 2>&1 &
+          else
+            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
+          fi
+          PIDS+=($!) ;;
+        line)
+          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode line "$PROJECT" ) > >(sed -u "s/^/[line] /") 2>&1 &
+          PIDS+=($!)
+          say "the line: its conveyors moving parcels (the Line tab)" ;;
+      esac
+    done
     sleep 3  # the runners publishing before the controllers start
     for c in "${ROBOTS[@]}"; do
       n="$(basename "$c" .yaml)"

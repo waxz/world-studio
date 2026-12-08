@@ -327,6 +327,42 @@ slide into a bin; on the CRX's side a roller conveyor into a wheel sorter that `
 parcel off to the right. Two minutes of it (headless): 40 of 42 parcels in the bin, 2 on the belt; 15 to the side bin
 and 15 to the end. About 5 times real time on w1 (`--speed 0`).
 
+## One simulator for the cell (`robotnode cell`)
+
+```bash
+python -m robotnode cell examples/two_arm_cell.yaml [--robots ur5e,crx10ia | none] [--no-line] [--plan]
+```
+
+The project's robots and its line in one MuJoCo model, stepped together: a robot touches the other robots, the
+conveyors and the parcels (a parcel stops against an arm in its way), the world's beams see robots and parcels alike.
+Each robot in the cell serves its own topics as its own runner would (state, commands, sensors, the runner's tasks:
+disturb, on its own bodies only), and the line serves robotnode line's, so the controllers, the tasks and the studio do
+not change. The robots are under their names in the model (`ur5e/...`), each with its actuator, its sensors and its
+self-contact rule; the line's equipment and parcels as robotnode line builds them.
+
+What the cell leaves out runs standalone: a robot in its own runner (MuJoCo, or Isaac), the line in robotnode line.
+
+```yaml
+cell:
+  simulator: mujoco              # (Isaac: not yet, below)
+  robots: [ur5e, crx10ia]        # in the cell (default: every robot)
+  line: true                     # the conveyors and parcels in it (default: when the project has a line)
+  standalone: {crx10ia: isaac}   # a robot left out: its simulator (default: its config's runner.kind)
+  timestep: 0.002
+```
+
+`--plan` prints what to start (`cell`, `sim <mujoco|isaac> <config>`, `line`); `worldstudio/run.sh project` starts
+that, with a controller for every robot. Checked: both robots and the line in one model (157 bodies) run 2.5 times real
+time; the robots hold their poses while parcels go to the bins; the CRX's tool lowered over its roller conveyor holds a
+parcel back, and its arm rests on the conveyor's frame (the controller says done: it judges its own trajectory); the
+UR5e's forearm stops against the world's post. The UR5e and the line in the cell with the CRX standalone in Isaac:
+both robots' states at 250 per second, the parcels flowing.
+
+Not yet: a cell in Isaac (several articulations in one Isaac stage), and the line in Isaac: the material flow
+(flow.py) works on MuJoCo's model (mocap bodies for what moves, MuJoCo's contact arrays and rays, the C kernel), so a
+line in Isaac needs it ported to PhysX (its conveyors as kinematic surfaces with a surface velocity, the parcels'
+traction, the sensors as scene queries). Grasping a parcel (a suction tool) is not here either.
+
 ## Recording channels
 
 A record task's `channels` say what each control step keeps: `position`, `velocity`, `torque` (measured), `command`

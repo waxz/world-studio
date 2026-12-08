@@ -40,6 +40,7 @@ class Project:
     description: str = ""
     line: dict = field(default_factory=dict)  # robotnode line's settings (robotnode/flow/line.py): its conveyors moving
     layout: dict = field(default_factory=dict)  # worldstudio's: the drawings (DXF) and the sketch on the floor
+    cell: dict = field(default_factory=dict)  # robotnode cell's: which robots and whether the line share one simulator
 
     def configs(self) -> list[Config]:
         """The robots' configs, each with the project's world and placement. The world is one object, shared."""
@@ -75,9 +76,9 @@ def load_project(path: str | Path) -> Project:
 
     path = Path(path).resolve()
     d = yaml.safe_load(path.read_text()) or {}
-    unknown = set(d) - {"project", "robots", "world", "line", "layout"}
+    unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell"}
     if unknown:
-        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout)")
+        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout, cell)")
     meta = d.get("project") or {}
     robots = []
     for k, r in enumerate(d.get("robots") or []):
@@ -95,7 +96,8 @@ def load_project(path: str | Path) -> Project:
     if not robots and not d.get("line"):
         raise ValueError(f"{path.name}: robots: at least one robot config (or a line:)")
     return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
-                   str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}))
+                   str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}),
+                   dict(d.get("cell") or {}))
 
 
 def apply(cfg: Config, project: Project, entry: ProjectRobot | None = None) -> Config:

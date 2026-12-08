@@ -4,7 +4,8 @@
 #   python -m worldstudio examples/two_arm_cell.yaml                                   (the studio)
 #   python -m robotnode sim examples/ur5e_teleop.yaml --project examples/two_arm_cell.yaml   (a runner in this world)
 #   python -m robotnode line examples/two_arm_cell.yaml                                (its conveyors moving parcels)
-#   worldstudio/run.sh project examples/two_arm_cell.yaml                              (all of it)
+#   python -m robotnode cell examples/two_arm_cell.yaml                                (robots and line in one MuJoCo)
+#   worldstudio/run.sh project examples/two_arm_cell.yaml                              (all of it: cell: below)
 project:
   name: two-arm cell
   description: the UR5e and the CRX-10iA side by side, each with its bench; a belt with a light curtain and a photo-eye, a roller conveyor into a wheel sorter
@@ -34,3 +35,7 @@ world:                      # the simulators build it, the studio shows it (writ
 line:                       # robotnode line: these conveyors moving parcels (robotnode/flow/line.py)
   name: line
   controllers: [cell_plc.py]
+cell:                       # robotnode cell: these in one MuJoCo, stepped together (robots meet parcels, conveyors, each other)
+  robots: [ur5e, crx10ia]   # leave one out to run it standalone in its own runner,
+  line: true                #   and false here: robotnode line runs the conveyors and parcels on their own
+  # standalone: {crx10ia: isaac}   # a robot left out of the cell: MuJoCo (its config's runner.kind) or Isaac

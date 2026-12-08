@@ -8,6 +8,8 @@
            (e.g. --kind disturb --params '{"link": "tool0", "force": [0, 0, -20], "duration": 1}'), --csv FILE (a
            replay: a header t, then the joints' names; rad, or deg with --deg), --replay NAME (the config's replays:),
            or --stop ID
+  cell     a project's robots and its line in one MuJoCo (robotnode/cell.py): python -m robotnode cell PROJECT
+           [--robots a,b | none] [--no-line] [--speed S] [--duration S] [--plan]
   line     a project's conveyors moving parcels (MuJoCo): python -m robotnode line PROJECT [--speed S] [--duration S]
            (robotnode/flow/line.py)
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
@@ -45,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
         from robotnode.flow.line import main as line_main
 
         return line_main(args[1:])
+    if args and args[0] == "cell":  # a project's robots and line in one MuJoCo: robotnode/cell.py
+        from robotnode.cell import main as cell_main
+
+        return cell_main(args[1:])
 
     try:
         return _main(argv, load)
