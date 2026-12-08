@@ -42,6 +42,7 @@ python -m robotnode target examples/ur5e_teleop.yaml --target 0.45 0.2 0.35     
 python -m robotnode target examples/ur5e_teleop.yaml --target 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
 python -m robotnode target examples/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --frame J6_link --position-only
 python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
+python -m robotnode target examples/ur5e_teleop.yaml --target 0.49 0.13 0.49 3.93 0 -1.57 --path joint  # a planner
 ```
 
 - **The target:** a position and a unit quaternion in the robot's base frame. The metadata names the frame (any
@@ -51,14 +52,39 @@ python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --dur
 - **Each new target:** inverse kinematics for that frame, seeded by the last goal, so the arm keeps its
   configuration. An unreachable target is refused: the reason goes in RunStatus's message and the arm keeps its
   last goal.
-- **Each step:** the commanded joints move toward the goal under `controller.max_speed` and `max_acc` per joint, and
-  brake on the discrete-time rule, so they land on the goal without overshooting and without exceeding the
-  acceleration limit. They also stay within the limits when the goal moves mid-motion (checked on random moving
-  goals). Each command carries q, dq and the feed-forward torque (RNEA), with the config's gains. The acceleration
+- **Two planners.** A target names its own in its metadata (`path`); otherwise `controller.path` applies. The
+  examples use `line`.
+
+  | planner | how | limits |
+  |---|---|---|
+  | `joint` | the joints move to the IK solution | `max_speed`, `max_acc` per joint |
+  | `line` (Cartesian) | the end-effector moves on the straight line and turns about one axis at the same time, both finishing together; differential IK (damped least squares) follows it each step | `max_lin_speed`, `max_lin_acc`, `max_ang_speed`, `max_ang_acc`, and the joints' `max_speed`, `max_acc` |
+
+  - **The joint planner** is quick, but the end-effector's path is not a line: a target that only turns the tool
+    swings it too.
+  - **The line planner** turns the tool in place. With the orientation free (`position`), it solves for the position
+    alone, so a frame with fewer than six joints above it can follow a line too. Before the move, a look-ahead (IK at
+    12 poses along the line) slows the whole move where the joints need it, braking included. Each step is also
+    shortened if a joint would still go over its limits. If the joints cannot follow the line (a singularity, or out
+    of the frame's reach), the reference returns to where they are and the message says so. A joint at its range
+    limit stops the move.
+- **Each step:** both planners use the same discrete-time braking rule: no overshoot, never over the limits, also
+  when the goal moves mid-motion (checked on random moving goals). A planner change mid-motion carries the velocity
+  over. Each command carries q, dq and the feed-forward torque (RNEA), with the config's gains. The acceleration
   switches on and off (no jerk limit), so the feed-forward torque steps when a move starts and ends.
 - **Phases:** `wait` (no target yet: it holds where the arm was), `move`, `hold`. It never finishes.
 
 Checked in MuJoCo:
+- **Planners compared** on the UR5e's commanded tool, joint planner then line planner:
+
+  | move | joint: off the straight line | line: off the line |
+  |---|---|---|
+  | a 45° tilt in place | 53.4 mm | 0.00 mm |
+  | 20 cm plus a 60° turn | 82.5 mm | 0.00 mm |
+  | 30 cm along x | 47.9 mm | 0.00 mm |
+
+  The joints stay within `max_speed` and `max_acc` on both arms. In the simulator, through the studio, a 45° tilt in
+  place moved the tool 0.1 mm with `line` and 28.8 mm with `joint`.
 - the UR5e to a position (0.004 mm) and to a pose (0.000 mm);
 - the CRX-10iA to a position with `ee_link` (0.007 mm) and with `J6_link` (0.001 mm);
 - an unreachable target refused.

@@ -323,3 +323,20 @@ def test_teleop_history_and_trail(two_robots):
     ev = app.teleop.event()
     assert len(ev["states"]) >= 19 and ev["tool"] is not None
     assert app.teleop.event()["states"] == []  # each sample once
+
+
+def test_teleop_planner_goes_with_the_target(two_robots):
+    from robotnode.control.teleop import Teleop
+
+    app, bus, ur, _ = two_robots
+    ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
+    q0 = np.asarray(ur.robot.initial, float)
+    assert app.state()["teleop"]["robots"][0]["path"] == "line"  # the example's default
+    app.action("teleop_from_tool", {})
+    ctrl.step(0.0, q0)
+    assert ctrl.target["path"] == "line" and ctrl.cart is not None
+    app.action("teleop_planner", {"path": "joint"})  # the same target again, by the other planner
+    ctrl.step(0.004, q0)
+    assert ctrl.target["path"] == "joint" and ctrl.cart is None and ctrl.targets == 2
+    with pytest.raises(ValueError):
+        app.action("teleop_planner", {"path": "spline"})

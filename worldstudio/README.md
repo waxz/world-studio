@@ -106,6 +106,9 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
 - **Target.** Type it (position, rpy, orientation on or off), take it from the tool, jog it (x y z and roll pitch
   yaw, in steps from 1 mm / 0.1° to 5 cm / 5°), or tick *drag in 3D* and drag its frame. Every target goes on the
   robot's `link.target` to its teleop controller (robotnode, `controller.kind: teleop`).
+- **Planner.** *Joint space* or *Cartesian line*, per robot, sent with every target; changing it sends the target
+  again with the new planner. *Cartesian line* moves the end-effector on a straight line and turns it in place when
+  only the orientation changes. The hint beside it shows the limits in force.
 - **What it shows.** The controller's phase (wait, move, hold) and refusals, the tool against the target and the
   distance, and the tool's path in the 3D view (blue, as measured).
 - **Plots.** Per joint, small multiples of position, velocity and torque over the last 5, 10 or 30 s: commanded

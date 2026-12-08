@@ -144,6 +144,13 @@
           <span class="k">rpy deg</span><span><input id="tp-r" class="num tiny" type="number" step="1"><input id="tp-p" class="num tiny" type="number" step="1"><input id="tp-w" class="num tiny" type="number" step="1">
             <label class="chk" title="off: only the position counts; the controller chooses the orientation"><input type="checkbox" id="tp-ori" checked> orientation</label></span>
         </div>
+        <div class="ik-grid">
+          <span class="k">planner</span>
+          <span><span class="seg small" id="tp-path" title="how the controller gets to the target">
+            <button data-path="joint" title="the joints to the IK solution, each under its speed and acceleration limits: quick, but the end-effector's path is not a line">Joint space</button>
+            <button data-path="line" title="the end-effector on a straight line, turning about one axis at the same time: a target that only turns it turns it in place">Cartesian line</button>
+          </span> <span id="tp-path-hint" class="hint"></span></span>
+        </div>
         <div class="row-actions">
           <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
           <button id="tp-send" class="btn small primary">Send</button>

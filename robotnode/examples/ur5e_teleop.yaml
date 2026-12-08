@@ -29,12 +29,17 @@ runner:
     on_hit: hold            # log | hold
 controller:
   kind: teleop
+  path: line                # the default planner: line (the end-effector on a straight line) | joint
   rate: 250
   kp: [2000, 2000, 1000, 200, 200, 100]
   kd: [100, 100, 50, 10, 10, 5]
   feedforward: true
   max_speed: 1.0            # rad/s per joint
   max_acc: 3.0              # rad/s^2
+  max_lin_speed: 0.25       # line: m/s of the end-effector
+  max_lin_acc: 1.0          # m/s^2
+  max_ang_speed: 1.0        # rad/s
+  max_ang_acc: 3.0          # rad/s^2
 world:                      # the simulators build it, the studio shows it
   ground: true
   objects:

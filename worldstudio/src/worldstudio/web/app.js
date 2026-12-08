@@ -507,6 +507,10 @@ function renderTeleop() {
   }
   fr.value = r.frame;
   $("#tp-ori").checked = T.orientation;
+  for (const b of document.querySelectorAll("#tp-path button")) b.classList.toggle("active", b.dataset.path === r.path);
+  $("#tp-path-hint").textContent = r.path === "line"
+    ? `at most ${r.lin[0]} m/s, ${r.lin[1]} m/s², ${r.lin[2]} rad/s, ${r.lin[3]} rad/s²; the joints within their limits`
+    : `each joint at most ${r.max_speed} rad/s, ${r.max_acc} rad/s²`;
   $("#tp-gizmo").checked = T.gizmo;
   $("#tp-trail").checked = T.trail;
   if (r.name !== TP.robot) { TP.robot = r.name; TP.states = []; TP.cmds = []; buildPlots(r); loadHistory(); }
@@ -525,7 +529,7 @@ function renderTeleopNow(T) {
     link && link.commands ? h("span", { class: "hint" }, `${link.commands} commands read`) : null,
     !ctrlOk ? h("span", { class: "hint" }, `this config's controller is ${r.controller}: run one with controller.kind teleop`) : null,
     run && run.message ? h("div", { class: "issue warning", style: "width:100%" }, h("b", {}, "controller"), run.message) : null,
-    h("span", { class: "hint" }, `targets on ${r.target_topic} · at most ${r.max_speed} rad/s, ${r.max_acc} rad/s²`));
+    h("span", { class: "hint" }, `targets on ${r.target_topic}`));
   const tool = T.tool, tg = T.target;
   const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
   // the fields: the target; with none (another robot chosen, or a new end-effector), the tool's pose, once. Not
@@ -704,6 +708,7 @@ function wireTeleop() {
   $("#tp-robot").addEventListener("change", (ev) => { blank(); act("teleop_select", { robot: ev.target.value }); });
   $("#tp-frame").addEventListener("change", (ev) => { blank(); act("teleop_select", { frame: ev.target.value }); });
   $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
+  for (const b of document.querySelectorAll("#tp-path button")) b.addEventListener("click", () => act("teleop_planner", { path: b.dataset.path }));
   $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
   $("#tp-clear").addEventListener("click", () => { TP.states = []; TP.cmds = []; act("teleop_clear"); drawPlots(true); });

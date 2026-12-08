@@ -12,6 +12,8 @@ Actions (app.py routes POST /api/teleop_<name> here):
   jog {axis: x|y|z|roll|pitch|yaw, step}  the target moved from where it is (or from the tool), m or rad
   from_tool                             the target to the tool's pose now
   orientation {on}                      whether the orientation counts
+  planner {path: joint|line}            how the controller gets there: joint space, or the end-effector on a straight
+                                        line (turning in place when only the orientation changes); sent with each target
   gizmo {on}                            the target as a frame to drag in the 3D view
   trail {on}  clear                     the tool's path in 3D; clear it (and the plots' history)
   history {window}                      the plots' samples of the last `window` s (then the live events add to them)
@@ -64,6 +66,7 @@ class TeleopRobot:
         if cfg.robot.tip and cfg.robot.tip not in self.frames:
             self.frames.append(cfg.robot.tip)
         self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
+        self.path = cfg.controller.path if cfg.controller.path in ("joint", "line") else "joint"
         self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
         self._kins: dict[str, object] = {}
         self.writer = None
@@ -120,7 +123,7 @@ class TeleopRobot:
         from robotnode.link import _writer
 
         meta = {"frame": self.target["frame"], "orientation": "pose" if self.target["orientation"] else "position",
-                "units": "m"}
+                "path": self.path, "units": "m"}
         if self.writer is None:
             self.writer = _writer(self.cfg.link.target, PoseTarget, list(POSE_NAMES), meta, self.bus)
         elif self.writer.enc.layout.meta != meta:
@@ -286,6 +289,15 @@ class Teleop:
             r.send(force=True)
         return {}
 
+    def _a_planner(self, path: str) -> dict:
+        if path not in ("joint", "line"):
+            raise ValueError("planner: joint or line")
+        r = self.robot
+        r.path = path
+        if r.target is not None:  # the target again, by the new planner (from the motion as it is)
+            r.send(force=True)
+        return {}
+
     def _a_gizmo(self, on: bool) -> dict:
         self.gizmo = bool(on)
         if on:
@@ -384,6 +396,11 @@ class Teleop:
                                 "tip": self.robots[n].cfg.robot.tip, "main": self.robots[n].main,
                                 "target_topic": self.robots[n].cfg.link.target,
                                 "controller": self.robots[n].cfg.controller.kind,
+                                "path": self.robots[n].path,
+                                "lin": [self.robots[n].cfg.controller.max_lin_speed,
+                                        self.robots[n].cfg.controller.max_lin_acc,
+                                        self.robots[n].cfg.controller.max_ang_speed,
+                                        self.robots[n].cfg.controller.max_ang_acc],
                                 "max_speed": self.robots[n].cfg.controller.max_speed,
                                 "max_acc": self.robots[n].cfg.controller.max_acc}
                                for n in self.order],

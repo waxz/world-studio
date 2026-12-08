@@ -171,7 +171,10 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    end-effector frame, the joints there under speed and acceleration limits, feed-forward torque), and the studio's
    Teleop tab over several configs (the UR5e and the FANUC CRX-10iA): the robot and end-effector, a target typed,
    jogged or dragged in 3D, the tool's path, and per joint the commanded and measured angle, speed and torque. Checked:
-   both arms reach typed, jogged and dragged targets to 0.01 mm; an unreachable one is refused and said. Next: designing the world with 3D assets (glTF, gizmos, manifests).
+   both arms reach typed, jogged and dragged targets to 0.01 mm; an unreachable one is refused and said.
+   Then a Cartesian planner for teleop (`path: line`): the end-effector on a straight line, turning in place; a
+   look-ahead keeps the joints within their limits; chosen per target from the page. Checked: a 45° tilt in place
+   moved the simulated tool 0.1 mm (joint space: 28.8 mm). Next: designing the world with 3D assets (glTF, gizmos, manifests).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

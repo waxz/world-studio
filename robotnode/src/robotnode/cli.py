@@ -5,7 +5,7 @@
   local    both in one process on an in-process bus (no fastmq), as fast as it goes: a check
            (teleop: --target X Y Z [R P Y], for --duration s, then the tool's distance from the target)
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
-           [--position-only]; it is repeated for --duration s (default 1)
+           [--position-only] [--path joint|line]; it is repeated for --duration s (default 1)
 """
 
 from __future__ import annotations
@@ -57,6 +57,9 @@ def _main(argv, load) -> int:
                     help="target, local (teleop): X Y Z [ROLL PITCH YAW], m and rad, in the robot's base frame")
     ap.add_argument("--frame", help="target, local (teleop): the end-effector frame (default robot.tip)")
     ap.add_argument("--position-only", action="store_true", help="target, local (teleop): the orientation left free")
+    ap.add_argument("--path", choices=["joint", "line"],
+                    help="target, local (teleop): the planner (joint space, or the end-effector on a straight line; "
+                         "default controller.path)")
     a = ap.parse_args(argv)
     cfg = load(a.config)
     if a.speed is not None:
@@ -138,7 +141,7 @@ def _send_target(cfg, a, log) -> int:
     quat = pin.Quaternion(R) if R is not None else pin.Quaternion(1, 0, 0, 0)
     w = _writer(cfg.link.target, PoseTarget, list(POSE_NAMES),
                 {"frame": a.frame or cfg.robot.tip, "orientation": "position" if a.position_only else "pose",
-                 "units": "m"})
+                 "units": "m", **({"path": a.path} if a.path else {})})
     end = time.monotonic() + (a.duration or 1.0)
     while time.monotonic() < end:
         w.write(t=time.time(), values=[*pos, quat.w, quat.x, quat.y, quat.z])
@@ -161,7 +164,7 @@ def _local_teleop(cfg, a, log) -> int:
     runner = Runner(cfg, make_robot(cfg, log), bus=bus, log=log)
     node = ControllerNode(cfg, bus=bus, log=log)
     frame = a.frame or cfg.robot.tip
-    if not node.ctrl.set_target(pos, None if a.position_only else R, frame):
+    if not node.ctrl.set_target(pos, None if a.position_only else R, frame, a.path):
         log(f"[teleop] {node.ctrl.message}")
         return 1
     runner.run(duration=a.duration or 5.0, poll=node.poll)

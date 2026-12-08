@@ -105,3 +105,78 @@ def test_teleop_config_needs_a_tip():
     cfg.robot.tip = ""
     with pytest.raises(ValueError, match="robot.tip"):
         make(cfg)
+
+
+def _deviation_in_mujoco(path: str):
+    """The UR5e's tool tilted 45 deg about x at the same place, in MuJoCo: how far the simulated tool strays."""
+    from robotnode.control import ControllerNode
+    from robotnode.control.kinematics import rpy_matrix
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.runner.speed = 0.0
+    quiet = lambda *a: None  # noqa: E731
+    bus = Bus()
+    runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
+    node = ControllerNode(cfg, bus=bus, log=quiet)
+    runner.run(duration=0.1, poll=node.poll)
+    p0, R0 = node.ctrl.kin("tool0").tip_pose(runner.robot.state()[1])
+    R1 = rpy_matrix([np.pi / 4, 0.0, 0.0]) @ R0
+    assert node.ctrl.set_target(p0, R1, "tool0", path)
+    far = 0.0
+    for _ in range(100):  # 2 s
+        runner.run(duration=0.02, poll=node.poll)
+        far = max(far, float(np.linalg.norm(runner.robot.body_pos("tool0") - p0)))
+    _, R = node.ctrl.kin("tool0").tip_pose(runner.robot.state()[1])
+    return far, float(np.linalg.norm(node.ctrl._pin().log3(R1 @ R.T))), node.ctrl
+
+
+def test_line_turns_the_tool_in_place_in_mujoco():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    far_line, ang_line, ctrl = _deviation_in_mujoco("line")
+    far_joint, ang_joint, _ = _deviation_in_mujoco("joint")
+    assert ang_line < 1e-3 and ang_joint < 1e-3  # both turn it
+    assert far_line < 1e-3  # the line: in place, within a millimetre in the simulator
+    assert far_joint > 0.02  # joint space: the tool swings (5 cm at this pose)
+    assert ctrl.path == "line"
+
+
+def test_line_keeps_the_joint_limits():
+    """The look-ahead: on the line, the joints within max_speed and max_acc, braking included (a step alone cannot
+    brake less hard than the line asks; the continuous planning without it reached 1.6x max_acc here)."""
+    pytest.importorskip("pinocchio")
+    from robotnode.control.kinematics import rpy_matrix
+    from robotnode.control.teleop import Teleop
+
+    class NoReader:
+        topic = "-"
+
+        def latest(self):
+            return None
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    for dpos, rot in (([0, 0.2, 0], rpy_matrix([np.pi / 3, 0, 0])), ([0.05, -0.35, -0.15], rpy_matrix([0, 0, np.pi / 2]))):
+        t = Teleop(cfg, log=lambda *a: None, reader=NoReader())
+        q0 = np.asarray(cfg.robot.initial, float)
+        t.step(0.0, q0)
+        kin = t.kin("tool0")
+        p0, R0 = kin.tip_pose(q0)
+        pos = p0 + np.asarray(dpos)
+        assert t.set_target(pos, rot @ R0, "tool0", "line")
+        k, worst_v, worst_a = 0, 0.0, 0.0
+        while k < 3000:
+            k += 1
+            v0 = t.v.copy()
+            cmd, st = t.step(0.004 * k, t.q)
+            worst_v = max(worst_v, float(np.max(np.abs(t.v))))
+            worst_a = max(worst_a, float(np.max(np.abs(t.v - v0))) / 0.004)
+            p, _ = kin.tip_pose(cmd["q"])
+            d = pos - p0
+            s = np.clip(np.dot(p - p0, d) / np.dot(d, d), 0, 1)
+            assert np.linalg.norm(p - (p0 + s * d)) < 1e-5  # on the line
+            if st["phase"] == "hold":
+                break
+        assert st["phase"] == "hold"
+        assert worst_v <= cfg.controller.max_speed * 1.001 and worst_a <= cfg.controller.max_acc * 1.001

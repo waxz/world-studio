@@ -33,8 +33,13 @@
       kd: [...]
       feedforward: true                                # the torque the planned motion needs (Pinocchio, RNEA)
       path: joint                                      # joint (quintic in joint space) | line (straight tool path)
-      max_speed: 1.0                                   # rad/s per joint (joint) or m/s of the tool (line)
+                                                       # teleop: the default planner (a target can name its own)
+      max_speed: 1.0                                   # rad/s per joint (reach line: m/s of the tool)
       max_acc: 3.0
+      max_lin_speed: 0.25                              # teleop line: m/s of the end-effector
+      max_lin_acc: 1.0                                 # m/s^2
+      max_ang_speed: 1.0                               # rad/s
+      max_ang_acc: 3.0                                 # rad/s^2
       points:                                          # in the robot's base frame
         - {pos: [0.45, 0.25, 0.30]}                    # orientation: rpy [r, p, y] (rad), or the start's
         - {pos: [0.45, -0.25, 0.30]}
@@ -142,6 +147,10 @@ class ControllerConfig:
     path: str = "joint"
     max_speed: float = 1.0
     max_acc: float = 3.0
+    max_lin_speed: float = 0.25  # teleop line: the end-effector, m/s
+    max_lin_acc: float = 1.0
+    max_ang_speed: float = 1.0  # rad/s
+    max_ang_acc: float = 3.0
     points: list[Point] = field(default_factory=list)
     hold: float = 0.5
     cycles: int = 1
@@ -247,6 +256,8 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             kd=_vec(c.get("kd"), n, "controller.kd", np.nan),
                             feedforward=bool(c.get("feedforward", True)), path=path_kind,
                             max_speed=float(c.get("max_speed", 1.0)), max_acc=float(c.get("max_acc", 3.0)),
+                            max_lin_speed=float(c.get("max_lin_speed", 0.25)), max_lin_acc=float(c.get("max_lin_acc", 1.0)),
+                            max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
 
