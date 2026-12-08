@@ -1,0 +1,13 @@
+# belt_conveyor: written by python -m robotnode.assets build
+name: belt_conveyor
+kind: belt
+category: conveyor
+description: a straight belt conveyor, 3 m by 0.6 m, legs and side frames
+urdf: belt_conveyor.urdf
+params: {length: 3.0, width: 0.6, height: 0.75, frame: 0.12, leg_pitch: 1.5, drum_d: 0.1, speed: 0.5, accel: 1.0,
+  open_side: none, openings: '', traction: project, catch_up: 0.1}
+parts: 14
+extent:
+  min: [0.05, -0.33, 0.15]
+  max: [2.95, 0.33, 0.725]
+sensors: []

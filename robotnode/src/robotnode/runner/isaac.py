@@ -97,6 +97,36 @@ def add_world(stage, cfg: Config) -> None:
         g.CreateDisplayColorAttr([Gf.Vec3f(*map(float, o.color[:3]))])
         if o.collision:
             UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+    from robotnode.assets import placed
+
+    for a in placed(cfg.world):  # the asset library's equipment: its parts, static (collision: as the part says)
+        for k, prt in enumerate(a["parts"]):
+            path = f"/World/world/assets/{a['name']}/p{k}"
+            s = prt["size"]
+            if prt["type"] == "box":
+                g = UsdGeom.Cube.Define(stage, path)
+                g.CreateSizeAttr(1.0)
+                scale = Gf.Vec3f(*map(float, s))
+            elif prt["type"] == "cylinder":
+                g = UsdGeom.Cylinder.Define(stage, path)
+                g.CreateRadiusAttr(float(s[0]))
+                g.CreateHeightAttr(float(s[1]))
+                g.CreateAxisAttr("Z")
+                scale = None
+            else:
+                g = UsdGeom.Sphere.Define(stage, path)
+                g.CreateRadiusAttr(float(s[0]))
+                scale = None
+            x = UsdGeom.Xformable(g)
+            x.AddTranslateOp().Set(Gf.Vec3d(*map(float, prt["pos"])))
+            x.AddOrientOp().Set(Gf.Quatf(*map(float, prt["quat"])))
+            if scale is not None:
+                x.AddScaleOp().Set(scale)
+            g.CreateDisplayColorAttr([Gf.Vec3f(*map(float, prt["rgba"][:3]))])
+            if not prt["draw"]:
+                UsdGeom.Imageable(g).MakeInvisible()
+            if prt["collide"]:
+                UsdPhysics.CollisionAPI.Apply(g.GetPrim())
 
 
 class IsaacRobot:
@@ -216,6 +246,7 @@ class IsaacRobot:
         # place on that body, from the USD (fixed), for body_pos
         xc = UsdGeom.XformCache()
         self.frames = {}
+        self.frame_rot = {}  # a frame's rotation on its body (body frame -> frame)
         for p in Usd.PrimRange(root):
             if p.GetName() in self.frames or not p.IsA(UsdGeom.Xformable):
                 continue
@@ -225,6 +256,8 @@ class IsaacRobot:
             if b and b.GetName() in self.links:
                 rel = xc.GetLocalToWorldTransform(p) * xc.GetLocalToWorldTransform(b).GetInverse()
                 self.frames[p.GetName()] = (self.links.index(b.GetName()), np.array(rel.ExtractTranslation(), float))
+                rq = rel.ExtractRotationQuat()
+                self.frame_rot[p.GetName()] = _rot([*rq.GetImaginary(), rq.GetReal()])  # x y z w
 
         av.set_dof_armatures(self._full(a["armature"]), idx)
         props = np.zeros((1, self.nd, 3), np.float32)
@@ -251,6 +284,7 @@ class IsaacRobot:
         av.set_dof_actuation_forces(np.zeros_like(q0), idx)
         self.tau = np.zeros(nj)
         self.wrench = None  # (force, torque) per PhysX link: set_wrenches
+        self._setup_sensors(cfg)
         self.bodies = set(bodies)
         self._contacts: list = []
         from pxr import PhysicsSchemaTools
@@ -299,6 +333,82 @@ class IsaacRobot:
         else:
             _, _, self.tau = self.motor(target, qs, dqs, dq_target=dq, tau_ff=tau_ff, kp=kp, kd=kd)
             av.set_dof_actuation_forces(self._full(self.tau), idx)
+
+    # ---- sensors: the robot's (force_torque, imu) from the tensor API; the world's beams from PhysX scene queries ----
+    def _setup_sensors(self, cfg) -> None:
+        from robotnode.assets import world_sensors
+
+        self.sensor_cfg = []
+        for sd in cfg.sensors:
+            if sd.link not in self.frames:
+                raise ValueError(f"sensors: {sd.name}: no link {sd.link} in Isaac (its links: {', '.join(self.links)})")
+            k, off = self.frames[sd.link]
+            merged = sd.link not in self.links  # a frame PhysX merged into its body (a massless fixed link)
+            self.sensor_cfg.append({"cfg": sd, "body": k, "off": off, "R": self.frame_rot.get(sd.link, np.eye(3)),
+                                    "merged": merged})
+            if merged and sd.kind == "force_torque":
+                self.log(f"[isaac] sensor {sd.name}: {sd.link} is merged into {self.links[k]} (PhysX): it reads every "
+                         f"external force on {self.links[k]} (its own weight and motion taken out; its turning inertia not)")
+        self.beams = world_sensors(cfg.world)
+        self._sq = None
+        self._mass = np.asarray(self.av.get_masses(), float)[0]
+        self._com = np.asarray(self.av.get_coms(), float)[0, :, :3]
+
+    def sensors(self) -> np.ndarray:
+        """The config's sensors now, in cfg.sensor_channels() order (as MujocoRobot.sensors): force_torque, the force
+        and torque the parent puts on the link (a push on the tool reads opposite to it), in the link's frame; imu,
+        acceleration (gravity in: at rest it reads 9.81 m/s^2 up) and turn rate in the link's frame; then the world's
+        beams (hits against every collision shape)."""
+        out = []
+        if self.sensor_cfg:
+            av = self.av
+            tf = np.asarray(av.get_link_transforms(), float)[0]
+            vel = np.asarray(av.get_link_velocities(), float)[0]
+            acc = np.asarray(av.get_link_accelerations(), float)[0]
+            g = np.array([0.0, 0.0, -9.81])
+            F_in = None
+            for s in self.sensor_cfg:
+                k = s["body"]
+                Rb = _rot(tf[k, 3:7])
+                Rs = Rb @ s["R"]  # the sensor's frame in the world
+                p = tf[k, :3] + Rb @ s["off"]  # its point
+                c = tf[k, :3] + Rb @ self._com[k]  # the body's centre of mass
+                if s["cfg"].kind == "imu":
+                    w, alpha = vel[k, 3:], acc[k, 3:]
+                    r = p - c
+                    a_p = acc[k, :3] + np.cross(alpha, r) + np.cross(w, np.cross(w, r))
+                    out.append(np.r_[Rs.T @ (a_p - g), Rs.T @ w])
+                    continue
+                if F_in is None:
+                    F_in = np.asarray(av.get_link_incoming_joint_force(), float)[0]
+                f_b, t_b = Rb @ F_in[k, :3], Rb @ F_in[k, 3:]  # on the body from its parent, the world frame
+                if not s["merged"]:
+                    out.append(np.r_[Rs.T @ f_b, Rs.T @ t_b])
+                    continue
+                # the body: F_in + F_ext + m g = m a (at its centre of mass): the outside load, held through the frame
+                m = self._mass[k]
+                f_ext = m * acc[k, :3] - m * g - f_b
+                o = tf[k, :3]  # the joint's (the body's) origin
+                t_ext = -t_b - np.cross(c - o, m * g - m * acc[k, :3])  # about o (no turning inertia)
+                f_s = -f_ext  # what holds the outside load at the frame
+                t_s = -(t_ext - np.cross(p - o, f_ext))  # about the frame's point
+                out.append(np.r_[Rs.T @ f_s, Rs.T @ t_s])
+        if self.beams:
+            from robotnode.assets import beam_values
+
+            if self._sq is None:
+                from omni.physx import get_physx_scene_query_interface
+
+                self._sq = get_physx_scene_query_interface()
+            for w in self.beams:
+                hits = []
+                for a, b in w["beams"]:
+                    v = np.subtract(b, a)
+                    L = float(np.linalg.norm(v))
+                    h = self._sq.raycast_closest(tuple(map(float, a)), tuple(map(float, v / L)), L)
+                    hits.append(float(h["distance"]) if h.get("hit") else np.nan)
+                out.append(np.asarray(beam_values(w["kind"], w["beams"], hits), float))
+        return np.concatenate(out) if out else np.zeros(0)
 
     def set_wrenches(self, wrenches: dict) -> None:
         """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's

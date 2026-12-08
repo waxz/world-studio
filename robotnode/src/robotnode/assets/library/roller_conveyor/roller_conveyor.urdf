@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<!-- roller_conveyor: roller from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="roller_conveyor">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <collision name="surface0"><origin xyz="1.5 0 0.725" rpy="0 -0 0"/><geometry><box size="3 0.6 0.05"/></geometry></collision>
+    <visual name="roller1"><origin xyz="0.05 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c1"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller2"><origin xyz="0.15 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c2"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller3"><origin xyz="0.25 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c3"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller4"><origin xyz="0.35 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c4"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller5"><origin xyz="0.45 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c5"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller6"><origin xyz="0.55 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c6"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller7"><origin xyz="0.65 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c7"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller8"><origin xyz="0.75 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c8"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller9"><origin xyz="0.85 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c9"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller10"><origin xyz="0.95 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c10"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller11"><origin xyz="1.05 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c11"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller12"><origin xyz="1.15 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c12"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller13"><origin xyz="1.25 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c13"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller14"><origin xyz="1.35 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c14"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller15"><origin xyz="1.45 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c15"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller16"><origin xyz="1.55 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c16"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller17"><origin xyz="1.65 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c17"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller18"><origin xyz="1.75 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c18"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller19"><origin xyz="1.85 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c19"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller20"><origin xyz="1.95 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c20"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller21"><origin xyz="2.05 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c21"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller22"><origin xyz="2.15 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c22"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller23"><origin xyz="2.25 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c23"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller24"><origin xyz="2.35 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c24"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller25"><origin xyz="2.45 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c25"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller26"><origin xyz="2.55 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c26"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller27"><origin xyz="2.65 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c27"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller28"><origin xyz="2.75 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c28"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller29"><origin xyz="2.85 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c29"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="roller30"><origin xyz="2.95 0 0.725" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.025" length="0.6"/></geometry><material name="c30"><color rgba="0.76 0.78 0.81 1"/></material></visual>
+    <visual name="frame31"><origin xyz="1.5 -0.33 0.7" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry><material name="c31"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame31"><origin xyz="1.5 -0.33 0.7" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry></collision>
+    <visual name="frame32"><origin xyz="1.5 0.33 0.7" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry><material name="c32"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame32"><origin xyz="1.5 0.33 0.7" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry></collision>
+    <visual name="leg33"><origin xyz="0.1 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c33"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg33"><origin xyz="0.1 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="leg34"><origin xyz="0.1 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c34"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg34"><origin xyz="0.1 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="brace35"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c35"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace35"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+    <visual name="leg36"><origin xyz="1.5 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c36"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg36"><origin xyz="1.5 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="leg37"><origin xyz="1.5 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c37"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg37"><origin xyz="1.5 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="brace38"><origin xyz="1.5 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c38"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace38"><origin xyz="1.5 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+    <visual name="leg39"><origin xyz="2.9 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c39"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg39"><origin xyz="2.9 -0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="leg40"><origin xyz="2.9 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry><material name="c40"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg40"><origin xyz="2.9 0.33 0.32" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.64"/></geometry></collision>
+    <visual name="brace41"><origin xyz="2.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c41"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace41"><origin xyz="2.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+  </link>
+</robot>

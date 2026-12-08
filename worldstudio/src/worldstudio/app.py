@@ -13,6 +13,8 @@ Every tab shows the selected robot (robot_select; the Tasks and Monitor tabs too
               project file; with no project file, the world into the first config)
   Design      world_add {shape}    world_update {name, fields: {name?, shape?, size?, pos?, rpy?, color?, collision?}}
               world_remove {name}  world_duplicate {name}    ground {on}
+              asset_add {asset, name?, pos?}   asset_update {name, fields: {name?, pos?, rpy?, params?}}
+              asset_remove {name}  (the asset library: robotnode/assets)
   Kinematics  ik {pos, rpy?: [r, p, y] | null}     target {on, orientation?}
   Link        drive {on}
   Checks      verify
@@ -112,6 +114,15 @@ def world_yaml(world) -> str:
         if not o.collision:
             f.append("collision: false")
         lines.append("    - {" + ", ".join(f) + "}")
+    assets = getattr(world, "assets", []) or []
+    if assets:
+        import yaml
+
+        from robotnode.assets import asset_dict
+
+        lines.append("  assets:                   # the asset library's (robotnode/assets): python -m robotnode.assets list")
+        for a in assets:
+            lines.append("    - " + yaml.safe_dump(asset_dict(a), default_flow_style=True, width=1000).strip())
     return "\n".join(lines) + "\n"
 
 
@@ -158,6 +169,14 @@ class RobotView:
         self.clearance = {"self": None, "world": None}
         self.clearance_at = 0.0
         self.shown_frames = None
+        self.sensor_values: dict[str, float] = {}  # the newest link.sensors (the robot's and the world's sensors)
+        self.sensor_r = None
+        if live is not None:
+            from linkmsg import Signals
+
+            from robotnode.link import _reader
+
+            self.sensor_r = _reader(cfg.link.sensors, Signals, getattr(live, "bus", None))
         order = [next(i for i, j in enumerate(self.model.joints) if j.name == n) for n in cfg.robot.joints]
         self.lower = np.array([self.model.joints[i].lower for i in order])
         self.upper = np.array([self.model.joints[i].upper for i in order])
@@ -226,7 +245,7 @@ class RobotView:
             d = self_distances(self.model, self.cfg, self.q_pose)
             if d:
                 out["self"] = [d[0][0], d[0][1], _f(d[0][2])]
-            if self.cfg.world.objects or self.cfg.world.ground:
+            if self.cfg.world.objects or self.cfg.world.ground or self.cfg.world.assets:
                 if self.shapes is None:
                     self.shapes = WorldShapes(self.cfg, self.model)
                 w = sorted(self.shapes.distances(self.q_pose), key=lambda x: x[2])
@@ -272,6 +291,7 @@ class RobotView:
 
     def live_state(self) -> dict:
         return {"q": _v(self.q_pose), "robot_q": _v(self.q_shown), "mode": self.mode, "preview": self.preview,
+                "sensors": {k: round(v, 4) for k, v in self.sensor_values.items()},
                 "offline": self.offline, "link": self.link(), "clearance": dict(self.clearance),
                 "tip": self.tip(), "drive": self.driver is not None}
 
@@ -415,6 +435,7 @@ class WorldApp:
                 "selected": self.selected,
                 "robot": card, "config": {**card["config"], "dirty": self.dirty},
                 "world": {"ground": self.world.ground, "objects": [object_dict(o) for o in self.world.objects],
+                          "assets": self.assets_state(), "library": self.library_state(),
                           "shapes": dict(SHAPES)},
                 "mode": rv.mode, "preview": rv.preview, "offline": rv.offline, "has_link": rv.live is not None,
                 "drive": rv.driver is not None,
@@ -475,6 +496,14 @@ class WorldApp:
                 if now - rv.clearance_at > 0.2:
                     rv.clearance_at = now
                     rv.update_clearance()
+            beams = False
+            for rv in self.robots.values():
+                f = rv.sensor_r.latest() if rv.sensor_r is not None else None
+                if f is not None:
+                    rv.sensor_values = dict(zip(f.layout.names, (float(x) for x in np.asarray(f["values"]).ravel())))
+                    beams = True
+            if beams:
+                self.scene.set_beam_states(self.sensor_values())
             self.teleop.step()
             self.tasks.poll()
             self.monitor.poll()
@@ -572,13 +601,14 @@ class WorldApp:
 
     # Explore
     def _a_select(self, kind: str | None = None, name: str | None = None, robot: str | None = None) -> dict:
+        """(kind: link, joint, object, asset)"""
         if kind in ("link", "joint"):
             rv = self._rv(robot)
             self._select_robot(rv.name)
             self.selection = {"kind": kind, "name": name, "robot": rv.name}
         else:
             self.selection = {"kind": kind, "name": name} if kind else None
-        self.scene.select_object(name if kind == "object" else None)
+        self.scene.select_object(name if kind in ("object", "asset") else None)
         return {}
 
     def _set_sliders(self, rv: RobotView, q) -> None:
@@ -724,6 +754,51 @@ class WorldApp:
     def _objects(self) -> list[dict]:
         return [object_dict(o) for o in self.world.objects]
 
+    def _assets(self) -> list[dict]:
+        from robotnode.assets import asset_dict
+
+        return [asset_dict(a) for a in self.world.assets]
+
+    def _world_base(self):
+        """Where the world's relative asset paths start: the project file's folder (or the first config's)."""
+        if self.project.path:
+            return Path(self.project.path).parent
+        first = next(iter(self.robots.values())).cfg
+        return Path(first.path).parent if first.path else None
+
+    def assets_state(self) -> list[dict]:
+        from robotnode.assets import placed, world_sensors
+
+        sensors = world_sensors(self.world)
+        out = []
+        for a, pa in zip(self.world.assets, placed(self.world)):
+            out.append({"name": a.name, "asset": a.asset, "kind": pa["kind"], "category": pa["category"],
+                        "pos": _v(a.pos), "rpy": _v(a.rpy), "params": dict(a.params), "parts": len(pa["parts"]),
+                        "sensors": [{"name": w["name"], "kind": w["kind"], "beams": len(w["beams"]),
+                                     "channels": w["channels"]} for w in sensors
+                                    if w["name"] == a.name or w["name"].startswith(a.name + "_")]})
+        return out
+
+    @staticmethod
+    def library_state() -> list[dict]:
+        from robotnode.assets.library import CATALOG, params_of
+
+        return [{"name": n, "kind": e["kind"], "category": e["category"], "description": e["description"],
+                 "params": params_of(n)[1]} for n, e in CATALOG.items()]
+
+    def sensor_values(self) -> dict:
+        """The newest sensor values the robots' runners sent (link.sensors): {name: value}. Each runner simulates its
+        own robot in the world: a world sensor is blocked when any runner sees it blocked (the largest count and flag,
+        the shortest distance to what blocks it)."""
+        out = {}
+        for rv in self.robots.values():
+            for k, v in rv.sensor_values.items():
+                if k not in out or not np.isfinite(out[k]):
+                    out[k] = v
+                elif np.isfinite(v):
+                    out[k] = min(out[k], v) if k.endswith(".distance") else max(out[k], v)
+        return out
+
     def _set_world(self, w) -> None:
         """A new world for the project (every robot's config shares it)."""
         self.project.world = w
@@ -732,17 +807,18 @@ class WorldApp:
             rv.shapes = None
             rv.clearance_at = 0.0
         self.scene.set_world(w)
-        if self.selection and self.selection.get("kind") == "object" and \
-                not any(o.name == self.selection["name"] for o in w.objects):
+        if self.selection and self.selection.get("kind") in ("object", "asset") and \
+                not any(o.name == self.selection["name"] for o in [*w.objects, *w.assets]):
             self.selection = None
             self.scene.select_object(None)
 
-    def _set_objects(self, objs: list[dict], ground: bool | None = None) -> None:
-        self._set_world(world_from_dict({"ground": self.world.ground if ground is None else ground, "objects": objs}))
+    def _set_objects(self, objs: list[dict], ground: bool | None = None, assets: list[dict] | None = None) -> None:
+        self._set_world(world_from_dict({"ground": self.world.ground if ground is None else ground, "objects": objs,
+                                         "assets": self._assets() if assets is None else assets}, self._world_base()))
         self.dirty = True
 
     def _new_name(self, stem: str) -> str:
-        names = {o.name for o in self.world.objects}
+        names = {o.name for o in [*self.world.objects, *self.world.assets]}
         k = 1
         while f"{stem}_{k}" in names:
             k += 1
@@ -808,21 +884,69 @@ class WorldApp:
         self._set_objects(self._objects(), ground=bool(on))
         return {}
 
+    # the asset library's equipment and sensors
+    def _a_asset_add(self, asset: str, name: str | None = None, pos=None) -> dict:
+        from robotnode.assets.library import CATALOG
+
+        if asset not in CATALOG and not Path(asset).suffix == ".urdf":
+            raise ValueError(f"asset: a library name ({', '.join(CATALOG)}) or a URDF file")
+        base = np.asarray(self.cur.cfg.robot.base_pos, float)
+        name = name or self._new_name(asset if asset in CATALOG else Path(asset).stem)
+        pos = [float(v) for v in pos] if pos is not None else [float(base[0] + 0.8), float(base[1]), 0.0]
+        self._set_objects(self._objects(), assets=self._assets() + [{"name": name, "asset": asset, "pos": pos}])
+        self._a_select("asset", name)
+        return {"name": name}
+
+    def _a_asset_update(self, name: str, fields: dict) -> dict:
+        assets = self._assets()
+        a = next((a for a in assets if a["name"] == name), None)
+        if a is None:
+            raise ValueError(f"no asset {name}")
+        bad = set(fields) - {"name", "pos", "rpy", "params"}
+        if bad:
+            raise ValueError(f"unknown {', '.join(sorted(bad))}")
+        if "params" in fields:  # only the numbers that differ from the library's stay
+            from robotnode.assets.library import CATALOG, params_of
+
+            given = {k: v for k, v in (fields["params"] or {}).items() if v is not None and v != ""}
+            if a["asset"] in CATALOG:
+                defaults = params_of(a["asset"])[1]
+                params_of(a["asset"], given)  # checked
+                given = {k: v for k, v in given.items() if defaults.get(k) != v}
+            fields = {**fields, "params": given}
+        a.update(fields)
+        if not a.get("params"):
+            a.pop("params", None)
+        self._set_objects(self._objects(), assets=assets)
+        if self.selection and self.selection.get("kind") == "asset" and self.selection["name"] == name:
+            self.selection = {"kind": "asset", "name": a["name"]}
+            self.scene.select_object(a["name"])
+        return {}
+
+    def _a_asset_remove(self, name: str) -> dict:
+        assets = [a for a in self._assets() if a["name"] != name]
+        if len(assets) == len(self.world.assets):
+            raise ValueError(f"no asset {name}")
+        self._set_objects(self._objects(), assets=assets)
+        return {}
+
     def _dragged_object(self, name: str, pos, rpy) -> None:
-        """The selected object's gizmo moved (the 3D view): its pose in the world."""
+        """The selected object's (or asset's) gizmo moved (the 3D view): its pose in the world."""
         with self.lock:
-            objs = self._objects()
-            o = next((o for o in objs if o["name"] == name), None)
+            objs, assets = self._objects(), self._assets()
+            o = next((o for o in [*objs, *assets] if o["name"] == name), None)
             if o is None:
                 return
             o["pos"], o["rpy"] = _v(pos), _v(rpy)
-            w = world_from_dict({"ground": self.world.ground, "objects": objs})
+            w = world_from_dict({"ground": self.world.ground, "objects": objs, "assets": assets}, self._world_base())
             self.project.world = w
             for rv in self.robots.values():  # the shapes only: the scene's object already moved with the gizmo
                 rv.cfg.world = w
                 rv.shapes = None
                 rv.clearance_at = 0.0
             self.scene.world = w
+            if any(a["name"] == name for a in assets):  # an asset: its parts and beams drawn again where it is
+                self.scene.rebuild_assets()
             self.dirty = True
         self.changed()
 

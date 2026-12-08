@@ -1,0 +1,13 @@
+# wheel_sorter: written by python -m robotnode.assets build
+name: wheel_sorter
+kind: wheel_sorter
+category: conveyor
+description: 'a wheel sorter: pop-up steerable wheels in a deck, 6 rows of 5'
+urdf: wheel_sorter.urdf
+params: {length: 1.0, width: 0.6, height: 0.75, rows: 6.0, columns: 5.0, steer_deg: 0.0, steer_rate: 180.0, speed: 0.5,
+  accel: 2.0, open_side: none, traction: project, catch_up: 0.1}
+parts: 39
+extent:
+  min: [0.083, -0.33, 0.15]
+  max: [0.917, 0.33, 0.723]
+sensors: []

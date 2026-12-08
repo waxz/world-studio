@@ -1,0 +1,13 @@
+# curved_belt_90: written by python -m robotnode.assets build
+name: curved_belt_90
+kind: curved_belt
+category: conveyor
+description: 'a 90 degree curved belt, radius 1 m (its origin: the circle''s centre)'
+urdf: curved_belt_90.urdf
+params: {radius: 1.0, width: 0.6, start_deg: 0.0, end_deg: 90.0, height: 0.75, frame: 0.12, leg_pitch: 1.5, speed: 0.5,
+  accel: 1.0, traction: project, catch_up: 0.1}
+parts: 60
+extent:
+  min: [0.029, 0.029, 0.325]
+  max: [1.329, 1.329, 0.725]
+sensors: []

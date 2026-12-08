@@ -141,3 +141,8 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 .run-on i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
 .run-off { color: var(--muted); }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, .45); } 50% { box-shadow: 0 0 0 5px rgba(21, 128, 61, 0); } }
+/* the world's sensors: a beam a cell, red when blocked */
+.sensor-live { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 4px 0; flex-wrap: wrap; }
+.sensor-live .beams { display: inline-flex; gap: 1px; margin-left: 6px; }
+.sensor-live .beams i { width: 6px; height: 12px; background: #22c55e; border-radius: 1px; }
+.sensor-live .beams i.on { background: var(--err); }

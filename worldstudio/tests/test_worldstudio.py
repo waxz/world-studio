@@ -668,3 +668,48 @@ def test_replay_designs_and_recorded_signals(tmp_path):
         assert "wrist_ft.fz" in head and "tool_imu.gx" in head
     finally:
         app.stop()
+
+
+def test_assets_placed_edited_saved(tmp_path):
+    """The asset library in the studio: a project's assets drawn (parts and beams), one added, its numbers changed,
+    moved by its gizmo, removed; Save writes the assets: block (the project file keeps the rest); the beams follow the
+    sensor values the runners send."""
+    pytest.importorskip("viser")
+    from robotnode.project import load_project
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    f = tmp_path / "cell.yaml"
+    f.write_text("# my cell\nproject: {name: c}\n"
+                 f"robots:\n  - {ex / 'ur5e_teleop.yaml'}\n"
+                 "world:\n  ground: true\n  assets:\n    - {name: eye, asset: ir_sensor, pos: [1, 0, 0]}\n")
+    project = load_project(f)
+    (ur,) = project.configs()
+    ur.controller.record_dir = ""
+    app = WorldApp(ur, None, bus=Bus(), log=lambda *a: None, project=project)
+    try:
+        s = app.state()
+        assert [a["name"] for a in s["world"]["assets"]] == ["eye"] and s["world"]["assets"][0]["sensors"][0]["channels"] == ["eye.blocked", "eye.distance"]
+        assert len(s["world"]["library"]) >= 12 and "eye" in app.scene.asset_nodes and "eye" in app.scene.beam_nodes
+        name = app.action("asset_add", {"asset": "belt_conveyor", "pos": [0.2, -0.8, 0]})["name"]
+        assert name == "belt_conveyor_1" and app.selection == {"kind": "asset", "name": name} and app.scene.gizmo[0] == name
+        app.action("asset_update", {"name": name, "fields": {"params": {"length": 1.5, "width": 0.6}}})  # width: the library's
+        a = next(x for x in app.world.assets if x.name == name)
+        assert a.params == {"length": 1.5}
+        with pytest.raises(ValueError, match="no parameter"):
+            app.action("asset_update", {"name": name, "fields": {"params": {"colour": 1}}})
+        app._dragged_object(name, np.array([0.3, -0.9, 0.0]), np.array([0.0, 0.0, 0.5]))
+        a = next(x for x in app.world.assets if x.name == name)
+        np.testing.assert_allclose(a.pos, [0.3, -0.9, 0]) and np.testing.assert_allclose(a.rpy, [0, 0, 0.5])
+        app.cur.sensor_values = {"eye.blocked": 1.0, "eye.distance": 0.3}  # as a runner would send
+        app.scene.set_beam_states(app.sensor_values())
+        assert "True" in app.scene._beam_sig
+        app.action("save", {})
+        text = f.read_text()
+        assert text.startswith("# my cell\n") and "asset: belt_conveyor" in text and "length: 1.5" in text
+        q = load_project(f)
+        assert [x.name for x in q.world.assets] == ["eye", name] and q.world.assets[1].params == {"length": 1.5}
+        app.action("asset_remove", {"name": name})
+        assert [x.name for x in app.world.assets] == ["eye"] and name not in app.scene.asset_nodes
+    finally:
+        app.stop()

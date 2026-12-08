@@ -1,0 +1,74 @@
+# the asset library (robotnode/assets/library.py): python -m robotnode.assets build
+assets:
+- name: belt_conveyor
+  kind: belt
+  category: conveyor
+  description: a straight belt conveyor, 3 m by 0.6 m, legs and side frames
+  urdf: belt_conveyor/belt_conveyor.urdf
+  sensors: 0
+- name: roller_conveyor
+  kind: roller
+  category: conveyor
+  description: a straight roller conveyor, 3 m, a roller every 0.1 m
+  urdf: roller_conveyor/roller_conveyor.urdf
+  sensors: 0
+- name: curved_belt_90
+  kind: curved_belt
+  category: conveyor
+  description: 'a 90 degree curved belt, radius 1 m (its origin: the circle''s centre)'
+  urdf: curved_belt_90/curved_belt_90.urdf
+  sensors: 0
+- name: curved_roller_90
+  kind: curved_roller
+  category: conveyor
+  description: 'a 90 degree curved roller conveyor, radius 1 m (origin: the circle''s centre)'
+  urdf: curved_roller_90/curved_roller_90.urdf
+  sensors: 0
+- name: pusher_diverter
+  kind: diverter
+  category: conveyor
+  description: a belt section with a paddle pusher across it (pushes to +y)
+  urdf: pusher_diverter/pusher_diverter.urdf
+  sensors: 0
+- name: wheel_sorter
+  kind: wheel_sorter
+  category: conveyor
+  description: 'a wheel sorter: pop-up steerable wheels in a deck, 6 rows of 5'
+  urdf: wheel_sorter/wheel_sorter.urdf
+  sensors: 0
+- name: elevator_2_levels
+  kind: elevator
+  category: equipment
+  description: 'a vertical lift: four masts, a roller carriage, two levels 1 m apart'
+  urdf: elevator_2_levels/elevator_2_levels.urdf
+  sensors: 0
+- name: chute_bin
+  kind: chute
+  category: equipment
+  description: a bin on the floor with walls (parcels land in it)
+  urdf: chute_bin/chute_bin.urdf
+  sensors: 0
+- name: chute_slide
+  kind: chute
+  category: equipment
+  description: a bin with a slide from a conveyor's height (0.75 m) down into it (the slide on -x)
+  urdf: chute_slide/chute_slide.urdf
+  sensors: 0
+- name: ir_sensor
+  kind: ir_sensor
+  category: sensor
+  description: 'an IR photo-eye: an emitter and a reflector on posts, one beam across at 0.85 m'
+  urdf: ir_sensor/ir_sensor.urdf
+  sensors: 1
+- name: laser_banner
+  kind: laser_banner
+  category: sensor
+  description: 'a laser banner (light curtain) beside a conveyor: 16 beams across, 0.8 to 1.1 m'
+  urdf: laser_banner/laser_banner.urdf
+  sensors: 1
+- name: laser_banner_top
+  kind: laser_banner
+  category: sensor
+  description: 'a laser banner looking down over a gap: 24 vertical beams across 0.9 m'
+  urdf: laser_banner_top/laser_banner_top.urdf
+  sensors: 1

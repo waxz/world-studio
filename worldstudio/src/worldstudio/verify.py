@@ -259,6 +259,20 @@ class WorldShapes:
                      "sphere": lambda s: coal.Sphere(s[0])}[o.shape](o.size)
             # the robot's model is at its base: the world in the base's frame
             self.items.append((o.name, shape, coal.Transform3s(rpy_matrix(o.rpy), np.asarray(o.pos, float) - base)))
+        from robotnode.assets import placed
+
+        for a in placed(cfg.world):  # the asset library's equipment: its colliding parts
+            for p in a["parts"]:
+                if not p["collide"]:
+                    continue
+                sz = p["size"]
+                shape = {"box": lambda: coal.Box(*sz[:3]), "cylinder": lambda: coal.Cylinder(sz[0], sz[1]),
+                         "sphere": lambda: coal.Sphere(sz[0])}[p["type"]]()
+                w, x, y, z = p["quat"]
+                R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                              [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                              [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+                self.items.append((a["name"], shape, coal.Transform3s(R, np.asarray(p["pos"], float) - base)))
         if cfg.world.ground:
             self.items.append(("ground", coal.Box(20.0, 20.0, 0.2), coal.Transform3s(np.eye(3), np.array([0.0, 0.0, -0.1 - base[2]]))))
         m = model.kin.model
@@ -288,14 +302,14 @@ class WorldShapes:
 
 
 def _world(rep: Report, cfg: Config, model, margin: float) -> None:
-    if not cfg.world.objects and not cfg.world.ground:
+    if not cfg.world.objects and not cfg.world.ground and not cfg.world.assets:
         rep.add("ok", "world", "no world (world: in the config)")
         return
     if model.geom is None:
         return
     shapes = WorldShapes(cfg, model)
     close = sorted((x for x in shapes.distances(np.asarray(cfg.robot.initial, float)) if x[2] < margin), key=lambda x: x[2])
-    what = f"{len(cfg.world.objects)} objects" + (" and the ground" if cfg.world.ground else "")
+    what = f"{len(cfg.world.objects)} objects" + (f", {len(cfg.world.assets)} assets" if cfg.world.assets else "") + (" and the ground" if cfg.world.ground else "")
     rep.add("error" if any(d <= 0 for *_, d in close) else "warn" if close else "ok", "world",
             ("at the initial pose: " + "; ".join(f"{a} - {b} {d * 1e3:.1f} mm" for a, b, d in close)) if close
             else f"{what}: nothing within {margin * 1e3:g} mm of the robot at the initial pose")

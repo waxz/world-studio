@@ -92,7 +92,7 @@ def load_project(path: str | Path) -> Project:
         robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
     if not robots:
         raise ValueError(f"{path.name}: robots: at least one robot config")
-    return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}),
+    return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
                    str(meta.get("description") or ""))
 
 

@@ -226,12 +226,73 @@ sensors:
   - {name: tool_imu, kind: imu, link: tool0}             # acceleration (gravity in) and turn rate
 ```
 
-The MuJoCo runner adds a site at each link and MuJoCo's sensors on it (force and torque: N, N m in the link's frame,
-MuJoCo's sign, from the child to the parent; imu: m/s², rad/s), and sends them on `link.sensors` (`Signals`, names
-`<sensor>.fx` ... `.tz`, `.ax` ... `.gz`) with every state. The Isaac runner simulates none yet (it says so). A record
-task keeps them (channel `sensors`). On the UR5e the F/T is at `flange`, which carries the tool: `ft_frame` hangs off
-`wrist_3_link` beside it and carries nothing. Checked: 30 N pushed on `tool0` reads 30.0 N at the flange while the push
-lasts and 0 after.
+Both runners send them on `link.sensors` (`Signals`, names `<sensor>.fx` ... `.tz`, `.ax` ... `.gz`) with every
+state, in the link's frame:
+- **force_torque** (N, N m): the force and torque the link's parent puts on it. A push on the tool reads opposite to
+  the push: 30 N down on `tool0` reads fx −29.9 N at the UR5e's flange (whose x points out of the tool).
+- **imu**: acceleration with gravity in (m/s²: at rest it reads 9.81 up) and turn rate (rad/s).
+
+MuJoCo: a site at the link and MuJoCo's force, torque, accelerometer and gyro sensors on it. Isaac (PhysX, the tensor
+API): force_torque from the link's incoming joint force; imu from the link's acceleration and velocity, moved to the
+sensor's point. PhysX merges a massless link fixed to its parent (the UR5e's `flange`, `tool0`) into that body; a
+force_torque there reads every outside force on the body, from Newton's law on it (its incoming joint force, its
+weight, its mass times its acceleration; its turning inertia left out), and the runner says so at the start.
+On the UR5e the F/T is at `flange`, which carries the tool (`ft_frame` hangs off `wrist_3_link` beside it and carries
+nothing). A record task keeps the sensors (channel `sensors`).
+
+The same scene in both (the UR5e held, `tests/isaac_sensors.py`):
+
+| | MuJoCo | Isaac |
+|---|---|---|
+| 30 N down on tool0: flange fx | −29.91 N | −29.90 N |
+| at rest: tool0's IMU, along its z (down) | −9.802 m/s² | −9.800 m/s² |
+| an IR beam through the wrist | blocked at 0.415 m | blocked at 0.418 m |
+| a laser banner beside the arm | 0 beams | 0 beams |
+
+## The asset library: `world.assets`
+
+Material-handling equipment and sensors as assets (robotnode/assets): the main studio's generators
+(studio/workers/shapes.py, copied), each written as a **URDF** (its shapes: a visual where drawn, a collision where it
+collides; one fixed link) and an **asset.yaml** (what a URDF cannot hold: its kind, every number, its sensors' beams,
+its category). URDF is fine for static equipment; it has no sensors and no conveyor motion, hence the yaml.
+
+```bash
+python -m robotnode.assets list                # the library
+python -m robotnode.assets build [DIR]         # every asset written (default robotnode/assets/library/, committed)
+python -m robotnode.assets show belt_conveyor length=2
+```
+
+| asset | kind | |
+|---|---|---|
+| belt_conveyor, roller_conveyor | belt, roller | straight, 3 m by 0.6 m, legs and frames; travel along +x, the surface at 0.75 m |
+| curved_belt_90, curved_roller_90 | curved_belt, curved_roller | 90°, radius 1 m; the origin at the circle's centre |
+| pusher_diverter | diverter | a belt section with a paddle pusher |
+| wheel_sorter | wheel_sorter | pop-up steerable wheels in a deck |
+| elevator_2_levels | elevator | four masts, a roller carriage, two levels |
+| chute_bin, chute_slide | chute | a bin; a bin with a slide from a conveyor's height |
+| ir_sensor | ir_sensor | a photo-eye: one beam across (along y) |
+| laser_banner, laser_banner_top | laser_banner | a light curtain: 16 beams across; 24 looking down |
+
+A world places them (a library name, its numbers changed by `params`; or any URDF of boxes, cylinders and spheres,
+fixed joints only, with an asset.yaml beside it for its sensors):
+
+```yaml
+world:
+  assets:
+    - {name: infeed, asset: belt_conveyor, pos: [-0.2, -0.9, 0], params: {length: 1.6, width: 0.5, height: 0.4}}
+    - {name: curtain, asset: laser_banner, pos: [0.3, -0.9, 0], params: {span: 0.6, beam_bottom: 0.45, beam_top: 0.7}}
+    - {name: eye_1, asset: ir_sensor, pos: [1.0, -0.9, 0], params: {span: 0.6, beam_height: 0.5}}
+    - {name: fixture, asset: parts/fixture.urdf, pos: [0.4, 0.6, 0], rpy: [0, 0, 1.57]}
+```
+
+Both runners build the parts (MuJoCo geoms; Isaac USD shapes with collision as the part says) and cast the sensors'
+beams every state against everything (MuJoCo `mj_ray`, Isaac PhysX `raycast_closest`), sent on `link.sensors` after
+the robot's: an IR sensor `<name>.blocked` (0, 1), `<name>.distance` (m; the beam's length when clear); a laser banner
+`<name>.count` and `<name>.b00` ... a beam each. Each runner simulates its own robot in the world: a beam is blocked
+for the robot that crosses it (the studio shows it blocked when any runner says so). The conveyors do not carry
+anything here (robotnode has no parcels; the main studio's flow does). verify and the studio's clearances count the
+assets' colliding parts. `examples/two_arm_cell.yaml` has a belt with a light curtain and a photo-eye in front of the
+UR5e, a roller conveyor into a wheel sorter beside the CRX.
 
 ## Recording channels
 

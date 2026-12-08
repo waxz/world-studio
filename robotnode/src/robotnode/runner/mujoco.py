@@ -133,6 +133,16 @@ def add_world(world, cfg: Config) -> None:
         world.worldbody.add_geom(name=f"world/{o.name}", type=kinds[o.shape], size=list(np.pad(size, (0, 3))[:3]),
                                  pos=list(o.pos), quat=list(rpy_quat(o.rpy)), rgba=rgba,
                                  contype=1 if o.collision else 0, conaffinity=1 if o.collision else 0)
+    from robotnode.assets import placed
+
+    for a in placed(cfg.world):  # the asset library's equipment: its parts, fixed in the world
+        for k, p in enumerate(a["parts"]):
+            s = p["size"]
+            size = {"box": [s[0] / 2, s[1] / 2, s[2] / 2], "cylinder": [s[0], s[1] / 2, 0], "sphere": [s[0], 0, 0]}[p["type"]]
+            rgba = (list(p["rgba"]) + [1.0])[:4] if p["draw"] else [0, 0, 0, 0]
+            world.worldbody.add_geom(name=f"asset/{a['name']}/{k}", type=kinds[p["type"]], size=size, pos=p["pos"],
+                                     quat=p["quat"], rgba=rgba, contype=1 if p["collide"] else 0,
+                                     conaffinity=1 if p["collide"] else 0)
 
 
 class MujocoRobot:
@@ -158,6 +168,9 @@ class MujocoRobot:
         for w in self.info["warnings"]:
             log(f"[mujoco] {w}")
         self.names, self.dt = list(cfg.robot.joints), float(cfg.runner.dt)
+        from robotnode.assets import world_sensors
+
+        self._beams = world_sensors(cfg.world)  # the world's IR sensors and laser banners
         self._sensor_ids = [mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SENSOR, f"sensor/{sd.name}/{p}")
                             for sd in cfg.sensors for p in ("a", "b")]
         self.kp, self.kd = a["kp"], a["kd"]  # the runner's gains when a command has none
@@ -196,12 +209,24 @@ class MujocoRobot:
         return float(d.time), d.qpos[self.qa] - self.shift, d.qvel[self.da].copy(), np.array(tau, float)
 
     def sensors(self) -> np.ndarray:
-        """The config's sensors now, in cfg.sensor_channels() order (MuJoCo's: the site's frame; force_torque: from
-        the link to its parent)."""
+        """The config's sensors now, in cfg.sensor_channels() order: the robot's (MuJoCo's: the site's frame;
+        force_torque: from the link to its parent), then the world's beams (mj_ray against every geom)."""
         out = []
         for name in self._sensor_ids:
             a = self.m.sensor_adr[name]
             out.append(self.d.sensordata[a:a + 3])
+        if self._beams:
+            from robotnode.assets import beam_values
+
+            gid = np.zeros(1, np.int32)
+            for w in self._beams:
+                hits = []
+                for a, b in w["beams"]:
+                    v = np.subtract(b, a)
+                    L = float(np.linalg.norm(v))
+                    d = self.mj.mj_ray(self.m, self.d, np.asarray(a, float), v / L, None, 1, -1, gid)
+                    hits.append(float(d) if d >= 0 else np.nan)
+                out.append(np.asarray(beam_values(w["kind"], w["beams"], hits), float))
         return np.concatenate(out) if out else np.zeros(0)
 
     def apply(self, q, dq, tau_ff, kp, kd) -> None:

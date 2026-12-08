@@ -159,14 +159,15 @@ class Teleop:
         self.loaded: dict[int, dict] = {}  # replays' waypoints that came, by task id
         self.pending: dict[int, tuple] = {}  # replay requests waiting for their waypoints: (request, since)
         self.records: dict[int, dict] = {}  # record tasks running
+        self._sensor_names = cfg.sensor_channels()  # the robot's sensors, then the world's (once: assets resolved)
+        self._sensors = None  # their newest values
         self.sensor_r = None  # link.sensors (Signals), read while a recording keeps the sensors (attached now: the
-        if cfg.sensors:      # layout comes before the frames)
+        if self._sensor_names:  # layout comes before the frames)
             from linkmsg import Signals
 
             from robotnode.link import _reader
 
             self.sensor_r = _reader(cfg.link.sensors, Signals, bus)
-        self._sensors = None  # the newest values
         self.meas = None  # the newest state, whole (observe)
         if self.c.kind in ("teleop", "replay"):  # the older configs: a teleop task from the start
             req = {"id": 0, "kind": "teleop", "params": {}}
@@ -359,7 +360,7 @@ class Teleop:
         if dur is not None and dur <= 0:
             raise ValueError("duration: more than 0 s, or none (until stopped)")
         ch = channels_from(req["params"].get("channels"))
-        if "sensors" in ch and not self.cfg.sensors:
+        if "sensors" in ch and not self._sensor_names:
             ch = tuple(c for c in ch if c != "sensors")  # none configured: nothing to keep
         self.rec.start(req["id"], ch)
         self.records[req["id"]] = {"id": req["id"], "t0": None, "duration": dur}
@@ -396,7 +397,7 @@ class Teleop:
                 names = list(f.layout.names)
                 vals = np.asarray(f["values"], float).ravel()
                 self._sensors = np.array([vals[names.index(c)] if c in names else np.nan
-                                          for c in self.cfg.sensor_channels()])
+                                          for c in self._sensor_names])
             out["sensors"] = self._sensors
         return out
 

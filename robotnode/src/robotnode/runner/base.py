@@ -49,16 +49,19 @@ class Runner:
         self.board = TaskBoard(cfg, "runner", bus)
         self.disturb: dict[int, dict] = {}
         self.sensor_w = None  # link.sensors (Signals): the config's sensors, with each state
-        if cfg.sensors:
+        channels = cfg.sensor_channels()
+        if channels:
             if hasattr(robot, "sensors"):
                 from linkmsg import Signals
 
+                from robotnode.assets import world_sensors
                 from robotnode.link import _writer
 
-                self.sensor_w = _writer(cfg.link.sensors, Signals, cfg.sensor_channels(),
-                                        {"units": {s.name: SENSOR_UNITS[s.kind] for s in cfg.sensors}}, bus)
+                units = {s.name: SENSOR_UNITS[s.kind] for s in cfg.sensors}
+                units.update({w["name"]: "0/1, m" if w["kind"] == "ir_sensor" else "beams, 0/1" for w in world_sensors(cfg.world)})
+                self.sensor_w = _writer(cfg.link.sensors, Signals, channels, {"units": units}, bus)
             else:
-                log(f"[runner] sensors: the {cfg.runner.kind} runner simulates none (MuJoCo does): not sent")
+                log(f"[runner] sensors: the {cfg.runner.kind} runner simulates none (MuJoCo and Isaac do): not sent")
 
     def _guard(self):
         from robotnode.model import Guard, RobotModel

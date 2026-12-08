@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- ir_sensor: ir_sensor from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="ir_sensor">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="post0"><origin xyz="0 -0.48 0.45" rpy="0 -0 0"/><geometry><box size="0.03 0.03 0.9"/></geometry><material name="c0"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <visual name="head1"><origin xyz="0 -0.48 0.85" rpy="0 -0 0"/><geometry><box size="0.05 0.04 0.06"/></geometry><material name="c1"><color rgba="0.96 0.55 0.15 1"/></material></visual>
+    <visual name="post2"><origin xyz="0 0.48 0.45" rpy="0 -0 0"/><geometry><box size="0.03 0.03 0.9"/></geometry><material name="c2"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <visual name="head3"><origin xyz="0 0.48 0.85" rpy="0 -0 0"/><geometry><box size="0.05 0.04 0.06"/></geometry><material name="c3"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+  </link>
+</robot>

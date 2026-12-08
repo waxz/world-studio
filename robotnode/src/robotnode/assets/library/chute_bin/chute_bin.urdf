@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- chute_bin: chute from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="chute_bin">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="floor0"><origin xyz="0.5 0 0.015" rpy="0 -0 0"/><geometry><box size="1 0.8 0.03"/></geometry><material name="c0"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="floor0"><origin xyz="0.5 0 0.015" rpy="0 -0 0"/><geometry><box size="1 0.8 0.03"/></geometry></collision>
+    <visual name="wall1"><origin xyz="0.5 -0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry><material name="c1"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall1"><origin xyz="0.5 -0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry></collision>
+    <visual name="wall2"><origin xyz="0.5 0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry><material name="c2"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall2"><origin xyz="0.5 0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry></collision>
+    <visual name="wall3"><origin xyz="0 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry><material name="c3"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall3"><origin xyz="0 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry></collision>
+    <visual name="wall4"><origin xyz="1 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry><material name="c4"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall4"><origin xyz="1 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry></collision>
+  </link>
+</robot>

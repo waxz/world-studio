@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- chute_slide: chute from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="chute_slide">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="floor0"><origin xyz="0.5 0 0.015" rpy="0 -0 0"/><geometry><box size="1 0.8 0.03"/></geometry><material name="c0"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="floor0"><origin xyz="0.5 0 0.015" rpy="0 -0 0"/><geometry><box size="1 0.8 0.03"/></geometry></collision>
+    <visual name="wall1"><origin xyz="0.5 -0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry><material name="c1"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall1"><origin xyz="0.5 -0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry></collision>
+    <visual name="wall2"><origin xyz="0.5 0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry><material name="c2"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall2"><origin xyz="0.5 0.4 0.2" rpy="0 -0 0"/><geometry><box size="1 0.03 0.4"/></geometry></collision>
+    <visual name="wall3"><origin xyz="1 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry><material name="c3"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="wall3"><origin xyz="1 0 0.2" rpy="0 -0 0"/><geometry><box size="0.03 0.8 0.4"/></geometry></collision>
+    <visual name="slide4"><origin xyz="-0.3 0 0.356951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.8 0.015"/></geometry><material name="c4"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="slide4"><origin xyz="-0.3 0 0.356951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.8 0.015"/></geometry></collision>
+    <visual name="rail5"><origin xyz="-0.3 -0.4 0.416951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.03 0.12"/></geometry><material name="c5"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="rail5"><origin xyz="-0.3 -0.4 0.416951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.03 0.12"/></geometry></collision>
+    <visual name="rail6"><origin xyz="-0.3 0.4 0.416951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.03 0.12"/></geometry><material name="c6"><color rgba="0.86 0.36 0.3 1"/></material></visual>
+    <collision name="rail6"><origin xyz="-0.3 0.4 0.416951" rpy="0 0.86217 0"/><geometry><box size="0.961954 0.03 0.12"/></geometry></collision>
+    <visual name="leg7"><origin xyz="-0.57 -0.37 0.355" rpy="0 -0 0"/><geometry><box size="0.04 0.04 0.71"/></geometry><material name="c7"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg7"><origin xyz="-0.57 -0.37 0.355" rpy="0 -0 0"/><geometry><box size="0.04 0.04 0.71"/></geometry></collision>
+    <visual name="leg8"><origin xyz="-0.57 0.37 0.355" rpy="0 -0 0"/><geometry><box size="0.04 0.04 0.71"/></geometry><material name="c8"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg8"><origin xyz="-0.57 0.37 0.355" rpy="0 -0 0"/><geometry><box size="0.04 0.04 0.71"/></geometry></collision>
+  </link>
+</robot>

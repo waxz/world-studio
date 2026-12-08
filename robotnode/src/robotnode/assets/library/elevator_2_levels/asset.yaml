@@ -1,0 +1,13 @@
+# elevator_2_levels: written by python -m robotnode.assets build
+name: elevator_2_levels
+kind: elevator
+category: equipment
+description: 'a vertical lift: four masts, a roller carriage, two levels 1 m apart'
+urdf: elevator_2_levels.urdf
+params: {length: 1.4, width: 1.0, height: 0.75, levels: 2.0, level_height: 1.0, platform: 0.0, lift_speed: 0.5,
+  speed: 0.5, accel: 1.0, traction: project, catch_up: 0.1}
+parts: 29
+extent:
+  min: [-0.12, -0.56, 0.64]
+  max: [1.46, 0.56, 2.21]
+sensors: []

@@ -21,5 +21,8 @@ robotnode = "robotnode.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"robotnode.assets" = ["library/index.yaml", "library/*/*.urdf", "library/*/asset.yaml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

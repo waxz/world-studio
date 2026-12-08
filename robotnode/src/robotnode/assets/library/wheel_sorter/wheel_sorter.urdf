@@ -1,0 +1,85 @@
+<?xml version="1.0"?>
+<!-- wheel_sorter: wheel_sorter from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="wheel_sorter">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="wheel0"><origin xyz="0.0833333 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c0"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel0"><origin xyz="0.0833333 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel1"><origin xyz="0.0833333 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c1"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel1"><origin xyz="0.0833333 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel2"><origin xyz="0.0833333 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c2"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel2"><origin xyz="0.0833333 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel3"><origin xyz="0.0833333 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c3"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel3"><origin xyz="0.0833333 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel4"><origin xyz="0.0833333 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c4"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel4"><origin xyz="0.0833333 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel5"><origin xyz="0.25 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c5"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel5"><origin xyz="0.25 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel6"><origin xyz="0.25 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c6"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel6"><origin xyz="0.25 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel7"><origin xyz="0.25 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c7"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel7"><origin xyz="0.25 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel8"><origin xyz="0.25 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c8"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel8"><origin xyz="0.25 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel9"><origin xyz="0.25 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c9"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel9"><origin xyz="0.25 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel10"><origin xyz="0.416667 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c10"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel10"><origin xyz="0.416667 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel11"><origin xyz="0.416667 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c11"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel11"><origin xyz="0.416667 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel12"><origin xyz="0.416667 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c12"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel12"><origin xyz="0.416667 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel13"><origin xyz="0.416667 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c13"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel13"><origin xyz="0.416667 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel14"><origin xyz="0.416667 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c14"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel14"><origin xyz="0.416667 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel15"><origin xyz="0.583333 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c15"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel15"><origin xyz="0.583333 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel16"><origin xyz="0.583333 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c16"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel16"><origin xyz="0.583333 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel17"><origin xyz="0.583333 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c17"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel17"><origin xyz="0.583333 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel18"><origin xyz="0.583333 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c18"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel18"><origin xyz="0.583333 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel19"><origin xyz="0.583333 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c19"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel19"><origin xyz="0.583333 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel20"><origin xyz="0.75 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c20"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel20"><origin xyz="0.75 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel21"><origin xyz="0.75 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c21"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel21"><origin xyz="0.75 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel22"><origin xyz="0.75 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c22"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel22"><origin xyz="0.75 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel23"><origin xyz="0.75 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c23"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel23"><origin xyz="0.75 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel24"><origin xyz="0.75 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c24"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel24"><origin xyz="0.75 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel25"><origin xyz="0.916667 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c25"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel25"><origin xyz="0.916667 -0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel26"><origin xyz="0.916667 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c26"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel26"><origin xyz="0.916667 -0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel27"><origin xyz="0.916667 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c27"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel27"><origin xyz="0.916667 0 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel28"><origin xyz="0.916667 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c28"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel28"><origin xyz="0.916667 0.12 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="wheel29"><origin xyz="0.916667 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry><material name="c29"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="wheel29"><origin xyz="0.916667 0.24 0.723" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.035" length="0.022"/></geometry></collision>
+    <visual name="deck30"><origin xyz="0.5 0 0.69" rpy="0 -0 0"/><geometry><box size="1 0.6 0.03"/></geometry><material name="c30"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="deck30"><origin xyz="0.5 0 0.69" rpy="0 -0 0"/><geometry><box size="1 0.6 0.03"/></geometry></collision>
+    <visual name="frame31"><origin xyz="0.5 -0.33 0.71" rpy="0 -0 0"/><geometry><box size="1 0.04 0.12"/></geometry><material name="c31"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame31"><origin xyz="0.5 -0.33 0.71" rpy="0 -0 0"/><geometry><box size="1 0.04 0.12"/></geometry></collision>
+    <visual name="frame32"><origin xyz="0.5 0.33 0.71" rpy="0 -0 0"/><geometry><box size="1 0.04 0.12"/></geometry><material name="c32"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame32"><origin xyz="0.5 0.33 0.71" rpy="0 -0 0"/><geometry><box size="1 0.04 0.12"/></geometry></collision>
+    <visual name="leg33"><origin xyz="0.1 -0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry><material name="c33"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg33"><origin xyz="0.1 -0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry></collision>
+    <visual name="leg34"><origin xyz="0.1 0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry><material name="c34"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg34"><origin xyz="0.1 0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry></collision>
+    <visual name="brace35"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c35"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace35"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+    <visual name="leg36"><origin xyz="0.9 -0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry><material name="c36"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg36"><origin xyz="0.9 -0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry></collision>
+    <visual name="leg37"><origin xyz="0.9 0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry><material name="c37"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg37"><origin xyz="0.9 0.33 0.335" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.67"/></geometry></collision>
+    <visual name="brace38"><origin xyz="0.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c38"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace38"><origin xyz="0.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+  </link>
+</robot>

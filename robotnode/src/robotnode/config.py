@@ -63,10 +63,13 @@
         - {name: table, shape: box, size: [0.6, 1.0, 0.05], pos: [0.45, 0, 0.2], color: [0.6, 0.5, 0.4]}
         - {name: post, shape: cylinder, size: [0.03, 0.4], pos: [0.7, 0.4, 0.2]}   # cylinder: radius, length
       #   sphere: [radius]; rpy (rad), collision: true (false: seen, not touched)
-    sensors:                                           # on the robot's links; the runner simulates them (MuJoCo) and
-      - {name: wrist_ft, kind: force_torque, link: flange}     # sends them on link.sensors. force_torque: the force
-      - {name: tool_imu, kind: imu, link: tool0}       # and torque between the link and its parent (N, N m, the link's
-                                                       # frame; MuJoCo's sign: from the child to the parent);
+      assets:                                          # the asset library's (robotnode/assets): conveyors, sensors...
+        - {name: belt_1, asset: belt_conveyor, pos: [0.3, 0.6, 0], params: {length: 2.0}}
+        - {name: eye_1, asset: ir_sensor, pos: [1.0, 0.6, 0]}   # its beam sent on link.sensors with the robot's
+    sensors:                                           # on the robot's links; the runner (MuJoCo, Isaac) simulates
+      - {name: wrist_ft, kind: force_torque, link: flange}     # them, sends them on link.sensors. force_torque: the
+      - {name: tool_imu, kind: imu, link: tool0}       # force and torque the parent puts on the link (N, N m, the
+                                                       # link's frame: a push on the tool reads opposite to it);
                                                        # imu: acceleration (m/s^2, gravity in) and turn rate (rad/s)
     replays:                                           # replay designs by name (the studio's Replay editor; robotnode
       chirp_j1:                                        # task --replay NAME): rad and s, as worldstudio/replay.py says
@@ -225,6 +228,7 @@ class WorldObject:
 class WorldConfig:
     ground: bool = False
     objects: list[WorldObject] = field(default_factory=list)
+    assets: list = field(default_factory=list)  # robotnode.assets.WorldAsset: the library's equipment and sensors
 
 
 @dataclass
@@ -239,7 +243,10 @@ class Config:
     replays: dict[str, dict] = field(default_factory=dict)  # replay designs by name (robotnode/replay.py)
 
     def sensor_channels(self) -> list[str]:
-        return [c for s in self.sensors for c in s.channels()]
+        """The robot's sensors' values, then the world's (robotnode/assets: IR sensors, laser banners)."""
+        from robotnode.assets import world_sensors
+
+        return [c for s in self.sensors for c in s.channels()] + [c for w in world_sensors(self.world) for c in w["channels"]]
 
 
 def load(path: str | Path) -> Config:
@@ -339,12 +346,13 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     replays = d.get("replays") or {}
     if not isinstance(replays, dict) or not all(isinstance(v, dict) for v in replays.values()):
         raise ValueError("replays: designs by name ({name: {duration, rate, initial, joints, ...}})")
-    return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}), sensors,
+    return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}, base), sensors,
                   {str(k): dict(v) for k, v in replays.items()})
 
 
-def world_from_dict(w: dict) -> WorldConfig:
-    unknown = set(w) - {"ground", "objects"}
+def world_from_dict(w: dict, base: Path | None = None) -> WorldConfig:
+    """base: where the assets' relative URDF paths start (the file's folder)."""
+    unknown = set(w) - {"ground", "objects", "assets"}
     if unknown:
         raise ValueError(f"world: unknown {', '.join(sorted(unknown))}")
     objects, names = [], set()
@@ -367,4 +375,10 @@ def world_from_dict(w: dict) -> WorldConfig:
                                    _vec(o.get("rpy"), 3, f"{where}.rpy", 0.0),
                                    [float(c) for c in o.get("color", [0.6, 0.6, 0.6])][:4],
                                    bool(o.get("collision", True))))
-    return WorldConfig(bool(w.get("ground", False)), objects)
+    from robotnode.assets import asset_from_dict
+
+    assets = [asset_from_dict(a, k, base) for k, a in enumerate(w.get("assets") or [])]
+    taken = names & {a.name for a in assets}
+    if taken or len({a.name for a in assets}) != len(assets):
+        raise ValueError(f"world.assets: a name taken twice ({', '.join(sorted(taken)) or 'between the assets'})")
+    return WorldConfig(bool(w.get("ground", False)), objects, assets)

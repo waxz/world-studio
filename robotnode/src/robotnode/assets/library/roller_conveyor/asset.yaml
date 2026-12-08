@@ -1,0 +1,13 @@
+# roller_conveyor: written by python -m robotnode.assets build
+name: roller_conveyor
+kind: roller
+category: conveyor
+description: a straight roller conveyor, 3 m, a roller every 0.1 m
+urdf: roller_conveyor.urdf
+params: {length: 3.0, width: 0.6, height: 0.75, roller_d: 0.05, pitch: 0.1, frame: 0.12, leg_pitch: 1.5, speed: 0.5,
+  accel: 1.0, open_side: none, openings: '', traction: project, catch_up: 0.1}
+parts: 42
+extent:
+  min: [0.05, -0.33, 0.15]
+  max: [2.95, 0.33, 0.725]
+sensors: []

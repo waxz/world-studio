@@ -124,6 +124,16 @@
       </div>
       <div id="obj-form" class="card"></div>
       <div class="card">
+        <div class="card-title">Assets <span class="hint">the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything</span></div>
+        <div class="row-actions">
+          <select id="as-lib" title="the library"></select>
+          <button id="as-add" class="btn small primary">+ Add</button>
+          <span id="as-desc" class="hint"></span>
+        </div>
+        <div id="assets"></div>
+      </div>
+      <div id="asset-form" class="card hidden"></div>
+      <div class="card">
         <div class="card-title">Robots in the cell <span class="hint">where each stands (its base, the world frame); a runner takes it when it starts again</span></div>
         <div id="design-robots" class="rcards"></div>
       </div>
@@ -151,6 +161,7 @@
 
     <section id="tab-link" class="tabpane">
       <div id="link-robots" class="rcards"></div>
+      <div id="sensor-card" class="card"></div>
       <div id="link-card" class="card"></div>
       <div id="run-card" class="card"></div>
       <div id="drive-card" class="card"></div>

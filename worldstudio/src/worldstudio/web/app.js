@@ -186,6 +186,7 @@ function treeRows() {
   }
   rows.push({ kind: "world", name: "World", depth: 0, meta: `${s.world.objects.length} objects${s.world.ground ? " + ground" : ""}` });
   for (const o of s.world.objects) rows.push({ kind: "object", name: o.name, depth: 1, meta: o.shape, color: o.color });
+  for (const a of s.world.assets || []) rows.push({ kind: "asset", name: a.name, depth: 1, meta: a.kind.replace("_", " ") });
   return rows;
 }
 
@@ -208,11 +209,11 @@ function renderTree() {
     const saved = new Set(S.collapsed); S.collapsed.clear(); rows = treeRows(); S.collapsed = saved;
     rows = rows.filter((r) => (S.type === "all" ? r.kind !== "robot" && r.kind !== "world" : r.kind === S.type) && r.name.toLowerCase().includes(q)).map((r) => ({ ...r, depth: 0 }));
   }
-  const icon = { robot: "◆", link: "▣", joint: "⟳", world: "▦", object: "■" };
+  const icon = { robot: "◆", link: "▣", joint: "⟳", world: "▦", object: "■", asset: "▤" };
   const many = robotsAll().length > 1;
   $("#tree").replaceChildren(...rows.map((r) => {
     const selected = r.kind === "robot" ? r.name === s.selected && !sel
-      : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || sel.robot === r.robot);
+      : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || r.kind === "asset" || sel.robot === r.robot);
     const meta = r.kind === "joint" ? (jointValue(r.robot, r.name) ?? r.meta) : r.meta;
     const key = r.kind === "robot" ? "robot:" + r.name : `link:${r.robot}/${r.name}`;
     const twisty = (r.kind === "link" || r.kind === "robot") && r.has ? (r.open ? "▾" : "▸") : "";
@@ -303,6 +304,16 @@ function renderDetails() {
         ["products", I ? `ixy ${I[3].toExponential(2)}, ixz ${I[4].toExponential(2)}, iyz ${I[5].toExponential(2)}` : "–"],
         ["shapes", `${L.visuals} visual, ${L.collisions} collision`], ["parent joint", up ? `${up.name} (${up.type})` : "root"]));
   }
+  if (sel.kind === "asset") {
+    const a = (s.world.assets || []).find((x) => x.name === sel.name);
+    if (!a) return d.replaceChildren(poseCard());
+    return d.replaceChildren(
+      h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "asset"), h("span", { class: "d-title" }, a.name), h("span", { class: "hint" }, `${a.asset} · ${a.category}`)),
+      kv(["kind", a.kind], ["position", vec(a.pos, 3) + " m"], ["rpy", vec(a.rpy.map((x) => x * DEG), 1) + "°"], ["parts", a.parts],
+        ["changed", Object.keys(a.params).length ? Object.entries(a.params).map(([k, v]) => `${k} ${v}`).join(", ") : "the library's numbers"]),
+      ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
+      h("div", { class: "sel-actions" }, h("button", { class: "btn small primary", onclick: () => openTab("design") }, "Edit in Design")));
+  }
   if (sel.kind === "object") {
     const o = s.world.objects.find((x) => x.name === sel.name);
     if (!o) return d.replaceChildren(poseCard());
@@ -361,10 +372,99 @@ function renderProject() {
   $("#proj-text").textContent = P.file ? P.text : s.robots[0].config.text;
 }
 
+// ---------- the sensors' values (link.sensors, every robot's runner) ----------
+function sensorValues() {  // every runner's: a world sensor blocked when any sees it blocked (as app.py's)
+  const out = {};
+  for (const r of robotsAll()) {
+    const lv = rLive(r.name);
+    for (const [k, v] of Object.entries((lv && lv.sensors) || {})) {
+      if (!(k in out) || out[k] === null) out[k] = v;
+      else if (v !== null) out[k] = k.endsWith(".distance") ? Math.min(out[k], v) : Math.max(out[k], v);
+    }
+  }
+  return out;
+}
+
+function sensorLine(w) {  // a world sensor: its beams, blocked or clear
+  const v = sensorValues();
+  if (w.kind === "ir_sensor") {
+    const b = v[`${w.name}.blocked`];
+    return h("span", {}, h("b", {}, w.name), " IR ", b === undefined ? h("span", { class: "hint" }, "no value (no runner)")
+      : h("span", { class: "pill " + (b > 0.5 ? "bad" : "good") }, b > 0.5 ? `blocked at ${fmt(v[`${w.name}.distance`], 3)} m` : "clear"));
+  }
+  const n = v[`${w.name}.count`];
+  const cells = Array.from({ length: w.beams }, (_, k) => h("i", { class: (v[`${w.name}.b${String(k).padStart(2, "0")}`] || 0) > 0.5 ? "on" : "" }));
+  return h("span", {}, h("b", {}, w.name), ` banner ${w.beams} beams `, n === undefined ? h("span", { class: "hint" }, "no value (no runner)")
+    : h("span", { class: "pill " + (n > 0 ? "bad" : "good") }, `${n} blocked`), h("span", { class: "beams" }, ...cells));
+}
+
+function updateSensorLive() {
+  const s = st();
+  if (!s) return;
+  for (const el of $$("[data-sensor]")) {
+    const w = (s.world.assets || []).flatMap((a) => a.sensors).find((x) => x.name === el.dataset.sensor);
+    if (w) el.replaceChildren(sensorLine(w));
+  }
+  if (S.tab === "link") renderSensorCard();
+}
+
+function renderSensorCard() {
+  const s = st(), lv = rLive(s.selected), v = (lv && lv.sensors) || {};
+  const robot = (s.robot.sensors || []).map((x) => x.name);
+  const names = Object.keys(v).filter((k) => robot.includes(k.split(".")[0]));
+  $("#sensor-card").replaceChildren(h("div", { class: "card-title" }, `${s.robot.name}: sensors `, h("span", { class: "hint" }, `${s.robot.config.link.sensors || "link.sensors"}: the robot's (sensors:) and the world's`)),
+    names.length ? h("div", { class: "kv" }, ...names.flatMap((k) => [h("span", { class: "k" }, k), h("span", { class: "v mono" }, fmt(v[k], 3))]))
+      : h("div", { class: "hint" }, robot.length ? "no values yet (is its runner running?)" : "no robot sensors in its config (sensors:)"),
+    ...(s.world.assets || []).flatMap((a) => a.sensors).map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))));
+}
+
 // ---------- Design ----------
+function renderAssets() {
+  const s = st(), sel = s.selection, lib = s.world.library || [];
+  const box = $("#as-lib");
+  if (box.dataset.sig !== lib.map((x) => x.name).join()) {
+    box.dataset.sig = lib.map((x) => x.name).join();
+    const cats = [...new Set(lib.map((x) => x.category))];
+    box.replaceChildren(...cats.map((c) => h("optgroup", { label: c }, ...lib.filter((x) => x.category === c).map((x) => h("option", { value: x.name }, x.name)))));
+  }
+  const pick = lib.find((x) => x.name === box.value);
+  $("#as-desc").textContent = pick ? pick.description : "";
+  const assets = s.world.assets || [];
+  $("#assets").replaceChildren(...(assets.length ? assets.map((a) => h("div", {
+    class: "el-row" + (sel && sel.kind === "asset" && sel.name === a.name ? " selected" : ""),
+    onclick: () => select(sel && sel.kind === "asset" && sel.name === a.name ? null : { kind: "asset", name: a.name }),
+  }, h("span", { class: "icon" }, "▤"), h("span", { class: "name" }, a.name), h("span", { class: "hint" }, `${a.asset}${a.sensors.length ? " · sensor" : ""}`),
+    h("span", { class: "meta" }, vec(a.pos, 2)))) : [h("div", { class: "empty" }, "No assets: pick one of the library and Add.")]));
+  const a = sel && sel.kind === "asset" ? assets.find((x) => x.name === sel.name) : null;
+  const form = $("#asset-form");
+  form.classList.toggle("hidden", !a);
+  if (!a) return form.replaceChildren();
+  const upd = (fields) => act("asset_update", { name: a.name, fields });
+  const xyz = (vals, step, onset, scale = 1) => h("span", { class: "xyz" }, ...vals.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
+    h("input", { class: "num", type: "number", step, value: +(v * scale).toFixed(4), onchange: (ev) => { const nv = vals.map((x) => x * scale); nv[i] = +ev.target.value; onset(nv.map((x) => x / scale)); } })]).flat());
+  const libEntry = lib.find((x) => x.name === a.asset);
+  const params = libEntry ? { ...libEntry.params, ...a.params } : a.params;
+  const setParam = (k, v) => { const p = { ...a.params, [k]: v }; upd({ params: p }); };
+  form.replaceChildren(h("div", { class: "card-title" }, `Asset: ${a.name} `, h("span", { class: "hint" }, `${a.asset} (${a.kind}); drag its gizmo in the 3D view`)),
+    h("div", { class: "form" },
+      h("label", {}, "name"), h("input", { class: "text", type: "text", value: a.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
+      h("label", {}, "position m"), xyz(a.pos, 0.05, (p) => upd({ pos: p })),
+      h("label", {}, "rpy deg"), xyz(a.rpy, 5, (r) => upd({ rpy: r }), DEG)),
+    libEntry ? h("div", { class: "section-title" }, "numbers ", h("span", { class: "hint" }, "m, m/s, degrees; bold: changed from the library's")) : null,
+    libEntry ? h("div", { class: "rp-grid" }, ...Object.entries(params).map(([k, v]) => h("label", { title: k },
+      h("span", { style: k in a.params ? "font-weight:650;color:var(--text)" : null }, k),
+      typeof v === "number" ? h("input", { class: "num tiny", type: "number", step: "any", value: v, onchange: (ev) => setParam(k, +ev.target.value) })
+        : h("input", { class: "text", type: "text", value: v ?? "", style: "width:90px", onchange: (ev) => setParam(k, ev.target.value) })))) : null,
+    ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
+    h("div", { class: "sel-actions" },
+      Object.keys(a.params).length ? h("button", { class: "btn small", onclick: () => upd({ params: {} }) }, "The library's numbers") : null,
+      h("button", { class: "btn small danger", onclick: () => act("asset_remove", { name: a.name }) }, "Remove")));
+}
+
 function renderDesign() {
   const s = st(), sel = s.selection;
   renderDesignRobots();
+  renderAssets();
   $("#ground").checked = s.world.ground;
   const objs = s.world.objects;
   $("#objects").replaceChildren(...(objs.length ? objs.map((o) => h("div", {
@@ -457,6 +557,7 @@ async function solve(pos, rpy) {
 
 // ---------- Link ----------
 function linkCards() {
+  renderSensorCard();
   const s = st(), box = $("#link-robots");
   const sig = s.selected + s.robots.map((r) => r.name + r.drive).join();
   if (box.dataset.sig !== sig) {
@@ -547,6 +648,7 @@ function onEvent(ev) {
     renderLinkbar();
     updateRobotDots();
     updateLiveValues();
+    updateSensorLive();
     if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
     if (S.tab === "kin") renderKin();
     if (S.tab === "link") renderLink();
@@ -586,6 +688,8 @@ function wire() {
     $$("#view-on button").forEach((x) => x.classList.toggle("active", x === b));
     act("view", { view: "iso", robot: S.viewOn === "*" ? "*" : null });
   }));
+  $("#as-lib").addEventListener("change", () => renderAssets());
+  $("#as-add").addEventListener("click", () => act("asset_add", { asset: $("#as-lib").value }));
   $("#btn-verify-all").addEventListener("click", () => robotsAll().forEach((r) => act("verify", { robot: r.name })));
   $("#btn-save").addEventListener("click", () => act("save"));
   $("#btn-reload").addEventListener("click", () => act("reload"));

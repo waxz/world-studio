@@ -105,6 +105,8 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   The chip clicked is the robot every tab shows: Explore's details, Kinematics, Link, Checks, Tasks and Monitor.
 - **Link bar** (the chosen robot's): the state topic's rate and time, the run's status (`RunStatus`); while a preview
   is on, *Move there* and *Clear* (below).
+- **3D view**: the assets drawn where the world places them; a sensor's beams green, red where a runner says blocked
+  (each runner simulates its own robot: a beam is red when any robot crosses it).
 - **View bar**: Top, Front, Side, Iso, around the chosen robot or the whole *Cell*; the closest self pair and the
   closest world object at the pose shown (the preview's while it is on).
 - **Toolbar**: the end-effector's *path* in 3D and *Clear path*; **● Rec**, a record task on the chosen robot with
@@ -125,11 +127,11 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 
 | tab | |
 |---|---|
-| Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
+| Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects and assets, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object, an asset with its sensors' values live); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
-| Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. The selected object gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
+| Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. **Assets** (robotnode/assets: conveyors, a diverter, a wheel sorter, an elevator, chutes, IR sensors, laser banners): pick one of the library and *Add*; its name, position, rpy and numbers (bold: changed from the library's), its sensors' values live, *Remove*. The selected object or asset gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
 | Kinematics | a card per robot with its tool's pose, live; the chosen robot's tool frame (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
-| Link | a card per robot (its state topic, rate, the controller's status, drive); the chosen robot's topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
+| Link | a card per robot (its state topic, rate, the controller's status, drive); the chosen robot's sensors (link.sensors: its own, and every world sensor's beams, red where blocked); its topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | a card per robot with its verify result and *Verify*; *Verify all*; the chosen robot's report (below) |
 | Tasks | ask a robot's nodes for tasks (control: hold, home, teleop, replay; alongside: disturb, record) and follow them: below |
 | Monitor | what a recording keeps; recordings plotted, looked at closer, sliced and exported: below |

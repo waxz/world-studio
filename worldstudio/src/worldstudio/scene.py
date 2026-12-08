@@ -98,15 +98,72 @@ class Scene:
                 h = s.add_icosphere(name, radius=float(o.size[0]), **kw)
             self.objects[o.name] = h
         self.ground.visible = self.display["world"] and self.world.ground
+        self.rebuild_assets()
         if self.gizmo is not None:  # the gizmo follows the object (moved, renamed away: off)
             name = self.gizmo[0]
-            self.select_object(name if name in self.objects else None)
+            self.select_object(name if name in self.objects or name in self.asset_nodes else None)
+
+    def rebuild_assets(self) -> None:
+        """The world's assets (robotnode/assets): their drawn parts, and their sensors' beams."""
+        from robotnode.assets import placed, world_sensors
+        from robotnode.world import rpy_quat
+
+        s = self.server.scene
+        for hs in getattr(self, "asset_nodes", {}).values():
+            hs[0].remove()  # the asset's frame: its parts with it
+        for h in getattr(self, "beam_nodes", {}).values():
+            h.remove()
+        self.asset_nodes, self.beam_nodes = {}, {}
+        self.beam_sensors = {w["name"]: w for w in world_sensors(self.world)}
+        self._beam_sig = None
+        for a, wa in zip(placed(self.world), self.world.assets):
+            # the parts under a frame at the asset's pose: a gizmo moves the frame (the parts with it)
+            root = s.add_frame(f"/assets/{a['name']}", show_axes=False, position=tuple(map(float, wa.pos)),
+                               wxyz=tuple(float(v) for v in rpy_quat(wa.rpy)), visible=self.display["world"])
+            from robotnode.assets import resolve
+
+            hs = [root]
+            for k, p in enumerate(resolve(wa)["parts"]):
+                if not p["draw"]:
+                    continue
+                kw = dict(color=rgb(p["rgba"]), position=tuple(p["pos"]), wxyz=tuple(p["quat"]))
+                path = f"/assets/{a['name']}/p{k}"
+                if p["type"] == "box":
+                    hs.append(s.add_box(path, dimensions=tuple(p["size"][:3]), **kw))
+                elif p["type"] == "cylinder":
+                    hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
+                else:
+                    hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
+            self.asset_nodes[a["name"]] = hs
+        self.set_beam_states({})
+
+    def set_beam_states(self, values: dict) -> None:
+        """Every sensor's beams: red where the sensor says blocked (link.sensors' values), green clear."""
+        states = {}
+        for name, w in getattr(self, "beam_sensors", {}).items():
+            n = len(w["beams"])
+            if w["kind"] == "ir_sensor":
+                states[name] = [values.get(f"{name}.blocked", 0.0) > 0.5]
+            else:
+                states[name] = [values.get(f"{name}.b{k:02d}", 0.0) > 0.5 for k in range(n)]
+        sig = repr(sorted(states.items())) + str(self.display["world"])
+        if sig == getattr(self, "_beam_sig", None):
+            return
+        self._beam_sig = sig
+        for name, w in self.beam_sensors.items():
+            old = self.beam_nodes.pop(name, None)
+            if old is not None:
+                old.remove()
+            seg = np.array([[a, b] for a, b in w["beams"]], float)
+            cols = np.array([[(220, 38, 38)] * 2 if blk else [(34, 197, 94)] * 2 for blk in states[name]], np.uint8)
+            self.beam_nodes[name] = self.server.scene.add_line_segments(f"/beams/{name}", seg, colors=cols,
+                                                                         line_width=2.0, visible=self.display["world"])
 
     def select_object(self, name: str | None) -> None:
         """A transform gizmo on this world object (None: off). Dragging it calls on_gizmo(name, pos, rpy)."""
         from robotnode.world import rpy_quat
 
-        o = next((o for o in self.world.objects if o.name == name), None)
+        o = next((o for o in [*self.world.objects, *getattr(self.world, "assets", [])] if o.name == name), None)
         if self.gizmo is not None and (o is None or self.gizmo[0] != name):
             self.gizmo[1].remove()
             self.gizmo = None
@@ -124,6 +181,9 @@ class Scene:
             obj = self.objects.get(name)
             if obj is not None:
                 obj.position, obj.wxyz = h.position, h.wxyz
+            node = getattr(self, "asset_nodes", {}).get(name)
+            if node:  # an asset: its frame (the parts with it)
+                node[0].position, node[0].wxyz = h.position, h.wxyz
             if self.on_gizmo:
                 self.on_gizmo(name, np.asarray(h.position, float), quat_rpy(h.wxyz))
 
@@ -322,6 +382,10 @@ class Scene:
                 r["plan"].visible = d["plan"]
             r["tip"].visible = d["tip"] and r["kin"] is not None
         for h in self.objects.values():
+            h.visible = d["world"]
+        for hs in getattr(self, "asset_nodes", {}).values():
+            hs[0].visible = d["world"]
+        for h in getattr(self, "beam_nodes", {}).values():
             h.visible = d["world"]
         self.ground.visible = d["world"] and self.world.ground
         return dict(d)

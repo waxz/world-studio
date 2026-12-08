@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!-- belt_conveyor: belt from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="belt_conveyor">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="belt0"><origin xyz="1.5 0 0.725" rpy="0 -0 0"/><geometry><box size="3 0.6 0.05"/></geometry><material name="c0"><color rgba="0.14 0.15 0.17 1"/></material></visual>
+    <collision name="belt0"><origin xyz="1.5 0 0.725" rpy="0 -0 0"/><geometry><box size="3 0.6 0.05"/></geometry></collision>
+    <visual name="drum1"><origin xyz="0.05 0 0.696" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.05" length="0.6"/></geometry><material name="c1"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="drum1"><origin xyz="0.05 0 0.696" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.05" length="0.6"/></geometry></collision>
+    <visual name="drum2"><origin xyz="2.95 0 0.696" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.05" length="0.6"/></geometry><material name="c2"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="drum2"><origin xyz="2.95 0 0.696" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.05" length="0.6"/></geometry></collision>
+    <visual name="frame3"><origin xyz="1.5 -0.33 0.71" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry><material name="c3"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame3"><origin xyz="1.5 -0.33 0.71" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry></collision>
+    <visual name="frame4"><origin xyz="1.5 0.33 0.71" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry><material name="c4"><color rgba="0.55 0.6 0.66 1"/></material></visual>
+    <collision name="frame4"><origin xyz="1.5 0.33 0.71" rpy="0 -0 0"/><geometry><box size="3 0.04 0.12"/></geometry></collision>
+    <visual name="leg5"><origin xyz="0.1 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c5"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg5"><origin xyz="0.1 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="leg6"><origin xyz="0.1 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c6"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg6"><origin xyz="0.1 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="brace7"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c7"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace7"><origin xyz="0.1 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+    <visual name="leg8"><origin xyz="1.5 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c8"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg8"><origin xyz="1.5 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="leg9"><origin xyz="1.5 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c9"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg9"><origin xyz="1.5 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="brace10"><origin xyz="1.5 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c10"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace10"><origin xyz="1.5 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+    <visual name="leg11"><origin xyz="2.9 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c11"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg11"><origin xyz="2.9 -0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="leg12"><origin xyz="2.9 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry><material name="c12"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg12"><origin xyz="2.9 0.33 0.325" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.65"/></geometry></collision>
+    <visual name="brace13"><origin xyz="2.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry><material name="c13"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="brace13"><origin xyz="2.9 0 0.15" rpy="0 -0 0"/><geometry><box size="0.04 0.66 0.04"/></geometry></collision>
+  </link>
+</robot>

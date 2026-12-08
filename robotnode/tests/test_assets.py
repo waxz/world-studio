@@ -1,0 +1,86 @@
+"""The asset library (robotnode/assets): built as URDFs, read back the same; placed in a world; its sensors' beams cast
+in MuJoCo against the robot; the robot's sensors and the beams the same in Isaac."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from robotnode.config import load
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def test_library_built_and_read_back(tmp_path):
+    """Every library asset written (a URDF and an asset.yaml each): the URDF loads in MuJoCo, and read back it is the
+    generator's shapes (pose within 1e-5); the committed library is what build writes."""
+    mujoco = pytest.importorskip("mujoco")
+    from robotnode.assets.library import CATALOG, LIBRARY, build, generate, load_urdf_asset
+
+    files = build(tmp_path)
+    assert len(files) == 2 * len(CATALOG) + 1
+    for name in CATALOG:
+        f = tmp_path / name / f"{name}.urdf"
+        mujoco.MjModel.from_xml_path(str(f))
+        a, b = generate(name), load_urdf_asset(f)
+        ga, gb = [p for p in a["parts"] if p["collide"]], [p for p in b["parts"] if p["collide"]]
+        assert len(ga) == len(gb) and len(a["sensors"]) == len(b["sensors"])
+        for p, q in zip(ga, gb):
+            assert np.allclose(p["pos"], q["pos"], atol=1e-5) and 1 - abs(np.dot(p["quat"], q["quat"])) < 1e-5
+        assert (tmp_path / name / f"{name}.urdf").read_text() == (LIBRARY / name / f"{name}.urdf").read_text()
+    with pytest.raises(ValueError, match="no parameter"):
+        generate("belt_conveyor", {"lenght": 2})
+
+
+def test_world_assets_and_beams_in_mujoco():
+    """The example project's assets in the UR5e's world: built by MuJoCo, their beams cast; the tool put into the
+    light curtain blocks some of its beams, the photo-eye further along stays clear."""
+    pytest.importorskip("mujoco")
+    from robotnode.project import apply, load_project
+    from robotnode.runner import make_robot
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    apply(cfg, load_project(EXAMPLES / "two_arm_cell.yaml"))
+    names = cfg.sensor_channels()
+    assert [a.name for a in cfg.world.assets][:3] == ["infeed", "curtain", "eye_1"] and "curtain.b15" in names
+    r = make_robot(cfg, log=lambda *a: None)
+    assert any(r.m.geom(k).name.startswith("asset/infeed/") for k in range(r.m.ngeom))
+    v = dict(zip(names, r.sensors()))
+    assert v["curtain.count"] == 0 and v["eye_1.blocked"] == 0 and v["eye_1.distance"] == pytest.approx(0.6)
+    # the tool at (0.3, -0.66, 0.55): in the curtain's beams
+    from robotnode.control.kinematics import Kinematics
+
+    kin = Kinematics(cfg.robot.urdf, list(cfg.robot.joints), cfg.robot.tip)
+    q, _, _ = kin.ik(np.array([0.3, -0.66, 0.55]), None, q0=np.asarray(cfg.robot.initial, float))
+    r.d.qpos[r.qa] = q
+    r.mj.mj_forward(r.m, r.d)
+    v = dict(zip(names, r.sensors()))
+    assert v["curtain.count"] > 0 and v["eye_1.blocked"] == 0
+
+
+SCRIPT = Path(__file__).resolve().parent / "isaac_sensors.py"
+
+
+def test_isaac_sensors_as_mujoco():
+    """The UR5e held, an IR beam through its wrist, a banner beside it, then 30 N down on tool0: every sensor (the
+    flange's F/T, tool0's IMU, the beams) as in MuJoCo (force within 0.5 N, acceleration within 0.1 m/s^2)."""
+    import importlib.util
+
+    if importlib.util.find_spec("isaacsim") is None:
+        pytest.skip("Isaac Sim")
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES", "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
+    out = {}
+    for kind in ("isaac",):
+        r = subprocess.run([sys.executable, str(SCRIPT), kind], env=env, capture_output=True, text=True, timeout=900, cwd=src)
+        line = next((x for x in r.stdout.splitlines() if x.startswith("SENS ")), None)
+        assert line, r.stdout[-2000:] + r.stderr[-2000:]
+        out[kind] = json.loads(line[5:])
+    i = out["isaac"]
+    assert i["rest"]["eye.blocked"] == 1 and i["rest"]["curtain.count"] == 0
+    assert i["push"]["wrist_ft.fx"] == pytest.approx(-29.9, abs=0.5) and abs(i["rest"]["wrist_ft.fx"]) < 0.5
+    assert i["rest"]["tool_imu.az"] == pytest.approx(-9.80, abs=0.1)
