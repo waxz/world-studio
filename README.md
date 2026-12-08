@@ -90,13 +90,13 @@ They talk over linkmsg's binary messages. One config holds the robot, its link, 
 boxes, cylinders, spheres). `worldstudio/` reads the same config:
 - it verifies the model without a simulator (compiled mass, inertia, limits, gravity hold, self and world distances,
   the planned path);
-- it shows the robot and its world in the browser (port 8092);
+- it shows the robot and its world in a page like the studio's (Explore, Project, Design, Kinematics, Link, Checks);
 - it follows the running robot, and can drive it from sliders.
 `worldstudio/run.sh` starts them:
 
 ```bash
 worldstudio/run.sh setup     # once: a venv for the runner and fastmq with broadcast mode
-worldstudio/run.sh demo      # studio + MuJoCo runner + controller on the UR5e: http://127.0.0.1:8092
+worldstudio/run.sh demo      # studio + MuJoCo runner + controller on the UR5e: http://127.0.0.1:8090
 worldstudio/run.sh drive     # studio + runner: drive the arm from the page
 ```
 

@@ -92,49 +92,158 @@ def test_driver_moves_toward_the_target_at_max_speed():
     drv.close()
 
 
-# ---- the page --------------------------------------------------------------------------------------------------------
-def test_studio_shows_the_pose_followed():
+# ---- the studio's state and actions (app.py) -------------------------------------------------------------------------
+@pytest.fixture
+def world_app():
     pytest.importorskip("viser")
+    from worldstudio.app import WorldApp
     from worldstudio.live import Live
-    from worldstudio.scene import FOLLOW, SLIDERS, Studio
 
     cfg, bus = _cfg(), Bus()
     robot = RobotSide(cfg, bus)
-    live = Live(cfg, bus=bus)
-    st = Studio(cfg, port=0, live=live, bus=bus, log=lambda *a: None)
+    app = WorldApp(cfg, live=Live(cfg, bus=bus), bus=bus, log=lambda *a: None)
     try:
-        assert st.model.mass() == pytest.approx(21.70, abs=0.01)
-        assert st.mode.value == FOLLOW
-        q = np.asarray(cfg.robot.initial, float) + 0.1
-        robot.publish(1.0, q, np.zeros(6), np.zeros(6))
-        live.poll()
-        st._panel_at = 0.0
-        st.step()
-        np.testing.assert_allclose(st.q_shown, q)
-        np.testing.assert_allclose(st.sliders_q(), q, atol=1e-3)  # the sliders show the pose followed
-        assert "ur5e_state" in st.link_md.content and "world:" in st.clear_md.content
-        # sliders: the pose comes from them, not the link
-        st.mode.value = SLIDERS
-        st.sliders[0].value = 0.5
-        robot.publish(1.1, q + 0.2, np.zeros(6), np.zeros(6))
-        live.poll()
-        st.step()
-        assert st.q_shown[0] == pytest.approx(0.5) and st.q_shown[1] == pytest.approx(q[1], abs=1e-3)
+        yield app, robot
     finally:
-        st.close()
+        app.stop()
 
 
-def test_studio_without_the_link():
-    pytest.importorskip("viser")
-    from worldstudio.scene import SLIDERS, Studio
+def test_app_follows_then_sliders(world_app):
+    from worldstudio.app import FOLLOW, SLIDERS
 
+    app, robot = world_app
+    assert app.model.mass() == pytest.approx(21.70, abs=0.01) and app.mode == FOLLOW
+    q = np.asarray(app.cfg.robot.initial, float) + 0.1
+    robot.publish(1.0, q, np.zeros(6), np.zeros(6))
+    app.live.poll()
+    app.step()
+    np.testing.assert_allclose(app.q_shown, q)
+    s = app.state()
+    assert s["link"]["frames"] == 1 and s["clearance"]["world"] is not None and s["tip"]["frame"] == "tool0"
+    app.action("joint", {"name": "shoulder_pan_joint", "value": 0.5})  # a slider: the pose from the sliders
+    robot.publish(1.1, q + 0.2, np.zeros(6), np.zeros(6))
+    app.live.poll()
+    app.step()
+    assert app.mode == SLIDERS and app.q_shown[0] == pytest.approx(0.5) and app.q_shown[1] == pytest.approx(q[1])
+    app.action("mode", {"mode": "follow"})
+    app.step()
+    np.testing.assert_allclose(app.q_shown, q + 0.2)
+
+
+def test_app_designs_the_world(world_app):
+    app, _ = world_app
+    n = len(app.cfg.world.objects)
+    name = app.action("world_add", {"shape": "cylinder"})["name"]
+    assert len(app.cfg.world.objects) == n + 1 and app.dirty and app.selection == {"kind": "object", "name": name}
+    assert name in app.scene.objects and app.scene.gizmo[0] == name
+    app.action("world_update", {"name": name, "fields": {"name": "pillar", "pos": [0.3, 0.3, 0.2], "shape": "box"}})
+    o = next(o for o in app.cfg.world.objects if o.name == "pillar")
+    assert o.shape == "box" and len(o.size) == 3 and app.selection["name"] == "pillar"
+    with pytest.raises(ValueError):
+        app.action("world_update", {"name": "pillar", "fields": {"name": "table"}})  # taken
+    app._dragged_object("pillar", np.array([0.1, 0.2, 0.3]), np.array([0.0, 0.0, 0.5]))  # the gizmo
+    o = next(o for o in app.cfg.world.objects if o.name == "pillar")
+    np.testing.assert_allclose(o.pos, [0.1, 0.2, 0.3])
+    np.testing.assert_allclose(o.rpy, [0, 0, 0.5])
+    app.action("world_remove", {"name": "pillar"})
+    assert len(app.cfg.world.objects) == n and app.selection is None
+
+
+def test_app_ik_and_target(world_app):
+    app, _ = world_app
+    p, _ = app.kin.tip_pose(app.q_shown)
+    r = app.action("ik", {"pos": (p + [0, 0, -0.05]).tolist(), "rpy": None})
+    assert r["error_mm"] < 0.01
+    np.testing.assert_allclose(app.kin.tip_pose(app.q_sliders)[0], p + [0, 0, -0.05], atol=1e-5)
+    app.action("target", {"on": True, "orientation": False})
+    assert app.scene.target is not None
+    app._dragged_target(p + [0.02, 0, 0], np.array([1.0, 0, 0, 0]))
+    np.testing.assert_allclose(app.kin.tip_pose(app.q_sliders)[0], p + [0.02, 0, 0], atol=1e-5)
+    app.action("target", {"on": False})
+    assert app.scene.target is None
+
+
+def test_save_world_keeps_the_rest(tmp_path):
+    from worldstudio.app import save_world
+
+    text = EXAMPLE.read_text()
+    f = tmp_path / "c.yaml"
+    f.write_text(text)
     cfg = _cfg()
-    st = Studio(cfg, port=0, live=None, log=lambda *a: None)
+    cfg.world.objects[0].pos = np.array([0.5, 0.1, 0.18])
+    save_world(f, cfg.world)
+    out = f.read_text()
+    before, after = text.split("\nworld:")[0], out.split("\nworld:")[0]
+    assert before == after  # everything above the world: block, comments too
+    import yaml
+
+    w = yaml.safe_load(out)["world"]
+    assert w["objects"][0]["pos"] == [0.5, 0.1, 0.18] and w["ground"] is True
+    assert yaml.safe_load(out)["controller"] == yaml.safe_load(text)["controller"]  # below it too
+
+
+# ---- the web server (web.py) -----------------------------------------------------------------------------------------
+def test_web_guards_and_sign_in(world_app):
+    import urllib.error
+    import urllib.request
+
+    from worldstudio.web import WorldWeb
+
+    app, _ = world_app
+    web = WorldWeb(app, port=0, allowed_hosts=["studio.test"], access_key="k-1")
+    web.start()
+    url = web.url
+
+    def req(path, data=None, headers=None):
+        r = urllib.request.Request(url + path, data=data, headers=headers or {}, method="POST" if data is not None else "GET")
+        try:
+            with urllib.request.urlopen(r, timeout=5) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
     try:
-        assert st.mode.value == SLIDERS and st.drive.disabled
-        st._panel_at = 0.0
-        st.step()
-        assert "no link" in st.link_md.content
-        assert "world:" in st.clear_md.content and "tool tool0" in st.clear_md.content
+        assert req("/")[0] == 200 and b"studio-token" in req("/")[1]  # this machine: no sign-in
+        assert req("/api/initial", b"{}")[0] == 403  # no page token
+        ok = req("/api/initial", b"{}", {"X-Studio-Token": web.token, "Content-Type": "application/json"})
+        assert ok[0] == 200 and json_ok(ok[1])
+        assert req("/api/state", headers={"Host": "evil.example"})[0] == 403  # an unknown domain
+        assert req("/api/state", headers={"Host": "studio.test"})[0] == 401  # a known one: signed in only
+        assert req("/login", b"key=wrong", {"Host": "studio.test"})[0] == 401
+        assert req("/api/nothing", b"{}", {"X-Studio-Token": web.token})[0] == 400
     finally:
-        st.close()
+        web.stop()
+
+
+def json_ok(body: bytes) -> bool:
+    import json
+
+    return json.loads(body).get("ok") is True
+
+
+def test_viser_port_refuses_a_websocket_not_through_the_page(world_app):
+    import asyncio
+
+    import websockets
+
+    from worldstudio.web import WorldWeb
+
+    app, _ = world_app
+    web = WorldWeb(app, port=0)
+
+    async def attempt():
+        import viser
+
+        # viser's own client protocol (so viser's version check passes): only the missing proxy mark is wrong
+        async with websockets.connect(f"ws://127.0.0.1:{app.viser_port}", open_timeout=5,
+                                      subprotocols=[f"viser-v{viser.__version__}"]) as ws:
+            try:
+                await asyncio.wait_for(ws.recv(), 5)
+            except websockets.ConnectionClosed as e:
+                return e.rcvd.code if e.rcvd else None
+            return "open"
+
+    try:
+        assert asyncio.run(attempt()) == 1008
+    finally:
+        web.httpd.server_close()

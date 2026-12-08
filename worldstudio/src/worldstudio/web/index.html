@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Studio</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/world.css">
+</head>
+<body>
+<div id="app">
+  <main id="viewer">
+    <iframe id="viser" title="3D view"></iframe>
+  </main>
+  <div id="splitter" title="drag to resize"></div>
+  <aside id="panel">
+    <header class="topbar">
+      <div class="brand"><span class="logo">◆</span> World Studio</div>
+      <div class="project" title="the robotnode config this studio reads">
+        <div class="project-name"><span id="cfg-name">…</span> <span id="cfg-dirty" class="pill mid hidden">unsaved</span></div>
+        <div id="cfg-meta" class="project-meta"></div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-save" class="btn small" title="write the world (Design) back into the config file">Save</button>
+        <button id="btn-reload" class="btn small" title="re-read the config file">Reload</button>
+        <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
+      </div>
+    </header>
+    <div class="simbar" id="linkbar">
+      <span id="link-dot" class="dot-lg off" title="the data link"></span>
+      <span id="link-text" class="simtime">no link</span>
+      <span id="run-pill" class="pill neutral hidden"></span>
+      <span class="seg small" id="mode-seg" title="where the pose shown comes from">
+        <button data-mode="follow" title="the runner's measured state">Follow</button>
+        <button data-mode="sliders" title="the joint sliders (Explore)">Sliders</button>
+      </span>
+      <label class="switch mini" title="send the sliders to the runner as commands (only while no controller runs)"><input type="checkbox" id="drive"><span></span>drive</label>
+    </div>
+    <div class="viewbar">
+      <span class="hint">view</span>
+      <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
+      <span id="clear-pills" class="clear-pills"></span>
+    </div>
+    <nav class="tabs">
+      <button data-tab="explore" class="tab active" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
+      <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
+      <button data-tab="design" class="tab" title="the world: add, edit and move objects (boxes, cylinders, spheres), the ground">Design</button>
+      <button data-tab="kin" class="tab" title="the tool frame, the Jacobian, inverse kinematics, the controller's points">Kinematics</button>
+      <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
+      <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
+    </nav>
+
+    <section id="tab-explore" class="tabpane active">
+      <div class="filters">
+        <div class="filter-row">
+          <div id="type-seg" class="seg">
+            <button data-type="all" class="active">All</button>
+            <button data-type="link">Links</button>
+            <button data-type="joint">Joints</button>
+            <button data-type="object" title="the world's objects">World</button>
+          </div>
+          <input id="search" class="search" type="search" placeholder="Search…">
+        </div>
+      </div>
+      <div id="tree" class="tree"></div>
+      <div id="details" class="details"></div>
+    </section>
+
+    <section id="tab-project" class="tabpane">
+      <div id="proj-file" class="card"></div>
+      <div id="proj-robot" class="card"></div>
+      <div id="proj-runner" class="card"></div>
+      <div id="proj-controller" class="card"></div>
+      <div class="card">
+        <div class="card-title">Display</div>
+        <div id="display" class="display-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">The config file <span class="hint">read only here; the Design tab writes its world: block</span></div>
+        <pre id="proj-text" class="code"></pre>
+      </div>
+    </section>
+
+    <section id="tab-design" class="tabpane">
+      <div class="card">
+        <div class="card-title">World <span class="hint">click an object to edit it; drag its gizmo in the 3D view to move or turn it</span></div>
+        <div class="row-actions">
+          <button class="btn small" data-add="box">+ Box</button>
+          <button class="btn small" data-add="cylinder">+ Cylinder</button>
+          <button class="btn small" data-add="sphere">+ Sphere</button>
+          <label class="switch mini" style="margin-left:auto"><input type="checkbox" id="ground"><span></span>ground</label>
+        </div>
+        <div id="objects"></div>
+      </div>
+      <div id="obj-form" class="card"></div>
+    </section>
+
+    <section id="tab-kin" class="tabpane">
+      <div id="kin-tip" class="card"></div>
+      <div class="card">
+        <div class="card-title">Inverse kinematics <span class="hint">the tool to a pose, in the robot's base frame; the result goes to the sliders</span></div>
+        <div class="ik-grid">
+          <span class="k">position m</span><span><input id="ik-x" class="num tiny" type="number" step="0.01"><input id="ik-y" class="num tiny" type="number" step="0.01"><input id="ik-z" class="num tiny" type="number" step="0.01"></span>
+          <span class="k">rpy deg</span><span><input id="ik-r" class="num tiny" type="number" step="1"><input id="ik-p" class="num tiny" type="number" step="1"><input id="ik-w" class="num tiny" type="number" step="1">
+            <label class="chk"><input type="checkbox" id="ik-ori" checked> orientation</label></span>
+        </div>
+        <div class="row-actions">
+          <button id="ik-here" class="btn small" title="the fields from the tool's pose now">From the tool</button>
+          <button id="ik-go" class="btn small primary">Solve</button>
+          <label class="switch mini" title="a gizmo in the 3D view: drag it and the arm follows"><input type="checkbox" id="ik-target"><span></span>target in 3D</label>
+        </div>
+        <div id="ik-out" class="hint"></div>
+      </div>
+      <div id="kin-points" class="card"></div>
+    </section>
+
+    <section id="tab-link" class="tabpane">
+      <div id="link-card" class="card"></div>
+      <div id="run-card" class="card"></div>
+      <div id="drive-card" class="card"></div>
+    </section>
+
+    <section id="tab-checks" class="tabpane">
+      <div class="card">
+        <div class="card-title">Verify <span class="hint">the model as the simulators build it, on Pinocchio and Coal; no simulator</span></div>
+        <div class="row-actions"><button id="btn-verify" class="btn small primary">Verify the model</button><span id="verify-state" class="hint"></span></div>
+      </div>
+      <div id="report" class="card"></div>
+    </section>
+  </aside>
+</div>
+<div id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

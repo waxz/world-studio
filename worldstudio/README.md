@@ -12,7 +12,7 @@ the controller in a sim venv (MuJoCo, Pinocchio, Coal), and both on fastmq with 
 ```bash
 worldstudio/run.sh setup              # once: the sim venv (uv) and fastmq's build, if missing; checks both Pythons
 worldstudio/run.sh verify             # the model's report in the terminal (exit 1 on an error)
-worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8092
+worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8090
 worldstudio/run.sh drive              # studio + runner, no controller: tick "Drive the robot", move the sliders
 ```
 
@@ -38,15 +38,15 @@ robotnode config, `robotnode/examples/ur5e_reach.yaml` by default. The settings 
 | `SIM_VENV` | `~/.venv-robotnode` | the runner's and the controller's venv (`setup` makes it) |
 | `ISAAC_PY` | `~/.venv-isaac/bin/python` | Isaac Sim's Python |
 | `FASTMQ` | `~/dev/fastmq-multi` | fastmq with broadcast mode (branch `multi-consumer`); `build/python` goes on `PYTHONPATH` |
-| `HOST`, `PORT` | `127.0.0.1`, `8092` | the page (8090 is the main studio's) |
+| `HOST`, `PORT` | `127.0.0.1`, `8090` | the page. The main studio's default is 8090 too: set `PORT` to run both |
 | `STUDIO_LINK_NS` | `studio` | the topics' prefix: `studio_ur5e_state`, ... |
 
 Without the script, put `worldstudio/src` and fastmq's build on the path:
-`PYTHONPATH=worldstudio/src:~/dev/fastmq-multi/build/python python -m worldstudio CONFIG [--port 8092] [--verify]`.
+`PYTHONPATH=worldstudio/src:~/dev/fastmq-multi/build/python python -m worldstudio CONFIG [--port 8090] [--verify] [--access-key KEY]`.
 
 Checked on w1 (2026-12-08):
 - `setup` into a fresh venv;
-- `test`: 6 and 24 passed;
+- `test`: 6 and 24 passed (worldstudio now has 10);
 - `local`: 4 points at 0.00 mm;
 - `demo`: 4 points at 0.00 mm, with the page following;
 - `drive`: in a browser, shoulder_pan was driven to 0.6 rad and the measured pose read 0.6 back;
@@ -75,14 +75,34 @@ On `ur5e_reach.yaml`: 0 errors, 0 warnings, 21.70 kg, the closest the arm comes 
 
 ## The page
 
-- the robot (ViserUrdf) at `robot.base_pos`, the ground, the world's objects, the controller's points, the planned
-  tool path, the tool frame;
-- **Link**: the state topic's rate and time, and the run's status (`RunStatus`: state, phase, command);
-- **Pose**: *Follow the link* (the runner's measured state) or *Sliders*. **Drive the robot** sends the sliders as
-  `JointCommand`s, moving from the measured pose at `controller.max_speed`. fastmq allows one writer a topic, so
-  this is refused while a controller runs;
-- **Clearance**: the closest self pair and the closest link to the world at the pose shown, a few times a second;
-- **Verify**: the report; **Show**: visual or collision meshes, world, points, plan, tool frame.
+It follows the main studio's page (`studio/web.py`, `studio/web/`): the 3D view (viser, behind the page's own port
+under `/viser/`) on the left and the panel on the right, with the same look (`web/app.css` is the studio's, copied).
+`web.py` copies the studio's server pieces: the viser proxy, the host and origin checks, the page token on every POST,
+server-sent events, and the sign-in. `app.py` holds the state and the actions; `web/app.js` is the panel.
+
+- **Top bar**: the config file, the robot and its compiled mass, *Save* (the world into the file), *Reload*,
+  *Sign out* (when signed in).
+- **Link bar**: the state topic's rate and time, the run's status (`RunStatus`), *Follow* (the runner's measured
+  state) or *Sliders*, and **drive**: the sliders sent as `JointCommand`s, moving from the measured pose at
+  `controller.max_speed`. fastmq allows one writer a topic, so drive is refused while a controller runs.
+- **View bar**: Top, Front, Side, Iso; the closest self pair and the closest world object at the pose shown.
+
+| tab | |
+|---|---|
+| Explore | the URDF's tree (links, joints) and the world's objects, a filter and a search; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, every joint's slider, *Initial pose*, *From the robot* |
+| Project | the config: robot, runner (actuator, collision check), controller; what to show in 3D; the file's text |
+| Design | the world: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. The selected object gets a gizmo in the 3D view: drag it to move or turn it. *Save* writes the `world:` block into the config |
+| Kinematics | the tool frame at the pose shown (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
+| Link | the topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
+| Checks | verify (below) |
+
+**Signing in** is the studio's: from this machine and its user there is none. From another machine (`--host 0.0.0.0`),
+through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for the access key (`--access-key`, or
+one made and printed at the start) and gives a session cookie for 30 days. By a domain name the cookie is `Secure`
+(an HTTPS proxy is expected in front). viser's internal port refuses a websocket that does not come through the page.
+
+**Save** rewrites only the config's top-level `world:` block and keeps the rest of the file as it is, comments
+included. Comments inside the `world:` block are not kept.
 
 Following `state` beside the controller needs fastmq's **broadcast** mode (fastmq's `multi-consumer` branch), where
 every reader gets every frame. On a queue topic a second reader would take frames from the controller. The studio
@@ -93,7 +113,9 @@ then reads the first `link.state_copies` topic if the config has one, and otherw
 - Once the drive stops, the runner holds with the actuator's kp alone and the arm sags. After a drive, shoulder_lift
   and elbow sat 32 and 60 mrad from the sliders, which is more than verify's 20 mrad sag estimate for the initial
   pose. Still to check.
-- When following, the Clearance panel shows the measured pose. When driving, it shows the sliders' pose.
+- When following, the clearances are at the measured pose. When driving, they are at the sliders' pose.
+- The runner reports no world contacts in its log: the arm simply stops at an object. Driven toward a box added in
+  Design, the UR5e stopped at shoulder_pan 0.274 rad, where Coal puts the wrist 0.1 mm into the box.
 
 ## Environments (w1)
 

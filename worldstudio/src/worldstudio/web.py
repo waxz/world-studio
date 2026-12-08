@@ -1,0 +1,480 @@
+"""worldstudio's web page: the 3D view (viser, in an iframe) on the left, the panel on the right (Explore, Project,
+Design, Kinematics, Link, Checks), a JSON API for its actions and server-sent events for what changes.
+
+Copied from robot_studio's studio/web.py (2026-12-08), the parts that are not the studio's own project API:
+- one port: viser runs on an internal port (127.0.0.1) and is reached through this server under /viser/; the proxy
+  marks the websocket (X-Studio-Proxy, a secret of this run), and viser closes one without it, so its internal port
+  is no way around the sign-in;
+- who may use it: requests must name this server by an IP address or "localhost" (DNS rebinding), come from its own
+  origin, and a POST to /api/ must carry this page's token (X-Studio-Token, in a <meta> tag of the page);
+- signing in: from another machine (bound off loopback), through a proxy or by a domain name (allowed_hosts), the
+  access key at /login gives a session cookie (30 days). From this machine and its user: no sign-in.
+
+    GET  /                  the page (index.html with this run's token)
+    GET  /login, POST /login, GET /logout
+    *    /viser/...         the 3D view, proxied
+    GET  /static/<file>     worldstudio/web/<file>
+    GET  /api/config        {"viser_path"}
+    GET  /api/state         everything the panel shows (WorldApp.state)
+    GET  /api/events        server-sent events: {"type": "live"} a few times a second, {"type": "state"} on a change
+    POST /api/<action>      WorldApp.action(name, body): see app.py
+"""
+
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import json
+import mimetypes
+import os
+import queue
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+STATIC = Path(__file__).with_name("web")
+MAX_JSON = 4 * 1024 * 1024
+
+
+class WorldWeb:
+    """The page's server. app: a WorldApp (state(), action(), subscribe(), unsubscribe(), viser_port, guard_viser())."""
+
+    def __init__(self, app, host: str = "127.0.0.1", port: int = 8090, allowed_hosts=(), access_key: str | None = None):
+        self.app = app
+        self.token = secrets.token_urlsafe(32)
+        self.allowed_hosts = frozenset(h.strip().lower() for h in allowed_hosts if h.strip())
+        self.access_key = access_key or (secrets.token_urlsafe(24) if self.allowed_hosts or not _loopback(host) else None)
+        self.viser_secret = secrets.token_urlsafe(24)
+        guard = getattr(app, "guard_viser", None)
+        if callable(guard):
+            guard(self.viser_secret)
+        handler = type("Handler", (_Handler,), {"app": app, "token": self.token, "lock": threading.RLock(),
+                                                "viser_secret": self.viser_secret, "sessions_scope": id(self),
+                                                "allowed_hosts": self.allowed_hosts, "access_key": self.access_key})
+        self.httpd = ThreadingHTTPServer((host, port), handler)
+        self.httpd.daemon_threads = True
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def port(self) -> int:
+        return self.httpd.server_address[1]
+
+    @property
+    def url(self) -> str:
+        host, port = self.httpd.server_address[:2]
+        return f"http://{host}:{port}"
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def _host_name(host: str | None) -> str:
+    return (host or "").rsplit(":", 1)[0].strip("[]").lower() if not (host or "").endswith("]") else host.strip("[]").lower()
+
+
+def _loopback(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(address.strip("[]").removeprefix("::ffff:")).is_loopback
+    except ValueError:
+        return address.lower() == "localhost"
+
+
+FORWARDED = ("X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP")  # a proxy's: the request is not local
+
+
+def _socket_uid(client_port: int, server_port: int) -> int | None:
+    """Linux: the user that owns a loopback connection's client socket (its local port the client's, its remote port
+    ours), from /proc/net/tcp; None where that cannot be read."""
+    for name in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(name) as f:
+                next(f, None)
+                for line in f:
+                    p = line.split()
+                    if (len(p) > 7 and int(p[1].rsplit(":", 1)[1], 16) == client_port
+                            and int(p[2].rsplit(":", 1)[1], 16) == server_port):
+                        return int(p[7])
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _host_ok(host: str | None) -> bool:
+    """A Host header that names this machine by address or as localhost (not a domain a rebinding page controls)."""
+    if not host:
+        return True  # not a browser (HTTP/1.0 clients); browsers always send it
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    name = name.strip("[]").lower()
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+# ---- signing in (a domain name, another machine) ----------------------------------------------------------------------
+SESSION_S = 30 * 24 * 3600  # a session cookie's life
+FAILS_PER_MIN = 20          # wrong keys a minute, from everyone together; then sign-in waits
+_SESSIONS: dict[int, dict[str, float]] = {}  # per server (its id): session token -> until (time.time())
+_FAILS: list[float] = []
+_SESSIONS_LOCK = threading.Lock()
+
+_LOGIN_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Studio: Sign in</title>
+<style>
+  :root { --bg: #f4f5f7; --fg: #1f2937; --card: #ffffff; --line: #d1d5db; --muted: #6b7280; --btn: #111827;
+          --btn-hover: #374151; --code: #f3f4f6; --err: #b91c1c; --err-bg: #fef2f2; --err-line: #fecaca; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --fg: #e5e7eb; --card: #1b1e25; --line: #374151; --muted: #9ca3af; --btn: #2563eb;
+            --btn-hover: #1d4ed8; --code: #262a33; --err: #fca5a5; --err-bg: #2a1215; --err-line: #7f1d1d; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); display: flex;
+         align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
+  .card { background: var(--card); padding: 32px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+          width: 100%; max-width: 380px; }
+  h3 { margin: 0 0 20px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  input { width: 100%; padding: 10px 12px; font-size: 15px; color: var(--fg); background: var(--card);
+          border: 1px solid var(--line); border-radius: 8px; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+  input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
+  button { width: 100%; margin-top: 12px; padding: 10px; font-size: 15px; font-weight: 500; color: #ffffff;
+           background: var(--btn); border: none; border-radius: 8px; cursor: pointer; transition: background 0.15s; }
+  button:hover { background: var(--btn-hover); }
+  .error { margin-top: 12px; padding: 8px 12px; font-size: 13px; color: var(--err); background: var(--err-bg);
+           border: 1px solid var(--err-line); border-radius: 6px; }
+  .hint { margin: 18px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  code { background: var(--code); padding: 2px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h3>World Studio</h3>
+  <form method="post" action="/login">
+    <input type="password" name="key" placeholder="Access key" autocomplete="current-password" required autofocus>
+    <button type="submit">Sign in</button>
+  </form>
+  {error}
+  <p class="hint">The key is printed where the studio was started (or set with <code>--access-key</code>).</p>
+</div>
+</body>
+</html>
+"""
+
+
+class _Handler(BaseHTTPRequestHandler):
+    app = None  # set by WorldWeb
+    token = ""
+    allowed_hosts: frozenset = frozenset()
+    access_key: str | None = None
+    KEY_COOKIE = "worldstudio_session"
+    sessions_scope = 0
+    viser_secret = ""
+    lock = None  # the actions that change things run one at a time
+    protocol_version = "HTTP/1.1"
+    timeout = 120
+
+    def _guard(self, api_post: bool = False) -> bool:
+        """True when the request may go on; otherwise answered with 403. See the module's docstring."""
+        host = self.headers.get("Host")
+        domain = not _host_ok(host)  # named by a domain: one of allowed_hosts
+        if domain and _host_name(host) not in self.allowed_hosts:
+            self._send(403, b"forbidden: unknown Host", "text/plain")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() not in (f"http://{host}".lower(), f"https://{host}".lower()):
+            self._send(403, b"forbidden: cross-origin request", "text/plain")
+            return False
+        remote = domain or not self._local_peer()  # by a domain, from another machine or through a proxy: signed in
+        if remote and not self.access_key:
+            self._send(403, b"forbidden: not from this machine and its user (start the studio with an access key to allow it)",
+                       "text/plain")
+            return False
+        if remote and not self._signed_in():
+            if self.path.split("?", 1)[0] == "/login":
+                return True  # the sign-in page itself
+            if self.command == "GET" and self.path.split("?", 1)[0] in ("/", "/index.html"):
+                self.send_response(303)
+                self.send_header("Location", "/login")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return False
+            self._send(401, b"sign in first: /login", "text/plain")
+            return False
+        if api_post and not hmac.compare_digest(self.headers.get("X-Studio-Token", ""), self.token):
+            self._send(403, b"forbidden: missing or wrong X-Studio-Token", "text/plain")
+            return False
+        return True
+
+    def _local_peer(self) -> bool:
+        """From this machine, by this user: a loopback peer, no proxy's header, and (Linux) a socket of the user the
+        studio runs as (another account on a shared machine signs in like a remote one)."""
+        if not _loopback(str(self.client_address[0])) or any(self.headers.get(h) for h in FORWARDED):
+            return False
+        if not hasattr(self, "_peer_uid"):  # once a connection
+            self._peer_uid = _socket_uid(self.client_address[1], self.server.server_address[1]) if hasattr(os, "getuid") else None
+        return self._peer_uid is None or self._peer_uid == os.getuid()
+
+    def _length(self, limit: int) -> int:
+        """The request body's length (ValueError when it is not a number, negative or over limit)."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > limit:
+            self.close_connection = True  # its body is not read
+            raise ValueError(f"a request body of {self.headers.get('Content-Length')} bytes (at most {limit})")
+        return n
+
+    def _session(self) -> str:
+        from http.cookies import CookieError, SimpleCookie
+
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "")
+        except CookieError:
+            return ""
+        return c[self.KEY_COOKIE].value if self.KEY_COOKIE in c else ""
+
+    def _signed_in(self) -> bool:
+        """A session cookie made at sign-in (a random token, never the key itself), not expired."""
+        if not self.access_key:
+            return False
+        got, now = self._session(), time.time()
+        with _SESSIONS_LOCK:
+            until = _SESSIONS.get(self.sessions_scope, {}).get(got)
+            return until is not None and until > now
+
+    def _https(self) -> bool:
+        """The browser's side is HTTPS (a tunnel or proxy says so, or it is reached by its domain name)."""
+        return self.headers.get("X-Forwarded-Proto", "").lower() == "https" or not _host_ok(self.headers.get("Host"))
+
+    def _logout(self) -> None:
+        with _SESSIONS_LOCK:
+            _SESSIONS.get(self.sessions_scope, {}).pop(self._session(), None)
+        self.send_response(303)
+        self.send_header("Set-Cookie", f"{self.KEY_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
+        self.send_header("Location", "/login")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _login(self) -> None:
+        """GET: the sign-in form; POST (key=...): the key checked, a session cookie (30 days), back to the page. Wrong
+        keys: a second each, and at most FAILS_PER_MIN a minute from everyone together (guessing in parallel)."""
+        from urllib.parse import parse_qs
+
+        error = ""
+        if self.command == "POST":
+            try:
+                n = self._length(4096)
+            except ValueError as e:
+                return self._send(413, str(e).encode(), "text/plain")
+            key = parse_qs(self.rfile.read(n).decode(errors="replace")).get("key", [""])[0] if n else ""
+            now = time.time()
+            with _SESSIONS_LOCK:
+                _FAILS[:] = [t for t in _FAILS if t > now - 60.0]
+                locked = len(_FAILS) >= FAILS_PER_MIN
+            if locked:
+                error = "Too many wrong keys: wait a minute."
+            elif self.access_key and hmac.compare_digest(key.encode(), self.access_key.encode()):
+                token = secrets.token_urlsafe(32)
+                with _SESSIONS_LOCK:
+                    s = _SESSIONS.setdefault(self.sessions_scope, {})
+                    for k in [k for k, until in s.items() if until <= now]:
+                        del s[k]
+                    s[token] = now + SESSION_S
+                self.send_response(303)
+                self.send_header("Set-Cookie", f"{self.KEY_COOKIE}={token}; Path=/; Max-Age={SESSION_S}; HttpOnly; "
+                                 + ("Secure; " if self._https() else "") + "SameSite=Strict")
+                self.send_header("Location", "/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            else:
+                with _SESSIONS_LOCK:
+                    _FAILS.append(now)
+                time.sleep(1.0)  # a wrong key: slowly
+                error = "Wrong key."
+        page = _LOGIN_PAGE.replace("{error}", f"<div class='error'>{error}</div>" if error else "")
+        self._send(401 if error else 200, page.encode(), "text/html; charset=utf-8")
+
+    def log_message(self, *args):  # quiet
+        pass
+
+    # ---- helpers -----------------------------------------------------------------------------------------------------
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")  # no other site frames it (the 3D view is our own frame)
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code: int = 200) -> None:
+        self._send(code, json.dumps(obj).encode(), "application/json")
+
+    def _body(self) -> dict:
+        n = self._length(MAX_JSON)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    # ---- GET ---------------------------------------------------------------------------------------------------------
+    def do_GET(self):
+        if not self._guard():
+            return
+        path = self.path.split("?", 1)[0]
+        if path == "/login":
+            return self._login()
+        if path == "/logout":
+            return self._logout()
+        if path == "/viser" and self.headers.get("Upgrade", "").lower() == "websocket":
+            return self._proxy_viser()  # viser's client opens its websocket at its page URL without the slash
+        if path == "/viser":
+            self.send_response(301)
+            self.send_header("Location", "/viser/" + (self.path[6:] if "?" in self.path else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path.startswith("/viser/"):
+            return self._proxy_viser()
+        if path in ("/", "/index.html"):  # the page, with this session's token for the API
+            page = (STATIC / "index.html").read_bytes().replace(
+                b'<meta charset="utf-8">', b'<meta charset="utf-8">\n  <meta name="studio-token" content="'
+                + self.token.encode() + b'">', 1)
+            return self._send(200, page, "text/html; charset=utf-8")
+        if path.startswith("/static/"):
+            p = (STATIC / path[len("/static/"):]).resolve()
+            if STATIC.resolve() not in p.parents:
+                return self._send(403, b"forbidden", "text/plain")
+            return self._file(p)
+        if path == "/api/config":
+            return self._json({"viser_path": "/viser/", "signed_in": bool(self.access_key and self._signed_in())})
+        if path == "/api/state":
+            return self._json(self.app.state())
+        if path == "/api/events":
+            return self._events()
+        self._send(404, b"not found", "text/plain")
+
+    # ---- the 3D view: viser behind /viser/ ---------------------------------------------------------------------------
+    def _proxy_viser(self) -> None:
+        """Forward this request to viser; a websocket upgrade stays open and is piped both ways."""
+        rest = self.path[len("/viser"):] or "/"
+        if not rest.startswith("/"):
+            rest = "/" + rest
+        upgrade = self.headers.get("Upgrade", "").lower() == "websocket"
+        try:
+            upstream = socket.create_connection(("127.0.0.1", self.app.viser_port), timeout=10)
+        except OSError as e:
+            return self._send(502, f"3D view unavailable: {e}".encode(), "text/plain")
+        upstream.settimeout(None)
+        lines = [f"{self.command} {rest} {self.request_version}"]
+        for k, v in self.headers.items():
+            if k.lower() == "x-studio-proxy":
+                continue  # only ours
+            if k.lower() == "host":
+                v = f"127.0.0.1:{self.app.viser_port}"
+            if k.lower() == "connection" and not upgrade:
+                continue
+            lines.append(f"{k}: {v}")
+        if self.viser_secret:
+            lines.append(f"X-Studio-Proxy: {self.viser_secret}")
+        if not upgrade:
+            lines.append("Connection: close")
+        upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
+        try:
+            n = self._length(MAX_JSON)
+        except ValueError as e:
+            upstream.close()
+            return self._send(413, str(e).encode(), "text/plain")
+        if n:
+            upstream.sendall(self.rfile.read(n))
+        client = self.connection
+        if upgrade:
+            client.settimeout(None)  # the 3D view's websocket: open as long as the page is
+
+        def pipe(src, dst):
+            try:
+                while True:
+                    data = src.recv(65536)
+                    if not data:
+                        break
+                    dst.sendall(data)
+            except OSError:
+                pass
+            finally:
+                for sock in (src, dst):
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+        t = threading.Thread(target=pipe, args=(client, upstream), daemon=True)
+        if upgrade:
+            t.start()
+        pipe(upstream, client)
+        upstream.close()
+        self.close_connection = True
+
+    def _file(self, p: Path) -> None:
+        if not p.exists() or not p.is_file():
+            return self._send(404, b"not found", "text/plain")
+        ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript",):
+            ctype += "; charset=utf-8"
+        self._send(200, p.read_bytes(), ctype)
+
+    def _events(self) -> None:
+        q = self.app.subscribe()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.flush()
+            while True:
+                try:
+                    event = q.get(timeout=15)
+                    self.wfile.write(b"data: " + json.dumps(event).encode() + b"\n\n")
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.app.unsubscribe(q)
+
+    # ---- POST --------------------------------------------------------------------------------------------------------
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if not self._guard(api_post=path.startswith("/api/")):
+            self.close_connection = True  # its body is not read
+            return
+        if path == "/login":
+            return self._login()
+        if path.startswith("/viser/"):
+            return self._proxy_viser()
+        if not path.startswith("/api/"):
+            return self._send(404, b"not found", "text/plain")
+        try:
+            data = self._body()
+            with self.lock:
+                out = self.app.action(path[len("/api/"):], data)
+            return self._json({"ok": True, **(out or {})})
+        except (KeyError, ValueError, TypeError, RuntimeError) as e:
+            return self._json({"ok": False, "error": str(e) if not isinstance(e, KeyError) else f"unknown {e}"}, 400)
+        except Exception as e:  # noqa: BLE001  (the page shows it; the server goes on)
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)

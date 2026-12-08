@@ -18,7 +18,8 @@
 #   ISAAC_PY   Isaac Sim's Python                                default ~/.venv-isaac/bin/python
 #   FASTMQ     fastmq with broadcast mode: its source; the build's python/ goes on PYTHONPATH
 #                                                                default ~/dev/fastmq-multi
-#   HOST, PORT the page                                          default 127.0.0.1, 8092 (8090 is the main studio's)
+#   HOST, PORT the page                                          default 127.0.0.1, 8090 (the main studio's too: set PORT
+#                                                                to run both)
 #   STUDIO_LINK_NS  the topics' prefix                           default studio
 set -euo pipefail
 
@@ -31,7 +32,7 @@ ISAAC_PY="${ISAAC_PY:-$HOME/.venv-isaac/bin/python}"
 FASTMQ="${FASTMQ:-$HOME/dev/fastmq-multi}"
 FASTMQ_PY="$FASTMQ/build/python"
 HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8092}"
+PORT="${PORT:-8090}"
 DEFAULT_CONFIG="$REPO/robotnode/examples/ur5e_reach.yaml"
 
 say() { echo "[run.sh] $*" >&2; }
@@ -58,9 +59,14 @@ studio_env() {
   export PYTHONPATH="$HERE/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
 }
 
-wait_port() {  # the page is up
+wait_port() {  # the page is up: a real HTTP request (a bare TCP connect makes viser log "opening handshake failed")
   for _ in $(seq 1 100); do
-    (exec 3<>"/dev/tcp/$HOST/$PORT") 2>/dev/null && return 0
+    "$STUDIO_PY" -c "import sys, urllib.request
+try:
+    urllib.request.urlopen(sys.argv[1], timeout=1)
+except urllib.error.HTTPError:
+    pass  # it answered (a sign-in page)
+" "http://$HOST:$PORT/" 2>/dev/null && return 0
     sleep 0.2
   done
   die "the studio did not come up on $HOST:$PORT"
