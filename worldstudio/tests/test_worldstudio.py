@@ -247,3 +247,79 @@ def test_viser_port_refuses_a_websocket_not_through_the_page(world_app):
         assert asyncio.run(attempt()) == 1008
     finally:
         web.httpd.server_close()
+
+
+# ---- teleoperation (teleop.py) ---------------------------------------------------------------------------------------
+TELEOP = EXAMPLE.parent / "ur5e_teleop.yaml", EXAMPLE.parent / "crx10ia_teleop.yaml"
+
+
+@pytest.fixture
+def two_robots():
+    pytest.importorskip("viser")
+    from worldstudio.app import WorldApp
+    from worldstudio.live import Live
+
+    bus = Bus()
+    ur, crx = load(str(TELEOP[0])), load(str(TELEOP[1]))
+    app = WorldApp(ur, live=Live(ur, bus=bus), bus=bus, log=lambda *a: None, extras=[(crx, Live(crx, bus=bus))])
+    try:
+        yield app, bus, ur, crx
+    finally:
+        app.stop()
+
+
+def test_teleop_sends_targets_a_controller_follows(two_robots):
+    from robotnode.control.teleop import Teleop
+
+    app, bus, ur, crx = two_robots
+    s = app.state()["teleop"]
+    assert [r["name"] for r in s["robots"]] == ["ur5e", "crx10ia"] and s["selected"] == "ur5e"
+    crx_frames = s["robots"][1]["frames"]
+    assert "ee_link" in crx_frames and "J6_link" in crx_frames and "base_link" not in crx_frames  # only what moves
+    assert "crx10ia" in app.scene.extra
+
+    ctrl = Teleop(crx, bus=bus, log=lambda *a: None)  # the CRX's controller, on the same bus
+    app.action("teleop_select", {"robot": "crx10ia"})
+    app.action("teleop_select", {"frame": "J6_link"})
+    app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
+    ctrl.step(0.0, np.asarray(crx.robot.initial, float))
+    assert ctrl.target["frame"] == "J6_link" and ctrl.target["R"] is None
+    np.testing.assert_allclose(ctrl.kin("J6_link").tip_pose(ctrl.goal)[0], [0.55, 0.25, 1.1], atol=1e-4)
+
+    app.action("teleop_jog", {"axis": "z", "step": -0.05})  # from the target
+    ctrl.step(0.004, np.asarray(crx.robot.initial, float))
+    np.testing.assert_allclose(ctrl.target["pos"], [0.55, 0.25, 1.05], atol=1e-9)
+    assert ctrl.targets == 2
+
+    app.action("teleop_gizmo", {"on": True})
+    assert "crx10ia" in app.scene.teleop_targets
+    app.teleop._dragged("crx10ia", np.array([0.5, 0.3, 1.0]), np.array([1.0, 0, 0, 0]))  # within 20 ms of the jog
+    app.teleop.step()  # the loop's next tick sends it
+    ctrl.step(0.008, np.asarray(crx.robot.initial, float))
+    np.testing.assert_allclose(ctrl.target["pos"], [0.5, 0.3, 1.0], atol=1e-9)
+    # the UR5e's controller got none of it
+    ur_ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
+    ur_ctrl.step(0.0, np.asarray(ur.robot.initial, float))
+    assert ur_ctrl.goal is None
+
+
+def test_teleop_history_and_trail(two_robots):
+    app, bus, ur, _ = two_robots
+    robot = RobotSide(ur, bus)
+    ctrl = ControllerSide(ur, bus, ["teleop"], ["wait", "move", "hold"])
+    q0 = np.asarray(ur.robot.initial, float)
+    for k in range(100):  # 0.4 s at 250 Hz: states and the commands that went with them
+        q = q0 + 0.001 * k
+        ctrl.command(0.004 * k, q, dq=np.full(6, 0.25), tau_ff=np.arange(6.0))
+        robot.publish(0.004 * k, q, np.full(6, 0.25), np.ones(6))
+    app.live.poll()
+    app.step()
+    r = app.action("teleop_history", {"window": 10})
+    assert r["robot"] == "ur5e"
+    assert 19 <= len(r["states"]) <= 21 and 19 <= len(r["cmds"]) <= 21  # thinned to 50 Hz
+    row = r["cmds"][-1]
+    assert len(row) == 1 + 3 * 6 and row[1 + 2 * 6:] == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]  # tau_ff
+    assert len(app.teleop.robot.trail) >= 19  # the tool's path
+    ev = app.teleop.event()
+    assert len(ev["states"]) >= 19 and ev["tool"] is not None
+    assert app.teleop.event()["states"] == []  # each sample once

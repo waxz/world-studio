@@ -14,6 +14,7 @@ worldstudio/run.sh setup              # once: the sim venv (uv) and fastmq's bui
 worldstudio/run.sh verify             # the model's report in the terminal (exit 1 on an error)
 worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8090
 worldstudio/run.sh drive              # studio + runner, no controller: tick "Drive the robot", move the sliders
+worldstudio/run.sh teleop             # studio + a runner and a teleop controller for the UR5e and the CRX-10iA
 ```
 
 | command | what |
@@ -25,6 +26,7 @@ worldstudio/run.sh drive              # studio + runner, no controller: tick "Dr
 | `control [CONFIG]` | the controller alone; it exits when done |
 | `demo [CONFIG]` | the page, then the runner, then the controller; the page and the runner stay up after the controller exits |
 | `drive [CONFIG]` | the page and the runner |
+| `teleop [CONFIG ...]` | the page with every config's robot, and a runner and a teleop controller each (default: `ur5e_teleop.yaml`, `crx10ia_teleop.yaml`) |
 | `local [CONFIG]` | runner and controller in one process, as fast as it goes: a check, exit 0 when every point is reached |
 | `isaac [CONFIG]` | the same in Isaac Sim |
 | `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
@@ -46,7 +48,7 @@ Without the script, put `worldstudio/src` and fastmq's build on the path:
 
 Checked on w1 (2026-12-08):
 - `setup` into a fresh venv;
-- `test`: 6 and 24 passed (worldstudio now has 10);
+- `test`: 6 and 24 passed (now 12 and 28);
 - `local`: 4 points at 0.00 mm;
 - `demo`: 4 points at 0.00 mm, with the page following;
 - `drive`: in a browser, shoulder_pan was driven to 0.6 rad and the measured pose read 0.6 back;
@@ -95,6 +97,21 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
 | Kinematics | the tool frame at the pose shown (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
 | Link | the topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | verify (below) |
+| Teleop | teleoperation: below |
+
+**Teleop:**
+- **Robot and end-effector.** Choose a robot: the studio takes several configs (`python -m worldstudio A.yaml
+  B.yaml`). The first is the one the other tabs show, and its world is drawn; the others stand at their
+  `robot.base_pos` and follow their own runners. Then choose an end-effector: any frame of its URDF that moves.
+- **Target.** Type it (position, rpy, orientation on or off), take it from the tool, jog it (x y z and roll pitch
+  yaw, in steps from 1 mm / 0.1° to 5 cm / 5°), or tick *drag in 3D* and drag its frame. Every target goes on the
+  robot's `link.target` to its teleop controller (robotnode, `controller.kind: teleop`).
+- **What it shows.** The controller's phase (wait, move, hold) and refusals, the tool against the target and the
+  distance, and the tool's path in the 3D view (blue, as measured).
+- **Plots.** Per joint, small multiples of position, velocity and torque over the last 5, 10 or 30 s: commanded
+  (dashed orange; the torque column shows the feed-forward torque) and measured (solid blue). The torque is the
+  runner's. A shared crosshair with a tooltip; *CSV* for the samples. They are thinned to 50 Hz of the robot's time
+  and need fastmq's broadcast mode to read the command topic beside the runner.
 
 **Signing in** is the studio's: from this machine and its user there is none. From another machine (`--host 0.0.0.0`),
 through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for the access key (`--access-key`, or

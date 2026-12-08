@@ -391,6 +391,7 @@ function renderChecks() {
 function renderAll() {
   if (!st()) return;
   renderTop(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
+  renderTeleop();
 }
 
 async function loadState() {
@@ -414,6 +415,7 @@ function onEvent(ev) {
     if (modeBefore !== ev.mode) renderDetails();
     if (S.tab === "kin") renderKin();
     if (S.tab === "link") renderLink();
+    teleopLive(ev.teleop);
   }
 }
 
@@ -422,6 +424,7 @@ function openTab(name) {
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
+  if (name === "teleop") { renderTeleop(); drawPlots(true); }
 }
 
 // ---------- wiring ----------
@@ -468,6 +471,7 @@ function wire() {
 
 (async function main() {
   wire();
+  wireTeleop();
   const cfg = await api("/api/config");
   $("#viser").src = cfg.viser_path;   // the 3D view, through this page's own port
   $("#btn-logout").classList.toggle("hidden", !cfg.signed_in);
@@ -477,3 +481,260 @@ function wire() {
   es.onerror = () => { $("#link-text").textContent = "the studio is not answering"; $("#link-dot").className = "dot-lg off"; };
   es.onopen = () => loadState();
 })();
+
+// ---------- Teleop ----------
+// The plots are small multiples: a row a joint, columns position | velocity | torque, one time axis (the last W s).
+// Two series each, the reference palette's slots 1 and 2 (validated as a pair): measured (solid) and commanded
+// (dashed; the torque column: the controller's feed-forward). Dashes and a legend carry identity besides color.
+const SERIES = { meas: "#257de0", cmd: "#f47230" };
+const TP = { robot: null, states: [], cmds: [], window: 10, hoverT: null, drawAt: 0, drawTimer: null, keep: 60 };
+
+const tpRobot = () => st() && st().teleop.robots.find((r) => r.name === st().teleop.selected);
+
+function renderTeleop() {
+  const s = st(), T = s.teleop, r = tpRobot();
+  if (!r) return;
+  const sel = $("#tp-robot");
+  if (sel.dataset.sig !== T.robots.map((x) => x.name).join()) {
+    sel.replaceChildren(...T.robots.map((x) => h("option", { value: x.name }, x.name + (x.main ? " (main)" : ""))));
+    sel.dataset.sig = T.robots.map((x) => x.name).join();
+  }
+  sel.value = T.selected;
+  const fr = $("#tp-frame");
+  if (fr.dataset.sig !== r.name + r.frames.join()) {
+    fr.replaceChildren(...r.frames.map((f) => h("option", { value: f }, f + (f === r.tip ? " (tip)" : ""))));
+    fr.dataset.sig = r.name + r.frames.join();
+  }
+  fr.value = r.frame;
+  $("#tp-ori").checked = T.orientation;
+  $("#tp-gizmo").checked = T.gizmo;
+  $("#tp-trail").checked = T.trail;
+  if (r.name !== TP.robot) { TP.robot = r.name; TP.states = []; TP.cmds = []; buildPlots(r); loadHistory(); }
+  renderTeleopNow(T);
+}
+
+function renderTeleopNow(T) {
+  const r = tpRobot();
+  if (!r) return;
+  const run = T.run, link = T.link;
+  const ctrlOk = r.controller === "teleop";
+  $("#tp-run").replaceChildren(
+    h("span", { class: "pill " + (link && link.connected ? "good" : "neutral") }, link && link.connected ? `runner ${link.rate.toFixed(0)}/s` : "no runner"),
+    run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the teleop controller's RunStatus" },
+      `${run.command} · ${run.phase}`) : h("span", { class: "pill neutral" }, "no controller"),
+    link && link.commands ? h("span", { class: "hint" }, `${link.commands} commands read`) : null,
+    !ctrlOk ? h("span", { class: "hint" }, `this config's controller is ${r.controller}: run one with controller.kind teleop`) : null,
+    run && run.message ? h("div", { class: "issue warning", style: "width:100%" }, h("b", {}, "controller"), run.message) : null,
+    h("span", { class: "hint" }, `targets on ${r.target_topic} · at most ${r.max_speed} rad/s, ${r.max_acc} rad/s²`));
+  const tool = T.tool, tg = T.target;
+  const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+  // the fields: the target; with none (another robot chosen, or a new end-effector), the tool's pose, once. Not
+  // while a switch is on its way (the state still the old robot's: its numbers are not this robot's)
+  const caughtUp = $("#tp-robot").value === T.selected && $("#tp-frame").value === r.frame;
+  const src = !caughtUp ? null : tg || (tool && TP.filledFor !== r.name + "/" + r.frame ? tool : null);
+  if (src) {
+    ["x", "y", "z"].forEach((a, i) => fill("#tp-" + a, src.pos[i].toFixed(4)));
+    if (src.rpy) ["r", "p", "w"].forEach((a, i) => fill("#tp-" + a, (src.rpy[i] * DEG).toFixed(2)));
+    TP.filledFor = r.name + "/" + r.frame;
+  }
+  $("#tp-now").replaceChildren(kv(
+    ["end-effector", tool ? `${vec(tool.pos, 4)} m, rpy ${vec(tool.rpy.map((x) => x * DEG), 1)}°` : "no state from the robot"],
+    ["target", tg ? `${vec(tg.pos, 4)} m` + (tg.orientation && tg.rpy ? `, rpy ${vec(tg.rpy.map((x) => x * DEG), 1)}°` : " (position only)") + ` · ${tg.frame}` : "none sent"],
+    ["distance", T.error ? `${fmt(T.error.pos_mm, 2)} mm` : "–"]));
+  const tc = $("#tab-tp");
+  tc.textContent = run && run.phase === "move" ? "●" : "";
+  tc.className = "count" + (run && run.phase === "move" ? " warn" : "");
+}
+
+async function loadHistory() {
+  const name = TP.robot;
+  const r = await act("teleop_history", { window: TP.keep });
+  if (!r.ok || r.robot !== name) return;
+  TP.states = r.states; TP.cmds = r.cmds;
+  drawPlots(true);
+}
+
+// ---- the plots ----
+const QUANT = [
+  { key: "pos", title: "position", off: 0, unit: (p) => (p ? "mm" : "°"), k: (p) => (p ? 1000 : DEG) },
+  { key: "vel", title: "velocity", off: 1, unit: (p) => (p ? "mm/s" : "°/s"), k: (p) => (p ? 1000 : DEG) },
+  { key: "tau", title: "torque", off: 2, unit: (p) => (p ? "N" : "N m"), k: () => 1 },
+];
+
+function buildPlots(r) {
+  const svgLine = (color, dash) => h("span", {},
+    (() => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("width", "22"); s.setAttribute("height", "8");
+      const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); l.setAttribute("x1", "1"); l.setAttribute("x2", "21"); l.setAttribute("y1", "4"); l.setAttribute("y2", "4");
+      l.setAttribute("stroke", color); l.setAttribute("stroke-width", "2"); if (dash) l.setAttribute("stroke-dasharray", "5 3"); s.append(l); return s; })());
+  $("#tp-legend").replaceChildren(
+    h("span", {}, svgLine(SERIES.meas, false), "measured (the runner's state)"),
+    h("span", {}, svgLine(SERIES.cmd, true), "commanded (torque: feed-forward)"));
+  const kids = [h("span"), ...QUANT.map((q) => h("span", { class: "hd" }, q.title))];
+  r.joints.forEach((j, i) => {
+    kids.push(h("span", { class: "jn", title: j }, j));
+    for (const q of QUANT) {
+      const c = h("canvas", { "data-j": i, "data-q": q.key, "aria-label": `${j} ${q.title}` });
+      c.addEventListener("mousemove", (ev) => plotHover(ev, c));
+      c.addEventListener("mouseleave", () => { TP.hoverT = null; $("#tp-tipbox")?.remove(); drawPlots(true); });
+      kids.push(c);
+    }
+  });
+  $("#tp-plots").replaceChildren(...kids);
+}
+
+function tEnd() {
+  const a = TP.states.length ? TP.states[TP.states.length - 1][0] : -Infinity;
+  const b = TP.cmds.length ? TP.cmds[TP.cmds.length - 1][0] : -Infinity;
+  const t = Math.max(a, b);
+  return Number.isFinite(t) ? t : 0;
+}
+
+function col(row, n, j, q) { return row[1 + q.off * n + j]; }
+
+function drawPlots(now) {
+  if (S.tab !== "teleop") return;
+  const t = performance.now();
+  if (!now && t - TP.drawAt < 200) {  // at most 5 times a second
+    if (!TP.drawTimer) TP.drawTimer = setTimeout(() => { TP.drawTimer = null; drawPlots(true); }, 200);
+    return;
+  }
+  TP.drawAt = t;
+  const r = tpRobot();
+  if (!r) return;
+  const n = r.joints.length, t1 = tEnd(), t0 = t1 - TP.window;
+  const css = getComputedStyle(document.documentElement);
+  const ink = { grid: css.getPropertyValue("--line").trim() || "#e5e7eb", text: css.getPropertyValue("--muted").trim() || "#5b6472",
+    cross: css.getPropertyValue("--line-hover").trim() || "#9ca3af" };
+  for (const c of $$("#tp-plots canvas")) {
+    const j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
+    const k = q.k(p);
+    const pick = (rows) => rows.filter((row) => row[0] >= t0).map((row) => [row[0], col(row, n, j, q) * k]);
+    drawChart(c, [{ pts: pick(TP.cmds), color: SERIES.cmd, dash: true }, { pts: pick(TP.states), color: SERIES.meas, dash: false }],
+      t0, t1, q.unit(p), ink);
+  }
+}
+
+function drawChart(c, series, t0, t1, unit, ink) {
+  const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const [, y] of s.pts) { if (y < lo) lo = y; if (y > hi) hi = y; }
+  if (!Number.isFinite(lo)) { lo = -1; hi = 1; }
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const L = 2, R = W - 2, Tp = 12, B = H - 3;
+  const X = (t) => L + ((t - t0) / Math.max(t1 - t0, 1e-9)) * (R - L);
+  const Y = (y) => B - ((y - lo) / (hi - lo)) * (B - Tp);
+  c._map = { X, t0, t1, L, R };
+  g.strokeStyle = ink.grid; g.lineWidth = 1;   // recessive grid: the middle line
+  g.beginPath(); g.moveTo(L, Math.round((Tp + B) / 2) + 0.5); g.lineTo(R, Math.round((Tp + B) / 2) + 0.5); g.stroke();
+  if (lo < 0 && hi > 0) { g.setLineDash([2, 3]); g.beginPath(); g.moveTo(L, Math.round(Y(0)) + 0.5); g.lineTo(R, Math.round(Y(0)) + 0.5); g.stroke(); g.setLineDash([]); }
+  g.fillStyle = ink.text; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "top";
+  g.fillText(`${(hi - pad).toFixed(Math.abs(hi) < 10 ? 2 : 1)} ${unit}`, L + 2, 1);
+  g.textBaseline = "bottom";
+  g.fillText(`${(lo + pad).toFixed(Math.abs(lo) < 10 ? 2 : 1)}`, L + 2, H - 1);
+  g.lineJoin = "round"; g.lineCap = "round";
+  for (const s of series) {
+    if (s.pts.length < 2) continue;
+    g.strokeStyle = s.color; g.lineWidth = 2; g.setLineDash(s.dash ? [5, 3] : []);
+    g.beginPath();
+    s.pts.forEach(([t, y], i) => (i ? g.lineTo(X(t), Y(y)) : g.moveTo(X(t), Y(y))));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  if (TP.hoverT !== null && TP.hoverT >= t0 && TP.hoverT <= t1) {  // the crosshair, every chart at the same time
+    g.strokeStyle = ink.cross; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(Math.round(X(TP.hoverT)) + 0.5, Tp - 4); g.lineTo(Math.round(X(TP.hoverT)) + 0.5, B); g.stroke();
+  }
+}
+
+function nearest(rows, t) {
+  let best = null, bd = Infinity;
+  for (const row of rows) { const d = Math.abs(row[0] - t); if (d < bd) { bd = d; best = row; } }
+  return bd < 0.1 ? best : null;
+}
+
+function plotHover(ev, c) {
+  const m = c._map;
+  if (!m) return;
+  const rect = c.getBoundingClientRect();
+  const t = m.t0 + ((ev.clientX - rect.left - m.L) / (m.R - m.L)) * (m.t1 - m.t0);
+  TP.hoverT = Math.min(Math.max(t, m.t0), m.t1);
+  drawPlots(true);
+  const r = tpRobot(), n = r.joints.length, j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
+  const k = q.k(p), u = q.unit(p);
+  const ms = nearest(TP.states, TP.hoverT), cm = nearest(TP.cmds, TP.hoverT);
+  let tip = $("#tp-tipbox");
+  if (!tip) { tip = h("div", { id: "tp-tipbox", class: "tp-tip" }); document.body.append(tip); }
+  tip.replaceChildren(h("div", {}, h("b", {}, `${r.joints[j]} · ${q.title}`), `  t ${TP.hoverT.toFixed(2)} s`),
+    h("div", {}, h("span", { class: "sw", style: `border-color:${SERIES.meas}` }), `measured  ${ms ? (col(ms, n, j, q) * k).toFixed(3) : "–"} ${u}`),
+    h("div", {}, h("span", { class: "sw dash", style: `border-color:${SERIES.cmd}` }), `${q.key === "tau" ? "feed-forward" : "commanded"}  ${cm ? (col(cm, n, j, q) * k).toFixed(3) : "–"} ${u}`));
+  const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (ev.clientY + 12) + "px";
+}
+
+function teleopLive(ev) {
+  if (!ev || ev.robot !== TP.robot) return;
+  const cut = (rows) => { const t1 = tEnd(); let i = 0; while (i < rows.length && rows[i][0] < t1 - TP.keep) i++; return i ? rows.slice(i) : rows; };
+  const restart = (rows, add) => rows.length && add.length && add[0][0] < rows[rows.length - 1][0] - 0.5;  // the runner started again
+  if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
+  TP.states = cut(TP.states.concat(ev.states));
+  TP.cmds = cut(TP.cmds.concat(ev.cmds));
+  if (st()) Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent });
+  if (S.tab === "teleop") { renderTeleopNow(st().teleop); drawPlots(false); }
+}
+
+function teleopCsv() {
+  const r = tpRobot(), n = r.joints.length, t0 = tEnd() - TP.window;
+  const head = ["source", "t", ...["q", "dq", "tau"].flatMap((f) => r.joints.map((j) => `${f}_${j}`))];
+  const rows = [head.join(",")];
+  for (const row of TP.states) if (row[0] >= t0) rows.push(["measured", ...row].join(","));
+  for (const row of TP.cmds) if (row[0] >= t0) rows.push(["commanded", ...row].join(","));
+  const a = h("a", { href: URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), download: `${r.name}_teleop.csv` });
+  a.click();
+}
+
+function wireTeleop() {
+  // another robot or end-effector: the fields are blank until its tool's pose fills them (no stale numbers sent)
+  const blank = () => ["x", "y", "z", "r", "p", "w"].forEach((a) => { $("#tp-" + a).value = ""; });
+  $("#tp-robot").addEventListener("change", (ev) => { blank(); act("teleop_select", { robot: ev.target.value }); });
+  $("#tp-frame").addEventListener("change", (ev) => { blank(); act("teleop_select", { frame: ev.target.value }); });
+  $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
+  $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
+  $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
+  $("#tp-clear").addEventListener("click", () => { TP.states = []; TP.cmds = []; act("teleop_clear"); drawPlots(true); });
+  $("#tp-csv").addEventListener("click", teleopCsv);
+  $("#tp-from").addEventListener("click", () => act("teleop_from_tool"));
+  $("#tp-send").addEventListener("click", () => {
+    const r = tpRobot();
+    if (!r || $("#tp-robot").value !== st().teleop.selected || $("#tp-frame").value !== r.frame
+        || ["x", "y", "z", "r", "p", "w"].some((a) => $("#tp-" + a).value.trim() === "")) {
+      return toast("error", "the target is not filled in yet");
+    }
+    const pos = ["x", "y", "z"].map((a) => +$("#tp-" + a).value);
+    const rpy = ["r", "p", "w"].map((a) => +$("#tp-" + a).value / DEG);
+    act("teleop_target", { pos, rpy, orientation: $("#tp-ori").checked });
+  });
+  for (const id of ["#tp-x", "#tp-y", "#tp-z", "#tp-r", "#tp-p", "#tp-w"]) {
+    $(id).addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#tp-send").click(); });
+  }
+  const jog = [["x", "−x"], ["x", "+x"], ["y", "−y"], ["y", "+y"], ["z", "−z"], ["z", "+z"], ["roll", "−r"], ["roll", "+r"], ["pitch", "−p"], ["pitch", "+p"], ["yaw", "−yaw"], ["yaw", "+yaw"]];
+  $("#tp-jog").replaceChildren(...jog.map(([axis, label]) => h("button", {
+    title: `${axis} ${label[0] === "+" ? "up" : "down"} one step`,
+    onclick: () => {
+      const v = +$("#tp-step").value, sign = label[0] === "+" ? 1 : -1;
+      const step = ["x", "y", "z"].includes(axis) ? v : (v * 100) / DEG;  // 0.01: 1 cm or 1 degree
+      act("teleop_jog", { axis, step: sign * step });
+    },
+  }, label)));
+  $$("#tp-window button").forEach((b) => b.addEventListener("click", () => {
+    TP.window = +b.dataset.w;
+    $$("#tp-window button").forEach((x) => x.classList.toggle("active", x === b));
+    drawPlots(true);
+  }));
+  window.addEventListener("resize", () => drawPlots(true));
+}

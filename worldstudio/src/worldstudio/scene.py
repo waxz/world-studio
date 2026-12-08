@@ -1,5 +1,6 @@
 """The 3D view (viser): the robot from its URDF at its base, the world's objects and the ground, the controller's points
-and its planned tool path, the tool frame, a transform gizmo on the selected world object and the IK target.
+and its planned tool path, the tool frame, a transform gizmo on the selected world object and the IK target; more
+robots (more configs) at their own bases; for teleoperation, a target frame to drag and the tool's path as it went.
 
 Only the 3D view: the panel is the web page (web.py, app.py). viser's own control panel is hidden.
 """
@@ -62,6 +63,10 @@ class Scene:
         self.target = None  # the IK target's handle
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
         self.on_target = None  # f(pos, wxyz) when the IK target is dragged
+        self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
+        self.extra: dict[str, dict] = {}  # more robots: name -> {"urdf", "index", "q"}
+        self.teleop_targets: dict[str, object] = {}
+        self.trails: dict[str, object] = {}
         self.rebuild_world()
         self.points: list = []
         self.set_points()
@@ -174,6 +179,68 @@ class Scene:
             quat = pin.Quaternion(R)
             self.tip.position = tuple(p)
             self.tip.wxyz = (quat.w, quat.x, quat.y, quat.z)
+
+    # ---- more robots, teleoperation ----
+    def root(self, name: str) -> str:
+        """The scene path of a robot's base frame."""
+        return "/robot" if name == self.cfg.robot.name else f"/robots/{name}"
+
+    def add_robot(self, cfg: Config) -> None:
+        """Another robot (another config) at its own base."""
+        from viser.extras import ViserUrdf
+
+        name = cfg.robot.name
+        if name == self.cfg.robot.name or name in self.extra:
+            raise ValueError(f"two robots named {name}")
+        self.server.scene.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)))
+        urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/model",
+                         load_collision_meshes=False)
+        names = list(urdf.get_actuated_joint_names())
+        self.extra[name] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints], "q": np.zeros(len(names))}
+        self.show_robot(name, cfg.robot.initial)
+
+    def show_robot(self, name: str, q) -> None:
+        if name == self.cfg.robot.name:
+            return self.show(q)
+        r = self.extra[name]
+        q = np.asarray(q, float)
+        if np.all(np.isfinite(q)):
+            r["q"][r["index"]] = q
+            r["urdf"].update_cfg(r["q"])
+
+    def show_teleop_target(self, name: str, on: bool, pos=None, wxyz=None) -> None:
+        """The teleop target of this robot (its base frame): a gizmo to drag; on_teleop(name, pos, wxyz) when moved."""
+        h = self.teleop_targets.get(name)
+        if not on:
+            if h is not None:
+                h.remove()
+                del self.teleop_targets[name]
+            return
+        if h is None:
+            h = self.server.scene.add_transform_controls(f"{self.root(name)}/teleop_target", scale=0.18,
+                                                         line_width=3.0)
+            self.teleop_targets[name] = h
+
+            @h.on_update
+            def _(_):
+                if self.on_teleop:
+                    self.on_teleop(name, np.asarray(h.position, float), np.asarray(h.wxyz, float))
+        if pos is not None:
+            h.position = tuple(float(v) for v in pos)
+        if wxyz is not None:
+            h.wxyz = tuple(float(v) for v in wxyz)
+
+    def set_trail(self, name: str, points) -> None:
+        """The tool's path as it went (the base frame), or None: off."""
+        old = self.trails.pop(name, None)
+        if old is not None:
+            old.remove()
+        if points is None or len(points) < 2:
+            return
+        P = np.asarray(points, float)
+        seg = np.stack([P[:-1], P[1:]], axis=1)
+        self.trails[name] = self.server.scene.add_line_segments(f"{self.root(name)}/trail", seg, colors=(37, 125, 224),
+                                                                thickness=0.006)
 
     def set_display(self, **kw) -> dict:
         for k, v in kw.items():

@@ -57,6 +57,7 @@ bridge's codec already does (`studio/bridge_codec.py`).
 | `JointCommand` | f64 t; f64 q[n], dq[n], tau_ff[n], kp[n], kd[n] | joint names |
 | `RunStatus` | u32 command index, u32 phase, u32 state (running, done, error), f64 t | command names, phases; the trip text |
 | `Signals` | f64 values[m] | tag names (the IO bridge's tags) |
+| `PoseTarget` | f64 values[7]: x y z, qw qx qy qz | the seven names; the end-effector frame, whether the orientation counts |
 
 Header (24 bytes): magic `b"LMSG"`, u16 type, u16 version, u32 layout id, u32 sequence, f64 wall time. A reader that
 gets a frame whose layout it does not have yet waits for the layout. A C or C++ program reads the same frames from a
@@ -165,7 +166,12 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    blocked, the tests, MuJoCo and Isaac give the same results. `worldstudio/run.sh` starts the programs
    (setup, verify, studio, sim, control, demo, drive, local, isaac, test). The page then took the studio's form
    (its server, sign-in and look copied from `studio/web.py` and `studio/web/`): tabs Explore, Project, Design (world
-   objects edited, moved with a gizmo, saved into the config), Kinematics (IK, a 3D target), Link, Checks. Next: designing the world with 3D assets (glTF, gizmos, manifests).
+   objects edited, moved with a gizmo, saved into the config), Kinematics (IK, a 3D target), Link, Checks.
+   Then teleoperation: linkmsg's `PoseTarget`, robotnode's `teleop` controller (IK to the newest target for any
+   end-effector frame, the joints there under speed and acceleration limits, feed-forward torque), and the studio's
+   Teleop tab over several configs (the UR5e and the FANUC CRX-10iA): the robot and end-effector, a target typed,
+   jogged or dragged in 3D, the tool's path, and per joint the commanded and measured angle, speed and torque. Checked:
+   both arms reach typed, jogged and dragged targets to 0.01 mm; an unreachable one is refused and said. Next: designing the world with 3D assets (glTF, gizmos, manifests).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

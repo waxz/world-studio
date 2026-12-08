@@ -1,0 +1,40 @@
+# Teleoperation of the FANUC CRX-10iA (38.0 kg in the URDF; FANUC gives about 40 kg), beside the UR5e: worldstudio's
+# Teleop tab chooses between them. The URDF's root (world) is 0.75 m below base_link (a pedestal joint, no pedestal
+# shape): base_pos z -0.75 puts the base on the ground. Targets are in the URDF root's frame.
+#   python -m robotnode local examples/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --position-only
+#   python -m robotnode sim examples/crx10ia_teleop.yaml
+#   python -m robotnode control examples/crx10ia_teleop.yaml
+robot:
+  name: crx10ia
+  urdf: ../../examples/robots/fanuc_crx10ia/crx10ia.urdf
+  joints: [J1, J2, J3, J4, J5, J6]
+  tip: ee_link              # the flange; its x axis is the tool's approach
+  initial: [0.0, 0.0, 0.0, 0.0, -1.5708, 0.0]   # tool at (0.54, -0.15, 1.375) in the root frame, approach down
+  base_pos: [0.0, 1.4, -0.75]   # the root in the world: beside the UR5e, base_link on the ground
+link:
+  state: crx10ia_state
+  command: crx10ia_command
+  status: crx10ia_status
+  target: crx10ia_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator: crx10ia_actuator.yaml
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: teleop
+  rate: 250
+  kp: [4000, 4000, 2000, 300, 300, 200]
+  kd: [200, 200, 100, 15, 15, 10]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0              # rad/s^2
+world:
+  ground: true

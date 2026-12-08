@@ -10,6 +10,7 @@
       state: ur5e_state
       command: ur5e_command
       status: ur5e_status
+      target: ur5e_target                              # teleop: the end-effector's target pose (PoseTarget)
       state_copies: []                                 # the same states on more topics, one per other reader: only
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
@@ -26,7 +27,7 @@
         margin: 0.005                                  # m
         on_hit: hold                                   # log | hold (the robot held where it is, commands ignored)
     controller:
-      kind: reach
+      kind: reach                                      # reach (the points in turn) | teleop (follow link.target)
       rate: 250                                        # Hz
       kp: [...]                                        # the gains sent with each command (none: the actuator's)
       kd: [...]
@@ -86,6 +87,7 @@ class LinkConfig:
     state: str
     command: str
     status: str
+    target: str = ""  # teleop: the end-effector's target pose (PoseTarget)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -146,6 +148,7 @@ class ControllerConfig:
 
 
 SHAPES = {"box": 3, "cylinder": 2, "sphere": 1}
+CONTROLLERS = ("reach", "teleop")
 
 
 @dataclass
@@ -196,9 +199,10 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     name = robot.name
     link = LinkConfig(state=str(lk.get("state") or f"{name}_state"), command=str(lk.get("command") or f"{name}_command"),
                       status=str(lk.get("status") or f"{name}_status"),
+                      target=str(lk.get("target") or f"{name}_target"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
-    taken = [link.state, link.command, link.status, *link.state_copies]
+    taken = [link.state, link.command, link.status, link.target, *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
@@ -236,6 +240,8 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     path_kind = str(c.get("path", "joint"))
     if path_kind not in ("joint", "line"):
         raise ValueError(f"controller.path is {path_kind}: joint or line")
+    if str(c.get("kind", "reach")) not in CONTROLLERS:
+        raise ValueError(f"controller.kind is {c.get('kind')}: {' or '.join(CONTROLLERS)}")
     ctrl = ControllerConfig(kind=str(c.get("kind", "reach")), rate=float(c.get("rate", 250.0)),
                             kp=_vec(c.get("kp"), n, "controller.kp", np.nan),
                             kd=_vec(c.get("kd"), n, "controller.kd", np.nan),

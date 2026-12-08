@@ -2,6 +2,7 @@
 
     live = Live(cfg); live.start()
     s = live.snapshot()            # q (robot order), t, rate, connected, the run's status, notes
+    live.history(since)            # every state and command read since a count: for plots and the tool's path
     drv = Driver(cfg)              # the command topic, only while no controller writes it (one writer a topic)
     drv.step(target_q, live)       # toward the target at most controller.max_speed rad/s, from the measured pose
 
@@ -28,6 +29,9 @@ def _scalar(x) -> int:
     return int(np.asarray(x).ravel()[0])
 
 
+HISTORY = 15000  # states and commands kept: a minute at 250 Hz
+
+
 class Live:
     def __init__(self, cfg: Config, bus: Bus | None = None, period: float = 0.002):
         self.cfg, self.bus, self.period = cfg, bus, period
@@ -36,6 +40,11 @@ class Live:
         self.topic = cfg.link.state
         self.state_r = _reader(self.topic, JointState, bus)
         self.status_r = _reader(cfg.link.status, RunStatus, bus)
+        self.cmd_r = _reader(cfg.link.command, JointCommand, bus)  # read only on a broadcast topic (see _cmd_ok)
+        self._cmd_ok = bus is not None
+        self.states: deque = deque(maxlen=HISTORY)  # (count, t, q, dq, tau) of every state read
+        self.cmds: deque = deque(maxlen=HISTORY)    # (count, t, q, dq, tau_ff) of every command read
+        self.n_states = self.n_cmds = 0
         self.lock = threading.Lock()
         self.q = self.dq = self.tau = None
         self.t = self.wall = None
@@ -82,11 +91,15 @@ class Live:
                 o = self._order
                 now = time.monotonic()
                 with self.lock:
+                    for g in frames:
+                        self.n_states += 1
+                        self.states.append((self.n_states, float(g.t), o.take(g, "q"), o.take(g, "dq"), o.take(g, "tau")))
                     self.q, self.dq, self.tau = o.take(f, "q"), o.take(f, "dq"), o.take(f, "tau")
                     self.t, self.wall = f.t, f.wall
                     self.frames += len(frames)
                     self._arrivals.extend([now] * len(frames))
                 n = len(frames)
+        self._poll_commands()
         f = self.status_r.latest()
         if f is not None:
             lay = f.layout
@@ -100,6 +113,32 @@ class Live:
                                "state": states[s] if s < len(states) else str(s),
                                "where": meta.get("where", ""), "message": meta.get("message", ""), "wall": f.wall}
         return n
+
+    def _poll_commands(self) -> None:
+        """The commands the runner gets (the controller's, or the studio's drive), when reading them takes none from
+        the runner: an in-process bus, or a broadcast topic (decided when its writer is first seen)."""
+        if not self._cmd_ok:
+            sub = self.cmd_r.sub
+            if not getattr(sub, "attached", True):
+                return
+            if not getattr(sub, "broadcast", False):
+                return  # a queue: the runner's own; never read here
+            self._cmd_ok = True
+        frames = self.cmd_r.read()
+        if not frames:
+            return
+        o = self._order
+        with self.lock:
+            for g in frames:
+                self.n_cmds += 1
+                self.cmds.append((self.n_cmds, float(g.t), o.take(g, "q"), o.take(g, "dq"), o.take(g, "tau_ff")))
+
+    def history(self, since_state: int = 0, since_cmd: int = 0):
+        """(states, commands) read after these counts: lists of (count, t, q, dq, tau or tau_ff), oldest first."""
+        with self.lock:
+            st = [x for x in self.states if x[0] > since_state] if since_state < self.n_states else []
+            cm = [x for x in self.cmds if x[0] > since_cmd] if since_cmd < self.n_cmds else []
+        return st, cm
 
     def rate(self) -> float:
         """States a second, over the last second."""

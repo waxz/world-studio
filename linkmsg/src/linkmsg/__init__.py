@@ -7,8 +7,8 @@ memory (topic.py; fastmq is the extra `linkmsg[fastmq]`): the core needs numpy o
 
 from linkmsg.message import Decoder, Encoder, Field, Frame, Layout, MessageType
 from linkmsg.topic import Reader, Writer, topic_name
-from linkmsg.types import TYPES, JointCommand, JointState, RunStatus, Signals, get
+from linkmsg.types import POSE_NAMES, TYPES, JointCommand, JointState, PoseTarget, RunStatus, Signals, get
 
 __all__ = ["Decoder", "Encoder", "Field", "Frame", "Layout", "MessageType", "Reader", "Writer", "topic_name", "TYPES",
-           "JointCommand", "JointState", "RunStatus", "Signals", "get"]
+           "JointCommand", "JointState", "PoseTarget", "POSE_NAMES", "RunStatus", "Signals", "get"]
 __version__ = "0.1.0"

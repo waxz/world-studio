@@ -37,7 +37,18 @@ Signals = MessageType(
     doc="Named numbers (a line's sensors and outputs, booleans as 0 or 1; names: the tags).",
     meta=("units",))
 
-TYPES = (JointState, JointCommand, RunStatus, Signals)
+PoseTarget = MessageType(
+    "PoseTarget", 5, 1,
+    (Field("t"), Field("values", per_name=True)),
+    doc="Where a frame of the robot should go (teleoperation): position and orientation in the robot's base frame "
+        "(names: x, y, z in m, qw, qx, qy, qz a unit quaternion). meta.frame names the robot's frame (the end-effector) "
+        "and meta.orientation says whether the orientation counts (\"position\": only the position); both change "
+        "rarely, so they are in the layout.",
+    meta=("frame", "orientation", "units"))
+
+POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
+
+TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

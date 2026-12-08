@@ -9,6 +9,7 @@ from it begins in the past.
   kinematics.py  Pinocchio: tip pose, Jacobian, inverse kinematics, inverse dynamics
   planner.py     JointMove (quintic, joint space), LineMove (straight tool line)
   reach.py       Reach: the tool to each point in turn
+  teleop.py      Teleop: an end-effector follows the target pose on link.target
 """
 
 from __future__ import annotations
@@ -18,12 +19,18 @@ import time
 from robotnode.config import Config
 
 
-def make(cfg: Config, log=print):
+def make(cfg: Config, log=print, bus=None):
     if cfg.controller.kind == "reach":
         from robotnode.control.reach import Reach
 
         return Reach(cfg, log=log)
-    raise ValueError(f"controller.kind is {cfg.controller.kind}: reach")
+    if cfg.controller.kind == "teleop":
+        from robotnode.control.teleop import Teleop
+
+        if not cfg.robot.tip:
+            raise ValueError("controller teleop: robot.tip (the default end-effector) is needed")
+        return Teleop(cfg, bus=bus, log=log)
+    raise ValueError(f"controller.kind is {cfg.controller.kind}: reach or teleop")
 
 
 class ControllerNode:
@@ -33,7 +40,7 @@ class ControllerNode:
         from robotnode.link import ControllerSide
 
         self.cfg, self.log = cfg, log
-        self.ctrl = controller or make(cfg, log)
+        self.ctrl = controller or make(cfg, log, bus)
         self.side = ControllerSide(cfg, bus, self.ctrl.commands, self.ctrl.phases)
         self.period = 1.0 / cfg.controller.rate
         self.t_last = None
@@ -51,7 +58,7 @@ class ControllerNode:
         self.t_last = st.t
         cmd, status = self.ctrl.step(st.t, st.q)
         self.side.command(st.t, **cmd)
-        self.side.status(st.t, status["command"], status["phase"], status["state"])
+        self.side.status(st.t, status["command"], status["phase"], status["state"], status.get("message"))
         self.steps += 1
         return True
 

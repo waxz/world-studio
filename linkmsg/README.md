@@ -28,6 +28,7 @@ f.t, f["q"], f.by_name("q"), f.names, r.connected
 | `JointCommand` | t; q, dq, tau_ff, kp, kd per joint | joints | units |
 | `RunStatus` | t; command, phase, state (u32 indices) | commands | phases, states, where, message |
 | `Signals` | t; values per tag | tags | units |
+| `PoseTarget` | t; values per name: x, y, z, qw, qx, qy, qz | the seven | frame (the end-effector), orientation (`pose` or `position`), units |
 
 SI units; NaN where not measured or not commanded. A change to a type's fields bumps its version; a reader refuses a
 version it does not know.

@@ -13,6 +13,7 @@ The panel's tabs and their actions (POST /api/<name>, a JSON body):
   Kinematics  ik {pos, rpy?: [r, p, y] | null}     target {on, orientation?}
   Link        drive {on}
   Checks      verify
+  Teleop      teleop_<action>: see teleop.py (the robot and end-effector, the target, jog, the gizmo, the history)
 
 The pose shown: "follow" (the runner's measured state, as it comes) or "sliders" (the joint values set here). Driving
 sends the sliders as JointCommand (live.Driver): only while no controller writes the command topic.
@@ -127,7 +128,9 @@ def save_world(path: Path, world) -> None:
 
 
 class WorldApp:
-    def __init__(self, cfg: Config, live=None, bus=None, log=print, host: str = "127.0.0.1", viser_port: int = 0):
+    def __init__(self, cfg: Config, live=None, bus=None, log=print, host: str = "127.0.0.1", viser_port: int = 0,
+                 extras: list | tuple = ()):
+        """extras: more robots, [(config, Live or None)]: drawn at their own bases, for teleoperation."""
         from robotnode.model import RobotModel
         from worldstudio.scene import Scene
 
@@ -140,6 +143,17 @@ class WorldApp:
         self.viser_port = self.scene.port
         self.scene.on_gizmo = self._dragged_object
         self.scene.on_target = self._dragged_target
+        from worldstudio.teleop import Teleop, TeleopRobot
+
+        names = {cfg.robot.name}
+        for c, _ in extras:
+            if c.robot.name in names:
+                raise ValueError(f"two robots named {c.robot.name}: robot.name must differ")
+            names.add(c.robot.name)
+            self.scene.add_robot(c)
+        self.teleop = Teleop([TeleopRobot(cfg, live, bus, main=True)]
+                             + [TeleopRobot(c, lv, bus) for c, lv in extras], self.scene, log)
+        self.extra_lives = [lv for _, lv in extras if lv is not None]
         self.q0 = np.asarray(cfg.robot.initial, float)
         self.q_sliders = self.q0.copy()
         self.q_shown = self.q0.copy()
@@ -252,7 +266,7 @@ class WorldApp:
                     "errors": self.report.errors, "warnings": self.report.warnings,
                     "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in self.report.findings]},
                 "verifying": self.verifying, "target": dict(self.target), "plan_error": self.plan_error,
-                "message": self.message,
+                "message": self.message, "teleop": self.teleop.state(),
                 **self.live_state(),
             }
 
@@ -295,7 +309,7 @@ class WorldApp:
                 self.step()
                 if t - last_live > 0.2:
                     last_live = t
-                    self.emit({"type": "live", **self.live_state()})
+                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event()})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
                 if repr(e) != failed:
                     failed = repr(e)
@@ -311,6 +325,7 @@ class WorldApp:
                     self._show(s["q"])
             if self.driver is not None:
                 self.driver.step(self.q_sliders, self.live)
+            self.teleop.step()
             now = time.monotonic()
             if now - self._clearance_at > 0.2:
                 self._clearance_at = now
@@ -346,10 +361,22 @@ class WorldApp:
             self.driver = None
         if self.live is not None:
             self.live.stop()
+        for lv in self.extra_lives:
+            lv.stop()
+        self.teleop.close()
         self.scene.close()
 
     # ---- actions ----------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
+        if name.startswith("teleop_"):
+            with self.lock:
+                if name in ("teleop_target", "teleop_jog", "teleop_from_tool") and self.teleop.robot.main \
+                        and self.live is not None and self.mode != FOLLOW:
+                    self._a_mode(FOLLOW)  # the main robot is shown as it moves, not from the sliders
+            out = self.teleop.action(name[len("teleop_"):], data)
+            if name != "teleop_history":
+                self.changed()
+            return out
         f = getattr(self, f"_a_{name}", None)
         if f is None:
             raise ValueError(f"no action {name}")

@@ -1,0 +1,395 @@
+"""Teleoperation from the studio: the target pose of a robot's end-effector, sent on its link.target (PoseTarget) to
+robotnode's teleop controller, which moves the arm there; and what the page shows of it: the tool's path in 3D, and
+per joint the commanded and measured angle, speed and torque.
+
+Robots: the studio's configs (the first one is the main robot of the other tabs; more are drawn at their own bases).
+End-effector: any frame of the robot's URDF below its first moving joint (default robot.tip); the controller solves
+for the frame named in the target. Targets are in the robot's base frame.
+
+Actions (app.py routes POST /api/teleop_<name> here):
+  select {robot?, frame?}               the robot and its end-effector
+  target {pos, rpy?: [r, p, y] | null}  a target; rpy null with orientation off: the position only
+  jog {axis: x|y|z|roll|pitch|yaw, step}  the target moved from where it is (or from the tool), m or rad
+  from_tool                             the target to the tool's pose now
+  orientation {on}                      whether the orientation counts
+  gizmo {on}                            the target as a frame to drag in the 3D view
+  trail {on}  clear                     the tool's path in 3D; clear it (and the plots' history)
+  history {window}                      the plots' samples of the last `window` s (then the live events add to them)
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+
+import numpy as np
+
+from robotnode.config import Config
+
+DECIMATE = 0.02  # s of the robot's time between plotted samples (50 Hz)
+TRAIL = 3000  # points of the tool's path kept (a minute at 50 Hz)
+RESEND = 0.2  # s: a target is sent again this often (a controller started later gets it)
+
+
+def _r(a, d: int = 5):
+    return [round(float(x), d) for x in np.asarray(a, float).ravel()]
+
+
+def rpy_quat(rpy) -> tuple[float, float, float, float]:
+    from robotnode.world import rpy_quat as f
+
+    return tuple(float(x) for x in f(rpy))
+
+
+class TeleopRobot:
+    def __init__(self, cfg: Config, live, bus=None, main: bool = False):
+        from worldstudio.app import urdf_tree
+
+        self.cfg, self.live, self.bus, self.main = cfg, live, bus, main
+        self.name = cfg.robot.name
+        tree = urdf_tree(cfg.robot.urdf)
+        # the end-effectors: the frames that move (below the first joint the config drives)
+        moving = {j["child"] for j in tree["joints"].values() if j["name"] in cfg.robot.joints}
+        below, kids = set(), {}
+        for j in tree["joints"].values():
+            kids.setdefault(j["parent"], []).append(j["child"])
+        stack = list(moving)
+        while stack:
+            ln = stack.pop()
+            if ln not in below:
+                below.add(ln)
+                stack.extend(kids.get(ln, []))
+        self.frames = [ln for ln in tree["links"] if ln in below]
+        if cfg.robot.tip and cfg.robot.tip not in self.frames:
+            self.frames.append(cfg.robot.tip)
+        self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
+        self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
+        self._kins: dict[str, object] = {}
+        self.writer = None
+        self.target: dict | None = None  # {"pos", "rpy" or None, "frame", "orientation"}
+        self.sent_at = 0.0
+        self.sent = 0
+        self.pending = False  # a dragged pose not sent yet (sends are at most every 20 ms): the next loop tick
+        self.trail: deque = deque(maxlen=TRAIL)
+        self.trail_cursor = 0
+        self.trail_t = -np.inf
+        self.ev_state = self.ev_cmd = 0  # the live events' cursors
+        self.ev_t_state = self.ev_t_cmd = -np.inf
+
+    def kin(self, frame: str | None = None):
+        frame = frame or self.frame
+        if frame not in self._kins:
+            from robotnode.control.kinematics import Kinematics
+
+            self._kins[frame] = Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), frame)
+        return self._kins[frame]
+
+    def measured(self) -> np.ndarray | None:
+        if self.live is None:
+            return None
+        q = self.live.snapshot()["q"]
+        return None if q is None else np.asarray(q, float)
+
+    def tool(self, q=None) -> dict | None:
+        """The end-effector's pose at q (default: measured), the base frame: {"pos", "rpy", "wxyz"}."""
+        import pinocchio as pin
+
+        from worldstudio.scene import quat_rpy
+
+        q = self.measured() if q is None else q
+        if q is None:
+            q = np.asarray(self.cfg.robot.initial, float)
+        p, R = self.kin().tip_pose(q)
+        quat = pin.Quaternion(R)
+        wxyz = (quat.w, quat.x, quat.y, quat.z)
+        return {"pos": np.asarray(p, float), "rpy": quat_rpy(wxyz), "wxyz": wxyz}
+
+    # ---- sending ----
+    def send(self, force: bool = False) -> bool:
+        """The target on link.target (again, when RESEND s went by)."""
+        if self.target is None:
+            return False
+        now = time.monotonic()
+        if not force and now - self.sent_at < RESEND:
+            return False
+        import pinocchio as pin
+
+        from linkmsg import POSE_NAMES, PoseTarget
+        from robotnode.control.kinematics import rpy_matrix
+        from robotnode.link import _writer
+
+        meta = {"frame": self.target["frame"], "orientation": "pose" if self.target["orientation"] else "position",
+                "units": "m"}
+        if self.writer is None:
+            self.writer = _writer(self.cfg.link.target, PoseTarget, list(POSE_NAMES), meta, self.bus)
+        elif self.writer.enc.layout.meta != meta:
+            self.writer.set_layout(meta=meta)
+        rpy = self.target["rpy"] if self.target["rpy"] is not None else [0.0, 0.0, 0.0]
+        q = pin.Quaternion(rpy_matrix(rpy))
+        self.writer.write(t=time.time(), values=[*self.target["pos"], q.w, q.x, q.y, q.z])
+        self.pending = False
+        self.sent_at = now
+        self.sent += 1
+        return True
+
+    def close(self) -> None:
+        if self.writer is not None:
+            self.writer.close()
+            self.writer = None
+
+    # ---- the tool's path, the plots ----
+    def update_trail(self) -> bool:
+        """The measured states since the last call: the tool's position every DECIMATE s. True when it grew."""
+        if self.live is None:
+            return False
+        states, _ = self.live.history(self.trail_cursor, 0)
+        if not states:
+            return False
+        self.trail_cursor = states[-1][0]
+        grew = False
+        kin = self.kin()
+        for _, t, q, _, _ in states:
+            if t < self.trail_t:  # the runner restarted: a new path
+                self.trail.clear()
+                self.trail_t = -np.inf
+            if t - self.trail_t >= DECIMATE and np.all(np.isfinite(q)):
+                self.trail.append(kin.tip_pose(q)[0])
+                self.trail_t = t
+                grew = True
+        return grew
+
+    def samples(self, since_state: int, since_cmd: int, t_state: float, t_cmd: float, window: float | None = None):
+        """Plot rows since the cursors, one every DECIMATE s: states [t, q.., dq.., tau..], commands [t, q.., dq..,
+        tau_ff..]; and the new cursors."""
+        if self.live is None:
+            return [], [], since_state, since_cmd, t_state, t_cmd
+        states, cmds = self.live.history(since_state, since_cmd)
+        if window is not None:
+            t_end = max([x[1] for x in states[-1:]] + [x[1] for x in cmds[-1:]] + [-np.inf])
+            states = [x for x in states if x[1] >= t_end - window]
+            cmds = [x for x in cmds if x[1] >= t_end - window]
+
+        def thin(rows, t_last):
+            out = []
+            for _, t, a, b, c in rows:
+                if t < t_last:  # a restart: the plots start again from here
+                    t_last = -np.inf
+                if t - t_last >= DECIMATE:
+                    out.append([round(t, 4), *_r(np.nan_to_num(a, nan=0.0)), *_r(np.nan_to_num(b, nan=0.0)),
+                                *_r(np.nan_to_num(c, nan=0.0), 3)])
+                    t_last = t
+            return out, t_last
+
+        s_rows, t_state = thin(states, t_state)
+        c_rows, t_cmd = thin(cmds, t_cmd)
+        return (s_rows, c_rows, states[-1][0] if states else since_state, cmds[-1][0] if cmds else since_cmd,
+                t_state, t_cmd)
+
+
+class Teleop:
+    def __init__(self, robots: list[TeleopRobot], scene, log=print):
+        self.robots = {r.name: r for r in robots}
+        self.order = [r.name for r in robots]
+        self.scene, self.log = scene, log
+        self.selected = self.order[0]
+        self.gizmo = False
+        self.show_trail = True
+        self.orientation = True  # whether the orientation counts (the next targets)
+        self.lock = threading.RLock()
+        self._trail_at = 0.0
+        scene.on_teleop = self._dragged
+
+    @property
+    def robot(self) -> TeleopRobot:
+        return self.robots[self.selected]
+
+    # ---- actions ----
+    def action(self, name: str, data: dict) -> dict:
+        f = getattr(self, f"_a_{name}", None)
+        if f is None:
+            raise ValueError(f"no teleop action {name}")
+        with self.lock:
+            return f(**data) or {}
+
+    def _a_select(self, robot: str | None = None, frame: str | None = None) -> dict:
+        if robot is not None and robot != self.selected:
+            if robot not in self.robots:
+                raise ValueError(f"no robot {robot} ({', '.join(self.order)})")
+            if self.gizmo:
+                self.scene.show_teleop_target(self.selected, False)
+            self.scene.set_trail(self.selected, None)
+            self.selected = robot
+            r = self.robot
+            r.ev_state, r.ev_cmd, r.ev_t_state, r.ev_t_cmd = r.live.n_states if r.live else 0, \
+                r.live.n_cmds if r.live else 0, -np.inf, -np.inf
+            if self.gizmo:
+                self._place_gizmo()
+        r = self.robot
+        if frame is not None and frame != r.frame:
+            if frame not in r.frames:
+                raise ValueError(f"{r.name} has no frame {frame}")
+            r.frame = frame
+            r.trail.clear()
+            r.trail_t = -np.inf
+            r.target = None  # a target was for the other frame
+            if self.gizmo:
+                self._place_gizmo()
+        return {}
+
+    def _set_target(self, pos, rpy, orientation: bool | None = None) -> None:
+        r = self.robot
+        o = self.orientation if orientation is None else bool(orientation)
+        if rpy is None:
+            rpy = r.target["rpy"] if r.target is not None and r.target["rpy"] is not None else r.tool()["rpy"]
+        pos = np.asarray(pos, float)
+        if pos.shape != (3,) or not np.all(np.isfinite(pos)):
+            raise ValueError("pos: x, y, z in m")
+        r.target = {"pos": pos, "rpy": np.asarray(rpy, float), "frame": r.frame, "orientation": o}
+        r.send(force=True)
+
+    def _a_target(self, pos, rpy=None, orientation: bool | None = None) -> dict:
+        self._set_target(pos, rpy, orientation)
+        if self.gizmo:
+            self._place_gizmo()
+        return {}
+
+    def _a_jog(self, axis: str, step: float) -> dict:
+        r = self.robot
+        base = r.target if r.target is not None else r.tool()
+        pos, rpy = np.array(base["pos"], float), np.array(base["rpy"], float)
+        axes = ["x", "y", "z", "roll", "pitch", "yaw"]
+        if axis not in axes:
+            raise ValueError(f"axis: {', '.join(axes)}")
+        k = axes.index(axis)
+        if k < 3:
+            pos[k] += float(step)
+        else:
+            rpy[k - 3] += float(step)
+        self._set_target(pos, rpy)
+        if self.gizmo:
+            self._place_gizmo()
+        return {}
+
+    def _a_from_tool(self) -> dict:
+        t = self.robot.tool()
+        self._set_target(t["pos"], t["rpy"])
+        if self.gizmo:
+            self._place_gizmo()
+        return {}
+
+    def _a_orientation(self, on: bool) -> dict:
+        self.orientation = bool(on)
+        r = self.robot
+        if r.target is not None:
+            r.target["orientation"] = self.orientation
+            r.send(force=True)
+        return {}
+
+    def _a_gizmo(self, on: bool) -> dict:
+        self.gizmo = bool(on)
+        if on:
+            self._place_gizmo()
+        else:
+            self.scene.show_teleop_target(self.selected, False)
+        return {}
+
+    def _place_gizmo(self) -> None:
+        r = self.robot
+        if r.target is not None:
+            pos, wxyz = r.target["pos"], rpy_quat(r.target["rpy"])
+        else:
+            t = r.tool()
+            pos, wxyz = t["pos"], t["wxyz"]
+        self.scene.show_teleop_target(r.name, True, pos, wxyz)
+
+    def _dragged(self, name: str, pos, wxyz) -> None:
+        """The target frame dragged in the 3D view: sent (at most every 20 ms)."""
+        from worldstudio.scene import quat_rpy
+
+        with self.lock:
+            if name != self.selected:
+                return
+            r = self.robot
+            r.target = {"pos": np.asarray(pos, float), "rpy": quat_rpy(wxyz), "frame": r.frame,
+                        "orientation": self.orientation}
+            if time.monotonic() - r.sent_at > 0.02:
+                r.send(force=True)
+            else:
+                r.pending = True
+
+    def _a_trail(self, on: bool) -> dict:
+        self.show_trail = bool(on)
+        if not on:
+            self.scene.set_trail(self.selected, None)
+        return {}
+
+    def _a_clear(self) -> dict:
+        r = self.robot
+        r.trail.clear()
+        r.trail_t = -np.inf
+        self.scene.set_trail(r.name, None)
+        return {}
+
+    def _a_history(self, window: float = 10.0) -> dict:
+        r = self.robot
+        s, c, *_ = r.samples(0, 0, -np.inf, -np.inf, window=float(window))
+        return {"robot": r.name, "states": s, "cmds": c}
+
+    # ---- the loop (app.py's, about 30 times a second) ----
+    def step(self) -> None:
+        with self.lock:
+            for r in self.robots.values():
+                if not r.main and r.live is not None:  # the other robots follow their runners
+                    q = r.measured()
+                    if q is not None:
+                        self.scene.show_robot(r.name, q)
+                r.send(force=r.pending)  # a drag's last pose; else again, now and then
+            r = self.robot
+            grew = r.update_trail()
+            now = time.monotonic()
+            if self.show_trail and grew and now - self._trail_at > 0.1:
+                self._trail_at = now
+                self.scene.set_trail(r.name, list(r.trail))
+
+    def event(self) -> dict:
+        """The live event's teleop part: the selected robot's new plot samples, its tool, its target, its run."""
+        with self.lock:
+            r = self.robot
+            s, c, r.ev_state, r.ev_cmd, r.ev_t_state, r.ev_t_cmd = r.samples(r.ev_state, r.ev_cmd, r.ev_t_state,
+                                                                             r.ev_t_cmd)
+            return {"robot": r.name, "states": s, "cmds": c, **self._now(r)}
+
+    def _now(self, r: TeleopRobot) -> dict:
+        tool = r.tool() if r.measured() is not None else None
+        err = None
+        if tool is not None and r.target is not None:
+            err = {"pos_mm": round(float(np.linalg.norm(tool["pos"] - r.target["pos"])) * 1e3, 3)}
+        snap = r.live.snapshot() if r.live is not None else None
+        return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])},
+                "target": None if r.target is None else {
+                    "pos": _r(r.target["pos"]), "rpy": None if r.target["rpy"] is None else _r(r.target["rpy"]),
+                    "frame": r.target["frame"], "orientation": r.target["orientation"]},
+                "error": err, "sent": r.sent,
+                "run": None if snap is None else snap["status"],
+                "link": None if snap is None else {"connected": snap["connected"], "rate": snap["rate"], "t": snap["t"],
+                                                   "commands": r.live.n_cmds}}
+
+    def state(self) -> dict:
+        with self.lock:
+            r = self.robot
+            return {"robots": [{"name": n, "joints": list(self.robots[n].cfg.robot.joints),
+                                "prismatic": self.robots[n].prismatic,
+                                "frames": self.robots[n].frames, "frame": self.robots[n].frame,
+                                "tip": self.robots[n].cfg.robot.tip, "main": self.robots[n].main,
+                                "target_topic": self.robots[n].cfg.link.target,
+                                "controller": self.robots[n].cfg.controller.kind,
+                                "max_speed": self.robots[n].cfg.controller.max_speed,
+                                "max_acc": self.robots[n].cfg.controller.max_acc}
+                               for n in self.order],
+                    "selected": self.selected, "gizmo": self.gizmo, "trail": self.show_trail,
+                    "orientation": self.orientation, **self._now(r)}
+
+    def close(self) -> None:
+        for r in self.robots.values():
+            r.close()

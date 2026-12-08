@@ -1,0 +1,10 @@
+# The FANUC CRX-10iA's drives as the simulator models them (robotnode.actuator's ActuatorSpec). Not identified for
+# this arm: gains chosen to hold it stiffly (gravity at the initial pose: 36.2 N m on J3, of 200; verify).
+name: crx10ia servos (implicit PD, the URDF's effort limits)
+kind: implicit
+kp: [4000, 4000, 2000, 300, 300, 200]   # N m/rad
+kd: [200, 200, 100, 15, 15, 10]         # N m s/rad
+effort_limit: null          # the URDF's: 400, 400, 200, 60, 60, 60 N m
+armature: 0.0
+damping: 0.0
+friction: 0.0

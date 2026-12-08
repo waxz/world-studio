@@ -1,7 +1,9 @@
-"""python -m worldstudio CONFIG [--port 8090] [--host 127.0.0.1] [--verify] [--no-link] [--access-key KEY]
+"""python -m worldstudio CONFIG [CONFIG ...] [--port 8090] [--host 127.0.0.1] [--verify] [--no-link] [--access-key KEY]
 python -m worldstudio verify CONFIG          the report only, in the terminal (exit 1 on an error)
 
-CONFIG: a robotnode config (the robot, its link, its runner, its world). The page: http://HOST:PORT.
+CONFIG: a robotnode config (the robot, its link, its runner, its world). The page: http://HOST:PORT. More configs: more
+robots, drawn at their own bases (robot.base_pos) and chosen in the Teleop tab; the first is the one the other tabs
+show, and its world is the one drawn.
 From this machine (and its user) no sign-in; from another machine (--host 0.0.0.0) or by a domain name
 (--allowed-host) the page asks for the access key (--access-key, or one made and printed at the start).
 """
@@ -31,7 +33,7 @@ def main(argv=None) -> int:
         return 1 if rep.errors else 0
 
     ap = argparse.ArgumentParser(prog="worldstudio", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("config")
+    ap.add_argument("config", nargs="+")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--verify", action="store_true", help="verify the model when the page starts")
@@ -45,18 +47,20 @@ def main(argv=None) -> int:
     from worldstudio.app import WorldApp
     from worldstudio.web import WorldWeb
 
-    cfg = load(a.config)
-    live = None
+    cfgs = [load(c) for c in a.config]
+    cfg = cfgs[0]
+    lives = [None] * len(cfgs)
     if not a.no_link:
         from worldstudio.live import Live
 
-        live = Live(cfg).start()
-    app = WorldApp(cfg, live=live)
+        lives = [Live(c).start() for c in cfgs]
+    app = WorldApp(cfg, live=lives[0], extras=list(zip(cfgs[1:], lives[1:])))
     web = WorldWeb(app, host=a.host, port=a.port, allowed_hosts=a.allowed_host, access_key=a.access_key)
     app.start()
     web.start()
-    print(f"[worldstudio] {cfg.robot.name} ({app.model.mass():.2f} kg compiled): http://{a.host}:{web.port}"
-          + ("" if live is None else f"  (following {cfg.link.state})"), flush=True)
+    print(f"[worldstudio] {', '.join(c.robot.name for c in cfgs)} ({app.model.mass():.2f} kg compiled, the first): "
+          f"http://{a.host}:{web.port}" + ("" if a.no_link else
+                                           f"  (following {', '.join(c.link.state for c in cfgs)})"), flush=True)
     if web.access_key:
         print(f"[worldstudio] sign-in key (another machine, a domain name): {web.access_key}", flush=True)
     if a.verify:

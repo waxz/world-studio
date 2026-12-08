@@ -5,7 +5,7 @@ A robot as nodes on fastmq (`docs/architecture.md`, step 2). Three parts, one co
 | part | what | needs |
 |---|---|---|
 | `link` | the data link on linkmsg: the robot side writes `JointState` and reads `JointCommand`; the controller side reads `JointState`, writes `JointCommand` and `RunStatus`. Joint names mapped (`link.joints`). fastmq, or an in-process `Bus` | numpy, linkmsg, fastmq |
-| `control` | Pinocchio kinematics and inverse kinematics, a quintic joint planner and a straight tool-line planner, the `reach` controller (the tool to each point, held, `cycles` times) | pinocchio |
+| `control` | Pinocchio kinematics and inverse kinematics, a quintic joint planner and a straight tool-line planner, the `reach` controller (the tool to each point, held, `cycles` times), the `teleop` controller (an end-effector follows a target pose) | pinocchio |
 | `runner` | what plays the robot: MuJoCo or Isaac Sim (the hardware later), its joints driven by the configured actuator. Applies the newest command, steps, publishes the state; holds where it is before the first command and when commands stop for `command_timeout` s; the Coal collision check | mujoco, pydantic, trimesh; pinocchio for the Coal check |
 
 ## Run the UR5e between two points
@@ -29,6 +29,45 @@ Pinocchio. Inside this repository `linkmsg/src` is put on the path when not inst
 
 `../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `sim`, `control`, `local`,
 `isaac`, `demo`, `test`).
+
+## Teleoperation: `controller.kind: teleop`
+
+The end-effector follows the target pose another program sends on `link.target` (linkmsg's `PoseTarget`):
+worldstudio's Teleop tab, or the terminal.
+
+```bash
+python -m robotnode sim examples/ur5e_teleop.yaml                    # the runner
+python -m robotnode control examples/ur5e_teleop.yaml                # the teleop controller, until Ctrl-C
+python -m robotnode target examples/ur5e_teleop.yaml --target 0.45 0.2 0.35            # a position (m, base frame)
+python -m robotnode target examples/ur5e_teleop.yaml --target 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
+python -m robotnode target examples/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --frame J6_link --position-only
+python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
+```
+
+- **The target:** a position and a unit quaternion in the robot's base frame. The metadata names the frame (any
+  frame of the URDF that moves; default `robot.tip`) and says whether the orientation counts (`pose` or
+  `position`). The same target sent again is skipped, so a sender can repeat it for controllers that start later
+  (the studio does, every 0.2 s).
+- **Each new target:** inverse kinematics for that frame, seeded by the last goal, so the arm keeps its
+  configuration. An unreachable target is refused: the reason goes in RunStatus's message and the arm keeps its
+  last goal.
+- **Each step:** the commanded joints move toward the goal under `controller.max_speed` and `max_acc` per joint, and
+  brake on the discrete-time rule, so they land on the goal without overshooting and without exceeding the
+  acceleration limit. They also stay within the limits when the goal moves mid-motion (checked on random moving
+  goals). Each command carries q, dq and the feed-forward torque (RNEA), with the config's gains. The acceleration
+  switches on and off (no jerk limit), so the feed-forward torque steps when a move starts and ends.
+- **Phases:** `wait` (no target yet: it holds where the arm was), `move`, `hold`. It never finishes.
+
+Checked in MuJoCo:
+- the UR5e to a position (0.004 mm) and to a pose (0.000 mm);
+- the CRX-10iA to a position with `ee_link` (0.007 mm) and with `J6_link` (0.001 mm);
+- an unreachable target refused.
+
+`examples/crx10ia_teleop.yaml`:
+- **Mass:** 38.03 kg compiled; FANUC gives about 40 kg.
+- **Base:** its URDF lifts `base_link` 0.75 m on a pedestal joint with no pedestal shape, so `base_pos` z is −0.75
+  to put the base on the ground. Its targets are in the URDF root's frame.
+- **Gains** (`crx10ia_actuator.yaml`): not identified. Holding the initial pose takes up to 18% of J3's effort limit.
 
 ## The world: `world:`
 
