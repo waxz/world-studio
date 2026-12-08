@@ -108,7 +108,14 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   robot's `link.target` to its teleop controller (robotnode, `controller.kind: teleop`).
 - **Planner.** *Joint space* or *Cartesian line*, per robot, sent with every target; changing it sends the target
   again with the new planner. *Cartesian line* moves the end-effector on a straight line and turns it in place when
-  only the orientation changes. The hint beside it shows the limits in force.
+  only the orientation changes. The hint beside it shows the limits in force. Both are S-curves: speed, acceleration and jerk
+  limited.
+- **Errors.** Beside the end-effector and the target: the distance (mm) and the angle between their orientations
+  (degrees; "–" when the orientation does not count).
+- **Joints.** Each joint has −/+ buttons that jog it by a step (0.1° to 10°). The jog is sent as a joint target
+  (`link.joint_target`), moved in joint space, from the joint's target or from where it is. The panel shows each
+  joint now and its target, its range, and the furthest joint from its target. A pose target afterwards takes over
+  again.
 - **What it shows.** The controller's phase (wait, move, hold) and refusals, the tool against the target and the
   distance, and the tool's path in the 3D view (blue, as measured).
 - **Plots.** Per joint, small multiples of position, velocity and torque over the last 5, 10 or 30 s: commanded

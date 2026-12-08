@@ -14,6 +14,9 @@ Actions (app.py routes POST /api/teleop_<name> here):
   orientation {on}                      whether the orientation counts
   planner {path: joint|line}            how the controller gets there: joint space, or the end-effector on a straight
                                         line (turning in place when only the orientation changes); sent with each target
+  joint_jog {joint, step}               one joint moved by step (rad, or m) from its target or where it is: a joint
+                                        target (link.joint_target), in joint space; the pose target is over
+  joint_set {values: {joint: value}}    joints to values (the others from their target, or where they are)
   gizmo {on}                            the target as a frame to drag in the 3D view
   trail {on}  clear                     the tool's path in 3D; clear it (and the plots' history)
   history {window}                      the plots' samples of the last `window` s (then the live events add to them)
@@ -70,7 +73,13 @@ class TeleopRobot:
         self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
         self._kins: dict[str, object] = {}
         self.writer = None
+        self.joint_writer = None
         self.target: dict | None = None  # {"pos", "rpy" or None, "frame", "orientation"}
+        self.joint_goal: np.ndarray | None = None  # a joint target (jogging a joint): sent instead of the pose
+        self.lower = np.array([tree["joints"][j]["lower"] if tree["joints"][j]["lower"] is not None else -np.inf
+                               for j in cfg.robot.joints], float)
+        self.upper = np.array([tree["joints"][j]["upper"] if tree["joints"][j]["upper"] is not None else np.inf
+                               for j in cfg.robot.joints], float)
         self.sent_at = 0.0
         self.sent = 0
         self.pending = False  # a dragged pose not sent yet (sends are at most every 20 ms): the next loop tick
@@ -110,12 +119,24 @@ class TeleopRobot:
 
     # ---- sending ----
     def send(self, force: bool = False) -> bool:
-        """The target on link.target (again, when RESEND s went by)."""
-        if self.target is None:
+        """The target on link.target, or the joint target on link.joint_target (again, when RESEND s went by)."""
+        if self.target is None and self.joint_goal is None:
             return False
         now = time.monotonic()
         if not force and now - self.sent_at < RESEND:
             return False
+        if self.joint_goal is not None:
+            from linkmsg import JointTarget
+            from robotnode.link import _writer
+
+            if self.joint_writer is None:
+                self.joint_writer = _writer(self.cfg.link.joint_target, JointTarget,
+                                            self.cfg.link.link_names(self.cfg.robot.joints), {"units": "rad"}, self.bus)
+            self.joint_writer.write(t=time.time(), q=self.joint_goal)
+            self.pending = False
+            self.sent_at = now
+            self.sent += 1
+            return True
         import pinocchio as pin
 
         from linkmsg import POSE_NAMES, PoseTarget
@@ -137,9 +158,11 @@ class TeleopRobot:
         return True
 
     def close(self) -> None:
-        if self.writer is not None:
-            self.writer.close()
-            self.writer = None
+        for name in ("writer", "joint_writer"):
+            w = getattr(self, name)
+            if w is not None:
+                w.close()
+                setattr(self, name, None)
 
     # ---- the tool's path, the plots ----
     def update_trail(self) -> bool:
@@ -249,6 +272,7 @@ class Teleop:
         if pos.shape != (3,) or not np.all(np.isfinite(pos)):
             raise ValueError("pos: x, y, z in m")
         r.target = {"pos": pos, "rpy": np.asarray(rpy, float), "frame": r.frame, "orientation": o}
+        r.joint_goal = None  # a pose again: the joint target is over
         r.send(force=True)
 
     def _a_target(self, pos, rpy=None, orientation: bool | None = None) -> dict:
@@ -298,6 +322,45 @@ class Teleop:
             r.send(force=True)
         return {}
 
+    def _a_joint_jog(self, joint: str, step: float) -> dict:
+        """One joint moved by step (rad or m) from its target (or from where it is), the others where they are going:
+        a joint target, in joint space."""
+        r = self.robot
+        names = list(r.cfg.robot.joints)
+        if joint not in names:
+            raise ValueError(f"{r.name} has no joint {joint}")
+        base = r.joint_goal if r.joint_goal is not None else r.measured()
+        if base is None:
+            raise RuntimeError("no state from the robot: nothing to jog from")
+        q = np.array(base, float)
+        k = names.index(joint)
+        q[k] = float(np.clip(q[k] + float(step), r.lower[k], r.upper[k]))
+        return self._joint_goal(q)
+
+    def _a_joint_set(self, values: dict) -> dict:
+        """Joints to these values (rad or m; the others from their target, or where they are)."""
+        r = self.robot
+        names = list(r.cfg.robot.joints)
+        base = r.joint_goal if r.joint_goal is not None else r.measured()
+        if base is None:
+            raise RuntimeError("no state from the robot")
+        q = np.array(base, float)
+        for n, v in values.items():
+            if n not in names:
+                raise ValueError(f"{r.name} has no joint {n}")
+            q[names.index(n)] = float(v)
+        return self._joint_goal(np.clip(q, r.lower, r.upper))
+
+    def _joint_goal(self, q) -> dict:
+        r = self.robot
+        r.joint_goal = np.asarray(q, float)
+        r.target = None  # the pose target is over: not sent again
+        r.send(force=True)
+        if self.gizmo:
+            self.scene.show_teleop_target(r.name, False)
+            self.gizmo = False
+        return {}
+
     def _a_gizmo(self, on: bool) -> dict:
         self.gizmo = bool(on)
         if on:
@@ -325,6 +388,7 @@ class Teleop:
             r = self.robot
             r.target = {"pos": np.asarray(pos, float), "rpy": quat_rpy(wxyz), "frame": r.frame,
                         "orientation": self.orientation}
+            r.joint_goal = None
             if time.monotonic() - r.sent_at > 0.02:
                 r.send(force=True)
             else:
@@ -373,12 +437,24 @@ class Teleop:
             return {"robot": r.name, "states": s, "cmds": c, **self._now(r)}
 
     def _now(self, r: TeleopRobot) -> dict:
-        tool = r.tool() if r.measured() is not None else None
+        q = r.measured()
+        tool = r.tool(q) if q is not None else None
         err = None
         if tool is not None and r.target is not None:
-            err = {"pos_mm": round(float(np.linalg.norm(tool["pos"] - r.target["pos"])) * 1e3, 3)}
+            # the distance, and the angle between the tool's orientation and the target's (when it counts)
+            err = {"pos_mm": round(float(np.linalg.norm(tool["pos"] - r.target["pos"])) * 1e3, 3), "rot_deg": None}
+            if r.target["orientation"] and r.target["rpy"] is not None:
+                from robotnode.control.kinematics import rpy_matrix
+
+                kin = r.kin()
+                Rt, Rn = rpy_matrix(r.target["rpy"]), rpy_matrix(tool["rpy"])
+                err["rot_deg"] = round(float(np.degrees(np.linalg.norm(kin.pin.log3(Rt @ Rn.T)))), 4)
+        elif q is not None and r.joint_goal is not None:  # a joint target: how far each joint is from it
+            err = {"joint_max": round(float(np.max(np.abs(r.joint_goal - q))), 6)}
         snap = r.live.snapshot() if r.live is not None else None
         return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])},
+                "joints": None if q is None else _r(q, 6),
+                "joint_goal": None if r.joint_goal is None else _r(r.joint_goal, 6),
                 "target": None if r.target is None else {
                     "pos": _r(r.target["pos"]), "rpy": None if r.target["rpy"] is None else _r(r.target["rpy"]),
                     "frame": r.target["frame"], "orientation": r.target["orientation"]},
@@ -399,10 +475,15 @@ class Teleop:
                                 "path": self.robots[n].path,
                                 "lin": [self.robots[n].cfg.controller.max_lin_speed,
                                         self.robots[n].cfg.controller.max_lin_acc,
+                                        self.robots[n].cfg.controller.max_lin_jerk,
                                         self.robots[n].cfg.controller.max_ang_speed,
-                                        self.robots[n].cfg.controller.max_ang_acc],
+                                        self.robots[n].cfg.controller.max_ang_acc,
+                                        self.robots[n].cfg.controller.max_ang_jerk],
                                 "max_speed": self.robots[n].cfg.controller.max_speed,
-                                "max_acc": self.robots[n].cfg.controller.max_acc}
+                                "max_acc": self.robots[n].cfg.controller.max_acc,
+                                "max_jerk": self.robots[n].cfg.controller.max_jerk,
+                                "lower": [None if not np.isfinite(x) else float(x) for x in self.robots[n].lower],
+                                "upper": [None if not np.isfinite(x) else float(x) for x in self.robots[n].upper]}
                                for n in self.order],
                     "selected": self.selected, "gizmo": self.gizmo, "trail": self.show_trail,
                     "orientation": self.orientation, **self._now(r)}

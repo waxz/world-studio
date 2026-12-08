@@ -32,8 +32,9 @@ Pinocchio. Inside this repository `linkmsg/src` is put on the path when not inst
 
 ## Teleoperation: `controller.kind: teleop`
 
-The end-effector follows the target pose another program sends on `link.target` (linkmsg's `PoseTarget`):
-worldstudio's Teleop tab, or the terminal.
+The end-effector follows the target pose another program sends on `link.target` (linkmsg's `PoseTarget`), or the
+joints follow a joint target on `link.joint_target` (`JointTarget`, from jogging a joint); the newer of the two
+wins. The senders: worldstudio's Teleop tab, or the terminal.
 
 ```bash
 python -m robotnode sim examples/ur5e_teleop.yaml                    # the runner
@@ -57,8 +58,8 @@ python -m robotnode target examples/ur5e_teleop.yaml --target 0.49 0.13 0.49 3.9
 
   | planner | how | limits |
   |---|---|---|
-  | `joint` | the joints move to the IK solution | `max_speed`, `max_acc` per joint |
-  | `line` (Cartesian) | the end-effector moves on the straight line and turns about one axis at the same time, both finishing together; differential IK (damped least squares) follows it each step | `max_lin_speed`, `max_lin_acc`, `max_ang_speed`, `max_ang_acc`, and the joints' `max_speed`, `max_acc` |
+  | `joint` | the joints move to the IK solution | `max_speed`, `max_acc`, `max_jerk` per joint |
+  | `line` (Cartesian) | the end-effector moves on the straight line and turns about one axis at the same time, both finishing together; differential IK (damped least squares) follows it each step | `max_lin_speed`, `max_lin_acc`, `max_lin_jerk`, `max_ang_speed`, `max_ang_acc`, `max_ang_jerk`, and the joints' `max_speed`, `max_acc`, `max_jerk` |
 
   - **The joint planner** is quick, but the end-effector's path is not a line: a target that only turns the tool
     swings it too.
@@ -68,10 +69,22 @@ python -m robotnode target examples/ur5e_teleop.yaml --target 0.49 0.13 0.49 3.9
     shortened if a joint would still go over its limits. If the joints cannot follow the line (a singularity, or out
     of the frame's reach), the reference returns to where they are and the message says so. A joint at its range
     limit stops the move.
-- **Each step:** both planners use the same discrete-time braking rule: no overshoot, never over the limits, also
-  when the goal moves mid-motion (checked on random moving goals). A planner change mid-motion carries the velocity
-  over. Each command carries q, dq and the feed-forward torque (RNEA), with the config's gains. The acceleration
-  switches on and off (no jerk limit), so the feed-forward torque steps when a move starts and ends.
+- **Each step: an S-curve** (`control/scurve.py`), online:
+  - **The rule:** each step takes the largest jerk from which the axis can still make the shortest jerk-limited stop
+    (a closed form) on the goal, without going over its speed limit. The jerk is constant over a step, so position,
+    speed and acceleration are exact.
+  - **Joint space:** each joint has its own S-curve.
+  - **The line:** x, y, z and the rotation vector each have one, their limits shared out by each axis's part of the
+    move. From rest they keep in step, so the path is the line.
+  - **The look-ahead and the safety net** bound the joints' jerk too.
+  - **Checked on random moves:** never over the speed, acceleration or jerk limit, also when the goal moves
+    mid-motion. Rest to rest, the median is within 1% of the shortest S-curve, the worst 22% longer.
+  - **Landing:** the last step settles at most J·dt³/6 (UR5e: 0.3 µrad). That is the one place the motion is not an
+    S-curve; seen as jerk from position differences, it is up to 1.8 J at that one step.
+  - A planner change mid-motion carries the speed and acceleration over. Each command carries q, dq and the
+    feed-forward torque (RNEA with the planned acceleration), with the config's gains. The feed-forward torque is
+    smooth: on the UR5e its largest change between 20 ms samples is 0.64 N·m, against 15 N·m without the jerk limit.
+- **A joint target** (`JointTarget`, per joint by name) is clipped to the joints' ranges and taken in joint space.
 - **Phases:** `wait` (no target yet: it holds where the arm was), `move`, `hold`. It never finishes.
 
 Checked in MuJoCo:

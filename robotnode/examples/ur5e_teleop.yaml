@@ -15,6 +15,7 @@ link:
   command: ur5e_command
   status: ur5e_status
   target: ur5e_target       # the teleop target (PoseTarget)
+  joint_target: ur5e_joint_target   # a joint target (JointTarget: jogging a joint)
 runner:
   kind: mujoco
   dt: 0.002
@@ -36,10 +37,13 @@ controller:
   feedforward: true
   max_speed: 1.0            # rad/s per joint
   max_acc: 3.0              # rad/s^2
+  max_jerk: 30.0            # rad/s^3 per joint (an S-curve)
   max_lin_speed: 0.25       # line: m/s of the end-effector
   max_lin_acc: 1.0          # m/s^2
+  max_lin_jerk: 5.0         # m/s^3
   max_ang_speed: 1.0        # rad/s
   max_ang_acc: 3.0          # rad/s^2
+  max_ang_jerk: 15.0        # rad/s^3
 world:                      # the simulators build it, the studio shows it
   ground: true
   objects:

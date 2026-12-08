@@ -166,6 +166,16 @@
         <div id="tp-now"></div>
       </div>
       <div class="card">
+        <div class="card-title">Joints <span class="hint">jog one joint: a joint target, in joint space (the pose target is over until the next one)</span></div>
+        <div class="jog">
+          <span class="k">step</span>
+          <select id="tp-jstep" title="each click moves the joint by this (prismatic joints: the same number in mm)">
+            <option value="0.1">0.1°</option><option value="1" selected>1°</option><option value="5">5°</option><option value="10">10°</option></select>
+          <span id="tp-jerr" class="hint"></span>
+        </div>
+        <div id="tp-joints" class="tp-joints"></div>
+      </div>
+      <div class="card">
         <div class="card-title">Motion <span class="hint">the end-effector's path is drawn in the 3D view; per joint: commanded (dashed) and measured</span></div>
         <div class="row-actions">
           <label class="switch mini"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>

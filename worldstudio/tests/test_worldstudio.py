@@ -340,3 +340,43 @@ def test_teleop_planner_goes_with_the_target(two_robots):
     assert ctrl.target["path"] == "joint" and ctrl.cart is None and ctrl.targets == 2
     with pytest.raises(ValueError):
         app.action("teleop_planner", {"path": "spline"})
+
+
+def test_teleop_joint_jog_and_errors(two_robots):
+    from robotnode.control.teleop import Teleop
+
+    app, bus, ur, _ = two_robots
+    robot = RobotSide(ur, bus)
+    q0 = np.asarray(ur.robot.initial, float)
+    robot.publish(0.0, q0, np.zeros(6), np.zeros(6))
+    app.live.poll()
+    ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
+    ctrl.step(0.0, q0)
+
+    # the errors: the tool at the target's position, turned 2 degrees from it
+    t = app.teleop.robot.tool(q0)
+    rpy = np.asarray(t["rpy"]) + [np.radians(2.0), 0, 0]
+    app.action("teleop_target", {"pos": t["pos"].tolist(), "rpy": rpy.tolist(), "orientation": True})
+    e = app.state()["teleop"]["error"]
+    assert e["pos_mm"] < 1e-6 and abs(e["rot_deg"] - 2.0) < 1e-3
+    app.action("teleop_orientation", {"on": False})
+    assert app.state()["teleop"]["error"]["rot_deg"] is None  # the orientation does not count
+
+    # a joint jog: a joint target from where the joints are, the pose target over
+    app.action("teleop_joint_jog", {"joint": "wrist_3_joint", "step": np.radians(5.0)})
+    s = app.state()["teleop"]
+    assert s["target"] is None and s["joint_goal"][5] == pytest.approx(q0[5] + np.radians(5.0), abs=1e-6)
+    ctrl.step(0.004, q0)
+    assert ctrl.target.get("joints") is not None
+    np.testing.assert_allclose(ctrl.goal, q0 + [0, 0, 0, 0, 0, np.radians(5.0)])
+    app.action("teleop_joint_jog", {"joint": "wrist_3_joint", "step": np.radians(5.0)})  # from the target: 10 deg
+    ctrl.step(0.008, q0)
+    assert ctrl.goal[5] == pytest.approx(q0[5] + np.radians(10.0))
+    assert app.state()["teleop"]["error"]["joint_max"] == pytest.approx(np.radians(10.0), abs=1e-6)
+    app.action("teleop_joint_set", {"values": {"elbow_joint": 99.0}})  # clipped to its range
+    assert app.state()["teleop"]["joint_goal"][2] == pytest.approx(np.pi, abs=1e-6)
+    with pytest.raises(ValueError):
+        app.action("teleop_joint_jog", {"joint": "nope", "step": 0.1})
+    # a pose again: the joint target is over
+    app.action("teleop_from_tool", {})
+    assert app.state()["teleop"]["joint_goal"] is None

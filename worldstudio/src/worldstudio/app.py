@@ -370,7 +370,8 @@ class WorldApp:
     def action(self, name: str, data: dict) -> dict:
         if name.startswith("teleop_"):
             with self.lock:
-                if name in ("teleop_target", "teleop_jog", "teleop_from_tool") and self.teleop.robot.main \
+                if name in ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set") \
+                        and self.teleop.robot.main \
                         and self.live is not None and self.mode != FOLLOW:
                     self._a_mode(FOLLOW)  # the main robot is shown as it moves, not from the sliders
             out = self.teleop.action(name[len("teleop_"):], data)

@@ -11,6 +11,7 @@
       command: ur5e_command
       status: ur5e_status
       target: ur5e_target                              # teleop: the end-effector's target pose (PoseTarget)
+      joint_target: ur5e_joint_target                  # teleop: the joints' target (JointTarget: jogging a joint)
       state_copies: []                                 # the same states on more topics, one per other reader: only
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
@@ -36,10 +37,13 @@
                                                        # teleop: the default planner (a target can name its own)
       max_speed: 1.0                                   # rad/s per joint (reach line: m/s of the tool)
       max_acc: 3.0
+      max_jerk: 30.0                                   # teleop: rad/s^3 per joint (an S-curve)
       max_lin_speed: 0.25                              # teleop line: m/s of the end-effector
       max_lin_acc: 1.0                                 # m/s^2
+      max_lin_jerk: 5.0                                # m/s^3
       max_ang_speed: 1.0                               # rad/s
       max_ang_acc: 3.0                                 # rad/s^2
+      max_ang_jerk: 15.0                               # rad/s^3
       points:                                          # in the robot's base frame
         - {pos: [0.45, 0.25, 0.30]}                    # orientation: rpy [r, p, y] (rad), or the start's
         - {pos: [0.45, -0.25, 0.30]}
@@ -93,6 +97,7 @@ class LinkConfig:
     command: str
     status: str
     target: str = ""  # teleop: the end-effector's target pose (PoseTarget)
+    joint_target: str = ""  # teleop: the joints' target (JointTarget)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -147,10 +152,13 @@ class ControllerConfig:
     path: str = "joint"
     max_speed: float = 1.0
     max_acc: float = 3.0
+    max_jerk: float = 30.0  # teleop: rad/s^3 per joint
     max_lin_speed: float = 0.25  # teleop line: the end-effector, m/s
     max_lin_acc: float = 1.0
+    max_lin_jerk: float = 5.0
     max_ang_speed: float = 1.0  # rad/s
     max_ang_acc: float = 3.0
+    max_ang_jerk: float = 15.0
     points: list[Point] = field(default_factory=list)
     hold: float = 0.5
     cycles: int = 1
@@ -209,9 +217,10 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     link = LinkConfig(state=str(lk.get("state") or f"{name}_state"), command=str(lk.get("command") or f"{name}_command"),
                       status=str(lk.get("status") or f"{name}_status"),
                       target=str(lk.get("target") or f"{name}_target"),
+                      joint_target=str(lk.get("joint_target") or f"{name}_joint_target"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
-    taken = [link.state, link.command, link.status, link.target, *link.state_copies]
+    taken = [link.state, link.command, link.status, link.target, link.joint_target, *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
@@ -256,8 +265,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             kd=_vec(c.get("kd"), n, "controller.kd", np.nan),
                             feedforward=bool(c.get("feedforward", True)), path=path_kind,
                             max_speed=float(c.get("max_speed", 1.0)), max_acc=float(c.get("max_acc", 3.0)),
+                            max_jerk=float(c.get("max_jerk", 30.0)),
                             max_lin_speed=float(c.get("max_lin_speed", 0.25)), max_lin_acc=float(c.get("max_lin_acc", 1.0)),
+                            max_lin_jerk=float(c.get("max_lin_jerk", 5.0)),
                             max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
+                            max_ang_jerk=float(c.get("max_ang_jerk", 15.0)),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
 

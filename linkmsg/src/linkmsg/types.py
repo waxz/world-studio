@@ -46,9 +46,16 @@ PoseTarget = MessageType(
         "rarely, so they are in the layout.",
     meta=("frame", "orientation", "units"))
 
+JointTarget = MessageType(
+    "JointTarget", 6, 1,
+    (Field("t"), Field("q", per_name=True)),
+    doc="Where a robot's joints should go (teleoperation, jogging a joint): an angle per joint (names: the joints); "
+        "the controller gets there in joint space under its limits.",
+    meta=("units",))
+
 POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
 
-TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget)
+TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

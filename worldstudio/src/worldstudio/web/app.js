@@ -509,11 +509,11 @@ function renderTeleop() {
   $("#tp-ori").checked = T.orientation;
   for (const b of document.querySelectorAll("#tp-path button")) b.classList.toggle("active", b.dataset.path === r.path);
   $("#tp-path-hint").textContent = r.path === "line"
-    ? `at most ${r.lin[0]} m/s, ${r.lin[1]} m/s², ${r.lin[2]} rad/s, ${r.lin[3]} rad/s²; the joints within their limits`
-    : `each joint at most ${r.max_speed} rad/s, ${r.max_acc} rad/s²`;
+    ? `at most ${r.lin[0]} m/s, ${r.lin[1]} m/s², ${r.lin[2]} m/s³; ${r.lin[3]} rad/s, ${r.lin[4]} rad/s², ${r.lin[5]} rad/s³; the joints within their limits`
+    : `each joint at most ${r.max_speed} rad/s, ${r.max_acc} rad/s², ${r.max_jerk} rad/s³`;
   $("#tp-gizmo").checked = T.gizmo;
   $("#tp-trail").checked = T.trail;
-  if (r.name !== TP.robot) { TP.robot = r.name; TP.states = []; TP.cmds = []; buildPlots(r); loadHistory(); }
+  if (r.name !== TP.robot) { TP.robot = r.name; TP.states = []; TP.cmds = []; buildPlots(r); buildJointJog(r); loadHistory(); }
   renderTeleopNow(T);
 }
 
@@ -541,13 +541,51 @@ function renderTeleopNow(T) {
     if (src.rpy) ["r", "p", "w"].forEach((a, i) => fill("#tp-" + a, (src.rpy[i] * DEG).toFixed(2)));
     TP.filledFor = r.name + "/" + r.frame;
   }
+  const e = T.error;
   $("#tp-now").replaceChildren(kv(
     ["end-effector", tool ? `${vec(tool.pos, 4)} m, rpy ${vec(tool.rpy.map((x) => x * DEG), 1)}°` : "no state from the robot"],
-    ["target", tg ? `${vec(tg.pos, 4)} m` + (tg.orientation && tg.rpy ? `, rpy ${vec(tg.rpy.map((x) => x * DEG), 1)}°` : " (position only)") + ` · ${tg.frame}` : "none sent"],
-    ["distance", T.error ? `${fmt(T.error.pos_mm, 2)} mm` : "–"]));
+    ["target", tg ? `${vec(tg.pos, 4)} m` + (tg.orientation && tg.rpy ? `, rpy ${vec(tg.rpy.map((x) => x * DEG), 1)}°` : " (position only)") + ` · ${tg.frame}`
+      : T.joint_goal ? "a joint target (Joints below)" : "none sent"],
+    ["distance", e && e.pos_mm !== undefined ? `${fmt(e.pos_mm, 3)} mm` : "–"],
+    ["angle", e && e.rot_deg !== undefined && e.rot_deg !== null ? `${fmt(e.rot_deg, 3)}°`
+      : tg && !tg.orientation ? "– (position only)" : "–"]));
+  renderJointJog(T);
   const tc = $("#tab-tp");
   tc.textContent = run && run.phase === "move" ? "●" : "";
   tc.className = "count" + (run && run.phase === "move" ? " warn" : "");
+}
+
+// ---- the joint jog: a row a joint (name, now, - +, the target, its range) ----
+const jUnit = (r, i) => (r.prismatic[i] ? { k: 1000, u: "mm", step: 0.001 } : { k: DEG, u: "°", step: Math.PI / 180 });
+
+function buildJointJog(r) {
+  const rows = [h("span", { class: "hd" }, "joint"), h("span", { class: "hd", style: "text-align:right" }, "now"), h("span"),
+    h("span", { class: "hd", style: "text-align:right" }, "target"), h("span", { class: "hd" }, "range")];
+  r.joints.forEach((j, i) => {
+    const u = jUnit(r, i);
+    const jog = (sign) => act("teleop_joint_jog", { joint: j, step: sign * +$("#tp-jstep").value * u.step });
+    const lo = r.lower[i], hi = r.upper[i];
+    rows.push(h("span", { class: "jn", title: j }, j), h("span", { class: "jv", "data-jnow": i }, "–"),
+      h("span", { class: "seg small" }, h("button", { title: `${j} down one step`, onclick: () => jog(-1) }, "−"),
+        h("button", { title: `${j} up one step`, onclick: () => jog(1) }, "+")),
+      h("span", { class: "jg", "data-jgoal": i }, "–"),
+      h("span", { class: "jr" }, lo === null || hi === null ? "no limits" : `${(lo * u.k).toFixed(0)} … ${(hi * u.k).toFixed(0)} ${u.u}`));
+  });
+  $("#tp-joints").replaceChildren(...rows);
+}
+
+function renderJointJog(T) {
+  const r = tpRobot();
+  if (!r) return;
+  r.joints.forEach((_, i) => {
+    const u = jUnit(r, i);
+    const now = document.querySelector(`[data-jnow="${i}"]`), goal = document.querySelector(`[data-jgoal="${i}"]`);
+    if (now) now.textContent = T.joints ? `${(T.joints[i] * u.k).toFixed(2)}${u.u}` : "–";
+    if (goal) goal.textContent = T.joint_goal ? `${(T.joint_goal[i] * u.k).toFixed(2)}${u.u}` : "–";
+  });
+  const e = T.error;
+  $("#tp-jerr").textContent = T.joint_goal && e && e.joint_max !== undefined
+    ? `furthest joint from its target: ${(e.joint_max * DEG).toFixed(3)}°` : "";
 }
 
 async function loadHistory() {
@@ -688,12 +726,13 @@ function teleopLive(ev) {
   if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
   TP.states = cut(TP.states.concat(ev.states));
   TP.cmds = cut(TP.cmds.concat(ev.cmds));
-  if (st()) Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent });
+  if (st()) Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
+    joints: ev.joints, joint_goal: ev.joint_goal });
   if (S.tab === "teleop") { renderTeleopNow(st().teleop); drawPlots(false); }
 }
 
 function teleopCsv() {
-  const r = tpRobot(), n = r.joints.length, t0 = tEnd() - TP.window;
+  const r = tpRobot(), t0 = tEnd() - TP.window;
   const head = ["source", "t", ...["q", "dq", "tau"].flatMap((f) => r.joints.map((j) => `${f}_${j}`))];
   const rows = [head.join(",")];
   for (const row of TP.states) if (row[0] >= t0) rows.push(["measured", ...row].join(","));

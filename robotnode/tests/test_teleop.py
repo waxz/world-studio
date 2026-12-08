@@ -144,8 +144,8 @@ def test_line_turns_the_tool_in_place_in_mujoco():
 
 
 def test_line_keeps_the_joint_limits():
-    """The look-ahead: on the line, the joints within max_speed and max_acc, braking included (a step alone cannot
-    brake less hard than the line asks; the continuous planning without it reached 1.6x max_acc here)."""
+    """The look-ahead: on the line, the joints within max_speed, max_acc and max_jerk, braking included (a step alone
+    cannot brake less hard than the line asks; the continuous planning without it reached 1.6x max_acc here)."""
     pytest.importorskip("pinocchio")
     from robotnode.control.kinematics import rpy_matrix
     from robotnode.control.teleop import Teleop
@@ -158,20 +158,21 @@ def test_line_keeps_the_joint_limits():
 
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
     for dpos, rot in (([0, 0.2, 0], rpy_matrix([np.pi / 3, 0, 0])), ([0.05, -0.35, -0.15], rpy_matrix([0, 0, np.pi / 2]))):
-        t = Teleop(cfg, log=lambda *a: None, reader=NoReader())
+        t = Teleop(cfg, log=lambda *a: None, reader=NoReader(), joint_reader=NoReader())
         q0 = np.asarray(cfg.robot.initial, float)
         t.step(0.0, q0)
         kin = t.kin("tool0")
         p0, R0 = kin.tip_pose(q0)
         pos = p0 + np.asarray(dpos)
         assert t.set_target(pos, rot @ R0, "tool0", "line")
-        k, worst_v, worst_a = 0, 0.0, 0.0
+        k, worst_v, worst_a, worst_j = 0, 0.0, 0.0, 0.0
         while k < 3000:
             k += 1
-            v0 = t.v.copy()
+            v0, a0 = t.v.copy(), t.a.copy()
             cmd, st = t.step(0.004 * k, t.q)
             worst_v = max(worst_v, float(np.max(np.abs(t.v))))
             worst_a = max(worst_a, float(np.max(np.abs(t.v - v0))) / 0.004)
+            worst_j = max(worst_j, float(np.max(np.abs(t.a - a0))) / 0.004)
             p, _ = kin.tip_pose(cmd["q"])
             d = pos - p0
             s = np.clip(np.dot(p - p0, d) / np.dot(d, d), 0, 1)
@@ -180,3 +181,73 @@ def test_line_keeps_the_joint_limits():
                 break
         assert st["phase"] == "hold"
         assert worst_v <= cfg.controller.max_speed * 1.001 and worst_a <= cfg.controller.max_acc * 1.001
+        assert worst_j <= cfg.controller.max_jerk * 1.001
+
+
+class _NoReader:
+    topic = "-"
+
+    def latest(self):
+        return None
+
+
+def test_joint_planner_is_an_s_curve():
+    """Joint space: every joint within max_speed, max_acc and max_jerk, on the goal at the end."""
+    pytest.importorskip("pinocchio")
+    from robotnode.control.kinematics import rpy_matrix
+    from robotnode.control.teleop import Teleop
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    c = cfg.controller
+    t = Teleop(cfg, log=lambda *a: None, reader=_NoReader(), joint_reader=_NoReader())
+    q0 = np.asarray(cfg.robot.initial, float)
+    t.step(0.0, q0)
+    p0, R0 = t.kin("tool0").tip_pose(q0)
+    assert t.set_target(p0 + [0.05, -0.35, -0.15], rpy_matrix([0, 0, np.pi / 2]) @ R0, "tool0", "joint")
+    worst = np.zeros(3)
+    for k in range(1, 3000):
+        a0 = t.a.copy()
+        _, st = t.step(0.004 * k, t.q)
+        worst = np.maximum(worst, [np.max(np.abs(t.v)) / c.max_speed, np.max(np.abs(t.a)) / c.max_acc,
+                                   np.max(np.abs(t.a - a0)) / 0.004 / c.max_jerk])
+        if st["phase"] == "hold":
+            break
+    assert st["phase"] == "hold" and np.all(worst <= 1 + 1e-6), worst
+    np.testing.assert_array_equal(t.q, t.goal)
+
+
+def test_joint_target_in_mujoco():
+    """A JointTarget (jogging a joint) on the bus: the joints there in joint space; a pose target after it wins, and
+    the same joint target sent again after that is a new one."""
+    pytest.importorskip("mujoco")
+    from linkmsg import JointTarget
+    from robotnode.control import ControllerNode
+    from robotnode.link import Bus
+    from robotnode.link import _writer as link_writer
+    from robotnode.runner import Runner, make_robot
+
+    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg.runner.speed = 0.0
+    quiet = lambda *a: None  # noqa: E731
+    bus = Bus()
+    runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
+    node = ControllerNode(cfg, bus=bus, log=quiet)
+    runner.run(duration=0.1, poll=node.poll)
+    jw = link_writer(cfg.link.joint_target, JointTarget, cfg.link.link_names(cfg.robot.joints), {"units": "rad"}, bus)
+    q1 = np.asarray(cfg.robot.initial, float) + [0.3, 0, 0, 0, 0, -0.5]
+    jw.write(t=0.0, q=q1)
+    runner.run(duration=3.0, poll=node.poll)
+    np.testing.assert_allclose(runner.robot.state()[1], q1, atol=2e-3)
+    assert node.ctrl.target.get("joints") is not None
+    import pinocchio as pin
+
+    pw = _writer(cfg, bus, "tool0")
+    p, R = node.ctrl.kin("tool0").tip_pose(np.asarray(cfg.robot.initial, float))
+    qt = pin.Quaternion(R)
+    pw.write(t=0.0, values=[*p, qt.w, qt.x, qt.y, qt.z])
+    runner.run(duration=3.0, poll=node.poll)
+    assert node.ctrl.target.get("joints") is None
+    assert np.linalg.norm(node.ctrl.kin("tool0").tip_pose(runner.robot.state()[1])[0] - p) < 1e-3
+    jw.write(t=0.0, q=q1)  # the same joint target again: taken (the pose came between)
+    runner.run(duration=3.0, poll=node.poll)
+    np.testing.assert_allclose(runner.robot.state()[1], q1, atol=2e-3)
