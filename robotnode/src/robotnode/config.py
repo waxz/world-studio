@@ -46,12 +46,12 @@
         - {name: post, shape: cylinder, size: [0.03, 0.4], pos: [0.7, 0.4, 0.2]}   # cylinder: radius, length
       #   sphere: [radius]; rpy (rad), collision: true (false: seen, not touched)
 
-The actuator (the runner's; a simulator's model of the drives, the hardware's own drives later) is dryrun's
-ActuatorSpec, Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
+The actuator (the runner's; a simulator's model of the drives, the hardware's own drives later) is
+robotnode.actuator's ActuatorSpec (copied from dryrun), Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
 (explicit PD, DC motor torque-speed line, torque delay); kp, kd (the gains when a command has none), effort_limit,
 saturation, velocity_limit, delay_steps, armature, damping, friction, encoder_bias, from_file (a PACE model). Per-joint
 values: a number, a list in joint order, or {joint name or pattern: value, "*": default}. Read by the runner only
-(dryrun and pydantic there), so the controller's process does not need them.
+(pydantic there), so the controller's process does not need them.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ class RunnerConfig:
     kd: np.ndarray | None = None
     command_timeout: float = 0.2
     duration: float | None = None  # s; None: until stopped
-    actuator: dict = field(default_factory=dict)  # dryrun's ActuatorSpec keys (a file's, read in)
+    actuator: dict = field(default_factory=dict)  # ActuatorSpec's keys (robotnode.actuator) (a file's, read in)
     actuator_folder: Path | None = None  # where the actuator's relative paths (from_file) start
     collision: CollisionConfig = field(default_factory=CollisionConfig)
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations

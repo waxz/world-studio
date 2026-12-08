@@ -1,5 +1,5 @@
 """Verify a runner's robot and world before anything runs: the model as the simulators will build it, on Pinocchio
-and Coal (dryrun's RobotModel; no simulator needed).
+and Coal (robotnode.model's RobotModel; no simulator needed).
 
   files        the URDF parses; its meshes are found
   mass         the compiled model's total mass (every link; printed always), against the URDF's <mass> values
@@ -8,7 +8,7 @@ and Coal (dryrun's RobotModel; no simulator needed).
   limits       a range, effort and velocity on each joint (ranges of a full turn or more listed: real on some
                arms, the UR's +-2 pi, a placeholder on others)
   initial      the initial pose within the limits
-  actuator     the runner's actuator config reads (dryrun's ActuatorSpec), gains positive, an effort limit
+  actuator     the runner's actuator config reads (robotnode.actuator's ActuatorSpec), gains positive, an effort limit
   gravity      the torque to hold the initial pose against the effort limit, and how far it sags on the
                actuator's kp alone (before the first command, the runner holds with those gains)
   self         the robot's own shapes at the initial pose (Coal on the URDF's meshes)
@@ -41,7 +41,7 @@ class Finding:
 class Report:
     findings: list[Finding] = field(default_factory=list)
     mass: float | None = None
-    model: object = None  # dryrun's RobotModel
+    model: object = None  # robotnode.model.RobotModel
 
     def add(self, level: str, check: str, message: str) -> None:
         self.findings.append(Finding(level, check, message))
@@ -74,7 +74,7 @@ def verify(cfg: Config, margin: float | None = None, plan_dt: float = 0.02) -> R
     rep = Report()
     margin = cfg.runner.collision.margin if margin is None else margin
     try:
-        from dryrun.analysis.model import RobotModel
+        from robotnode.model import RobotModel
 
         model = RobotModel.load(cfg.robot.urdf, "all")
     except Exception as e:
@@ -217,7 +217,7 @@ _SKIP: dict[str, set] = {}
 def self_distances(model, cfg: Config, q) -> list[tuple[str, str, float]]:
     """Every pair of the robot's own links that can touch, (link, link, distance m) at q, closest first (not those
     that may touch: on one rigid body or joined by a joint, dryrun's rule)."""
-    from dryrun.robot import link_filter_pairs
+    from robotnode.model import link_filter_pairs
 
     pin = model.kin.pin
     key = str(model.urdf)
@@ -297,7 +297,7 @@ def _world(rep: Report, cfg: Config, model, margin: float) -> None:
     close = sorted((x for x in shapes.distances(np.asarray(cfg.robot.initial, float)) if x[2] < margin), key=lambda x: x[2])
     what = f"{len(cfg.world.objects)} objects" + (" and the ground" if cfg.world.ground else "")
     rep.add("error" if any(d <= 0 for *_, d in close) else "warn" if close else "ok", "world",
-            (f"at the initial pose: " + "; ".join(f"{a} - {b} {d * 1e3:.1f} mm" for a, b, d in close)) if close
+            ("at the initial pose: " + "; ".join(f"{a} - {b} {d * 1e3:.1f} mm" for a, b, d in close)) if close
             else f"{what}: nothing within {margin * 1e3:g} mm of the robot at the initial pose")
 
 

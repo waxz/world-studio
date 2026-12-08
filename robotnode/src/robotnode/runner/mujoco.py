@@ -1,15 +1,15 @@
-"""The robot in MuJoCo: the URDF (dryrun's import: meshes converted, the visuals' materials), on a fixed base, its
-joints driven by the config's actuator (runner.actuator: dryrun's ActuatorSpec, Isaac Lab's models), as dryrun's own
-MuJoCo backend drives them:
+"""The robot in MuJoCo: the URDF (robotnode.urdf's import: meshes converted, the visuals' materials), on a fixed base, its
+joints driven by the config's actuator (runner.actuator: robotnode.actuator's ActuatorSpec, Isaac Lab's models), as
+dryrun's MuJoCo backend drives them (the code copied here, robotnode needs no dryrun):
 
   implicit     each joint a MuJoCo position actuator: control q* + (kd dq* + tau_ff) / kp, gain kp, bias -kp q - kd dq,
                force range +-effort_limit. The PD is inside the step (implicit in kd with the implicitfast
                integrator), so a stiff servo on a light wrist stays stable at the time step. The default.
-  pd_dc_motor  explicit: dryrun's DCMotorPD each step (PD on the encoder's angle, the DC motor's torque-speed line,
+  pd_dc_motor  explicit: robotnode.actuator's DCMotorPD each step (PD on the encoder's angle, the DC motor's torque-speed line,
                the effort limit, a torque delay of delay_steps), applied as a joint torque.
 
 Both: the joints' armature, viscous damping and Coulomb friction (dof_armature, dof_damping, dof_frictionloss), the
-encoder bias (the angle published is the encoder's: PACE's conventions, dryrun/actuator.py frames). A joint commanded
+encoder bias (the angle published is the encoder's: PACE's conventions, robotnode.actuator.frames). A joint commanded
 with no target angle (or kp 0) gets only kd's damping and the feed-forward torque.
 
 Self-contacts (runner.collision.simulator): off, no pair of the robot's own bodies collides (MuJoCo collides a mesh's
@@ -28,9 +28,9 @@ from robotnode.config import Config
 
 
 def actuator(cfg: Config) -> dict:
-    """The actuator as arrays in joint order (dryrun's actuator_arrays: a PACE model file read in, the URDF's limits
+    """The actuator as arrays in joint order (robotnode.actuator's actuator_arrays: a PACE model file read in, the URDF's limits
     where the config has none); runner.kp / runner.kd override its gains."""
-    from dryrun.spec import ActuatorSpec, actuator_arrays
+    from robotnode.actuator import ActuatorSpec, actuator_arrays
 
     spec = ActuatorSpec(**{"kind": "implicit", **cfg.runner.actuator})
     effort, velocity = urdf_limits(cfg)
@@ -45,7 +45,7 @@ def build(cfg: Config, implicit: bool, log=print):
     """(model, data, qpos addresses, dof addresses, actuator ids or None, info) for the config's robot."""
     import mujoco
 
-    from dryrun.urdf.mujoco import load_robot
+    from robotnode.urdf.mujoco import load_robot
 
     def make(exclude):
         world = mujoco.MjSpec()
@@ -121,7 +121,7 @@ class MujocoRobot:
     def __init__(self, cfg: Config, log=print):
         import mujoco
 
-        from dryrun.actuator import DCMotorPD, frames
+        from robotnode.actuator import DCMotorPD, frames
 
         self.mj = mujoco
         self.act_cfg = a = actuator(cfg)

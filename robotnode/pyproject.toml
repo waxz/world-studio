@@ -10,8 +10,8 @@ requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pyyaml>=6", "linkmsg"]
 
 [project.optional-dependencies]
-mujoco = ["mujoco>=3.2", "dryrun"]          # the MuJoCo runner (dryrun's URDF import)
-control = ["pin>=3"]                        # Pinocchio: kinematics, IK, inverse dynamics
+mujoco = ["mujoco>=3.2", "pydantic>=2", "trimesh", "pillow", "pycollada"]  # the MuJoCo runner (the URDF's meshes, the actuator)
+control = ["pin>=3"]                        # Pinocchio + Coal: kinematics, IK, the collision check
 fastmq = ["fastmq @ git+https://github.com/waxz/fastmq"]
 dev = ["pytest>=8"]
 

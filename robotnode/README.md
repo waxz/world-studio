@@ -6,7 +6,7 @@ A robot as nodes on fastmq (`docs/architecture.md`, step 2). Three parts, one co
 |---|---|---|
 | `link` | the data link on linkmsg: the robot side writes `JointState` and reads `JointCommand`; the controller side reads `JointState`, writes `JointCommand` and `RunStatus`. Joint names mapped (`link.joints`). fastmq, or an in-process `Bus` | numpy, linkmsg, fastmq |
 | `control` | Pinocchio kinematics and inverse kinematics, a quintic joint planner and a straight tool-line planner, the `reach` controller (the tool to each point, held, `cycles` times) | pinocchio |
-| `runner` | what plays the robot: MuJoCo or Isaac Sim (the hardware later), its joints driven by the configured actuator. Applies the newest command, steps, publishes the state; holds where it is before the first command and when commands stop for `command_timeout` s; the Coal collision check | mujoco, dryrun (pydantic); pinocchio for the Coal check |
+| `runner` | what plays the robot: MuJoCo or Isaac Sim (the hardware later), its joints driven by the configured actuator. Applies the newest command, steps, publishes the state; holds where it is before the first command and when commands stop for `command_timeout` s; the Coal collision check | mujoco, pydantic, trimesh; pinocchio for the Coal check |
 
 ## Run the UR5e between two points
 
@@ -24,8 +24,11 @@ python -m robotnode control examples/ur5e_reach.yaml    # the controller (Pinocc
 
 On w1: `control` runs in `~/.venv-studio`; `sim` in `~/.venv-mujoco4` with `collision.check: none` (it has no
 Pinocchio), or in a venv with MuJoCo, Pinocchio and fastmq for the Coal check; `local` and the tests need MuJoCo and
-Pinocchio. Inside this repository `linkmsg/src` and `dryrun/src` are put on the path when not installed. Topics are
+Pinocchio. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
 `{STUDIO_LINK_NS}_{name}` (default `studio_ur5e_state`, ...), so the studio can show the arm.
+
+`../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `sim`, `control`, `local`,
+`isaac`, `demo`, `test`).
 
 ## The world: `world:`
 
@@ -44,13 +47,13 @@ worldbody (`world_contacts()` reports the robot touching them), Isaac as UsdGeom
 
 ## The actuator: `runner.actuator`
 
-A file (`examples/ur5e_actuator.yaml`) or the same keys inline: dryrun's `ActuatorSpec`, Isaac Lab's models, so one
+A file (`examples/ur5e_actuator.yaml`) or the same keys inline: `ActuatorSpec` (`actuator.py`), Isaac Lab's models, so one
 file serves every simulator runner (MuJoCo now, Isaac later) and PACE's identified models load as they are
 (`from_file`).
 
 | key | |
 |---|---|
-| `kind` | `implicit` (default): the simulator's joint drive, the PD inside the solver (MuJoCo: a position actuator, force range +-effort; Isaac: the PhysX drive). `pd_dc_motor`: explicit, dryrun's `DCMotorPD` every step: PD on the encoder's angle, the DC motor's torque-speed line, the effort limit, a torque delay |
+| `kind` | `implicit` (default): the simulator's joint drive, the PD inside the solver (MuJoCo: a position actuator, force range +-effort; Isaac: the PhysX drive). `pd_dc_motor`: explicit, `DCMotorPD` every step: PD on the encoder's angle, the DC motor's torque-speed line, the effort limit, a torque delay |
 | `kp`, `kd` | the gains when a command has none (and the hold before the first); a command's own gains win |
 | `effort_limit`, `velocity_limit` | none: the URDF's |
 | `saturation`, `delay_steps` | `pd_dc_motor`: the stall torque of the torque-speed line (none: a flat effort limit), the delay |
@@ -68,7 +71,7 @@ with armature 0.05 it reaches within 0.004 mm. The runner warns when a joint is 
 
 `runner/isaac.py` steps PhysX one tick at a time, with the same calls as the MuJoCo runner and the same config. The
 robot is built as dryrun's Isaac backend builds it: the URDF converted to USD (NVIDIA's urdf-usd-converter, cached in
-`~/.cache/dryrun/isaac/`), dryrun's two USD fixes, PhysX on the CPU, Isaac Lab's articulation settings
+`~/.cache/robotnode/isaac/`), dryrun's two USD fixes, PhysX on the CPU, Isaac Lab's articulation settings
 (`runner.isaac: {position_iterations: 4, velocity_iterations: 0}`), the actuator through the tensor API as Isaac Lab
 writes it (implicit: drive stiffness, damping, max force; pd_dc_motor: the torque as the joint's actuation force;
 armature, joint friction). Isaac Sim starts headless in the process (about 15 s). `tool0`, a massless fixed link, is
@@ -114,7 +117,7 @@ On w1 `~/.venv-isaac` has no fastmq: `sim` over fastmq needs it on PYTHONPATH (a
 | key | |
 |---|---|
 | `simulator` | false (default): no pair of the robot's own bodies collides in the simulator. MuJoCo collides a mesh's convex hull, so concave links touch where the real ones do not. true: MuJoCo, every pair but a link and its parent and pairs touching at the start pose; Isaac, the articulation's self-collisions, links joined by a joint left to PhysX and dryrun's other filtered pairs (links on one rigid body) |
-| `check` | `coal`: Pinocchio + Coal (dryrun's `Guard`) on the URDF's own shapes, meshes as they are, at every published state; the pairs that can come within 5 cm (a sweep, cached). The same for any runner, the hardware too. `none` (default) |
+| `check` | `coal`: Pinocchio + Coal (`model.py`'s `Guard`) on the URDF's own shapes, meshes as they are, at every published state; the pairs that can come within 5 cm (a sweep, cached). The same for any runner, the hardware too. `none` (default) |
 | `margin` | m: closer is a hit (a pair already closer at the start gets half its start distance) |
 | `on_hit` | `log`, or `hold`: the robot held where it is, commands ignored from then on |
 

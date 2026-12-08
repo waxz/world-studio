@@ -3,7 +3,7 @@
 Sim is started here, headless, when it is not running yet.
 
 The robot is built as dryrun's Isaac backend builds it (dryrun/backends/isaac.py, its settings found against PACE and
-Isaac Lab): the URDF converted to USD (dryrun's converter, NVIDIA's urdf-usd-converter, cached), referenced under
+Isaac Lab): the URDF converted to USD (robotnode.urdf.usd, NVIDIA's urdf-usd-converter, cached), referenced under
 /World/robot, its root fixed to the world at robot.base_pos; dryrun's two fixes (massless links get 1 g, joints from
 shapeless links moved to their body); PhysX on the CPU, the articulation's solver iterations as Isaac Lab sets them
 (runner.isaac: position_iterations 4, velocity_iterations 0), no sleeping, every revolute joint a force drive. Through
@@ -15,11 +15,11 @@ the tensor API (omni.physics.tensors), as Isaac Lab:
     step the target (the encoder bias taken off), the speed target and the feed-forward torque. The gains are
     written only when a command changes them. The torque reported is Isaac Lab's telemetry: the PD torque clipped to
     the effort limit (PhysX does not report what its solver applied);
-  - actuator pd_dc_motor: drive stiffness and damping 0, unlimited force; each step dryrun's DCMotorPD torque goes in
+  - actuator pd_dc_motor: drive stiffness and damping 0, unlimited force; each step robotnode.actuator's DCMotorPD torque goes in
     as the joint's actuation force.
 
 Self-contacts (runner.collision.simulator): off, the articulation's self-collisions off. On, on, with the pairs a
-simulator must not collide filtered (dryrun's link_filter_pairs: links on one rigid body or joined by one joint; PhysX
+simulator must not collide filtered (robotnode.model's link_filter_pairs, dryrun's rule: links on one rigid body or joined by one joint; PhysX
 filters only links joined directly, and the converter keeps fixed links as bodies of their own).
 """
 
@@ -99,11 +99,11 @@ class IsaacRobot:
         import omni.usd
         from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
 
-        from dryrun.actuator import DCMotorPD, frames
-        from dryrun.robot import link_filter_pairs
-        from dryrun.urdf.prepare import prepare
-        from dryrun.urdf.usd import convert_urdf
-        from dryrun.urdf.usd_fixes import fix_massless, fix_xform_joints
+        from robotnode.actuator import DCMotorPD, frames
+        from robotnode.model import link_filter_pairs
+        from robotnode.urdf.prepare import prepare
+        from robotnode.urdf.usd import convert_urdf
+        from robotnode.urdf.usd_fixes import fix_massless, fix_xform_joints
         from robotnode.runner.mujoco import actuator
 
         self.log = log

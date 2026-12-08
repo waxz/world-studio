@@ -36,7 +36,7 @@ class Studio:
         import viser
         from viser.extras import ViserUrdf
 
-        from dryrun.analysis.model import RobotModel
+        from robotnode.model import RobotModel
         from robotnode.control.kinematics import Kinematics
 
         self.cfg, self.log, self.bus = cfg, log, bus

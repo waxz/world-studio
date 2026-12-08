@@ -11,18 +11,21 @@ Three parts, each usable alone:
 
 One config file (config.py) for all of them; `python -m robotnode sim|control|local CONFIG`.
 
-Inside this repository the sibling packages (linkmsg/, dryrun/) are put on the path when not installed.
+It does not need dryrun: the URDF import, the actuator models and the Pinocchio/Coal model it shares with dryrun are
+copied here (urdf/, actuator.py, model.py). Inside this repository linkmsg/ is put on the path when not installed.
 """
 
 import sys
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[3]
-for _pkg, _src in (("linkmsg", _REPO / "linkmsg" / "src"), ("dryrun", _REPO / "dryrun" / "src")):
-    try:
-        __import__(_pkg)
-    except ImportError:
-        if _src.is_dir():
-            sys.path.insert(0, str(_src))
+_SRC = _REPO / "linkmsg" / "src"
+try:
+    _real = getattr(__import__("linkmsg"), "__file__", None) is not None  # not the repo's folder as a namespace package
+except ImportError:
+    _real = False
+if not _real and _SRC.is_dir():
+    sys.modules.pop("linkmsg", None)
+    sys.path.insert(0, str(_SRC))
 
 __version__ = "0.1.0"

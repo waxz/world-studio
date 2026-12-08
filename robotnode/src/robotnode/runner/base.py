@@ -6,7 +6,7 @@ angle means no position term; no speed, 0; no torque, 0; no gains, the runner's 
 first command, and when commands stop for `command_timeout` s (wall time), the robot is held where it is with the
 runner's gains (the actuator's: runner.actuator kp, kd).
 
-The collision check (runner.collision.check: coal), the same for every backend: dryrun's Guard, Pinocchio + Coal on the
+The collision check (runner.collision.check: coal), the same for every backend: robotnode.model's Guard, Pinocchio + Coal on the
 URDF's own shapes (meshes as they are, not a simulator's hulls), on the pairs that can come within 5 cm somewhere in
 the joints' ranges, at the measured angles of every published state. A pair closer than `margin` is a hit: logged
 (when it starts, and the closest it came when it ends), in `hits`; on_hit: hold also holds the robot where it is and
@@ -45,7 +45,7 @@ class Runner:
         self.tripped = False
 
     def _guard(self):
-        from dryrun.analysis.model import Guard, RobotModel
+        from robotnode.model import Guard, RobotModel
 
         c = self.cfg.runner.collision
         try:

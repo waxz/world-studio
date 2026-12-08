@@ -170,7 +170,7 @@ def test_explicit_actuator(act, dt, ok):
 
 
 def _colliding_pose(cfg):
-    from dryrun.analysis.model import Guard, RobotModel
+    from robotnode.model import Guard, RobotModel
 
     model = RobotModel.load(cfg.robot.urdf, cfg.robot.joints)
     guard = Guard(model, model.near_pairs(), 0.005, start=cfg.robot.initial)
