@@ -9,6 +9,8 @@
            replay: a header t, then the joints' names; rad, or deg with --deg), or --stop ID
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
            [--position-only] [--path joint|line]; it is repeated for --duration s (default 1)
+
+--project PROJECT.yaml (robotnode/project.py): the robot in the project's world, at the project's place for it.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -53,6 +56,7 @@ def _main(argv, load) -> int:
     ap.add_argument("config")
     ap.add_argument("--duration", type=float, help="sim: s of the robot's time (default: the config's, else until Ctrl-C)")
     ap.add_argument("--speed", type=float, help="sim, local: override runner.speed (0: as fast as it goes; local's default)")
+    ap.add_argument("--project", help="a project file (robotnode/project.py): its world and this robot's place in it")
     ap.add_argument("--runner", choices=["mujoco", "isaac"], help="sim, local: override runner.kind")
     ap.add_argument("--tol", type=float, default=0.002, help="control, local: the largest tool error accepted, m")
     ap.add_argument("--json", help="control, local: write the points reached here")
@@ -71,6 +75,13 @@ def _main(argv, load) -> int:
                          "default controller.path)")
     a = ap.parse_args(argv)
     cfg = load(a.config)
+    if a.project:
+        from robotnode.project import apply, load_project
+
+        project = load_project(a.project)
+        if project.entry(cfg) is None:
+            raise SystemExit(f"{a.config} is not one of {Path(a.project).name}'s robots")
+        apply(cfg, project)
     if a.speed is not None:
         cfg.runner.speed = a.speed
     elif a.mode == "local":

@@ -3,7 +3,7 @@
 // plotted, sliced (drag over a plot, or type from and to), saved as a recording of its own, exported.
 "use strict";
 
-const MN = { rec: null, data: null, drag: null, loadedSamples: null, link: null };
+const MN = { rec: null, data: null, drag: null, loadedSamples: null, link: null, recDur: "" };
 const mnState = () => st() && st().monitor;
 const mnRobotName = () => mnState() && mnState().selected;
 const mnRecs = () => (mnState() && mnState().robots[mnRobotName()] ? mnState().robots[mnRobotName()].recordings : []);
@@ -12,11 +12,15 @@ const mnRec = () => mnRecs().find((x) => x.id === MN.rec);
 function renderMonitor() {
   const M = mnState();
   if (!M) return;
-  const names = Object.keys(M.robots);
-  const sel = $("#mn-robot");
-  if (sel.dataset.sig !== names.join()) { sel.replaceChildren(...names.map((n) => h("option", { value: n }, n))); sel.dataset.sig = names.join(); }
-  sel.value = M.selected;
+  $("#mn-who").textContent = `${M.selected}: per joint, commanded (dashed) and measured`;
   plotsFor(M.selected);
+  const r = M.robots[M.selected], chips = $("#mn-joints");
+  if (r && chips.dataset.sig !== M.selected + [...TP.hide].join()) {  // the joints shown: a chip each
+    chips.dataset.sig = M.selected + [...TP.hide].join();
+    chips.replaceChildren(...r.joints.map((j) => h("span", { class: "chip" + (TP.hide.has(j) ? "" : " active"), title: TP.hide.has(j) ? "show its plots" : "hide its plots",
+      onclick: () => { TP.hide.has(j) ? TP.hide.delete(j) : TP.hide.add(j); rebuildPlots(); renderMonitor(); } }, j)),
+    h("span", { class: "chip", onclick: () => { TP.hide.clear(); rebuildPlots(); renderMonitor(); } }, "all"));
+  }
   renderMonitorLive();
 }
 
@@ -30,7 +34,8 @@ function renderMonitorLive() {
   $("#mn-link").textContent = ln ? (ln.connected && ln.t !== null ? `${ln.rate.toFixed(0)} states/s · t ${ln.t.toFixed(2)} s${ln.missed ? ` · missed ${ln.missed}` : ""}` : "no runner") : "";
   const rt = recordTask();
   const b = $("#mn-rec");
-  b.textContent = rt ? `■ Stop recording (task ${rt.id})` : "● Record";
+  b.textContent = rt ? `■ Stop recording (task ${rt.id})` : MN.recDur ? `● Record ${MN.recDur} s` : "● Record";
+  for (const x of $$("#mn-rec-dur button")) { x.classList.toggle("active", x.dataset.d === MN.recDur); x.disabled = !!rt; }
   b.classList.toggle("danger", !!rt);
   const tc = $("#tab-mn");
   tc.textContent = rt ? "●" : ""; tc.className = "count" + (rt ? " err" : "");
@@ -150,20 +155,28 @@ function recordingsLive(R) {
 
 function openRecording(robot, id) {
   openTab("monitor");
-  act("monitor_select", { robot }).then(() => { st().monitor.selected = robot; renderMonitor(); selectRec(id); });
+  selectRobot(robot).then(() => { st().monitor.selected = robot; renderMonitor(); selectRec(id); });
 }
 
 function wireMonitor() {
-  $("#mn-robot").addEventListener("change", async (ev) => {
-    MN.rec = null; MN.data = null;
-    await act("monitor_select", { robot: ev.target.value });
-    st().monitor.selected = ev.target.value;
-    renderMonitor();
+  $$("#mn-rec-dur button").forEach((b) => b.addEventListener("click", () => { MN.recDur = b.dataset.d; renderMonitorLive(); }));
+  $$("#mn-quant button").forEach((b) => b.addEventListener("click", () => {
+    if (TP.quant.has(b.dataset.q) && TP.quant.size === 1) return;  // at least one column
+    TP.quant.has(b.dataset.q) ? TP.quant.delete(b.dataset.q) : TP.quant.add(b.dataset.q);
+    b.classList.toggle("active", TP.quant.has(b.dataset.q));
+    rebuildPlots();
+  }));
+  $("#mn-pause").addEventListener("click", (ev) => {
+    TP.paused = !TP.paused;
+    TP.frozenEnd = TP.paused ? tEnd() : null;
+    ev.target.textContent = TP.paused ? "▶ Resume" : "❚❚ Pause";
+    ev.target.classList.toggle("playing", TP.paused);
+    drawPlots(true);
   });
   $("#mn-rec").addEventListener("click", async () => {
     const rt = recordTask();
     if (rt) return act("tasks_stop", { robot: mnRobotName(), id: rt.id });
-    const res = await act("tasks_start", { robot: mnRobotName(), kind: "record", params: {} });
+    const res = await act("tasks_start", { robot: mnRobotName(), kind: "record", params: MN.recDur ? { duration: +MN.recDur } : {} });
     if (res.ok) { MN.rec = String(res.id); toast("info", `recording: task ${res.id}`); }
   });
   window.addEventListener("mouseup", () => {

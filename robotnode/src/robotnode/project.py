@@ -1,0 +1,162 @@
+"""A project: several robots (each a robotnode config) in one world.
+
+    project:
+      name: two-arm cell
+      description: the UR5e and the CRX-10iA side by side
+    robots:                         # robotnode configs, relative to this file
+      - ur5e_teleop.yaml
+      - config: crx10ia_teleop.yaml
+        base_pos: [0.0, 1.4, -0.75] # where this robot stands in the project (instead of its config's robot.base_pos)
+    world:                          # the world every robot is in (instead of each config's own world:)
+      ground: true
+      objects: [...]
+
+Each robot keeps its own config (its URDF, link topics, runner, controller); the project says which robots there are,
+where they stand and the one world they share. The runners take the project with `--project` (`python -m robotnode
+sim ROBOT.yaml --project PROJECT.yaml`), the studio opens it (`python -m worldstudio PROJECT.yaml`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from robotnode.config import Config, WorldConfig, load, world_from_dict
+
+
+@dataclass
+class ProjectRobot:
+    config: Path  # the robot's robotnode config
+    base_pos: list[float] | None = None  # the project's placement, else the config's robot.base_pos
+
+
+@dataclass
+class Project:
+    name: str
+    path: Path | None
+    robots: list[ProjectRobot]
+    world: WorldConfig = field(default_factory=WorldConfig)
+    description: str = ""
+
+    def configs(self) -> list[Config]:
+        """The robots' configs, each with the project's world and placement. The world is one object, shared."""
+        out, names = [], set()
+        for r in self.robots:
+            cfg = load(r.config)
+            if cfg.robot.name in names:
+                raise ValueError(f"project: two robots named {cfg.robot.name} (robot.name must differ)")
+            names.add(cfg.robot.name)
+            apply(cfg, self, r)
+            out.append(cfg)
+        return out
+
+    def entry(self, cfg: Config) -> ProjectRobot | None:
+        """The project's entry for this config (by its file)."""
+        p = Path(cfg.path).resolve() if cfg.path else None
+        return next((r for r in self.robots if p is not None and r.config == p), None)
+
+
+def is_project(path: str | Path) -> bool:
+    """A YAML file with a top-level robots: list (a robot config has robot:)."""
+    import yaml
+
+    try:
+        d = yaml.safe_load(Path(path).read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        return False
+    return isinstance(d, dict) and isinstance(d.get("robots"), list) and "robot" not in d
+
+
+def load_project(path: str | Path) -> Project:
+    import yaml
+
+    path = Path(path).resolve()
+    d = yaml.safe_load(path.read_text()) or {}
+    unknown = set(d) - {"project", "robots", "world"}
+    if unknown:
+        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world)")
+    meta = d.get("project") or {}
+    robots = []
+    for k, r in enumerate(d.get("robots") or []):
+        if isinstance(r, str):
+            r = {"config": r}
+        bad = set(r) - {"config", "base_pos"}
+        if bad or not r.get("config"):
+            raise ValueError(f"robots[{k}]: config (a robotnode config) and optionally base_pos")
+        base = None
+        if r.get("base_pos") is not None:
+            base = [float(x) for x in r["base_pos"]]
+            if len(base) != 3:
+                raise ValueError(f"robots[{k}].base_pos: x, y, z")
+        robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
+    if not robots:
+        raise ValueError(f"{path.name}: robots: at least one robot config")
+    return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}),
+                   str(meta.get("description") or ""))
+
+
+def apply(cfg: Config, project: Project, entry: ProjectRobot | None = None) -> Config:
+    """The project's world and this robot's placement into its config."""
+    cfg.world = project.world
+    entry = entry or project.entry(cfg)
+    if entry is not None and entry.base_pos is not None:
+        cfg.robot.base_pos = list(entry.base_pos)
+    return cfg
+
+
+def from_configs(cfgs: list[Config]) -> Project:
+    """No project file: the configs given, in the first one's world (saved into that file)."""
+    first = cfgs[0]
+    world = first.world
+    for c in cfgs:
+        c.world = world
+    return Project(first.robot.name if len(cfgs) == 1 else "(no project file)", None,
+                   [ProjectRobot(Path(c.path).resolve() if c.path else Path(c.robot.name)) for c in cfgs], world)
+
+
+# ---- writing back: a top-level block replaced, the rest of the file (its comments too) as it is ----------------------
+def _num(x: float) -> str:
+    s = f"{float(x):.6g}"
+    return "0" if s == "-0" else s
+
+
+def replace_block(text: str, key: str, block: str) -> str:
+    """The YAML text with its top-level `key:` block (to the next top-level key) replaced by block, or appended."""
+    lines = text.splitlines(keepends=True)
+    start = next((k for k, ln in enumerate(lines) if re.match(rf"^{key}\s*:", ln)), None)
+    if start is None:
+        return text + ("" if text.endswith("\n") or not text else "\n") + "\n" + block
+    end = next((k for k in range(start + 1, len(lines)) if re.match(r"^[A-Za-z_]", lines[k])), len(lines))
+    while end > start + 1 and not lines[end - 1].strip():  # blank lines before the next key stay
+        end -= 1
+    return "".join(lines[:start]) + block + "".join(lines[end:])
+
+
+def robots_yaml(project: Project) -> str:
+    base = Path(project.path).parent if project.path else Path.cwd()
+    lines = ["robots:                     # robotnode configs, relative to this file (written by worldstudio)"]
+    for r in project.robots:
+        try:
+            rel = r.config.relative_to(base)
+        except ValueError:
+            import os
+
+            rel = Path(os.path.relpath(r.config, base))
+        if r.base_pos is None:
+            lines.append(f"  - {rel}")
+        else:
+            lines.append(f"  - {{config: {rel}, base_pos: [{', '.join(_num(v) for v in r.base_pos)}]}}")
+    return "\n".join(lines) + "\n"
+
+
+def save_project(project: Project, world_yaml: str) -> None:
+    """The project file's robots: and world: blocks written back."""
+    import yaml
+
+    path = Path(project.path)
+    out = replace_block(replace_block(path.read_text(), "robots", robots_yaml(project)), "world", world_yaml)
+    d = yaml.safe_load(out)  # still YAML, and it reads back
+    world_from_dict(d.get("world") or {})
+    path.write_text(out)
+

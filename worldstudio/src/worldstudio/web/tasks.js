@@ -4,19 +4,23 @@
 // editor (replay.js) live in this tab.
 "use strict";
 
-const TK = { kind: "hold", side: "disturb", home: {} };
+const TK = { kind: "hold", side: "disturb", home: {}, filter: "all", cleared: {} };
 const tkState = () => st() && st().tasks;
 const tkRobot = () => tkState() && tkState().robots[tkState().selected];
 const edState = () => st() && st().replay && st().replay[tkState().selected];
 const STATE_PILL = { pending: "mid", running: "mid", done: "good", stopped: "neutral", error: "bad" };
+const KIND_VERB = { hold: "Hold", home: "Go home", teleop: "Start teleop", replay: "Start replay" };
+const KIND_SAYS = {
+  hold: "brings the arm to rest as quickly as its limits allow and holds it",
+  home: "moves the joints to the home pose below, then ends",
+  teleop: "the end-effector follows the targets below; a command (send, drag, jog) starts one by itself when the arm holds",
+  replay: "goes to the initial state, waits until steady, replays the trajectory below; every step is recorded (Monitor)",
+};
 
 function renderTasks() {
   const T = tkState();
   if (!T) return;
-  const names = Object.keys(T.robots);
-  const sel = $("#tk-robot");
-  if (sel.dataset.sig !== names.join()) { sel.replaceChildren(...names.map((n) => h("option", { value: n }, n))); sel.dataset.sig = names.join(); }
-  sel.value = T.selected;
+  $("#tk-who").textContent = `${T.selected}: its controller and runner`;
   for (const b of $$("#tk-kind button")) b.classList.toggle("active", b.dataset.kind === TK.kind);
   for (const k of ["hold", "home", "teleop", "replay"]) $(`#tk-ed-${k}`).classList.toggle("hidden", k !== TK.kind);
   for (const b of $$("#tk-side button")) b.classList.toggle("active", b.dataset.side === TK.side);
@@ -34,9 +38,17 @@ function renderTasks() {
   renderTasksLive();
 }
 
+function renderStartNote() {
+  const c = tkRobot() && tkRobot().control;
+  $("#tk-start").textContent = KIND_VERB[TK.kind];
+  $("#tk-start-note").textContent = KIND_SAYS[TK.kind] + (c && c.kind !== TK.kind ? `. Starting it stops the ${c.kind} task (${c.id}).`
+    : c && c.kind === TK.kind ? `. A ${c.kind} task runs (${c.id}): a new one replaces it.` : ".");
+}
+
 function renderTasksLive() {
   const T = tkState(), r = tkRobot();
   if (!r) return;
+  renderStartNote();
   const node = (n, label, kind) => h("span", { class: "pill " + (r.nodes[n].up ? "good" : "neutral"), title: r.nodes[n].up ? `its task table came` : "no task table: is it running?" },
     `${label} ${r.nodes[n].up ? "up" : "down"} · ${kind}`);
   $("#tk-nodes").replaceChildren(node("controller", "controller", r.controller), node("runner", "runner", r.runner));
@@ -57,23 +69,30 @@ function renderTasksLive() {
     h("button", { class: "btn small danger", style: "margin-left:auto", onclick: () => act("tasks_stop", { robot: T.selected, id: c.id }) }, "Stop"),
   ] : [h("span", { class: "hint" }, "no control task: the controller holds the arm")]));
   }
-  const rows = r.tasks;
-  const tsig = rows.map((x) => [x.id, x.state, x.phase, x.message, x.result && x.result.samples].join("|")).join(",");
+  const live = (x) => ["pending", "running"].includes(x.state);
+  const cleared = TK.cleared[T.selected] || new Set();
+  const rows = r.tasks.filter((x) => (TK.filter === "active" ? live(x) : !cleared.has(x.id) || live(x)));
+  const n = { active: r.tasks.filter(live).length, all: r.tasks.length };
+  $("#tk-counts").textContent = `${n.active} active · ${n.all} in all` + (cleared.size ? ` · ${cleared.size} hidden` : "");
+  const took = (x) => (x.started === null || x.started === undefined ? "" : x.ended !== null && x.ended !== undefined ? `${(x.ended - x.started).toFixed(1)} s` : "…");
+  const tsig = TK.filter + rows.map((x) => [x.id, x.state, x.phase, x.message, x.result && x.result.samples, took(x) === "…"].join("|")).join(",");
   if ($("#tk-table").dataset.sig === tsig) {
     for (const x of rows) { const el = document.querySelector(`#tk-table [data-prog="${x.id}"]`); if (el) el.textContent = pct(x) === null ? "" : `${pct(x)} %`; }
   } else {
   $("#tk-table").dataset.sig = tsig;
   $("#tk-table").replaceChildren(rows.length ? h("table", { class: "t" },
-    h("tr", {}, ...["id", "kind", "node", "state", "phase", "progress", "message", ""].map((x) => h("th", {}, x))),
+    h("tr", {}, ...["id", "kind", "node", "state", "phase", "progress", "took", "message", ""].map((x) => h("th", {}, x))),
     ...rows.map((x) => h("tr", {},
       h("td", { class: "mono" }, x.id), h("td", {}, x.kind + (x.exclusive ? "" : " ·")), h("td", {}, x.node),
       h("td", {}, h("span", { class: "pill " + (STATE_PILL[x.state] || "neutral") }, x.state)), h("td", {}, x.phase || ""),
       h("td", { "data-prog": x.id }, pct(x) === null ? "" : `${pct(x)} %`),
+      h("td", { class: "mono" }, took(x)),
       h("td", { style: "white-space:normal; max-width:260px" }, x.message || "" , x.result && x.result.samples ? ` (${x.result.samples} samples)` : ""),
       h("td", {}, ["pending", "running"].includes(x.state) ? h("button", { class: "btn small", onclick: () => act("tasks_stop", { robot: T.selected, id: x.id }) }, "Stop")
         : (["record", "replay"].includes(x.kind) && x.result && x.result.samples ? h("button", { class: "btn small ghost", onclick: () => openRecording(T.selected, String(x.id)) }, "Monitor") : null))))) :
-    h("div", { class: "empty" }, "No tasks yet."));
+    h("div", { class: "empty" }, TK.filter === "active" ? "Nothing running: the controller holds the arm." : "No tasks yet."));
   }
+  if (typeof renderRobotbar === "function") renderRobotbar();  // the chips say each robot's control task
   const tc = $("#tab-tk");
   tc.textContent = c ? "●" : ""; tc.className = "count" + (c ? " warn" : "");
 }
@@ -113,15 +132,24 @@ async function startSide() {
 function tasksLive(T) {
   if (!T || !st()) return;
   st().tasks = T;
-  if (S.tab === "tasks") { renderTasksLive(); renderTeleop(); }
+  if (S.tab === "tasks") { renderTasksLive(); if (TK.kind === "teleop") renderTeleopNow(st().teleop); }
+  else if (typeof renderRobotbar === "function") renderRobotbar();
 }
 
 function wireTasks() {
-  $("#tk-robot").addEventListener("change", async (ev) => {
-    if (tpBlank) tpBlank();
-    await act("tasks_select", { robot: ev.target.value });
+  $$("#tk-filter button").forEach((b) => b.addEventListener("click", () => {
+    TK.filter = b.dataset.f;
+    $$("#tk-filter button").forEach((x) => x.classList.toggle("active", x === b));
+    renderTasksLive();
+  }));
+  $("#tk-clear").addEventListener("click", () => {
+    const r = tkRobot();
+    if (!r) return;
+    const set = TK.cleared[tkState().selected] = TK.cleared[tkState().selected] || new Set();
+    for (const x of r.tasks) if (!["pending", "running"].includes(x.state)) set.add(x.id);
+    renderTasksLive();
   });
-  $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "replay") drawPreview(); }));
+  $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "teleop") renderTeleop(); if (TK.kind === "replay") drawPreview(); }));
   $$("#tk-side button").forEach((b) => b.addEventListener("click", () => { TK.side = b.dataset.side; renderTasks(); }));
   $("#tk-start").addEventListener("click", startControl);
   $("#tk-side-start").addEventListener("click", startSide);

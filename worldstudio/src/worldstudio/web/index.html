@@ -16,16 +16,17 @@
   <aside id="panel">
     <header class="topbar">
       <div class="brand"><span class="logo">◆</span> World Studio</div>
-      <div class="project" title="the robotnode config this studio reads">
+      <div class="project" title="the project: its robots, where they stand, the world they share">
         <div class="project-name"><span id="cfg-name">…</span> <span id="cfg-dirty" class="pill mid hidden">unsaved</span></div>
         <div id="cfg-meta" class="project-meta"></div>
       </div>
       <div class="top-actions">
-        <button id="btn-save" class="btn small" title="write the world (Design) back into the config file">Save</button>
-        <button id="btn-reload" class="btn small" title="re-read the config file">Reload</button>
+        <button id="btn-save" class="btn small" title="write the robots' places and the world (Design) back into the project file">Save</button>
+        <button id="btn-reload" class="btn small" title="re-read the project and the robots' configs">Reload</button>
         <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
       </div>
     </header>
+    <div class="robotbar" id="robotbar" title="the robot every tab shows: click to choose"></div>
     <div class="simbar" id="linkbar">
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
@@ -39,6 +40,7 @@
     <div class="viewbar">
       <span class="hint">view</span>
       <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
+      <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
       <span id="clear-pills" class="clear-pills"></span>
     </div>
     <nav class="tabs">
@@ -70,22 +72,22 @@
 
     <section id="tab-project" class="tabpane">
       <div id="proj-file" class="card"></div>
-      <div id="proj-robot" class="card"></div>
-      <div id="proj-runner" class="card"></div>
-      <div id="proj-controller" class="card"></div>
+      <div class="section-title">Robots <span class="hint">each a robotnode config: its URDF, link, runner and controller</span></div>
+      <div id="proj-robots" class="rcards"></div>
+      <div id="proj-world" class="card"></div>
       <div class="card">
         <div class="card-title">Display</div>
         <div id="display" class="display-grid"></div>
       </div>
       <div class="card">
-        <div class="card-title">The config file <span class="hint">read only here; the Design tab writes its world: block</span></div>
+        <div class="card-title"><span id="proj-text-title">The project file</span> <span class="hint">read only here; Save writes its robots: and world: blocks</span></div>
         <pre id="proj-text" class="code"></pre>
       </div>
     </section>
 
     <section id="tab-design" class="tabpane">
       <div class="card">
-        <div class="card-title">World <span class="hint">click an object to edit it; drag its gizmo in the 3D view to move or turn it</span></div>
+        <div class="card-title">World <span class="hint">the project's, shared by every robot; click an object to edit it, drag its gizmo in the 3D view</span></div>
         <div class="row-actions">
           <button class="btn small" data-add="box">+ Box</button>
           <button class="btn small" data-add="cylinder">+ Cylinder</button>
@@ -95,9 +97,14 @@
         <div id="objects"></div>
       </div>
       <div id="obj-form" class="card"></div>
+      <div class="card">
+        <div class="card-title">Robots in the cell <span class="hint">where each stands (its base, the world frame); a runner takes it when it starts again</span></div>
+        <div id="design-robots" class="rcards"></div>
+      </div>
     </section>
 
     <section id="tab-kin" class="tabpane">
+      <div id="kin-robots" class="rcards"></div>
       <div id="kin-tip" class="card"></div>
       <div class="card">
         <div class="card-title">Inverse kinematics <span class="hint">the tool to a pose, in the robot's base frame; the result goes to the sliders</span></div>
@@ -117,6 +124,7 @@
     </section>
 
     <section id="tab-link" class="tabpane">
+      <div id="link-robots" class="rcards"></div>
       <div id="link-card" class="card"></div>
       <div id="run-card" class="card"></div>
       <div id="drive-card" class="card"></div>
@@ -125,14 +133,14 @@
     <section id="tab-checks" class="tabpane">
       <div class="card">
         <div class="card-title">Verify <span class="hint">the model as the simulators build it, on Pinocchio and Coal; no simulator</span></div>
-        <div class="row-actions"><button id="btn-verify" class="btn small primary">Verify the model</button><span id="verify-state" class="hint"></span></div>
+        <div class="row-actions"><button id="btn-verify" class="btn small primary">Verify <span id="verify-who"></span></button><button id="btn-verify-all" class="btn small">Verify all</button><span id="verify-state" class="hint"></span></div>
+        <div id="check-robots" class="rcards"></div>
       </div>
       <div id="report" class="card"></div>
     </section>
     <section id="tab-tasks" class="tabpane">
       <div class="card">
-        <div class="card-title">Robot <span class="hint">its nodes take task requests and say how they go</span></div>
-        <div class="ik-grid"><span class="k">robot</span><select id="tk-robot"></select></div>
+        <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
         <div id="tk-nodes" class="tp-run"></div>
         <div id="tk-control" class="tk-control"></div>
       </div>
@@ -147,6 +155,7 @@
           </span>
           <button id="tk-start" class="btn small primary" style="margin-left:auto">Start</button>
         </div>
+        <div id="tk-start-note" class="hint"></div>
         <div id="tk-ed-hold" class="tk-ed hint">Brings the arm to rest as quickly as its limits allow, and holds it there until another task.</div>
         <div id="tk-ed-home" class="tk-ed">
           <div class="row-actions"><button id="hm-robot" class="btn small">From the robot</button><button id="hm-config" class="btn small" title="controller.home, else robot.initial">The config's</button><button id="hm-show" class="btn small">Show</button></div>
@@ -158,6 +167,36 @@
             <span class="k">planner</span>
             <span><span class="seg small" id="tp-path" title="how the controller gets to a target"></span> <span id="tp-path-hint" class="hint"></span></span>
           </div>
+          <div id="tp-run" class="tp-run"></div>
+          <div class="section-title">Target <span class="hint">the end-effector's pose, in the robot's base frame; Enter sends</span></div>
+          <div class="ik-grid">
+            <span class="k">position m</span><span><input id="tp-x" class="num tiny" type="number" step="0.01"><input id="tp-y" class="num tiny" type="number" step="0.01"><input id="tp-z" class="num tiny" type="number" step="0.01"></span>
+            <span class="k">rpy deg</span><span><input id="tp-r" class="num tiny" type="number" step="1"><input id="tp-p" class="num tiny" type="number" step="1"><input id="tp-w" class="num tiny" type="number" step="1">
+              <label class="chk" title="off: only the position counts; the controller chooses the orientation"><input type="checkbox" id="tp-ori" checked> orientation</label></span>
+          </div>
+          <div class="row-actions">
+            <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
+            <button id="tp-send" class="btn small primary">Send</button>
+            <label class="switch mini" title="a frame in the 3D view: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
+            <label class="switch mini" title="the end-effector's path, as measured"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>
+            <button id="tp-clear" class="btn small ghost">Clear path</button>
+          </div>
+          <div class="jog">
+            <span class="k">jog</span>
+            <select id="tp-step" title="the step: m for x y z, degrees for roll pitch yaw (the same number: 0.01 m or 1°)">
+              <option value="0.001">1 mm · 0.1°</option><option value="0.005">5 mm · 0.5°</option>
+              <option value="0.01" selected>1 cm · 1°</option><option value="0.05">5 cm · 5°</option></select>
+            <span class="seg small" id="tp-jog"></span>
+          </div>
+          <div id="tp-now"></div>
+          <div class="section-title">Joints <span class="hint">jog one joint: a joint target, in joint space</span></div>
+          <div class="jog">
+            <span class="k">step</span>
+            <select id="tp-jstep" title="each click moves the joint by this (prismatic joints: the same number in mm)">
+              <option value="0.1">0.1°</option><option value="1" selected>1°</option><option value="5">5°</option><option value="10">10°</option></select>
+            <span id="tp-jerr" class="hint"></span>
+          </div>
+          <div id="tp-joints" class="tp-joints"></div>
         </div>
         <div id="tk-ed-replay" class="tk-ed">
           <div class="section-title">Initial state <span class="hint">degrees (mm for a prismatic joint)</span></div>
@@ -193,38 +232,6 @@
           <div id="rp-plots" class="tp-plots"></div>
         </div>
       </div>
-      <div class="card hidden" id="tk-teleop">
-        <div class="card-title">Teleop <span class="hint">the targets of the teleop task running; in the robot's base frame</span></div>
-        <div id="tp-run" class="tp-run"></div>
-        <div class="ik-grid">
-          <span class="k">position m</span><span><input id="tp-x" class="num tiny" type="number" step="0.01"><input id="tp-y" class="num tiny" type="number" step="0.01"><input id="tp-z" class="num tiny" type="number" step="0.01"></span>
-          <span class="k">rpy deg</span><span><input id="tp-r" class="num tiny" type="number" step="1"><input id="tp-p" class="num tiny" type="number" step="1"><input id="tp-w" class="num tiny" type="number" step="1">
-            <label class="chk" title="off: only the position counts; the controller chooses the orientation"><input type="checkbox" id="tp-ori" checked> orientation</label></span>
-        </div>
-        <div class="row-actions">
-          <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
-          <button id="tp-send" class="btn small primary">Send</button>
-          <label class="switch mini" title="a frame in the 3D view: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
-          <label class="switch mini" title="the end-effector's path, as measured"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>
-          <button id="tp-clear" class="btn small ghost">Clear path</button>
-        </div>
-        <div class="jog">
-          <span class="k">jog</span>
-          <select id="tp-step" title="the step: m for x y z, degrees for roll pitch yaw (the same number: 0.01 m or 1°)">
-            <option value="0.001">1 mm · 0.1°</option><option value="0.005">5 mm · 0.5°</option>
-            <option value="0.01" selected>1 cm · 1°</option><option value="0.05">5 cm · 5°</option></select>
-          <span class="seg small" id="tp-jog"></span>
-        </div>
-        <div id="tp-now"></div>
-        <div class="section-title">Joints <span class="hint">jog one joint: a joint target, in joint space</span></div>
-        <div class="jog">
-          <span class="k">step</span>
-          <select id="tp-jstep" title="each click moves the joint by this (prismatic joints: the same number in mm)">
-            <option value="0.1">0.1°</option><option value="1" selected>1°</option><option value="5">5°</option><option value="10">10°</option></select>
-          <span id="tp-jerr" class="hint"></span>
-        </div>
-        <div id="tp-joints" class="tp-joints"></div>
-      </div>
       <div class="card">
         <div class="card-title">Alongside <span class="hint">tasks that run beside the control task</span></div>
         <div class="row-actions">
@@ -247,22 +254,32 @@
       </div>
       <div class="card">
         <div class="card-title">Tasks <span class="hint">what the robot's nodes say: the newest first</span></div>
+        <div class="row-actions">
+          <span class="seg small" id="tk-filter"><button data-f="active">Active</button><button data-f="all" class="active">All</button></span>
+          <button id="tk-clear" class="btn small ghost" title="hide the tasks that ended (they stay on the nodes)">Clear ended</button>
+          <span id="tk-counts" class="hint" style="margin-left:auto"></span>
+        </div>
         <div id="tk-table"></div>
       </div>
     </section>
 
     <section id="tab-monitor" class="tabpane">
       <div class="card">
-        <div class="card-title">Live <span class="hint">per joint: commanded (dashed) and measured</span></div>
+        <div class="card-title">Live <span id="mn-who" class="hint"></span></div>
         <div class="row-actions">
-          <select id="mn-robot"></select>
           <span id="mn-link" class="hint"></span>
-          <button id="mn-rec" class="btn small" style="margin-left:auto" title="a record task: every control step, measured beside commanded">● Record</button>
+          <span style="margin-left:auto" class="hint">record for</span>
+          <span class="seg small" id="mn-rec-dur" title="how long a recording runs"><button data-d="">until stopped</button><button data-d="5">5 s</button><button data-d="10">10 s</button><button data-d="30">30 s</button></span>
+          <button id="mn-rec" class="btn small" title="a record task: every control step, measured beside commanded">● Record</button>
         </div>
         <div class="row-actions">
+          <span class="hint">show the last</span>
           <span class="seg small" id="tp-window" title="the time shown"><button data-w="5">5 s</button><button data-w="10" class="active">10 s</button><button data-w="30">30 s</button></span>
+          <span class="seg small" id="mn-quant" title="the columns shown"><button data-q="pos" class="active">position</button><button data-q="vel" class="active">velocity</button><button data-q="tau" class="active">torque</button></span>
+          <button id="mn-pause" class="btn small" title="freeze the plots (the samples keep coming)">❚❚ Pause</button>
           <button id="tp-csv" class="btn small ghost" title="the samples shown, as CSV">CSV</button>
         </div>
+        <div class="row-actions"><span class="hint">joints</span><span id="mn-joints" class="chips"></span></div>
         <div id="tp-legend" class="tp-legend"></div>
         <div id="tp-plots" class="tp-plots"></div>
       </div>

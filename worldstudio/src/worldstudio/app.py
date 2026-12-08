@@ -1,24 +1,29 @@
-"""The studio's state and actions behind the web page (web.py): the robot and its world from a robotnode config, the
-3D view (scene.py), the data link (live.py), verify (verify.py).
+"""The studio's state and actions behind the web page (web.py): a project (robotnode/project.py: its robots, where they
+stand, the world they share), the 3D view (scene.py), the data links (live.py), verify (verify.py).
 
-The panel's tabs and their actions (POST /api/<name>, a JSON body):
+Every tab shows the selected robot (robot_select; the Tasks and Monitor tabs too). A robot's actions take
+{robot?: name} (default: the selected one).
 
-  Explore     select {kind: link|joint|object, name} | {}
+  Robots      robot_select {robot}     robot_base {robot?, pos} (where it stands in the project)
+  Explore     select {kind: link|joint|object, name, robot?} | {}
               joint {name, value}      joints {values: {name: value}}      initial      from_robot
-              mode {mode: follow|sliders}                                  view {view: top|front|side|iso}
+              mode {mode: follow|sliders}                     view {view: top|front|side|iso, robot?: name | "*"}
               display {visual?, collision?, world?, points?, plan?, tip?}
-  Project     reload (re-read the config file)     save (the world: block written back into the config file)
+  Project     reload (re-read the project and the configs)   save (the robots' places and the world: into the
+              project file; with no project file, the world into the first config)
   Design      world_add {shape}    world_update {name, fields: {name?, shape?, size?, pos?, rpy?, color?, collision?}}
               world_remove {name}  world_duplicate {name}    ground {on}
   Kinematics  ik {pos, rpy?: [r, p, y] | null}     target {on, orientation?}
   Link        drive {on}
   Checks      verify
-  Teleop      teleop_<action>: see teleop.py (the robot and end-effector, the target, jog, the gizmo, the history)
+  Tasks       tasks_select|start|stop: see _tasks_action (tasks.py); the teleop commands (teleop_<action>: see
+              teleop.py) start a teleop task first when the robot holds
+  Monitor     monitor_<action>: see monitor.py
 
-The pose shown: "follow" (the runner's measured state, as it comes) or "sliders" (the joint values set here). Driving
-sends the sliders as JointCommand (live.Driver): only while no controller writes the command topic.
-Events (GET /api/events): {"type": "live", ...} about 5 times a second (the pose, the link, the clearances, the tool),
-{"type": "state"} after anything else changes (the page then reads /api/state).
+A robot's pose shown: "follow" (its runner's measured state, as it comes) or "sliders" (the joint values set here).
+Driving sends the sliders as JointCommand (live.Driver): only while no controller writes the command topic.
+Events (GET /api/events): {"type": "live", ...} about 5 times a second (the poses, the links, the clearances, the
+tools), {"type": "state"} after anything else changes (the page then reads /api/state).
 """
 
 from __future__ import annotations
@@ -111,98 +116,239 @@ def world_yaml(world) -> str:
 def save_world(path: Path, world) -> None:
     """Replace the top-level world: block of a YAML config (to the next top-level key), or append one. The rest of the
     file (its comments too) stays as it is."""
-    text = Path(path).read_text()
-    lines = text.splitlines(keepends=True)
-    start = next((k for k, ln in enumerate(lines) if re.match(r"^world\s*:", ln)), None)
-    block = world_yaml(world)
-    if start is None:
-        out = text + ("" if text.endswith("\n") or not text else "\n") + "\n" + block
-    else:
-        end = next((k for k in range(start + 1, len(lines)) if re.match(r"^[A-Za-z_]", lines[k])), len(lines))
-        while end > start + 1 and not lines[end - 1].strip():  # blank lines before the next key stay
-            end -= 1
-        out = "".join(lines[:start]) + block + "".join(lines[end:])
+    from robotnode.project import replace_block
+
+    out = replace_block(Path(path).read_text(), "world", world_yaml(world))
     load_check = __import__("yaml").safe_load(out)  # still YAML, and the world reads back
     world_from_dict(load_check.get("world") or {})
     Path(path).write_text(out)
 
 
-class WorldApp:
-    def __init__(self, cfg: Config, live=None, bus=None, log=print, host: str = "127.0.0.1", viser_port: int = 0,
-                 extras: list | tuple = ()):
-        """extras: more robots, [(config, Live or None)]: drawn at their own bases, for teleoperation."""
+class RobotView:
+    """One of the project's robots in the studio: its model and kinematics, the pose shown ("follow": its runner's
+    measured state; "sliders": the joint values set here), driving it from the sliders, its verify report, its IK
+    target, its clearances to itself and the world."""
+
+    def __init__(self, cfg: Config, live=None):
         from robotnode.model import RobotModel
-        from worldstudio.scene import Scene
 
-        self.cfg, self.live, self.bus, self.log = cfg, live, bus, log
-        self.lock = threading.RLock()
+        self.cfg, self.live = cfg, live
+        self.name = cfg.robot.name
         self.model = RobotModel.load(cfg.robot.urdf, "all")
-        self.kin = self._kinematics()
+        self.kin = None
+        if cfg.robot.tip:
+            from robotnode.control.kinematics import Kinematics
+
+            self.kin = Kinematics(cfg.robot.urdf, list(cfg.robot.joints), cfg.robot.tip)
         self.tree = urdf_tree(self.model.urdf)
-        self.scene = Scene(cfg, self.kin, host="127.0.0.1", port=viser_port, log=log)
-        self.viser_port = self.scene.port
-        self.scene.on_gizmo = self._dragged_object
-        self.scene.on_target = self._dragged_target
-        from worldstudio.teleop import Teleop, TeleopRobot
-
-        names = {cfg.robot.name}
-        for c, _ in extras:
-            if c.robot.name in names:
-                raise ValueError(f"two robots named {c.robot.name}: robot.name must differ")
-            names.add(c.robot.name)
-            self.scene.add_robot(c)
-        self.teleop = Teleop([TeleopRobot(cfg, live, bus, main=True)]
-                             + [TeleopRobot(c, lv, bus) for c, lv in extras], self.scene, log)
-        self.extra_lives = [lv for _, lv in extras if lv is not None]
-        from worldstudio.monitor import Monitor, Recordings
-        from worldstudio.tasks import TaskRobot, Tasks
-
-        pairs = [(cfg, live), *extras]
-        self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
-        self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
         self.q0 = np.asarray(cfg.robot.initial, float)
         self.q_sliders = self.q0.copy()
         self.q_shown = self.q0.copy()
         self.mode = FOLLOW if live is not None else SLIDERS
         self.driver = None
         self.drive_note = ""
-        self.selection: dict | None = None
         self.report = None
         self.verifying = False
+        self.target = {"on": False, "orientation": True, "error": None}
+        self.plan_error = None
+        self.moved = False  # its base moved here: its runner takes it when it starts again
+        self.shapes = None
+        self.clearance = {"self": None, "world": None}
+        self.clearance_at = 0.0
+        self.shown_frames = None
+        order = [next(i for i, j in enumerate(self.model.joints) if j.name == n) for n in cfg.robot.joints]
+        self.lower = np.array([self.model.joints[i].lower for i in order])
+        self.upper = np.array([self.model.joints[i].upper for i in order])
+
+    def clip(self, q) -> np.ndarray:
+        return np.clip(np.asarray(q, float), self.lower, self.upper)
+
+    def joint_index(self, name: str) -> int:
+        try:
+            return list(self.cfg.robot.joints).index(name)
+        except ValueError:
+            raise ValueError(f"{self.name} has no joint {name}") from None
+
+    def joints(self) -> list[dict]:
+        out = []
+        for k, name in enumerate(self.cfg.robot.joints):
+            j = next(x for x in self.model.joints if x.name == name)
+            out.append({"name": name, "kind": j.kind, "lower": _f(j.lower) if np.isfinite(j.lower) else None,
+                        "upper": _f(j.upper) if np.isfinite(j.upper) else None, "effort": _f(j.effort),
+                        "velocity": _f(j.velocity), "placeholder": j.placeholder,
+                        "initial": _f(self.q0[k]), "slider": _f(self.q_sliders[k])})
+        return out
+
+    def tip(self) -> dict | None:
+        if self.kin is None:
+            return None
+        import pinocchio as pin
+
+        from worldstudio.scene import quat_rpy
+
+        p, R = self.kin.tip_pose(self.q_shown)
+        q = pin.Quaternion(R)
+        sv = np.linalg.svd(self.kin.jacobian(self.q_shown), compute_uv=False)
+        return {"frame": self.cfg.robot.tip, "pos": _v(p), "rpy": _v(quat_rpy((q.w, q.x, q.y, q.z))),
+                "manipulability": _f(np.prod(sv)), "sv": _v(sv, 4),
+                "condition": _f(sv[0] / sv[-1], 2) if sv[-1] > 1e-9 else None}
+
+    def link(self) -> dict | None:
+        if self.live is None:
+            return None
+        s = self.live.snapshot()
+        return {"connected": s["connected"], "topic": s["topic"], "rate": s["rate"], "t": s["t"],
+                "frames": s["frames"], "missed": s["missed"], "note": s["note"], "status": s["status"],
+                "q": _v(s["q"]) if s["q"] is not None else None,
+                "broadcast": getattr(getattr(self.live.state_r, "sub", None), "broadcast", None)}
+
+    def update_clearance(self) -> None:
+        from worldstudio.verify import WorldShapes, self_distances
+
+        out = {"self": None, "world": None}
+        if self.model.geom is not None:
+            d = self_distances(self.model, self.cfg, self.q_shown)
+            if d:
+                out["self"] = [d[0][0], d[0][1], _f(d[0][2])]
+            if self.cfg.world.objects or self.cfg.world.ground:
+                if self.shapes is None:
+                    self.shapes = WorldShapes(self.cfg, self.model)
+                w = sorted(self.shapes.distances(self.q_shown), key=lambda x: x[2])
+                if w:
+                    out["world"] = [w[0][0], w[0][1], _f(w[0][2])]
+        self.clearance = out
+
+    def config_state(self) -> dict:
+        cfg = self.cfg
+        act = cfg.runner.actuator or {}
+        return {"path": str(cfg.path or ""),
+                "text": Path(cfg.path).read_text() if cfg.path and Path(cfg.path).exists() else "",
+                "runner": {"kind": cfg.runner.kind, "dt": cfg.runner.dt, "speed": cfg.runner.speed,
+                           "publish_every": cfg.runner.publish_every, "command_timeout": cfg.runner.command_timeout,
+                           "actuator": {"name": act.get("name", ""), "kind": act.get("kind", "pd_dc_motor")},
+                           "collision": {"check": cfg.runner.collision.check, "margin": cfg.runner.collision.margin,
+                                         "on_hit": cfg.runner.collision.on_hit,
+                                         "simulator": cfg.runner.collision.simulator}},
+                "controller": {"kind": cfg.controller.kind, "path": cfg.controller.path, "rate": cfg.controller.rate,
+                               "max_speed": cfg.controller.max_speed, "max_acc": cfg.controller.max_acc,
+                               "hold": cfg.controller.hold, "cycles": cfg.controller.cycles,
+                               "points": [{"pos": _v(p.pos), "rpy": _v(p.rpy)} for p in cfg.controller.points]},
+                "link": {"state": cfg.link.state, "command": cfg.link.command, "status": cfg.link.status,
+                         "target": cfg.link.target, "request": cfg.link.request, "tasks": cfg.link.tasks,
+                         "joints": dict(cfg.link.joints), "state_copies": list(cfg.link.state_copies)}}
+
+    def robot_state(self) -> dict:
+        """The robot's card: what the tabs show of it (Explore's tree too)."""
+        cfg, m = self.cfg, self.model
+        rep = self.report
+        return {"name": self.name, "urdf": str(cfg.robot.urdf), "mass": _f(m.mass(), 3), "joints": self.joints(),
+                "tip": cfg.robot.tip, "base_pos": _v(cfg.robot.base_pos), "root": self.tree["root"],
+                "links": list(self.tree["links"].values()), "urdf_joints": list(self.tree["joints"].values()),
+                "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects),
+                "config": self.config_state(), "has_link": self.live is not None, "mode": self.mode,
+                "drive": self.driver is not None, "drive_note": self.drive_note, "moved": self.moved,
+                "target": dict(self.target), "plan_error": self.plan_error, "verifying": self.verifying,
+                "report": None if rep is None else {
+                    "errors": rep.errors, "warnings": rep.warnings,
+                    "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in rep.findings]}}
+
+    def live_state(self) -> dict:
+        return {"q": _v(self.q_shown), "mode": self.mode, "link": self.link(), "clearance": dict(self.clearance),
+                "tip": self.tip(), "drive": self.driver is not None}
+
+    def close(self) -> None:
+        if self.driver is not None:
+            self.driver.close()
+            self.driver = None
+        if self.live is not None:
+            self.live.stop()
+
+
+ROBOT_ACTIONS = {"joint", "joints", "initial", "from_robot", "mode", "ik", "target", "drive", "verify", "robot_base"}
+TELEOP_COMMANDS = ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set")
+
+
+class WorldApp:
+    def __init__(self, cfg: Config, live=None, bus=None, log=print, host: str = "127.0.0.1", viser_port: int = 0,
+                 extras: list | tuple = (), project=None):
+        """cfg, live: the first robot; extras: more, [(config, Live or None)]. project (robotnode/project.py): the
+        project they come from (its world already in their configs); None: the first config's world, saved there."""
+        from robotnode.project import from_configs
+        from worldstudio.scene import Scene
+
+        pairs = [(cfg, live), *extras]
+        names = [c.robot.name for c, _ in pairs]
+        dup = {n for n in names if names.count(n) > 1}
+        if dup:
+            raise ValueError(f"two robots named {', '.join(sorted(dup))}: robot.name must differ")
+        self.project = project if project is not None else from_configs([c for c, _ in pairs])
+        for c, _ in pairs:
+            c.world = self.project.world  # one world, shared
+        self.bus, self.log = bus, log
+        self.lock = threading.RLock()
+        self.robots: dict[str, RobotView] = {c.robot.name: RobotView(c, lv) for c, lv in pairs}
+        self.selected = names[0]
+        self.scene = Scene(self.project.world, host="127.0.0.1", port=viser_port, log=log,
+                           label=f"worldstudio: {self.project.name}")
+        for rv in self.robots.values():
+            self.scene.add_robot(rv.cfg, rv.kin)
+        self.viser_port = self.scene.port
+        self.scene.on_gizmo = self._dragged_object
+        self.scene.on_target = self._dragged_target
+        from worldstudio.monitor import Monitor, Recordings
+        from worldstudio.tasks import TaskRobot, Tasks
+        from worldstudio.teleop import Teleop, TeleopRobot
+
+        self.teleop = Teleop([TeleopRobot(c, lv, bus, main=k == 0) for k, (c, lv) in enumerate(pairs)], self.scene, log)
+        dragged = self.scene.on_teleop  # the teleop target dragged: a teleop task first (as the commands)
+        self.scene.on_teleop = lambda name, pos, wxyz: self._teleop_dragged(dragged, name, pos, wxyz)
+        self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
+        self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
+        self.selection: dict | None = None
         self.dirty = False
         self.message = ""
-        self.target = {"on": False, "orientation": True, "error": None}
-        self._shapes = None
-        self._clearance = {"self": None, "world": None}
-        self._clearance_at = 0.0
-        self._shown_frames = None
         self._subs: list[queue.Queue] = []
         self._stop = threading.Event()
         self._thread = None
-        self._plan()
-        self.scene.show(self.q_shown)
+        for rv in self.robots.values():
+            self._plan(rv)
+            self.scene.show_robot(rv.name, rv.q_shown)
 
-    def _kinematics(self):
-        if not self.cfg.robot.tip:
-            return None
-        from robotnode.control.kinematics import Kinematics
+    # ---- the selected robot (the tabs' robot) ----
+    @property
+    def cur(self) -> RobotView:
+        return self.robots[self.selected]
 
-        return Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), self.cfg.robot.tip)
+    # (the selected robot's, for the callers that knew one robot)
+    cfg = property(lambda self: self.cur.cfg)
+    live = property(lambda self: self.cur.live)
+    model = property(lambda self: self.cur.model)
+    kin = property(lambda self: self.cur.kin)
+    mode = property(lambda self: self.cur.mode)
+    q_shown = property(lambda self: self.cur.q_shown)
+    q_sliders = property(lambda self: self.cur.q_sliders)
+    world = property(lambda self: self.project.world)
 
-    def _plan(self) -> None:
-        """The tool's path along the controller's plan (reach), drawn in the 3D view."""
-        self.plan_error = None
-        if self.kin is None or self.cfg.controller.kind != "reach" or not self.cfg.controller.points:
-            self.scene.set_plan(None)
+    def _rv(self, robot: str | None) -> RobotView:
+        name = robot or self.selected
+        if name not in self.robots:
+            raise ValueError(f"no robot {name} ({', '.join(self.robots)})")
+        return self.robots[name]
+
+    def _plan(self, rv: RobotView) -> None:
+        """The tool's path along the robot's controller plan (reach), drawn in the 3D view."""
+        rv.plan_error = None
+        if rv.kin is None or rv.cfg.controller.kind != "reach" or not rv.cfg.controller.points:
+            self.scene.set_plan(rv.name, None)
             return
         from worldstudio.verify import plan_poses
 
         try:
-            _, Q, _ = plan_poses(self.cfg, 0.02)
-            self.scene.set_plan(np.array([self.kin.tip_pose(q)[0] for q in Q]))
+            _, Q, _ = plan_poses(rv.cfg, 0.02)
+            self.scene.set_plan(rv.name, np.array([rv.kin.tip_pose(q)[0] for q in Q]))
         except Exception as e:  # noqa: BLE001
-            self.plan_error = str(e)
-            self.scene.set_plan(None)
+            rv.plan_error = str(e)
+            self.scene.set_plan(rv.name, None)
 
     def guard_viser(self, secret: str) -> bool:
         return self.scene.guard_viser(secret)
@@ -230,76 +376,42 @@ class WorldApp:
         self.emit({"type": "state"})
 
     # ---- the state --------------------------------------------------------------------------------------------------
+    def project_state(self) -> dict:
+        p = self.project
+        path = str(p.path or "")
+        return {"name": p.name, "description": p.description, "path": path, "file": bool(p.path),
+                "dirty": self.dirty, "text": Path(p.path).read_text() if p.path and Path(p.path).exists() else "",
+                "robots": [{"name": n, "config": str(rv.cfg.path or ""),
+                            "placed": bool((e := p.entry(rv.cfg)) and e.base_pos is not None)}
+                           for n, rv in self.robots.items()]}
+
     def state(self) -> dict:
-        cfg, m = self.cfg, self.model
         with self.lock:
-            joints = []
-            for k, name in enumerate(cfg.robot.joints):
-                j = next(x for x in m.joints if x.name == name)
-                joints.append({"name": name, "kind": j.kind, "lower": _f(j.lower) if np.isfinite(j.lower) else None,
-                               "upper": _f(j.upper) if np.isfinite(j.upper) else None, "effort": _f(j.effort),
-                               "velocity": _f(j.velocity), "placeholder": j.placeholder,
-                               "initial": _f(self.q0[k]), "slider": _f(self.q_sliders[k])})
-            act = cfg.runner.actuator or {}
+            rv = self.cur
+            card = rv.robot_state()
             return {
-                "robot": {"name": cfg.robot.name, "urdf": str(cfg.robot.urdf), "mass": _f(m.mass(), 3),
-                          "joints": joints, "tip": cfg.robot.tip, "base_pos": _v(cfg.robot.base_pos),
-                          "root": self.tree["root"], "links": list(self.tree["links"].values()),
-                          "urdf_joints": list(self.tree["joints"].values()),
-                          "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects)},
-                "config": {"path": str(cfg.path or ""), "dirty": self.dirty,
-                           "text": Path(cfg.path).read_text() if cfg.path and Path(cfg.path).exists() else "",
-                           "runner": {"kind": cfg.runner.kind, "dt": cfg.runner.dt, "speed": cfg.runner.speed,
-                                      "publish_every": cfg.runner.publish_every,
-                                      "command_timeout": cfg.runner.command_timeout,
-                                      "actuator": {"name": act.get("name", ""), "kind": act.get("kind", "pd_dc_motor")},
-                                      "collision": {"check": cfg.runner.collision.check,
-                                                    "margin": cfg.runner.collision.margin,
-                                                    "on_hit": cfg.runner.collision.on_hit,
-                                                    "simulator": cfg.runner.collision.simulator}},
-                           "controller": {"kind": cfg.controller.kind, "path": cfg.controller.path,
-                                          "rate": cfg.controller.rate, "max_speed": cfg.controller.max_speed,
-                                          "max_acc": cfg.controller.max_acc, "hold": cfg.controller.hold,
-                                          "cycles": cfg.controller.cycles,
-                                          "points": [{"pos": _v(p.pos), "rpy": _v(p.rpy)} for p in cfg.controller.points]},
-                           "link": {"state": cfg.link.state, "command": cfg.link.command, "status": cfg.link.status,
-                                    "joints": dict(cfg.link.joints), "state_copies": list(cfg.link.state_copies)}},
-                "world": {"ground": cfg.world.ground, "objects": [object_dict(o) for o in cfg.world.objects],
+                "project": self.project_state(),
+                "robots": [x.robot_state() if x is not rv else card for x in self.robots.values()],
+                "selected": self.selected,
+                "robot": card, "config": {**card["config"], "dirty": self.dirty},
+                "world": {"ground": self.world.ground, "objects": [object_dict(o) for o in self.world.objects],
                           "shapes": dict(SHAPES)},
-                "mode": self.mode, "has_link": self.live is not None, "drive": self.driver is not None,
-                "drive_note": self.drive_note, "selection": self.selection, "display": dict(self.scene.display),
-                "report": None if self.report is None else {
-                    "errors": self.report.errors, "warnings": self.report.warnings,
-                    "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in self.report.findings]},
-                "verifying": self.verifying, "target": dict(self.target), "plan_error": self.plan_error,
-                "message": self.message, "teleop": self.teleop.state(), "replay": self.replay_state(),
-                "tasks": self.tasks.state(), "monitor": self.monitor.state(),
+                "mode": rv.mode, "has_link": rv.live is not None, "drive": rv.driver is not None,
+                "drive_note": rv.drive_note, "selection": self.selection, "display": dict(self.scene.display),
+                "report": card["report"], "verifying": rv.verifying, "target": dict(rv.target),
+                "plan_error": rv.plan_error, "message": self.message, "teleop": self.teleop.state(),
+                "replay": self.replay_state(), "tasks": self.tasks.state(), "monitor": self.monitor.state(),
                 **self.live_state(),
             }
 
     def live_state(self) -> dict:
         with self.lock:
-            link = None
-            if self.live is not None:
-                s = self.live.snapshot()
-                link = {"connected": s["connected"], "topic": s["topic"], "rate": s["rate"], "t": s["t"],
-                        "frames": s["frames"], "missed": s["missed"], "note": s["note"], "status": s["status"],
-                        "q": _v(s["q"]) if s["q"] is not None else None,
-                        "broadcast": getattr(getattr(self.live.state_r, "sub", None), "broadcast", None)}
-            tip = None
-            if self.kin is not None:
-                from worldstudio.scene import quat_rpy
-                import pinocchio as pin
-
-                p, R = self.kin.tip_pose(self.q_shown)
-                q = pin.Quaternion(R)
-                J = self.kin.jacobian(self.q_shown)
-                sv = np.linalg.svd(J, compute_uv=False)
-                tip = {"frame": self.cfg.robot.tip, "pos": _v(p), "rpy": _v(quat_rpy((q.w, q.x, q.y, q.z))),
-                       "manipulability": _f(np.prod(sv)), "sv": _v(sv, 4),
-                       "condition": _f(sv[0] / sv[-1], 2) if sv[-1] > 1e-9 else None}
-            return {"q_shown": _v(self.q_shown), "mode": self.mode, "link": link, "clearance": dict(self._clearance),
-                    "tip": tip, "drive": self.driver is not None, "margin": self.cfg.runner.collision.margin}
+            rv = self.cur
+            each = {n: x.live_state() for n, x in self.robots.items()}
+            me = each[rv.name]
+            return {"selected": rv.name, "q_shown": me["q"], "mode": rv.mode, "link": me["link"],
+                    "clearance": me["clearance"], "tip": me["tip"], "drive": me["drive"],
+                    "margin": rv.cfg.runner.collision.margin, "robots_live": each}
 
     # ---- the loop: follow, drive, the clearances, the live event ---------------------------------------------------
     def start(self) -> "WorldApp":
@@ -327,59 +439,55 @@ class WorldApp:
 
     def step(self) -> None:
         with self.lock:
-            if self.mode == FOLLOW and self.live is not None:
-                s = self.live.snapshot()
-                if s["q"] is not None and s["frames"] != self._shown_frames:
-                    self._shown_frames = s["frames"]
-                    self._show(s["q"])
-            if self.driver is not None:
-                self.driver.step(self.q_sliders, self.live)
+            now = time.monotonic()
+            for rv in self.robots.values():
+                if rv.mode == FOLLOW and rv.live is not None:
+                    s = rv.live.snapshot()
+                    if s["q"] is not None and s["frames"] != rv.shown_frames:
+                        rv.shown_frames = s["frames"]
+                        self._show(rv, s["q"])
+                if rv.driver is not None:
+                    rv.driver.step(rv.q_sliders, rv.live)
+                if now - rv.clearance_at > 0.2:
+                    rv.clearance_at = now
+                    rv.update_clearance()
             self.teleop.step()
             self.tasks.poll()
             self.monitor.poll()
-            now = time.monotonic()
-            if now - self._clearance_at > 0.2:
-                self._clearance_at = now
-                self._clearance = self.clearance(self.q_shown)
 
-    def _show(self, q) -> None:
-        self.q_shown = np.asarray(q, float).copy()
-        self.scene.show(self.q_shown)
+    def _show(self, rv: RobotView, q) -> None:
+        rv.q_shown = np.asarray(q, float).copy()
+        self.scene.show_robot(rv.name, rv.q_shown)
 
     def clearance(self, q) -> dict:
-        from worldstudio.verify import WorldShapes, self_distances
-
-        out = {"self": None, "world": None}
-        if self.model.geom is None:
-            return out
-        d = self_distances(self.model, self.cfg, q)
-        if d:
-            out["self"] = [d[0][0], d[0][1], _f(d[0][2])]
-        if self.cfg.world.objects or self.cfg.world.ground:
-            if self._shapes is None:
-                self._shapes = WorldShapes(self.cfg, self.model)
-            w = sorted(self._shapes.distances(q), key=lambda x: x[2])
-            if w:
-                out["world"] = [w[0][0], w[0][1], _f(w[0][2])]
-        return out
+        """The selected robot's clearances at q."""
+        rv = self.cur
+        keep = rv.q_shown
+        rv.q_shown = np.asarray(q, float)
+        try:
+            rv.update_clearance()
+            return dict(rv.clearance)
+        finally:
+            rv.q_shown = keep
 
     def stop(self) -> None:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(1.0)
-        if self.driver is not None:
-            self.driver.close()
-            self.driver = None
-        if self.live is not None:
-            self.live.stop()
-        for lv in self.extra_lives:
-            lv.stop()
+        for rv in self.robots.values():
+            rv.close()
         self.teleop.close()
         self.tasks.close()
         self.scene.close()
 
     # ---- actions ----------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
+        data = dict(data or {})
+        if name == "robot_select":
+            with self.lock:
+                self._select_robot(str(data["robot"]))
+            self.changed()
+            return {}
         if name.startswith("replay_"):  # the replay editor's helpers
             return self._replay_action(name[len("replay_"):], data)
         if name.startswith("tasks_"):
@@ -387,21 +495,24 @@ class WorldApp:
             self.changed()
             return out
         if name.startswith("monitor_"):
+            if name == "monitor_select":
+                with self.lock:
+                    self._select_robot(self._rv(data.get("robot")).name)
+                self.changed()
+                return {}
             out = self.monitor.action(name[len("monitor_"):], data)
             if name not in ("monitor_data", "monitor_history"):
                 self.changed()
             return out
-        if name in ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set"):
-            c = self.tasks.control(self.teleop.selected)
-            if c is None or c["kind"] != "teleop":
-                raise RuntimeError(f"no teleop task running on {self.teleop.selected}: start one (Tasks, Control)")
         if name.startswith("teleop_"):
-            with self.lock:
-                if name in ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set") \
-                        and self.teleop.robot.main \
-                        and self.live is not None and self.mode != FOLLOW:
-                    self._a_mode(FOLLOW)  # the main robot is shown as it moves, not from the sliders
+            if name == "teleop_select" and data.get("robot"):
+                with self.lock:
+                    self._select_robot(self._rv(data["robot"]).name)
+            if name in TELEOP_COMMANDS:
+                started = self._ensure_teleop(self.teleop.selected)
             out = self.teleop.action(name[len("teleop_"):], data)
+            if name in TELEOP_COMMANDS and started:
+                out = {**out, "started": started}
             if name != "teleop_history":
                 self.changed()
             return out
@@ -409,73 +520,88 @@ class WorldApp:
         if f is None:
             raise ValueError(f"no action {name}")
         with self.lock:
-            out = f(**data) or {}
+            if name in ROBOT_ACTIONS:
+                rv = self._rv(data.pop("robot", None))
+                out = f(rv, **data) or {}
+            else:
+                out = f(**data) or {}
         if name not in ("joint", "joints"):  # a slider sends many: the live event shows them
             self.changed()
         return out
 
-    def _joint_index(self, name: str) -> int:
-        try:
-            return list(self.cfg.robot.joints).index(name)
-        except ValueError:
-            raise ValueError(f"no joint {name}") from None
-
-    def _clip(self, q) -> np.ndarray:
-        order =[next(i for i, j in enumerate(self.model.joints) if j.name == n) for n in self.cfg.robot.joints]
-        lo = np.array([self.model.joints[i].lower for i in order])
-        hi = np.array([self.model.joints[i].upper for i in order])
-        return np.clip(np.asarray(q, float), lo, hi)
-
-    def _set_sliders(self, q) -> None:
-        self.q_sliders = self._clip(q)
-        self.mode = SLIDERS
-        self._show(self.q_sliders)
+    def _select_robot(self, name: str) -> None:
+        """The robot every tab shows (Explore's details, Kinematics, Link, Checks, Tasks, Monitor)."""
+        rv = self._rv(name)
+        if name == self.selected and self.tasks.selected == name:
+            return
+        old = self.cur
+        if old.target["on"]:  # the IK target is the selected robot's
+            old.target["on"] = False
+            self.scene.show_target(None, False)
+        self.selected = name
+        self.tasks.selected = name
+        self.teleop.action("select", {"robot": name})
+        self.monitor.action("select", {"robot": name})
+        if self.selection and self.selection.get("robot") not in (None, name) and self.selection.get("kind") != "object":
+            self.selection = None
+        del rv
 
     # Explore
-    def _a_select(self, kind: str | None = None, name: str | None = None) -> dict:
-        self.selection = {"kind": kind, "name": name} if kind else None
+    def _a_select(self, kind: str | None = None, name: str | None = None, robot: str | None = None) -> dict:
+        if kind in ("link", "joint"):
+            rv = self._rv(robot)
+            self._select_robot(rv.name)
+            self.selection = {"kind": kind, "name": name, "robot": rv.name}
+        else:
+            self.selection = {"kind": kind, "name": name} if kind else None
         self.scene.select_object(name if kind == "object" else None)
         return {}
 
-    def _a_joint(self, name: str, value: float) -> dict:
-        q = self.q_sliders.copy() if self.mode == SLIDERS else self.q_shown.copy()
-        q[self._joint_index(name)] = float(value)
-        self._set_sliders(q)
-        return {"value": _f(self.q_sliders[self._joint_index(name)])}
+    def _set_sliders(self, rv: RobotView, q) -> None:
+        rv.q_sliders = rv.clip(q)
+        rv.mode = SLIDERS
+        self._show(rv, rv.q_sliders)
 
-    def _a_joints(self, values: dict) -> dict:
-        q = self.q_sliders.copy() if self.mode == SLIDERS else self.q_shown.copy()
+    def _a_joint(self, rv: RobotView, name: str, value: float) -> dict:
+        q = rv.q_sliders.copy() if rv.mode == SLIDERS else rv.q_shown.copy()
+        q[rv.joint_index(name)] = float(value)
+        self._set_sliders(rv, q)
+        return {"value": _f(rv.q_sliders[rv.joint_index(name)])}
+
+    def _a_joints(self, rv: RobotView, values: dict) -> dict:
+        q = rv.q_sliders.copy() if rv.mode == SLIDERS else rv.q_shown.copy()
         for n, v in values.items():
-            q[self._joint_index(n)] = float(v)
-        self._set_sliders(q)
+            q[rv.joint_index(n)] = float(v)
+        self._set_sliders(rv, q)
         return {}
 
-    def _a_initial(self) -> dict:
-        self._set_sliders(self.q0)
+    def _a_initial(self, rv: RobotView) -> dict:
+        self._set_sliders(rv, rv.q0)
         return {}
 
-    def _a_from_robot(self) -> dict:
-        s = self.live.snapshot() if self.live is not None else None
+    def _a_from_robot(self, rv: RobotView) -> dict:
+        s = rv.live.snapshot() if rv.live is not None else None
         if not s or s["q"] is None:
-            raise RuntimeError("no state from the robot")
-        self._set_sliders(s["q"])
+            raise RuntimeError(f"no state from {rv.name}")
+        self._set_sliders(rv, s["q"])
         return {}
 
-    def _a_mode(self, mode: str) -> dict:
+    def _a_mode(self, rv: RobotView, mode: str) -> dict:
         if mode not in (FOLLOW, SLIDERS):
             raise ValueError(f"mode: {FOLLOW} or {SLIDERS}")
         if mode == FOLLOW:
-            if self.live is None:
+            if rv.live is None:
                 raise RuntimeError("no data link (started with --no-link)")
-            self._drive_off()
-            self._shown_frames = None
+            self._drive_off(rv)
+            rv.shown_frames = None
         else:
-            self.q_sliders = self.q_shown.copy()  # from the pose shown: no jump
-        self.mode = mode
+            rv.q_sliders = rv.q_shown.copy()  # from the pose shown: no jump
+        rv.mode = mode
         return {}
 
-    def _a_view(self, view: str) -> dict:
-        self.scene.set_view(view)
+    def _a_view(self, view: str, robot: str | None = None) -> dict:
+        """The camera around a robot (robot "*": the whole cell; none: the selected robot)."""
+        self.scene.set_view(view, None if robot == "*" else self._rv(robot).name)
         return {}
 
     def _a_display(self, **kw) -> dict:
@@ -483,50 +609,94 @@ class WorldApp:
 
     # Project
     def _a_reload(self) -> dict:
-        if not self.cfg.path:
-            raise RuntimeError("no config file")
-        cfg = load(self.cfg.path)
-        if cfg.robot.urdf != self.cfg.robot.urdf or list(cfg.robot.joints) != list(self.cfg.robot.joints):
-            raise RuntimeError("the robot changed: restart worldstudio to load another robot")
-        self.cfg.world, self.cfg.controller, self.cfg.runner, self.cfg.link = cfg.world, cfg.controller, cfg.runner, cfg.link
-        self.cfg.robot.initial, self.cfg.robot.base_pos = cfg.robot.initial, cfg.robot.base_pos
-        self.q0 = np.asarray(cfg.robot.initial, float)
-        self._world_changed()
-        self.scene.set_points()
-        self._plan()
+        from robotnode.project import apply, load_project
+
+        p = self.project
+        project = load_project(p.path) if p.path else None
+        if project is not None and [r.config for r in project.robots] != [r.config for r in p.robots]:
+            raise RuntimeError("the project's robots changed: restart worldstudio to load them")
+        for rv in self.robots.values():
+            if not rv.cfg.path:
+                continue
+            cfg = load(rv.cfg.path)
+            if cfg.robot.urdf != rv.cfg.robot.urdf or list(cfg.robot.joints) != list(rv.cfg.robot.joints):
+                raise RuntimeError(f"{rv.name} changed its robot: restart worldstudio to load another robot")
+            world = project.world if project is not None else (cfg.world if rv.name == next(iter(self.robots)) else None)
+            if project is not None:
+                apply(cfg, project)
+            rv.cfg.controller, rv.cfg.runner, rv.cfg.link = cfg.controller, cfg.runner, cfg.link
+            rv.cfg.robot.initial, rv.cfg.robot.base_pos = cfg.robot.initial, cfg.robot.base_pos
+            rv.q0 = np.asarray(cfg.robot.initial, float)
+            rv.moved = False
+            self.scene.set_base(rv.name, rv.cfg.robot.base_pos)
+            self.scene.set_points(rv.name)
+            self._plan(rv)
+            if world is not None:
+                self._set_world(world)
+        if project is not None:
+            self.project.robots, self.project.name, self.project.description = \
+                project.robots, project.name, project.description
         self.dirty = False
-        self.message = f"reloaded {Path(self.cfg.path).name}"
+        self.message = f"reloaded {Path(p.path).name if p.path else 'the configs'}"
         return {}
 
     def _a_save(self) -> dict:
-        if not self.cfg.path:
-            raise RuntimeError("no config file")
-        save_world(Path(self.cfg.path), self.cfg.world)
+        from robotnode.project import save_project
+
+        p = self.project
+        if p.path:
+            save_project(p, world_yaml(self.world))
+            self.message = f"saved {Path(p.path).name}: the robots' places and the world"
+        else:
+            first = next(iter(self.robots.values()))
+            if not first.cfg.path:
+                raise RuntimeError("no config file")
+            save_world(Path(first.cfg.path), self.world)
+            moved = [rv.name for rv in self.robots.values() if rv.moved]
+            self.message = f"saved the world to {Path(first.cfg.path).name}" + (
+                f" ({', '.join(moved)}: their places need a project file)" if moved else "")
         self.dirty = False
-        self.message = f"saved the world to {Path(self.cfg.path).name}"
+        return {}
+
+    def _a_robot_base(self, rv: RobotView, pos) -> dict:
+        """Where the robot stands in the project (the world frame). Its runner takes it when it starts again."""
+        pos = [float(x) for x in pos]
+        if len(pos) != 3 or not np.all(np.isfinite(pos)):
+            raise ValueError("pos: x, y, z in m")
+        rv.cfg.robot.base_pos = pos
+        e = self.project.entry(rv.cfg)
+        if e is not None:
+            e.base_pos = list(pos)
+        rv.moved = True
+        rv.shapes = None
+        rv.clearance_at = 0.0
+        self.scene.set_base(rv.name, pos)
+        self.dirty = True
         return {}
 
     # Design
     def _objects(self) -> list[dict]:
-        return [object_dict(o) for o in self.cfg.world.objects]
+        return [object_dict(o) for o in self.world.objects]
 
-    def _set_objects(self, objs: list[dict], ground: bool | None = None) -> None:
-        w = world_from_dict({"ground": self.cfg.world.ground if ground is None else ground, "objects": objs})
-        self.cfg.world = w
-        self._world_changed()
-        self.dirty = True
-
-    def _world_changed(self) -> None:
-        self._shapes = None
-        self._clearance_at = 0.0
-        self.scene.rebuild_world()
+    def _set_world(self, w) -> None:
+        """A new world for the project (every robot's config shares it)."""
+        self.project.world = w
+        for rv in self.robots.values():
+            rv.cfg.world = w
+            rv.shapes = None
+            rv.clearance_at = 0.0
+        self.scene.set_world(w)
         if self.selection and self.selection.get("kind") == "object" and \
-                not any(o.name == self.selection["name"] for o in self.cfg.world.objects):
+                not any(o.name == self.selection["name"] for o in w.objects):
             self.selection = None
             self.scene.select_object(None)
 
+    def _set_objects(self, objs: list[dict], ground: bool | None = None) -> None:
+        self._set_world(world_from_dict({"ground": self.world.ground if ground is None else ground, "objects": objs}))
+        self.dirty = True
+
     def _new_name(self, stem: str) -> str:
-        names = {o.name for o in self.cfg.world.objects}
+        names = {o.name for o in self.world.objects}
         k = 1
         while f"{stem}_{k}" in names:
             k += 1
@@ -536,8 +706,8 @@ class WorldApp:
         if shape not in SHAPES:
             raise ValueError(f"shape: {', '.join(SHAPES)}")
         size = {"box": [0.2, 0.2, 0.2], "cylinder": [0.05, 0.3], "sphere": [0.08]}[shape]
-        base = np.asarray(self.cfg.robot.base_pos, float)
-        pos = (base + [0.5, 0.4, size[-1] / 2 if shape != "sphere" else size[0]]).tolist()
+        base = np.asarray(self.cur.cfg.robot.base_pos, float)
+        pos = [float(base[0] + 0.5), float(base[1] + 0.4), size[-1] / 2 if shape != "sphere" else size[0]]
         name = self._new_name(shape)
         self._set_objects(self._objects() + [{"name": name, "shape": shape, "size": size, "pos": pos,
                                               "color": [0.55, 0.6, 0.7]}])
@@ -573,7 +743,7 @@ class WorldApp:
 
     def _a_world_remove(self, name: str) -> dict:
         objs = [o for o in self._objects() if o["name"] != name]
-        if len(objs) == len(self.cfg.world.objects):
+        if len(objs) == len(self.world.objects):
             raise ValueError(f"no object {name}")
         self._set_objects(objs)
         return {}
@@ -600,102 +770,138 @@ class WorldApp:
             if o is None:
                 return
             o["pos"], o["rpy"] = _v(pos), _v(rpy)
-            self.cfg.world = world_from_dict({"ground": self.cfg.world.ground, "objects": objs})
-            self._shapes = None
-            self._clearance_at = 0.0
+            w = world_from_dict({"ground": self.world.ground, "objects": objs})
+            self.project.world = w
+            for rv in self.robots.values():  # the shapes only: the scene's object already moved with the gizmo
+                rv.cfg.world = w
+                rv.shapes = None
+                rv.clearance_at = 0.0
+            self.scene.world = w
             self.dirty = True
         self.changed()
 
     # Kinematics
-    def _a_ik(self, pos, rpy=None) -> dict:
-        if self.kin is None:
-            raise RuntimeError("no tip frame (robot.tip) in the config")
+    def _a_ik(self, rv: RobotView, pos, rpy=None) -> dict:
+        if rv.kin is None:
+            raise RuntimeError(f"{rv.name}: no tip frame (robot.tip) in its config")
         from robotnode.control.kinematics import rpy_matrix
 
         R = None if rpy is None else rpy_matrix(rpy)
-        q0 = self.q_sliders if self.mode == SLIDERS else self.q_shown
-        q, ep, er = self.kin.ik(np.asarray(pos, float), R, q0=q0)
-        self._set_sliders(q)
+        q0 = rv.q_sliders if rv.mode == SLIDERS else rv.q_shown
+        q, ep, er = rv.kin.ik(np.asarray(pos, float), R, q0=q0)
+        self._set_sliders(rv, q)
         return {"q": _v(q), "error_mm": _f(ep * 1e3, 4), "error_rad": _f(er, 6)}
 
-    def _a_target(self, on: bool, orientation: bool | None = None) -> dict:
-        if self.kin is None:
-            raise RuntimeError("no tip frame (robot.tip) in the config")
+    def _a_target(self, rv: RobotView, on: bool, orientation: bool | None = None) -> dict:
+        if rv.kin is None:
+            raise RuntimeError(f"{rv.name}: no tip frame (robot.tip) in its config")
         import pinocchio as pin
 
+        if rv.name != self.selected:
+            self._select_robot(rv.name)
         if orientation is not None:
-            self.target["orientation"] = bool(orientation)
-        self.target["on"] = bool(on)
-        self.target["error"] = None
-        p, R = self.kin.tip_pose(self.q_shown)
+            rv.target["orientation"] = bool(orientation)
+        rv.target["on"] = bool(on)
+        rv.target["error"] = None
+        p, R = rv.kin.tip_pose(rv.q_shown)
         quat = pin.Quaternion(R)
-        self.scene.show_target(bool(on), p, (quat.w, quat.x, quat.y, quat.z))
+        self.scene.show_target(rv.name, bool(on), p, (quat.w, quat.x, quat.y, quat.z))
         return {}
 
-    def _dragged_target(self, pos, wxyz) -> None:
-        """The IK target moved (the 3D view, in the base frame): the sliders to where the tool reaches it."""
+    def _dragged_target(self, name, pos, wxyz=None) -> None:
+        """The IK target moved (the 3D view, in its robot's base frame): the sliders to where the tool reaches it."""
         import pinocchio as pin
 
+        if wxyz is None:  # (pos, wxyz): the selected robot's
+            name, pos, wxyz = self.selected, name, pos
         with self.lock:
+            rv = self.robots[name]
             R = pin.Quaternion(float(wxyz[0]), float(wxyz[1]), float(wxyz[2]), float(wxyz[3])).toRotationMatrix() \
-                if self.target["orientation"] else None
-            q0 = self.q_sliders if self.mode == SLIDERS else self.q_shown
+                if rv.target["orientation"] else None
+            q0 = rv.q_sliders if rv.mode == SLIDERS else rv.q_shown
             try:
-                q, _, _ = self.kin.ik(pos, R, q0=q0)
-                self._set_sliders(q)
-                self.target["error"] = None
+                q, _, _ = rv.kin.ik(pos, R, q0=q0)
+                self._set_sliders(rv, q)
+                rv.target["error"] = None
             except ValueError as e:
-                self.target["error"] = str(e)
+                rv.target["error"] = str(e)
         self.changed()
 
     # Link
-    def _drive_off(self) -> None:
-        if self.driver is not None:
-            self.driver.close()
-            self.driver = None
-            self.drive_note = "not driving"
+    def _drive_off(self, rv: RobotView) -> None:
+        if rv.driver is not None:
+            rv.driver.close()
+            rv.driver = None
+            rv.drive_note = "not driving"
 
-    def _a_drive(self, on: bool) -> dict:
+    def _a_drive(self, rv: RobotView, on: bool) -> dict:
         if not on:
-            self._drive_off()
+            self._drive_off(rv)
             return {}
         from worldstudio.live import Driver, DriverRefused
 
-        if self.live is None or self.live.snapshot()["q"] is None:
-            raise RuntimeError("no state from the robot: nothing to drive")
+        if rv.live is None or rv.live.snapshot()["q"] is None:
+            raise RuntimeError(f"no state from {rv.name}: nothing to drive")
         try:
-            self.driver = Driver(self.cfg, self.bus)
+            rv.driver = Driver(rv.cfg, self.bus)
         except DriverRefused as e:
-            self.drive_note = str(e)
+            rv.drive_note = str(e)
             raise RuntimeError(str(e)) from None
-        if self.mode != SLIDERS:
-            self.q_sliders = self.q_shown.copy()
-            self.mode = SLIDERS
-        self.drive_note = f"driving: commands on {self.cfg.link.command}"
+        if rv.mode != SLIDERS:
+            rv.q_sliders = rv.q_shown.copy()
+            rv.mode = SLIDERS
+        rv.drive_note = f"driving: commands on {rv.cfg.link.command}"
         return {}
 
     # Checks
-    def _a_verify(self) -> dict:
-        if self.verifying:
+    def _a_verify(self, rv: RobotView) -> dict:
+        if rv.verifying:
             return {}
-        self.verifying = True
+        rv.verifying = True
 
         def work():
             from worldstudio.verify import verify
 
             try:
-                rep = verify(self.cfg)
+                rep = verify(rv.cfg)
                 with self.lock:
-                    self.report = rep
-                self.log("[verify]\n" + rep.text())
+                    rv.report = rep
+                self.log(f"[verify] {rv.name}\n" + rep.text())
             except Exception as e:  # noqa: BLE001
-                self.message = f"verify failed: {e}"
+                self.message = f"verify {rv.name} failed: {e}"
             finally:
-                self.verifying = False
+                rv.verifying = False
                 self.changed()
 
         threading.Thread(target=work, daemon=True).start()
         return {}
+
+    # ---- teleop commands: a teleop task first ------------------------------------------------------------------------
+    def _ensure_teleop(self, robot: str) -> int | None:
+        """A teleop command needs a teleop task on the robot: started here when the robot holds (or runs nothing);
+        refused while it homes or replays. The task's id when one was started."""
+        c = self.tasks.control(robot)
+        if c is not None and c["kind"] == "teleop":
+            return None
+        if c is not None and c["kind"] not in ("hold",):
+            raise RuntimeError(f"{robot} runs a {c['kind']} task ({c['id']}): stop it first, or start a teleop task")
+        with self.lock:
+            rv = self.robots[robot]
+            if rv.live is not None and rv.mode != FOLLOW:
+                self._a_mode(rv, FOLLOW)  # the robot shown as it moves, not from the sliders
+        tid = self._tasks_action("start", {"robot": robot, "kind": "teleop", "params": {}})["id"]
+        self.message = f"teleop task {tid} started on {robot}"
+        return tid
+
+    def _teleop_dragged(self, dragged, name, pos, wxyz) -> None:
+        try:
+            self._ensure_teleop(name)
+        except RuntimeError as e:
+            if self.message != str(e):
+                self.message = str(e)
+                self.changed()
+            return
+        dragged(name, pos, wxyz)
 
     # ---- tasks (tasks.py), the replay editor (replay.py) ------------------------------------------------------------
     def replay_limits(self, name: str) -> dict:
@@ -751,8 +957,8 @@ class WorldApp:
         robot = self._robot(data.get("robot"))
         tk = self.tasks.robots[robot]
         if name == "select":
-            self.tasks.selected = robot
-            self.teleop.action("select", {"robot": robot})
+            with self.lock:
+                self._select_robot(robot)
             return {}
         if name == "stop":
             tk.stop(int(data["id"]))
@@ -765,8 +971,9 @@ class WorldApp:
         tr = self.teleop.robots[robot]
         if KINDS[kind]["exclusive"]:
             with self.lock:
-                if tr.main and self.live is not None and self.mode != FOLLOW:
-                    self._a_mode(FOLLOW)  # the main robot shown as it moves
+                rv = self.robots[robot]
+                if rv.live is not None and rv.mode != FOLLOW:
+                    self._a_mode(rv, FOLLOW)  # the robot shown as it moves
             self.scene.ghost(robot, tr.cfg, None)
             if tr.target is not None or tr.joint_goal is not None:  # the last teleop task's targets: not again
                 tr.target, tr.joint_goal = None, None

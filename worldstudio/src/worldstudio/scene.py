@@ -1,6 +1,6 @@
-"""The 3D view (viser): the robot from its URDF at its base, the world's objects and the ground, the controller's points
-and its planned tool path, the tool frame, a transform gizmo on the selected world object and the IK target; more
-robots (more configs) at their own bases; for teleoperation, a target frame to drag and the tool's path as it went.
+"""The 3D view (viser): the project's robots from their URDFs at their bases (each with its tool frame, its controller's
+points and planned tool path), the world's objects and the ground, a transform gizmo on the selected world object and
+an IK target; for teleoperation, a target frame to drag and the tool's path as it went.
 
 Only the 3D view: the panel is the web page (web.py, app.py). viser's own control panel is hidden.
 """
@@ -29,51 +29,57 @@ def quat_rpy(wxyz) -> np.ndarray:
 
 
 class Scene:
-    def __init__(self, cfg: Config, kin=None, host: str = "127.0.0.1", port: int = 0, log=print):
-        import viser
-        from viser.extras import ViserUrdf
+    """The project's robots (each at its base, /robots/<name>) and its world (/world, the world frame)."""
 
-        self.cfg, self.kin, self.log = cfg, kin, log
+    def __init__(self, world, host: str = "127.0.0.1", port: int = 0, log=print, label: str = "worldstudio"):
+        import viser
+
+        self.world, self.log = world, log
         import contextlib
         import io
 
         with contextlib.redirect_stdout(io.StringIO()):  # viser's banner names its internal port: only the page's counts
-            self.server = viser.ViserServer(host=host, port=port, label=f"worldstudio: {cfg.robot.name}", verbose=False)
+            self.server = viser.ViserServer(host=host, port=port, label=label, verbose=False)
         self.port = self.server.get_port()
         self.server.gui.configure_theme(show_share_button=False, brand_color=(37, 99, 235))
         self.server.gui.main_panel.minimize()  # the controls live in the web page
         s = self.server.scene
         s.set_up_direction("+z")
-        self.base = np.asarray(cfg.robot.base_pos, float)
-        cam = self.server.initial_camera  # near the robot, not the whole grid
-        cam.look_at = tuple(self.base + [0.2, 0.0, 0.2])
-        cam.position = tuple(self.base + [1.6, -1.4, 1.1])
         self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True}
-        self.ground = s.add_grid("/ground", width=4.0, height=4.0, cell_size=0.1, section_size=1.0,
-                                 visible=cfg.world.ground)
-        s.add_frame("/robot", show_axes=False, position=tuple(self.base))
-        self.urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name="/robot/model",
-                              load_collision_meshes=True)
-        self.urdf.show_collision = False
-        names = list(self.urdf.get_actuated_joint_names())
-        self._urdf_index = [names.index(j) for j in cfg.robot.joints]
-        self._urdf_q = np.zeros(len(names))
+        self.ground = s.add_grid("/ground", width=6.0, height=6.0, cell_size=0.1, section_size=1.0,
+                                 visible=world.ground)
+        self.robots: dict[str, dict] = {}  # name -> {"cfg", "kin", "urdf", "index", "q", "tip", "points", "plan"}
         self.objects: dict[str, object] = {}
         self.gizmo = None  # (name, handle) on the selected world object
         self.target = None  # the IK target's handle
+        self.target_robot = None  # whose
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
-        self.on_target = None  # f(pos, wxyz) when the IK target is dragged
+        self.on_target = None  # f(robot name, pos, wxyz) when the IK target is dragged
         self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
-        self.extra: dict[str, dict] = {}  # more robots: name -> {"urdf", "index", "q"}
         self.teleop_targets: dict[str, object] = {}
         self.trails: dict[str, object] = {}
         self.rebuild_world()
-        self.points: list = []
-        self.set_points()
-        self.plan_path = None
-        self.tip = s.add_frame("/robot/tip", axes_length=0.08, axes_radius=0.004, visible=kin is not None)
+
+    def center(self) -> np.ndarray:
+        """Between the robots' bases (the camera looks there)."""
+        if not self.robots:
+            return np.zeros(3)
+        return np.mean([np.asarray(r["cfg"].robot.base_pos, float) for r in self.robots.values()], axis=0)
+
+    def frame_camera(self) -> None:
+        c = self.center()
+        spread = max([np.linalg.norm(np.asarray(r["cfg"].robot.base_pos, float)[:2] - c[:2]) for r in self.robots.values()]
+                     + [0.0])
+        k = 1.0 + spread / 1.2
+        cam = self.server.initial_camera
+        cam.look_at = tuple(c + [0.2, 0.0, 0.2])
+        cam.position = tuple(c + np.array([1.6, -1.4, 1.1]) * k)
 
     # ---- the world ----
+    def set_world(self, world) -> None:
+        self.world = world
+        self.rebuild_world()
+
     def rebuild_world(self) -> None:
         from robotnode.world import rpy_quat
 
@@ -81,7 +87,7 @@ class Scene:
         for h in self.objects.values():
             h.remove()
         self.objects = {}
-        for o in self.cfg.world.objects:
+        for o in self.world.objects:
             name, kw = f"/world/{o.name}", dict(color=rgb(o.color), position=tuple(np.asarray(o.pos, float)),
                                                  wxyz=tuple(rpy_quat(o.rpy)), visible=self.display["world"])
             if o.shape == "box":
@@ -91,7 +97,7 @@ class Scene:
             else:
                 h = s.add_icosphere(name, radius=float(o.size[0]), **kw)
             self.objects[o.name] = h
-        self.ground.visible = self.display["world"] and self.cfg.world.ground
+        self.ground.visible = self.display["world"] and self.world.ground
         if self.gizmo is not None:  # the gizmo follows the object (moved, renamed away: off)
             name = self.gizmo[0]
             self.select_object(name if name in self.objects else None)
@@ -100,7 +106,7 @@ class Scene:
         """A transform gizmo on this world object (None: off). Dragging it calls on_gizmo(name, pos, rpy)."""
         from robotnode.world import rpy_quat
 
-        o = next((o for o in self.cfg.world.objects if o.name == name), None)
+        o = next((o for o in self.world.objects if o.name == name), None)
         if self.gizmo is not None and (o is None or self.gizmo[0] != name):
             self.gizmo[1].remove()
             self.gizmo = None
@@ -121,93 +127,101 @@ class Scene:
             if self.on_gizmo:
                 self.on_gizmo(name, np.asarray(h.position, float), quat_rpy(h.wxyz))
 
-    # ---- the controller's points and plan ----
-    def set_points(self) -> None:
+    # ---- the robots ----
+    def root(self, name: str) -> str:
+        """The scene path of a robot's base frame."""
+        return f"/robots/{name}"
+
+    def add_robot(self, cfg: Config, kin=None) -> None:
+        """A robot at its base: its URDF (visual and collision meshes), its tool frame, its controller's points."""
+        from viser.extras import ViserUrdf
+
+        name = cfg.robot.name
+        if name in self.robots:
+            raise ValueError(f"two robots named {name}")
         s = self.server.scene
-        for h in self.points:
+        base = s.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)))
+        urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/model",
+                         load_collision_meshes=True)
+        urdf.show_visual = self.display["visual"]
+        urdf.show_collision = self.display["collision"]
+        names = list(urdf.get_actuated_joint_names())
+        tip = s.add_frame(f"{self.root(name)}/tip", axes_length=0.08, axes_radius=0.004,
+                          visible=kin is not None and self.display["tip"])
+        self.robots[name] = {"cfg": cfg, "kin": kin, "urdf": urdf, "base": base,
+                             "index": [names.index(j) for j in cfg.robot.joints], "q": np.zeros(len(names)),
+                             "tip": tip, "points": [], "plan": None}
+        self.set_points(name)
+        self.show_robot(name, cfg.robot.initial)
+        self.frame_camera()
+
+    def set_base(self, name: str, pos) -> None:
+        self.robots[name]["base"].position = tuple(float(v) for v in pos)
+
+    def show_robot(self, name: str, q) -> None:
+        """A robot at q (its config's joint order), its tool frame with it."""
+        r = self.robots[name]
+        q = np.asarray(q, float)
+        if not np.all(np.isfinite(q)):
+            return
+        r["q"][r["index"]] = q
+        r["urdf"].update_cfg(r["q"])
+        if r["kin"] is not None:
+            import pinocchio as pin
+
+            p, R = r["kin"].tip_pose(q)
+            quat = pin.Quaternion(R)
+            r["tip"].position = tuple(p)
+            r["tip"].wxyz = (quat.w, quat.x, quat.y, quat.z)
+
+    # ---- a robot's controller points and plan ----
+    def set_points(self, name: str) -> None:
+        r = self.robots[name]
+        s = self.server.scene
+        for h in r["points"]:
             h.remove()
-        self.points = []
-        for k, p in enumerate(self.cfg.controller.points):
+        r["points"] = []
+        for k, p in enumerate(r["cfg"].controller.points):
             pos = tuple(np.asarray(p.pos, float))
-            self.points.append(s.add_icosphere(f"/robot/points/p{k}", radius=0.012, color=(230, 120, 20), position=pos,
+            path = f"{self.root(name)}/points/p{k}"
+            r["points"].append(s.add_icosphere(path, radius=0.012, color=(230, 120, 20), position=pos,
                                                visible=self.display["points"]))
-            self.points.append(s.add_label(f"/robot/points/p{k}/label", f"point {k + 1}", position=(0.0, 0.0, 0.03),
+            r["points"].append(s.add_label(f"{path}/label", f"point {k + 1}", position=(0.0, 0.0, 0.03),
                                            visible=self.display["points"]))
 
-    def set_plan(self, tool_path: np.ndarray | None) -> None:
-        if self.plan_path is not None:
-            self.plan_path.remove()
-            self.plan_path = None
+    def set_plan(self, name: str, tool_path: np.ndarray | None) -> None:
+        r = self.robots[name]
+        if r["plan"] is not None:
+            r["plan"].remove()
+            r["plan"] = None
         if tool_path is not None and len(tool_path) > 1:
             seg = np.stack([tool_path[:-1], tool_path[1:]], axis=1)
-            self.plan_path = self.server.scene.add_line_segments("/robot/plan", seg, colors=(40, 110, 220),
-                                                                 thickness=0.004, visible=self.display["plan"])
+            r["plan"] = self.server.scene.add_line_segments(f"{self.root(name)}/plan", seg, colors=(40, 110, 220),
+                                                            thickness=0.004, visible=self.display["plan"])
 
-    # ---- the IK target ----
-    def show_target(self, on: bool, pos=None, wxyz=None) -> None:
-        """The IK target's gizmo, in the robot's base frame. Dragging it calls on_target(pos, wxyz)."""
+    # ---- the IK target (one robot's at a time) ----
+    def show_target(self, name: str | None, on: bool, pos=None, wxyz=None) -> None:
+        """The IK target's gizmo, in this robot's base frame. Dragging it calls on_target(name, pos, wxyz)."""
+        if self.target is not None and (not on or name != self.target_robot):
+            self.target.remove()
+            self.target, self.target_robot = None, None
         if not on:
-            if self.target is not None:
-                self.target.remove()
-                self.target = None
             return
         if self.target is None:
-            self.target = self.server.scene.add_transform_controls("/robot/target", scale=0.15)
+            self.target = self.server.scene.add_transform_controls(f"{self.root(name)}/target", scale=0.15)
+            self.target_robot = name
             h = self.target
 
             @h.on_update
             def _(_):
                 if self.on_target:
-                    self.on_target(np.asarray(h.position, float), np.asarray(h.wxyz, float))
+                    self.on_target(name, np.asarray(h.position, float), np.asarray(h.wxyz, float))
         if pos is not None:
             self.target.position = tuple(float(v) for v in pos)
         if wxyz is not None:
             self.target.wxyz = tuple(float(v) for v in wxyz)
 
-    # ---- the robot ----
-    def show(self, q) -> None:
-        """The robot at q (robot order)."""
-        q = np.asarray(q, float)
-        if not np.all(np.isfinite(q)):
-            return
-        self._urdf_q[self._urdf_index] = q
-        self.urdf.update_cfg(self._urdf_q)
-        if self.kin is not None:
-            import pinocchio as pin
-
-            p, R = self.kin.tip_pose(q)
-            quat = pin.Quaternion(R)
-            self.tip.position = tuple(p)
-            self.tip.wxyz = (quat.w, quat.x, quat.y, quat.z)
-
-    # ---- more robots, teleoperation ----
-    def root(self, name: str) -> str:
-        """The scene path of a robot's base frame."""
-        return "/robot" if name == self.cfg.robot.name else f"/robots/{name}"
-
-    def add_robot(self, cfg: Config) -> None:
-        """Another robot (another config) at its own base."""
-        from viser.extras import ViserUrdf
-
-        name = cfg.robot.name
-        if name == self.cfg.robot.name or name in self.extra:
-            raise ValueError(f"two robots named {name}")
-        self.server.scene.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)))
-        urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/model",
-                         load_collision_meshes=False)
-        names = list(urdf.get_actuated_joint_names())
-        self.extra[name] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints], "q": np.zeros(len(names))}
-        self.show_robot(name, cfg.robot.initial)
-
-    def show_robot(self, name: str, q) -> None:
-        if name == self.cfg.robot.name:
-            return self.show(q)
-        r = self.extra[name]
-        q = np.asarray(q, float)
-        if np.all(np.isfinite(q)):
-            r["q"][r["index"]] = q
-            r["urdf"].update_cfg(r["q"])
-
+    # ---- teleoperation ----
     def show_teleop_target(self, name: str, on: bool, pos=None, wxyz=None) -> None:
         """The teleop target of this robot (its base frame): a gizmo to drag; on_teleop(name, pos, wxyz) when moved."""
         h = self.teleop_targets.get(name)
@@ -294,26 +308,30 @@ class Scene:
                 raise ValueError(f"display: no {k} ({', '.join(self.display)})")
             self.display[k] = bool(v)
         d = self.display
-        self.urdf.show_visual = d["visual"]
-        self.urdf.show_collision = d["collision"]
+        for r in self.robots.values():
+            r["urdf"].show_visual = d["visual"]
+            r["urdf"].show_collision = d["collision"]
+            for h in r["points"]:
+                h.visible = d["points"]
+            if r["plan"] is not None:
+                r["plan"].visible = d["plan"]
+            r["tip"].visible = d["tip"] and r["kin"] is not None
         for h in self.objects.values():
             h.visible = d["world"]
-        self.ground.visible = d["world"] and self.cfg.world.ground
-        for h in self.points:
-            h.visible = d["points"]
-        if self.plan_path is not None:
-            self.plan_path.visible = d["plan"]
-        self.tip.visible = d["tip"] and self.kin is not None
+        self.ground.visible = d["world"] and self.world.ground
         return dict(d)
 
-    def set_view(self, view: str) -> None:
-        """Every browser's camera: top, front, side or iso, around the robot."""
-        c = self.base + [0.2, 0.0, 0.25]
+    def set_view(self, view: str, name: str | None = None) -> None:
+        """Every browser's camera: top, front, side or iso, around a robot (None: the whole cell)."""
+        c = (np.asarray(self.robots[name]["cfg"].robot.base_pos, float) if name in self.robots else self.center()) \
+            + [0.2, 0.0, 0.25]
         at = {"top": [0.0, -0.01, 2.2], "front": [2.0, 0.0, 0.3], "side": [0.0, -2.0, 0.3], "iso": [1.6, -1.4, 1.1]}
         if view not in at:
             raise ValueError(f"view: {view} ({', '.join(at)})")
+        k = 1.0 if name in self.robots else 1.0 + max(
+            [np.linalg.norm(np.asarray(r["cfg"].robot.base_pos, float)[:2] - c[:2]) for r in self.robots.values()] + [0.0]) / 1.2
         for client in self.server.get_clients().values():
-            client.camera.position = tuple(c + at[view])
+            client.camera.position = tuple(c + np.asarray(at[view]) * k)
             client.camera.look_at = tuple(c)
 
     def guard_viser(self, secret: str) -> bool:

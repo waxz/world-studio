@@ -288,18 +288,23 @@ def test_teleop_sends_targets_a_controller_follows(two_robots):
     assert [r["name"] for r in s["robots"]] == ["ur5e", "crx10ia"] and s["selected"] == "ur5e"
     crx_frames = s["robots"][1]["frames"]
     assert "ee_link" in crx_frames and "J6_link" in crx_frames and "base_link" not in crx_frames  # only what moves
-    assert "crx10ia" in app.scene.extra
+    assert set(app.scene.robots) == {"ur5e", "crx10ia"}
 
     ctrl = Teleop(crx, bus=bus, log=lambda *a: None)  # the CRX's controller (kind task), on the same bus
     q_crx = np.asarray(crx.robot.initial, float)
-    with pytest.raises(RuntimeError, match="no teleop task"):  # targets: a teleop task's
-        app.action("tasks_select", {"robot": "crx10ia"})
-        app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
-    tid = _start(app, ctrl, "crx10ia", q_crx)
-    assert ctrl.control["kind"] == "teleop" and ctrl.control["id"] == tid
-    assert app.tasks.control("crx10ia")["id"] == tid and app.state()["teleop"]["selected"] == "crx10ia"
+    app.action("robot_select", {"robot": "crx10ia"})  # one robot for every tab
+    assert app.selected == app.tasks.selected == app.monitor.selected == app.teleop.selected == "crx10ia"
+    assert app.state()["robot"]["name"] == "crx10ia" and app.state()["teleop"]["selected"] == "crx10ia"
+    # a teleop command while the robot holds: a teleop task is started first, then the target sent
     app.action("teleop_select", {"frame": "J6_link"})
-    app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
+    tid = app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})["started"]
+    assert app.tasks.control("crx10ia")["id"] == tid  # asked for: pending until the controller says
+    ctrl.step(0.0, q_crx)
+    app.tasks.poll()
+    assert ctrl.control["kind"] == "teleop" and ctrl.control["id"] == tid
+    assert app.tasks.control("crx10ia")["state"] == "running"
+    out = app.action("teleop_target", {"pos": [0.55, 0.25, 1.1], "rpy": None, "orientation": False})
+    assert "started" not in out  # it runs: not another one
     ctrl.step(0.004, q_crx)
     assert ctrl.target["frame"] == "J6_link" and ctrl.target["R"] is None
     np.testing.assert_allclose(ctrl.kin("J6_link").tip_pose(ctrl.goal)[0], [0.55, 0.25, 1.1], atol=1e-4)
@@ -307,7 +312,6 @@ def test_teleop_sends_targets_a_controller_follows(two_robots):
     app.action("teleop_jog", {"axis": "z", "step": -0.05})  # from the target
     ctrl.step(0.008, q_crx)
     np.testing.assert_allclose(ctrl.target["pos"], [0.55, 0.25, 1.05], atol=1e-9)
-    assert ctrl.targets == 2
 
     app.action("teleop_gizmo", {"on": True})
     assert "crx10ia" in app.scene.teleop_targets
@@ -326,6 +330,10 @@ def test_teleop_sends_targets_a_controller_follows(two_robots):
     ur_ctrl = Teleop(ur, bus=bus, log=lambda *a: None)
     ur_ctrl.step(0.0, np.asarray(ur.robot.initial, float))
     assert ur_ctrl.control is None and ur_ctrl.targets == 0
+    # while it homes, a teleop command is refused (not a teleop task over the home)
+    _start(app, ctrl, "crx10ia", q_crx, kind="home", t=0.02)
+    with pytest.raises(RuntimeError, match="runs a home task"):
+        app.action("teleop_jog", {"axis": "z", "step": 0.01})
 
 
 def test_monitor_history_and_trail(two_robots):
@@ -525,7 +533,11 @@ def test_tasks_alongside_and_refused(two_robots):
     app.tasks.poll()
     rows = {x["id"]: x for x in app.state()["tasks"]["robots"]["ur5e"]["tasks"]}
     assert rows[rec]["state"] == "done" and rows[rec]["kind"] == "record"
-    assert dist not in rows  # the runner's: no runner here, the controller left it alone
+    # the runner's: no runner here (the controller left it alone): shown as asked, then as unanswered
+    assert rows[dist]["state"] == "pending" and rows[dist]["phase"] == "asked" and rows[dist]["node"] == "runner"
+    app.tasks.robots["ur5e"].requested[dist]["since"] -= 10
+    row = next(x for x in app.tasks.robots["ur5e"].table() if x["id"] == dist)
+    assert row["state"] == "error" and "is it running" in row["message"]
     with pytest.raises(ValueError):
         app.action("tasks_start", {"robot": "ur5e", "kind": "dance"})
 
@@ -547,3 +559,55 @@ def test_disturbance_arrow(two_robots):
     board.publish(1.0)
     app.tasks.poll()
     assert ("ur5e", 5) not in app.scene._arrows
+
+
+def test_project_robots_world_and_save(tmp_path):
+    """A project: every robot in one world (a change seen by all); a robot moved and the world saved into the project
+    file; a robot's actions go to the robot chosen (robot_select), the other left as it is."""
+    pytest.importorskip("viser")
+    from robotnode.project import load_project
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    f = tmp_path / "cell.yaml"
+    f.write_text("# a test cell\nproject: {name: test cell}\n"
+                 f"robots:\n  - {ex / 'ur5e_teleop.yaml'}\n  - {{config: {ex / 'crx10ia_teleop.yaml'}, base_pos: [0, 1.4, -0.75]}}\n"
+                 "world:\n  ground: true\n  objects:\n    - {name: box, shape: box, size: [0.2, 0.2, 0.2], pos: [0.6, 0, 0.1]}\n")
+    project = load_project(f)
+    ur, crx = project.configs()
+    for c in (ur, crx):
+        c.controller.record_dir = ""
+    app = WorldApp(ur, None, bus=Bus(), log=lambda *a: None, extras=[(crx, None)], project=project)
+    try:
+        s = app.state()
+        assert [r["name"] for r in s["robots"]] == ["ur5e", "crx10ia"] and s["project"]["name"] == "test cell"
+        assert s["project"]["robots"][1]["placed"] and not s["project"]["robots"][0]["placed"]
+        assert set(app.scene.robots) == {"ur5e", "crx10ia"}
+        app.action("world_add", {"shape": "sphere"})  # the one world: both robots see it
+        assert len(app.robots["ur5e"].cfg.world.objects) == len(app.robots["crx10ia"].cfg.world.objects) == 2
+        assert app.robots["crx10ia"].cfg.world is app.world
+        # the CRX chosen: its joints move, the UR5e's stay
+        app.action("robot_select", {"robot": "crx10ia"})
+        assert app.state()["robot"]["name"] == "crx10ia" and app.tasks.selected == "crx10ia"
+        app.action("joint", {"name": "J1", "value": 0.3})
+        assert app.robots["crx10ia"].q_sliders[0] == pytest.approx(0.3)
+        np.testing.assert_allclose(app.robots["ur5e"].q_shown, ur.robot.initial)
+        with pytest.raises(ValueError, match="no joint shoulder_pan_joint"):
+            app.action("joint", {"name": "shoulder_pan_joint", "value": 0.1})
+        app.action("joint", {"robot": "ur5e", "name": "shoulder_pan_joint", "value": 0.2})  # named: that robot's
+        assert app.robots["ur5e"].q_sliders[0] == pytest.approx(0.2) and app.selected == "crx10ia"
+        app.action("select", {"kind": "joint", "name": "elbow_joint", "robot": "ur5e"})  # its joint: the robot too
+        assert app.selected == "ur5e" and app.selection == {"kind": "joint", "name": "elbow_joint", "robot": "ur5e"}
+        # moved in the cell, saved: the project file keeps its comments, the robots' places and the world
+        app.action("robot_base", {"robot": "crx10ia", "pos": [0.0, 1.6, -0.75]})
+        np.testing.assert_allclose(app.scene.robots["crx10ia"]["base"].position, [0.0, 1.6, -0.75])
+        assert app.dirty and app.state()["robots"][1]["moved"]
+        app.action("save", {})
+        assert not app.dirty and f.read_text().startswith("# a test cell\n")
+        q = load_project(f)
+        assert q.robots[1].base_pos == [0.0, 1.6, -0.75] and q.robots[0].base_pos is None
+        assert {o.name for o in q.world.objects} == {"box", "sphere_1"}
+        app.action("reload", {})
+        assert app.robots["crx10ia"].cfg.robot.base_pos == [0.0, 1.6, -0.75] and not app.robots["crx10ia"].moved
+    finally:
+        app.stop()

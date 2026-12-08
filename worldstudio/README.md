@@ -14,7 +14,7 @@ worldstudio/run.sh setup              # once: the sim venv (uv) and fastmq's bui
 worldstudio/run.sh verify             # the model's report in the terminal (exit 1 on an error)
 worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8090
 worldstudio/run.sh drive              # studio + runner, no controller: tick "Drive the robot", move the sliders
-worldstudio/run.sh tasks              # studio + a runner and a task controller for the UR5e and the CRX-10iA
+worldstudio/run.sh project            # a project: studio + a runner and a task controller per robot (the two-arm cell)
 ```
 
 | command | what |
@@ -26,7 +26,7 @@ worldstudio/run.sh tasks              # studio + a runner and a task controller 
 | `control [CONFIG]` | the controller alone; it exits when done |
 | `demo [CONFIG]` | the page, then the runner, then the controller; the page and the runner stay up after the controller exits |
 | `drive [CONFIG]` | the page and the runner |
-| `tasks [CONFIG ...]` (or `teleop`) | the page with every config's robot, and a runner and a task controller each (default: `ur5e_teleop.yaml`, `crx10ia_teleop.yaml`) |
+| `project [PROJECT \| CONFIG ...]` (or `tasks`, `teleop`) | the page with a project's robots (default `robotnode/examples/two_arm_cell.yaml`), or the configs given, and a runner and a task controller per robot; a project's runners and controllers get `--project` (its world, each robot's place) |
 | `local [CONFIG]` | runner and controller in one process, as fast as it goes: a check, exit 0 when every point is reached |
 | `isaac [CONFIG]` | the same in Isaac Sim |
 | `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
@@ -44,7 +44,24 @@ robotnode config, `robotnode/examples/ur5e_reach.yaml` by default. The settings 
 | `STUDIO_LINK_NS` | `studio` | the topics' prefix: `studio_ur5e_state`, ... |
 
 Without the script, put `worldstudio/src` and fastmq's build on the path:
-`PYTHONPATH=worldstudio/src:~/dev/fastmq-multi/build/python python -m worldstudio CONFIG [--port 8090] [--verify] [--access-key KEY]`.
+`PYTHONPATH=worldstudio/src:~/dev/fastmq-multi/build/python python -m worldstudio PROJECT|CONFIG... [--port 8090] [--verify] [--access-key KEY]`.
+
+### Projects
+
+A project file (`robotnode/project.py`) lists the robots (each a robotnode config: URDF, link topics, runner,
+controller), where each stands, and the one world they share:
+
+```yaml
+project: {name: two-arm cell, description: the UR5e and the CRX-10iA side by side}
+robots:                     # robotnode configs, relative to this file
+  - ur5e_teleop.yaml
+  - {config: crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place here (else its config's robot.base_pos)
+world: {ground: true, objects: [...]}                           # replaces each config's own world:
+```
+
+`python -m worldstudio PROJECT` opens it; Save writes the robots' places and the world back into it. Each runner takes
+the project with `--project` (`python -m robotnode sim ur5e_teleop.yaml --project two_arm_cell.yaml`), so it simulates
+the same world. Configs given without a project are the robots of a project with no file, in the first config's world.
 
 Checked on w1 (2026-12-08):
 - `setup` into a fresh venv;
@@ -82,29 +99,32 @@ under `/viser/`) on the left and the panel on the right, with the same look (`we
 `web.py` copies the studio's server pieces: the viser proxy, the host and origin checks, the page token on every POST,
 server-sent events, and the sign-in. `app.py` holds the state and the actions; `web/app.js` is the panel.
 
-- **Top bar**: the config file, the robot and its compiled mass, *Save* (the world into the file), *Reload*,
-  *Sign out* (when signed in).
-- **Link bar**: the state topic's rate and time, the run's status (`RunStatus`), *Follow* (the runner's measured
+- **Top bar**: the project (its name, robots, objects, file), *Save* (the robots' places and the world into the
+  project file), *Reload*, *Sign out* (when signed in).
+- **Robot bar**: a chip per robot, with its link (green: states coming) and its control task (with ■ to stop it).
+  The chip clicked is the robot every tab shows: Explore's details, Kinematics, Link, Checks, Tasks and Monitor.
+- **Link bar** (the chosen robot's): the state topic's rate and time, the run's status (`RunStatus`), *Follow* (the runner's measured
   state) or *Sliders*, and **drive**: the sliders sent as `JointCommand`s, moving from the measured pose at
   `controller.max_speed`. fastmq allows one writer a topic, so drive is refused while a controller runs.
-- **View bar**: Top, Front, Side, Iso; the closest self pair and the closest world object at the pose shown.
+- **View bar**: Top, Front, Side, Iso, around the chosen robot or the whole *Cell*; the closest self pair and the
+  closest world object at the pose shown.
 
 | tab | |
 |---|---|
-| Explore | the URDF's tree (links, joints) and the world's objects, a filter and a search; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, every joint's slider, *Initial pose*, *From the robot* |
-| Project | the config: robot, runner (actuator, collision check), controller; what to show in 3D; the file's text |
-| Design | the world: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. The selected object gets a gizmo in the 3D view: drag it to move or turn it. *Save* writes the `world:` block into the config |
-| Kinematics | the tool frame at the pose shown (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
-| Link | the topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
-| Checks | verify (below) |
+| Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, the chosen robot's sliders, *Initial pose*, *From the robot* |
+| Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
+| Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. The selected object gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
+| Kinematics | a card per robot with its tool's pose, live; the chosen robot's tool frame (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
+| Link | a card per robot (its state topic, rate, the controller's status, drive); the chosen robot's topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
+| Checks | a card per robot with its verify result and *Verify*; *Verify all*; the chosen robot's report (below) |
 | Tasks | ask a robot's nodes for tasks (control: hold, home, teleop, replay; alongside: disturb, record) and follow them: below |
 | Monitor | the joints live; recordings sliced and exported: below |
 
 **Tasks** (robotnode/tasks.py):
-- **Robot.** Choose a robot: the studio takes several configs; the first is the one the other tabs show. Both of its
-  nodes (controller, runner) are shown up or down, with the control task running (kind, phase, progress, message,
-  Stop). With none, the controller holds the arm.
-- **Control:** one task at a time; starting one stops the one running.
+- **Now.** The chosen robot's two nodes (controller, runner), up or down, and its control task (kind, phase,
+  progress, message, Stop). With none, the controller holds the arm.
+- **Control:** one task at a time; starting one stops the one running. The start button says what it does (*Hold*,
+  *Go home*, *Start teleop*, *Start replay*), and the line under it what the task does and what it would stop.
 
   | task | what you set |
   |---|---|
@@ -113,9 +133,10 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   | Teleop | the end-effector (any frame that moves) and the planner (*Joint space*, *Cartesian line*, or the config's own) |
   | Replay | the trajectory, described below |
 
-  - **Teleop controls.** While a teleop task runs, they appear: the target typed, taken from the tool, jogged (x y z,
-    roll pitch yaw) or dragged as a frame in 3D; the tool's path; the distance and angle to the target; and per joint
-    −/+ jogs (a joint target). Without a teleop task the studio refuses targets.
+  - **Teleop commands**, with Teleop chosen: the target typed (Enter sends), taken from the tool, jogged (x y z,
+    roll pitch yaw) or dragged as a frame in 3D; the tool's path; the distance and angle to the target; per joint
+    −/+ jogs (a joint target). A line says whether a teleop task runs. A command when none runs starts one when the
+    arm holds (or runs nothing), then is sent; while a home or replay task runs it is refused (stop that first).
   - **Replay.** The initial state; a generator per joint (hold, sine, chirp, smoothed square, triangle, keyframes
     `t:angle, …`) or a CSV's waypoints (`t`, then the joints' names); the taper, so it starts and ends at rest; the
     steady rule; feed-forward. The preview shows the plots and the checks (out of range blocks the start; over the
@@ -127,12 +148,15 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
     until stopped, ramped on and off (MuJoCo and Isaac runners). While it acts, a red arrow at the link shows it in the 3D view.
   - *Record* (the controller): every control step, for a duration or until stopped.
 - **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
-  progress, message, result (samples, the file saved). *Stop* on what runs; *Monitor* opens a task's recording.
+  progress, how long it took, message, result (samples, the file saved). A task asked for and not taken by its node
+  yet shows as pending (*asked*), and after 3 s as an error (*is it running?*). *Active* or *All*; *Clear ended* hides
+  the tasks that ended. *Stop* on what runs; *Monitor* opens a task's recording.
 
 **Monitor:**
-- **Live.** Per joint, position, velocity and torque, commanded (dashed; torque: feed-forward) against measured,
-  over the last 5, 10 or 30 s. A crosshair with a tooltip; *CSV*. *● Record* starts a record task and
-  *■ Stop recording* ends it.
+- **Live** (the chosen robot's). Per joint, position, velocity and torque, commanded (dashed; torque: feed-forward)
+  against measured, over the last 5, 10 or 30 s. The columns (position, velocity, torque) and the joints shown can be
+  chosen; *Pause* freezes the plots (the samples keep coming) for a look with the crosshair and its tooltip; *CSV*.
+  *● Record* starts a record task, until stopped or for 5, 10 or 30 s; *■ Stop recording* ends it.
 - **Recordings.** Every record and replay task's samples, as the controller streams them (`link.record`, every
   control step). Each recording has:
   - plots per joint (measured against commanded);
@@ -147,8 +171,9 @@ through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for 
 one made and printed at the start) and gives a session cookie for 30 days. By a domain name the cookie is `Secure`
 (an HTTPS proxy is expected in front). viser's internal port refuses a websocket that does not come through the page.
 
-**Save** rewrites only the config's top-level `world:` block and keeps the rest of the file as it is, comments
-included. Comments inside the `world:` block are not kept.
+**Save** rewrites only the project file's top-level `robots:` and `world:` blocks (with no project file: the first
+config's `world:` block) and keeps the rest of the file as it is, comments included. Comments inside those blocks are
+not kept.
 
 Following `state` beside the controller needs fastmq's **broadcast** mode (fastmq's `multi-consumer` branch), where
 every reader gets every frame. On a queue topic a second reader would take frames from the controller. The studio

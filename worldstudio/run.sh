@@ -8,8 +8,10 @@
 #   worldstudio/run.sh control [CONFIG] ...  the controller (reach), exits when done
 #   worldstudio/run.sh demo    [CONFIG]      studio + sim + control; studio and sim stay up until Ctrl-C
 #   worldstudio/run.sh drive   [CONFIG]      studio + sim, no controller: drive the robot from the sliders
-#   worldstudio/run.sh tasks   [CONFIG ...]  studio + a sim and a task controller per robot (default: the UR5e and
-#                                            the FANUC CRX-10iA): their tasks from the Tasks tab (teleop: the same)
+#   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a sim and a task controller per robot of a project
+#                                            (default robotnode/examples/two_arm_cell.yaml: the UR5e and the FANUC
+#                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab
+#                                            (project, teleop: the same)
 #   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
@@ -129,13 +131,22 @@ case "$cmd" in
     export OMNI_KIT_ACCEPT_EULA=YES PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src${PYTHONPATH:+:$PYTHONPATH}"
     exec "$ISAAC_PY" -m robotnode local "$CONFIG" --runner isaac "${EXTRA[@]}"
     ;;
-  tasks|teleop)
+  tasks|teleop|project)
     trap cleanup EXIT INT TERM
     CONFIGS=()
     [[ "$CONFIG" != "$DEFAULT_CONFIG" ]] && CONFIGS+=("$CONFIG")
     for x in "${EXTRA[@]}"; do [[ -f "$x" ]] && CONFIGS+=("$(realpath "$x")"); done
     if [[ ${#CONFIGS[@]} -eq 0 ]]; then
-      CONFIGS=("$REPO/robotnode/examples/ur5e_teleop.yaml" "$REPO/robotnode/examples/crx10ia_teleop.yaml")
+      CONFIGS=("$REPO/robotnode/examples/two_arm_cell.yaml")
+    fi
+    PROJECT_ARGS=()
+    if [[ ${#CONFIGS[@]} -eq 1 ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import is_project; sys.exit(0 if is_project(sys.argv[1]) else 1)" "${CONFIGS[0]}"); then
+      PROJECT="${CONFIGS[0]}"
+      PROJECT_ARGS=(--project "$PROJECT")
+      mapfile -t ROBOTS < <(studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; print(*[r.config for r in load_project(sys.argv[1]).robots], sep=chr(10))" "$PROJECT")
+      say "project $(basename "$PROJECT"): ${#ROBOTS[@]} robots"
+    else
+      ROBOTS=("${CONFIGS[@]}")
     fi
     ( studio_env; export PYTHONUNBUFFERED=1
       exec "$STUDIO_PY" -m worldstudio "${CONFIGS[@]}" --host "$HOST" --port "$PORT" ) \
@@ -143,18 +154,18 @@ case "$cmd" in
     PIDS+=($!)
     wait_port
     say "studio: http://$HOST:$PORT (the Tasks and Monitor tabs)"
-    for c in "${CONFIGS[@]}"; do
+    for c in "${ROBOTS[@]}"; do
       n="$(basename "$c" .yaml)"
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
       PIDS+=($!)
     done
     sleep 3  # the runners publishing before the controllers start
-    for c in "${CONFIGS[@]}"; do
+    for c in "${ROBOTS[@]}"; do
       n="$(basename "$c" .yaml)"
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$c" ) > >(sed -u "s/^/[control $n] /") 2>&1 &
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[control $n] /") 2>&1 &
       PIDS+=($!)
     done
-    say "tasks: choose a robot, start hold, home, teleop or replay; disturb or record alongside (Ctrl-C to stop)"
+    say "tasks: choose a robot (the bar under the title), start hold, home, teleop or replay; disturb or record alongside (Ctrl-C to stop)"
     wait
     ;;
   demo|drive)

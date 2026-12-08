@@ -218,6 +218,23 @@ Checked in MuJoCo:
 - the quintic planner reaches its target within the speed limit;
 - with the PD + gravity joint controller (armature 0.05), the arm holds and follows a joint target.
 
+## Projects: several robots in one world
+
+A project file (`project.py`) names the robots (each a config here), where each stands, and the world they share:
+
+```yaml
+project: {name: two-arm cell}
+robots:                     # configs, relative to this file
+  - ur5e_teleop.yaml
+  - {config: crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place (else its config's robot.base_pos)
+world: {ground: true, objects: [...]}                           # replaces each config's own world:
+```
+
+`--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode sim examples/ur5e_teleop.yaml
+--project examples/two_arm_cell.yaml`. Each runner simulates its own robot in the shared world (the other robots are
+not in its simulation). worldstudio opens the project (`python -m worldstudio examples/two_arm_cell.yaml`), and
+`worldstudio/run.sh project` starts it all.
+
 ## The world: `world:`
 
 ```yaml

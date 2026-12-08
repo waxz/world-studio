@@ -411,11 +411,7 @@ class Teleop:
     # ---- the loop (app.py's, about 30 times a second) ----
     def step(self) -> None:
         with self.lock:
-            for r in self.robots.values():
-                if not r.main and r.live is not None:  # the other robots follow their runners
-                    q = r.measured()
-                    if q is not None:
-                        self.scene.show_robot(r.name, q)
+            for r in self.robots.values():  # (the robots are shown by app.py, each as it is followed)
                 r.send(force=r.pending)  # a drag's last pose; else again, now and then
             r = self.robot
             grew = r.update_trail()

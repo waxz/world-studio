@@ -65,16 +65,34 @@ const hex = (c) => "#" + c.slice(0, 3).map((v) => Math.round(Math.max(0, Math.mi
 const unhex = (s) => [1, 3, 5].map((i) => +(parseInt(s.slice(i, i + 2), 16) / 255).toFixed(3));
 const kv = (...pairs) => h("div", { class: "kv" }, pairs.flatMap(([k, v]) => [h("span", { class: "k" }, k), h("span", { class: "v" }, v)]));
 
-// the pose shown, per joint (the live event's, else the state's)
-const qShown = () => (S.live && S.live.q_shown) || (st() && st().q_shown) || [];
-const mode = () => (S.live && S.live.mode) || (st() && st().mode);
+// the pose shown, per joint (the live event's, else the state's): the selected robot's
+const qShown = () => (S.live && S.live.selected === (st() && st().selected) && S.live.q_shown) || (st() && st().q_shown) || [];
+const mode = () => (S.live && S.live.selected === (st() && st().selected) && S.live.mode) || (st() && st().mode);
+// the project's robots (the state's cards), one's live part (pose, link, tool, clearances)
+const robotsAll = () => (st() && st().robots) || [];
+const robotCard = (name) => robotsAll().find((r) => r.name === name);
+const rLive = (name) => (S.live && S.live.robots_live && S.live.robots_live[name]) || null;
+const selectRobot = (name) => (st() && name === st().selected ? Promise.resolve({}) : act("robot_select", { robot: name }));
+const linkDot = (link) => (link && link.connected && link.t !== null ? "on" : link && link.frames ? "stale" : "off");
+const linkText = (link) => (link && link.connected && link.t !== null ? `${link.rate.toFixed(0)}/s · t ${link.t.toFixed(1)} s`
+  : link && link.frames ? "stopped" : "no runner");
+const ctlOf = (name) => { const T = st() && st().tasks; return T && T.robots[name] ? T.robots[name].control : null; };
+
+// a robot's card (Project, Design, Kinematics, Link, Checks): its header chooses it
+function rcard(r, ...body) {
+  const sel = st().selected === r.name, lv = rLive(r.name);
+  return h("div", { class: "rcard" + (sel ? " selected" : ""), "data-robot": r.name },
+    h("div", { class: "rcard-head", title: sel ? "the robot every tab shows" : "show this robot in every tab", onclick: () => selectRobot(r.name) },
+      h("span", { class: "dot-lg " + linkDot(lv ? lv.link : null), "data-rdot": r.name }), h("span", { class: "rname" }, r.name),
+      sel ? h("span", { class: "pill good" }, "shown") : null),
+    ...body);
+}
 
 // ---------- the top bar, the link bar ----------
 function renderTop() {
-  const s = st();
-  const path = s.config.path || "";
-  $("#cfg-name").textContent = path.split("/").pop() || "(no file)";
-  $("#cfg-meta").textContent = `${s.robot.name} · ${s.robot.joints.length} joints · ${fmt(s.robot.mass, 2)} kg (compiled) · ${path}`;
+  const s = st(), P = s.project;
+  $("#cfg-name").textContent = P.name;
+  $("#cfg-meta").textContent = `${s.robots.length} robot${s.robots.length === 1 ? "" : "s"} · ${s.world.objects.length} objects · ${P.path || "no project file: " + (s.robots[0].config.path || "")}`;
   $("#cfg-dirty").classList.toggle("hidden", !s.config.dirty);
   $("#tab-dirty").textContent = s.config.dirty ? "•" : "";
   $("#tab-dirty").className = "count" + (s.config.dirty ? " warn" : "");
@@ -85,6 +103,33 @@ function renderTop() {
   ti.className = "count" + (rep && rep.errors ? " err" : rep && rep.warnings ? " warn" : "");
   if (s.message && s.message !== S.lastMessage) { toast("info", s.message); }
   S.lastMessage = s.message;
+}
+
+// ---------- the robot bar: the robot every tab shows; each robot's link and control task ----------
+function renderRobotbar() {
+  const s = st();
+  const sig = s.selected + "|" + robotsAll().map((r) => { const c = ctlOf(r.name); return r.name + (c ? c.kind + c.id + c.state : ""); }).join(",");
+  const bar = $("#robotbar");
+  if (bar.dataset.sig !== sig) {
+    bar.dataset.sig = sig;
+    bar.replaceChildren(h("span", { class: "hint" }, "robot"), ...robotsAll().map((r) => {
+      const c = ctlOf(r.name), sel = r.name === s.selected;
+      return h("span", { class: "rchip" + (sel ? " active" : ""), title: `${r.name}: ${r.config.path}`, onclick: () => selectRobot(r.name) },
+        h("span", { class: "dot-lg off", "data-rdot": r.name }), r.name,
+        c ? h("span", { class: "pill " + (c.state === "running" ? "mid" : "neutral"), title: `${c.kind} task ${c.id}: ${c.state}` }, c.kind) : null,
+        c ? h("button", { class: "stop", title: `stop ${r.name}'s ${c.kind} task (the arm brought to rest and held)`,
+          onclick: (ev) => { ev.stopPropagation(); act("tasks_stop", { robot: r.name, id: c.id }); } }, "■") : null);
+    }));
+  }
+  updateRobotDots();
+}
+
+function updateRobotDots() {
+  for (const el of $$("[data-rdot]")) {
+    const lv = rLive(el.dataset.rdot);
+    el.className = "dot-lg " + linkDot(lv ? lv.link : null);
+    el.title = lv ? linkText(lv.link) : "";
+  }
 }
 
 function renderLinkbar() {
@@ -124,54 +169,75 @@ function renderLinkbar() {
 // ---------- Explore ----------
 function treeRows() {
   const s = st(), rows = [];
-  const byParent = {};
-  for (const j of s.robot.urdf_joints) (byParent[j.parent] = byParent[j.parent] || []).push(j);
-  const moving = new Set(s.robot.joints.map((j) => j.name));
-  rows.push({ kind: "robot", name: s.robot.name, depth: 0, meta: `${fmt(s.robot.mass, 2)} kg` });
-  const visit = (link, depth) => {
-    const L = s.robot.links.find((l) => l.name === link);
-    rows.push({ kind: "link", name: link, depth, meta: L && L.mass ? `${fmt(L.mass, 3)} kg` : "", has: !!(byParent[link] || []).length });
-    if (S.collapsed.has("link:" + link)) return;
-    for (const j of byParent[link] || []) {
-      if (j.type !== "fixed") rows.push({ kind: "joint", name: j.name, depth: depth + 1, moving: moving.has(j.name), meta: j.type });
-      visit(j.child, depth + (j.type === "fixed" ? 1 : 2));
-    }
-  };
-  if (s.robot.root) visit(s.robot.root, 1);
+  for (const R of robotsAll()) {
+    const byParent = {};
+    for (const j of R.urdf_joints) (byParent[j.parent] = byParent[j.parent] || []).push(j);
+    const moving = new Set(R.joints.map((j) => j.name));
+    const open = !S.collapsed.has("robot:" + R.name);
+    rows.push({ kind: "robot", name: R.name, robot: R.name, depth: 0, meta: `${fmt(R.mass, 2)} kg · ${R.joints.length} joints`, has: true, open });
+    if (!open) continue;
+    const visit = (link, depth) => {
+      const L = R.links.find((l) => l.name === link);
+      const key = `link:${R.name}/${link}`;
+      rows.push({ kind: "link", name: link, robot: R.name, depth, meta: L && L.mass ? `${fmt(L.mass, 3)} kg` : "", has: !!(byParent[link] || []).length, open: !S.collapsed.has(key) });
+      if (S.collapsed.has(key)) return;
+      for (const j of byParent[link] || []) {
+        if (j.type !== "fixed") rows.push({ kind: "joint", name: j.name, robot: R.name, depth: depth + 1, moving: moving.has(j.name), meta: j.type });
+        visit(j.child, depth + (j.type === "fixed" ? 1 : 2));
+      }
+    };
+    if (R.root) visit(R.root, 1);
+  }
   rows.push({ kind: "world", name: "World", depth: 0, meta: `${s.world.objects.length} objects${s.world.ground ? " + ground" : ""}` });
   for (const o of s.world.objects) rows.push({ kind: "object", name: o.name, depth: 1, meta: o.shape, color: o.color });
   return rows;
 }
 
+const jointValue = (robot, name) => {  // a joint's value shown (its robot's pose)
+  const R = robotCard(robot);
+  if (!R) return "–";
+  const k = R.joints.findIndex((j) => j.name === name);
+  if (k < 0) return null;
+  const lv = rLive(robot);
+  const q = robot === st().selected ? qShown() : lv ? lv.q : null;
+  return jfmt(R.joints[k], q ? q[k] : null);
+};
+
 function renderTree() {
   const s = st(), sel = s.selection;
   let rows = treeRows();
   const q = S.search.toLowerCase();
-  if (S.type !== "all" || q) rows = rows.filter((r) => (S.type === "all" ? r.kind !== "robot" && r.kind !== "world" : r.kind === S.type) && r.name.toLowerCase().includes(q)).map((r) => ({ ...r, depth: 0 }));
-  const shown = qShown();
-  const jIdx = Object.fromEntries(s.robot.joints.map((j, k) => [j.name, k]));
+  if (S.type !== "all" || q) {
+    // a search looks in every robot, collapsed or not
+    const saved = new Set(S.collapsed); S.collapsed.clear(); rows = treeRows(); S.collapsed = saved;
+    rows = rows.filter((r) => (S.type === "all" ? r.kind !== "robot" && r.kind !== "world" : r.kind === S.type) && r.name.toLowerCase().includes(q)).map((r) => ({ ...r, depth: 0 }));
+  }
   const icon = { robot: "◆", link: "▣", joint: "⟳", world: "▦", object: "■" };
+  const many = robotsAll().length > 1;
   $("#tree").replaceChildren(...rows.map((r) => {
-    const selected = sel && sel.kind === r.kind && sel.name === r.name;
-    const ji = r.kind === "joint" ? jIdx[r.name] : undefined;
-    const meta = ji !== undefined ? jfmt(s.robot.joints[ji], shown[ji]) : r.meta;
-    const twisty = r.kind === "link" && r.has ? (S.collapsed.has("link:" + r.name) ? "▸" : "▾") : "";
+    const selected = r.kind === "robot" ? r.name === s.selected && !sel
+      : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || sel.robot === r.robot);
+    const meta = r.kind === "joint" ? (jointValue(r.robot, r.name) ?? r.meta) : r.meta;
+    const key = r.kind === "robot" ? "robot:" + r.name : `link:${r.robot}/${r.name}`;
+    const twisty = (r.kind === "link" || r.kind === "robot") && r.has ? (r.open ? "▾" : "▸") : "";
     return h("div", {
-      class: `row ${r.kind}${selected ? " selected" : ""}`, style: `padding-left:${10 + r.depth * 14}px`,
+      class: `row ${r.kind}${selected ? " selected" : ""}${r.kind === "robot" && r.name === s.selected ? " current" : ""}`, style: `padding-left:${10 + r.depth * 14}px`,
       onclick: (ev) => {
         if (ev.target.classList.contains("twisty") && twisty) {
-          const k = "link:" + r.name;
-          S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k);
+          S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key);
           return renderTree();
         }
-        if (r.kind === "robot" || r.kind === "world") return select(null);
-        select(selected ? null : { kind: r.kind, name: r.name });
+        if (r.kind === "robot") { S.collapsed.delete(key); return selectRobot(r.name).then(() => select(null)); }
+        if (r.kind === "world") return select(null);
+        select(selected ? null : { kind: r.kind, name: r.name, robot: r.robot });
       },
     }, h("span", { class: "twisty" }, twisty),
       r.kind === "object" ? h("span", { class: "dot", style: `background:${hex(r.color)}` }) : h("span", { class: "icon" }, icon[r.kind]),
       h("span", { class: "name" }, r.name),
+      r.kind === "robot" && many && r.name === s.selected ? h("span", { class: "tag" }, "shown") : null,
+      (r.kind === "joint" || r.kind === "link") && S.search && many ? h("span", { class: "tag" }, r.robot) : null,
       r.kind === "joint" && !r.moving ? h("span", { class: "tag" }, "not driven") : null,
-      h("span", { class: "meta", "data-joint": ji !== undefined ? r.name : null }, meta));
+      h("span", { class: "meta", "data-joint": r.kind === "joint" ? `${r.robot}/${r.name}` : null }, meta));
   }));
 }
 
@@ -214,12 +280,13 @@ function poseCard() {
 function renderDetails() {
   const s = st(), sel = s.selection, d = $("#details");
   if (!sel) return d.replaceChildren(poseCard());
+  const R = (sel.robot && robotCard(sel.robot)) || s.robot;
   if (sel.kind === "joint") {
-    const uj = s.robot.urdf_joints.find((j) => j.name === sel.name);
-    const k = s.robot.joints.findIndex((j) => j.name === sel.name);
-    const j = s.robot.joints[k];
+    const uj = R.urdf_joints.find((j) => j.name === sel.name);
+    const k = R.joints.findIndex((j) => j.name === sel.name);
+    const j = R.joints[k];
     return d.replaceChildren(
-      h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "joint"), h("span", { class: "d-title" }, sel.name)),
+      h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "joint"), h("span", { class: "d-title" }, sel.name), h("span", { class: "hint" }, R.name)),
       j ? jointRow(j, k) : h("div", { class: "hint" }, "not driven by the config (robot.joints)"),
       kv(["type", uj.type], ["parent → child", `${uj.parent} → ${uj.child}`], ["axis", vec(uj.axis, 3)], ["origin xyz", vec(uj.xyz, 4)],
         ["origin rpy", vec(uj.rpy, 4)], ["limits", j ? `${jfmt(j, j.lower)} … ${jfmt(j, j.upper)}${j.placeholder ? " ⚠ full turn" : ""}` : `${fmt(uj.lower)} … ${fmt(uj.upper)}`],
@@ -227,11 +294,11 @@ function renderDetails() {
         ["initial", j ? jfmt(j, j.initial) : "–"]));
   }
   if (sel.kind === "link") {
-    const L = s.robot.links.find((l) => l.name === sel.name);
-    const up = s.robot.urdf_joints.find((j) => j.child === sel.name);
+    const L = R.links.find((l) => l.name === sel.name);
+    const up = R.urdf_joints.find((j) => j.child === sel.name);
     const I = L.inertia;
     return d.replaceChildren(
-      h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "link"), h("span", { class: "d-title" }, sel.name)),
+      h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "link"), h("span", { class: "d-title" }, sel.name), h("span", { class: "hint" }, R.name)),
       kv(["mass", `${fmt(L.mass, 4)} kg`], ["centre of mass", vec(L.com, 4)],
         ["inertia", I ? `ixx ${I[0].toExponential(2)}, iyy ${I[1].toExponential(2)}, izz ${I[2].toExponential(2)}` : "–"],
         ["products", I ? `ixy ${I[3].toExponential(2)}, ixz ${I[4].toExponential(2)}, iyz ${I[5].toExponential(2)}` : "–"],
@@ -254,43 +321,51 @@ function updateLiveValues() {
   const s = st();
   if (!s) return;
   const q = qShown();
-  s.robot.joints.forEach((j, k) => {
+  s.robot.joints.forEach((j, k) => {  // the selected robot's sliders
     for (const el of $$(`[data-jv="${CSS.escape(j.name)}"]`)) el.textContent = jfmt(j, q[k]);
-    for (const el of $$(`[data-joint="${CSS.escape(j.name)}"]`)) el.textContent = jfmt(j, q[k]);
     if (!S.dragging) for (const el of $$(`[data-jr="${CSS.escape(j.name)}"]`)) el.value = q[k];
   });
+  for (const el of $$("[data-joint]")) {  // every robot's joints in the tree
+    const [robot, name] = el.dataset.joint.split("/");
+    const v = jointValue(robot, name);
+    if (v !== null) el.textContent = v;
+  }
 }
 
 // ---------- Project ----------
 function renderProject() {
-  const s = st(), c = s.config, r = s.robot;
-  $("#proj-file").replaceChildren(h("div", { class: "card-title" }, "File ", h("span", { class: "hint" }, c.dirty ? "the world has unsaved changes" : "saved")),
-    kv(["config", c.path || "–"]),
-    h("div", { class: "row-actions" }, h("button", { class: "btn small" + (c.dirty ? " primary" : ""), onclick: () => act("save") }, "Save the world"),
+  const s = st(), P = s.project;
+  $("#proj-file").replaceChildren(h("div", { class: "card-title" }, `Project: ${P.name} `, h("span", { class: "hint" }, P.dirty ? "unsaved changes" : "saved")),
+    P.description ? h("div", { class: "hint", style: "margin-bottom:6px" }, P.description) : null,
+    kv(["file", P.file ? P.path : "none: the configs given (the world saved into the first)"],
+      ["robots", `${s.robots.length}: ${s.robots.map((r) => r.name).join(", ")}`],
+      ["world", `${s.world.objects.length} objects${s.world.ground ? " and the ground" : ""}, shared by every robot`]),
+    h("div", { class: "row-actions" }, h("button", { class: "btn small" + (P.dirty ? " primary" : ""), onclick: () => act("save") }, "Save"),
       h("button", { class: "btn small", onclick: () => act("reload") }, "Reload")));
-  $("#proj-robot").replaceChildren(h("div", { class: "card-title" }, "Robot"),
-    kv(["name", r.name], ["URDF", r.urdf], ["mass (compiled)", `${fmt(r.mass, 3)} kg`], ["joints", r.joints.map((j) => j.name).join(", ")],
-      ["tip frame", r.tip || "–"], ["base position", vec(r.base_pos, 3)], ["collision shapes", r.collision_shapes]));
-  const ru = c.runner;
-  $("#proj-runner").replaceChildren(h("div", { class: "card-title" }, "Runner"),
-    kv(["simulator", ru.kind], ["time step", `${fmt(ru.dt * 1000, 2)} ms, state every ${ru.publish_every}`], ["speed", `${ru.speed}×`],
-      ["actuator", `${ru.actuator.name || "(unnamed)"} · ${ru.actuator.kind}`], ["no command", `hold after ${ru.command_timeout} s`],
-      ["collision check", `${ru.collision.check}, margin ${mm(ru.collision.margin)}, on a hit: ${ru.collision.on_hit}`],
-      ["self-contacts", ru.collision.simulator ? "in the simulator" : "off in the simulator"]));
-  const co = c.controller;
-  $("#proj-controller").replaceChildren(h("div", { class: "card-title" }, "Controller"),
-    kv(["kind", `${co.kind} (${co.path} path)`], ["rate", `${co.rate} Hz`], ["limits", `${co.max_speed} rad/s, ${co.max_acc} rad/s²`],
-      ["points", `${co.points.length} × ${co.cycles} cycles, hold ${co.hold} s`]),
-    s.plan_error ? h("div", { class: "issue error" }, h("b", {}, "plan"), s.plan_error) : null);
-  const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frame" };
+  $("#proj-robots").replaceChildren(...s.robots.map((r) => {
+    const c = r.config, ru = c.runner, co = c.controller;
+    return rcard(r,
+      kv(["config", c.path.split("/").pop()], ["URDF", r.urdf.split("/").pop()], ["mass", `${fmt(r.mass, 2)} kg (compiled)`],
+        ["joints", `${r.joints.length} · tip ${r.tip || "–"}`], ["base", vec(r.base_pos, 3) + " m" + (r.moved ? " (moved)" : "")],
+        ["runner", `${ru.kind} · ${fmt(ru.dt * 1000, 1)} ms · ${ru.actuator.name || ru.actuator.kind}`],
+        ["controller", `${co.kind} · ${co.rate} Hz · ${co.path}`], ["topics", `${c.link.state}, ${c.link.command}`]),
+      r.plan_error ? h("div", { class: "issue error" }, h("b", {}, "plan"), r.plan_error) : null,
+      h("details", {}, h("summary", { class: "hint" }, "its config file"), h("pre", { class: "code" }, c.text || "")));
+  }));
+  $("#proj-world").replaceChildren(h("div", { class: "card-title" }, "World ", h("span", { class: "hint" }, "every robot's runner builds it (Design to edit)")),
+    s.world.objects.length ? h("div", { class: "chips" }, ...s.world.objects.map((o) => h("span", { class: "chip", onclick: () => { select({ kind: "object", name: o.name }); openTab("design"); } },
+      h("span", { class: "dot", style: `display:inline-block;width:8px;height:8px;border-radius:50%;background:${hex(o.color)}` }), o.name))) : h("div", { class: "hint" }, "no objects"));
+  const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frames" };
   $("#display").replaceChildren(...Object.entries(s.display).map(([k, v]) =>
     h("label", { class: "switch mini" }, h("input", { type: "checkbox", checked: v, onchange: (ev) => act("display", { [k]: ev.target.checked }) }), h("span"), labels[k] || k)));
-  $("#proj-text").textContent = c.text || "";
+  $("#proj-text-title").textContent = P.file ? `The project file: ${P.path.split("/").pop()}` : `${s.robots[0].config.path.split("/").pop()} (no project file)`;
+  $("#proj-text").textContent = P.file ? P.text : s.robots[0].config.text;
 }
 
 // ---------- Design ----------
 function renderDesign() {
   const s = st(), sel = s.selection;
+  renderDesignRobots();
   $("#ground").checked = s.world.ground;
   const objs = s.world.objects;
   $("#objects").replaceChildren(...(objs.length ? objs.map((o) => h("div", {
@@ -325,13 +400,43 @@ function renderDesign() {
       h("button", { class: "btn small danger", onclick: () => act("world_remove", { name: o.name }) }, "Remove")));
 }
 
+function renderDesignRobots() {
+  const s = st();
+  $("#design-robots").replaceChildren(...s.robots.map((r) => rcard(r,
+    h("div", { class: "xyz" }, ...r.base_pos.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
+      h("input", { class: "num tiny", type: "number", step: 0.05, value: +v.toFixed(4),
+        onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat(), h("span", { class: "hint" }, "m")),
+    r.moved ? h("div", { class: "hint warn-text" }, "moved: Save keeps it; its runner takes it when it starts again") : null,
+    h("div", { class: "row-actions" }, h("button", { class: "btn small ghost", onclick: () => selectRobot(r.name).then(() => act("view", { view: "iso", robot: r.name })) }, "Look at it")))));
+}
+
 // ---------- Kinematics ----------
+function kinCards() {
+  const s = st();
+  const tipOf = (r) => { const lv = rLive(r.name); return lv ? lv.tip : null; };
+  const sig = s.selected + s.robots.map((r) => r.name).join();
+  const box = $("#kin-robots");
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.replaceChildren(...s.robots.map((r) => rcard(r, h("div", { class: "kv", "data-kin": r.name }))));
+  }
+  for (const r of s.robots) {
+    const el = box.querySelector(`[data-kin="${CSS.escape(r.name)}"]`), t = tipOf(r);
+    if (!el) continue;
+    el.replaceChildren(...(t ? [h("span", { class: "k" }, t.frame), h("span", { class: "v mono" }, vec(t.pos, 3) + " m"),
+      h("span", { class: "k" }, "rpy"), h("span", { class: "v mono" }, vec(t.rpy.map((x) => x * DEG), 1) + "°"),
+      h("span", { class: "k" }, "manipulability"), h("span", { class: "v mono" }, fmt(t.manipulability, 4))]
+      : [h("span", { class: "k" }, "tool"), h("span", { class: "v" }, r.tip ? "…" : "no tip frame")]));
+  }
+}
+
 function renderKin() {
-  const s = st(), tip = (S.live && S.live.tip) || s.tip;
+  kinCards();
+  const s = st(), tip = (S.live && S.live.selected === s.selected && S.live.tip) || s.tip;
   if (!tip) {
     $("#kin-tip").replaceChildren(h("div", { class: "card-title" }, "Tool frame"), h("div", { class: "hint" }, "no tip frame (robot.tip) in the config"));
   } else {
-    $("#kin-tip").replaceChildren(h("div", { class: "card-title" }, `Tool frame: ${tip.frame} `, h("span", { class: "hint" }, "in the robot's base frame, at the pose shown")),
+    $("#kin-tip").replaceChildren(h("div", { class: "card-title" }, `${s.robot.name}: ${tip.frame} `, h("span", { class: "hint" }, "in the robot's base frame, at the pose shown")),
       kv(["position", vec(tip.pos, 4) + " m"], ["rpy", vec(tip.rpy.map((x) => x * DEG), 2) + "°"],
         ["singular values", vec(tip.sv, 3)], ["manipulability", fmt(tip.manipulability, 5)],
         ["condition", tip.condition === null ? "singular" : fmt(tip.condition, 1)]));
@@ -352,10 +457,28 @@ async function solve(pos, rpy) {
 }
 
 // ---------- Link ----------
+function linkCards() {
+  const s = st(), box = $("#link-robots");
+  const sig = s.selected + s.robots.map((r) => r.name + r.drive).join();
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.replaceChildren(...s.robots.map((r) => rcard(r, h("div", { class: "kv", "data-lk": r.name }),
+      h("label", { class: "switch mini", title: "the sliders as JointCommand (only while no controller runs)" },
+        h("input", { type: "checkbox", checked: !!r.drive, disabled: !r.has_link, onchange: (ev) => act("drive", { robot: r.name, on: ev.target.checked }) }), h("span"), "drive"))));
+  }
+  for (const r of s.robots) {
+    const el = box.querySelector(`[data-lk="${CSS.escape(r.name)}"]`), lv = rLive(r.name), ln = lv && lv.link, run = ln && ln.status;
+    if (!el) continue;
+    el.replaceChildren(h("span", { class: "k" }, "state"), h("span", { class: "v" }, `${r.config.link.state}: ${linkText(ln)}`),
+      h("span", { class: "k" }, "controller"), h("span", { class: "v" }, run ? `${run.state} · ${run.phase}` : "no run status"));
+  }
+}
+
 function renderLink() {
-  const s = st(), L = S.live || s, link = L.link, c = s.config.link;
+  linkCards();
+  const s = st(), L = (S.live && S.live.selected === s.selected) ? S.live : s, link = L.link, c = s.config.link;
   const mode = link && link.broadcast === true ? "broadcast (every reader gets every state)" : link && link.broadcast === false ? "queue (one reader)" : "–";
-  $("#link-card").replaceChildren(h("div", { class: "card-title" }, "Data link ", h("span", { class: "hint" }, "linkmsg on fastmq")),
+  $("#link-card").replaceChildren(h("div", { class: "card-title" }, `${s.robot.name}: data link `, h("span", { class: "hint" }, "linkmsg on fastmq")),
     kv(["state", c.state], ["command", c.command], ["status", c.status],
       ["joint names", Object.keys(c.joints).length ? Object.entries(c.joints).map(([a, b]) => `${a}→${b}`).join(", ") : "the robot's"],
       ...(c.state_copies.length ? [["state copies", c.state_copies.join(", ")]] : [])),
@@ -379,18 +502,23 @@ function renderLink() {
 function renderChecks() {
   const s = st(), rep = s.report;
   $("#btn-verify").disabled = s.verifying;
-  $("#verify-state").textContent = s.verifying ? "verifying…" : rep ? `${rep.errors} errors, ${rep.warnings} warnings` : "not run";
+  $("#verify-who").textContent = s.robot.name;
+  $("#verify-state").textContent = s.verifying ? "verifying…" : rep ? `${s.robot.name}: ${rep.errors} errors, ${rep.warnings} warnings` : "not run";
+  $("#check-robots").replaceChildren(...s.robots.map((r) => rcard(r, h("div", { class: "row-actions" },
+    r.verifying ? h("span", { class: "pill neutral" }, "verifying…") : !r.report ? h("span", { class: "hint" }, "not verified")
+      : h("span", { class: "pill " + (r.report.errors ? "bad" : r.report.warnings ? "mid" : "good") }, `${r.report.errors} errors · ${r.report.warnings} warnings`),
+    h("button", { class: "btn small", style: "margin-left:auto", disabled: r.verifying, onclick: () => act("verify", { robot: r.name }) }, "Verify")))));
   const cls = { ok: "info", warn: "warning", error: "error" };
   $("#report").classList.toggle("hidden", !rep);
   if (!rep) return;
-  $("#report").replaceChildren(h("div", { class: "card-title" }, "Report"),
+  $("#report").replaceChildren(h("div", { class: "card-title" }, `Report: ${s.robot.name}`),
     ...rep.findings.map((f) => h("div", { class: `issue ${cls[f.level]}` }, h("b", {}, f.check), h("span", {}, f.message))));
 }
 
 // ---------- state and events ----------
 function renderAll() {
   if (!st()) return;
-  renderTop(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
+  renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
   renderTeleop();
   if (typeof renderReplay === "function") renderReplay();
   if (typeof renderTasks === "function") renderTasks();
@@ -400,8 +528,11 @@ function renderAll() {
 async function loadState() {
   const s = await api("/api/state");
   if (!s || !s.robot) return;
+  if (!S.state) for (const r of s.robots.slice(1)) S.collapsed.add("robot:" + r.name);  // the other robots folded at first
+  const robotChanged = S.state && S.state.selected !== s.selected;
   S.state = s;
   S.live = null;
+  if (robotChanged && typeof robotSwitched === "function") robotSwitched();
   renderAll();
 }
 
@@ -413,7 +544,9 @@ function onEvent(ev) {
   } else if (ev.type === "live") {
     const modeBefore = mode();
     S.live = ev;
+    if (st() && ev.selected !== st().selected) return;  // a robot change on its way: the state comes next
     renderLinkbar();
+    updateRobotDots();
     updateLiveValues();
     if (modeBefore !== ev.mode) renderDetails();
     if (S.tab === "kin") renderKin();
@@ -448,7 +581,13 @@ function wire() {
   $("#search").addEventListener("input", (ev) => { S.search = ev.target.value; renderTree(); });
   $$("#mode-seg button").forEach((b) => b.addEventListener("click", () => act("mode", { mode: b.dataset.mode })));
   $("#drive").addEventListener("change", (ev) => act("drive", { on: ev.target.checked }).then(() => loadState()));
-  $$("#views button").forEach((b) => b.addEventListener("click", () => act("view", { view: b.dataset.v })));
+  $$("#views button").forEach((b) => b.addEventListener("click", () => act("view", { view: b.dataset.v, robot: S.viewOn === "*" ? "*" : null })));
+  $$("#view-on button").forEach((b) => b.addEventListener("click", () => {
+    S.viewOn = b.dataset.on;
+    $$("#view-on button").forEach((x) => x.classList.toggle("active", x === b));
+    act("view", { view: "iso", robot: S.viewOn === "*" ? "*" : null });
+  }));
+  $("#btn-verify-all").addEventListener("click", () => robotsAll().forEach((r) => act("verify", { robot: r.name })));
   $("#btn-save").addEventListener("click", () => act("save"));
   $("#btn-reload").addEventListener("click", () => act("reload"));
   $$("[data-add]").forEach((b) => b.addEventListener("click", () => act("world_add", { shape: b.dataset.add })));
@@ -497,7 +636,8 @@ function wire() {
 // Two series each, the reference palette's slots 1 and 2 (validated as a pair): measured (solid) and commanded
 // (dashed; the torque column: the controller's feed-forward). Dashes and a legend carry identity besides color.
 const SERIES = { meas: "#257de0", cmd: "#f47230" };
-const TP = { robot: null, states: [], cmds: [], window: 10, hoverT: null, drawAt: 0, drawTimer: null, keep: 60 };
+const TP = { robot: null, states: [], cmds: [], window: 10, hoverT: null, drawAt: 0, drawTimer: null, keep: 60,
+  quant: new Set(["pos", "vel", "tau"]), hide: new Set(), paused: false, frozenEnd: null };
 
 const tpRobot = () => st() && st().teleop.robots.find((r) => r.name === st().teleop.selected);
 
@@ -524,25 +664,32 @@ function renderTeleop() {
   $("#tp-gizmo").checked = T.gizmo;
   $("#tp-trail").checked = T.trail;
   if (r.name !== TP.jogRobot) { TP.jogRobot = r.name; buildJointJog(r); }
-  const c = s.tasks && s.tasks.robots[T.selected] && s.tasks.robots[T.selected].control;
-  $("#tk-teleop").classList.toggle("hidden", !(c && c.kind === "teleop"));  // the targets: a teleop task's
   renderTeleopNow(T);
 }
 
 function renderTeleopNow(T) {
   const r = tpRobot();
   if (!r) return;
-  const run = T.run, link = T.link;
-  $("#tp-run").replaceChildren(
-    run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the controller's RunStatus" },
-      `${run.command} · ${run.phase}`) : h("span", { class: "pill neutral" }, "no controller"),
-    run && run.message ? h("span", { class: "hint" }, run.message) : null,
-    h("span", { class: "hint", style: "margin-left:auto" }, `targets on ${r.target_topic}`));
+  const run = T.run;
+  // the teleop task: the commands below need one; the first command starts it when the arm holds
+  const c = ctlOf(T.selected);
+  const task = c && c.kind === "teleop" ? h("span", { class: "pill good", title: `teleop task ${c.id}: the targets go to the controller` }, `teleop task ${c.id} · ${c.state}`)
+    : c ? h("span", { class: "pill bad", title: "a teleop command is refused while it runs" }, `${c.kind} task ${c.id} runs: stop it to teleoperate`)
+      : h("span", { class: "pill neutral", title: "the first command (send, drag, jog) starts a teleop task" }, "no teleop task: the first command starts one");
+  const sig = [task.textContent, run ? run.command + run.phase + (run.message || "") : "-", r.target_topic].join("|");
+  if ($("#tp-run").dataset.sig !== sig) {
+    $("#tp-run").dataset.sig = sig;
+    $("#tp-run").replaceChildren(task,
+      run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the controller's RunStatus" },
+        `${run.command} · ${run.phase}`) : h("span", { class: "pill neutral" }, "no controller"),
+      run && run.message ? h("span", { class: "hint" }, run.message) : null,
+      h("span", { class: "hint", style: "margin-left:auto" }, `targets on ${r.target_topic}`));
+  }
   const tool = T.tool, tg = T.target;
   const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
   // the fields: the target; with none (another robot chosen, or a new end-effector), the tool's pose, once. Not
   // while a switch is on its way (the state still the old robot's: its numbers are not this robot's)
-  const caughtUp = $("#tk-robot").value === T.selected && $("#tp-frame").value === r.frame;
+  const caughtUp = st().selected === T.selected && $("#tp-frame").value === r.frame;
   const src = !caughtUp ? null : tg || (tool && TP.filledFor !== r.name + "/" + r.frame ? tool : null);
   if (src) {
     ["x", "y", "z"].forEach((a, i) => fill("#tp-" + a, src.pos[i].toFixed(4)));
@@ -568,7 +715,7 @@ function buildJointJog(r) {
     h("span", { class: "hd", style: "text-align:right" }, "target"), h("span", { class: "hd" }, "range")];
   r.joints.forEach((j, i) => {
     const u = jUnit(r, i);
-    const jog = (sign) => act("teleop_joint_jog", { joint: j, step: sign * +$("#tp-jstep").value * u.step });
+    const jog = (sign) => act("teleop_joint_jog", { joint: j, step: sign * +$("#tp-jstep").value * u.step }).then(teleopStarted);
     const lo = r.lower[i], hi = r.upper[i];
     rows.push(h("span", { class: "jn", title: j }, j), h("span", { class: "jv", "data-jnow": i }, "–"),
       h("span", { class: "seg small" }, h("button", { title: `${j} down one step`, onclick: () => jog(-1) }, "−"),
@@ -618,10 +765,13 @@ function buildPlots(r) {
   $("#tp-legend").replaceChildren(
     h("span", {}, svgLine(SERIES.meas, false), "measured (the runner's state)"),
     h("span", {}, svgLine(SERIES.cmd, true), "commanded (torque: feed-forward)"));
-  const kids = [h("span"), ...QUANT.map((q) => h("span", { class: "hd" }, q.title))];
+  const shown = QUANT.filter((q) => TP.quant.has(q.key));  // the columns and the joints chosen (Monitor)
+  $("#tp-plots").style.gridTemplateColumns = `74px repeat(${Math.max(shown.length, 1)}, minmax(0, 1fr))`;
+  const kids = [h("span"), ...shown.map((q) => h("span", { class: "hd" }, q.title))];
   r.joints.forEach((j, i) => {
+    if (TP.hide.has(j)) return;
     kids.push(h("span", { class: "jn", title: j }, j));
-    for (const q of QUANT) {
+    for (const q of shown) {
       const c = h("canvas", { "data-j": i, "data-q": q.key, "aria-label": `${j} ${q.title}` });
       c.addEventListener("mousemove", (ev) => plotHover(ev, c));
       c.addEventListener("mouseleave", () => { TP.hoverT = null; $("#tp-tipbox")?.remove(); drawPlots(true); });
@@ -650,7 +800,7 @@ function drawPlots(now) {
   TP.drawAt = t;
   const r = plotRobot();
   if (!r) return;
-  const n = r.joints.length, t1 = tEnd(), t0 = t1 - TP.window;
+  const n = r.joints.length, t1 = TP.paused && TP.frozenEnd !== null ? TP.frozenEnd : tEnd(), t0 = t1 - TP.window;
   const css = getComputedStyle(document.documentElement);
   const ink = { grid: css.getPropertyValue("--line").trim() || "#e5e7eb", text: css.getPropertyValue("--muted").trim() || "#5b6472",
     cross: css.getPropertyValue("--line-hover").trim() || "#9ca3af" };
@@ -741,7 +891,12 @@ function plotsLive(ev) {
   if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
   TP.states = cut(TP.states.concat(ev.states));
   TP.cmds = cut(TP.cmds.concat(ev.cmds));
-  if (S.tab === "monitor") drawPlots(false);
+  if (S.tab === "monitor" && !TP.paused) drawPlots(false);
+}
+
+function rebuildPlots() {  // the columns or the joints shown changed
+  const r = plotRobot();
+  if (r) { buildPlots(r); drawPlots(true); }
 }
 
 function plotsFor(name) {  // the live plots to another robot
@@ -752,7 +907,7 @@ function plotsFor(name) {  // the live plots to another robot
 }
 
 function teleopCsv() {
-  const r = plotRobot(), t0 = tEnd() - TP.window;
+  const r = plotRobot(), t0 = (TP.paused && TP.frozenEnd !== null ? TP.frozenEnd : tEnd()) - TP.window;
   const head = ["source", "t", ...["q", "dq", "tau"].flatMap((f) => r.joints.map((j) => `${f}_${j}`))];
   const rows = [head.join(",")];
   for (const row of TP.states) if (row[0] >= t0) rows.push(["measured", ...row].join(","));
@@ -761,6 +916,11 @@ function teleopCsv() {
   a.click();
 }
 
+function robotSwitched() {  // another robot chosen (the robot bar): nothing of the last one's left in the fields
+  if (tpBlank) tpBlank();
+  if (typeof MN !== "undefined") { MN.rec = null; MN.data = null; }
+}
+const teleopStarted = () => {};  // (a teleop task started by a command: the studio's message says so)
 var tpBlank;  // the teleop fields blanked (another robot or end-effector): tasks.js. No initializer: set before this line runs
 
 function wireTeleop() {
@@ -773,16 +933,16 @@ function wireTeleop() {
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
   $("#tp-clear").addEventListener("click", () => act("teleop_clear"));
   $("#tp-csv").addEventListener("click", teleopCsv);
-  $("#tp-from").addEventListener("click", () => act("teleop_from_tool"));
+  $("#tp-from").addEventListener("click", () => act("teleop_from_tool").then(teleopStarted));
   $("#tp-send").addEventListener("click", () => {
     const r = tpRobot();
-    if (!r || $("#tk-robot").value !== st().teleop.selected || $("#tp-frame").value !== r.frame
+    if (!r || st().selected !== st().teleop.selected || $("#tp-frame").value !== r.frame
         || ["x", "y", "z", "r", "p", "w"].some((a) => $("#tp-" + a).value.trim() === "")) {
       return toast("error", "the target is not filled in yet");
     }
     const pos = ["x", "y", "z"].map((a) => +$("#tp-" + a).value);
     const rpy = ["r", "p", "w"].map((a) => +$("#tp-" + a).value / DEG);
-    act("teleop_target", { pos, rpy, orientation: $("#tp-ori").checked });
+    act("teleop_target", { pos, rpy, orientation: $("#tp-ori").checked }).then(teleopStarted);
   });
   for (const id of ["#tp-x", "#tp-y", "#tp-z", "#tp-r", "#tp-p", "#tp-w"]) {
     $(id).addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#tp-send").click(); });
@@ -793,7 +953,7 @@ function wireTeleop() {
     onclick: () => {
       const v = +$("#tp-step").value, sign = label[0] === "+" ? 1 : -1;
       const step = ["x", "y", "z"].includes(axis) ? v : (v * 100) / DEG;  // 0.01: 1 cm or 1 degree
-      act("teleop_jog", { axis, step: sign * step });
+      act("teleop_jog", { axis, step: sign * step }).then(teleopStarted);
     },
   }, label)));
   $$("#tp-window button").forEach((b) => b.addEventListener("click", () => {

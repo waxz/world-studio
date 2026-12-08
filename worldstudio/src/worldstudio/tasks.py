@@ -13,6 +13,7 @@ import time
 import numpy as np
 
 NODES = ("controller", "runner")
+ANSWER = 3.0  # s: a request no node took by then is shown as an error
 
 
 class TaskRobot:
@@ -27,6 +28,7 @@ class TaskRobot:
         self.tables: dict[str, dict] = {n: {} for n in NODES}
         self.seen: dict[str, float] = {n: 0.0 for n in NODES}  # wall time a node's table last came
         self.sending: dict[int, dict] = {}  # replays whose waypoints are on their way
+        self.requested: dict[int, dict] = {}  # asked for, not in a node's table yet: {kind, node, since, params}
         self.lock = threading.RLock()
 
     def _client(self):
@@ -46,8 +48,12 @@ class TaskRobot:
                 self.seen[n] = time.time()
 
     def start(self, kind: str, params: dict) -> int:
+        from robotnode.tasks import KINDS
+
         with self.lock:
-            return self._client().start(kind, **params)
+            tid = self._client().start(kind, **params)
+            self.requested[tid] = {"kind": kind, "node": KINDS[kind]["node"], "since": time.time(), "params": params}
+            return tid
 
     def start_replay(self, t, q, initial, settle: dict, feedforward: bool) -> int:
         """The waypoints (paced) and the request, in a thread: the id now."""
@@ -74,8 +80,22 @@ class TaskRobot:
             self._client().stop(int(tid))
 
     def table(self) -> list[dict]:
+        """Every task the nodes report, the replays still being sent, and what was asked for and not answered yet
+        (pending; after ANSWER s, an error: the node is not running?)."""
+        from robotnode.tasks import KINDS
+
+        now = time.time()
         with self.lock:
             rows = [x for n in NODES for x in self.tables[n].values()]
+            have = {x["id"] for x in rows}
+            for tid in [t for t in self.requested if t in have or now - self.requested[t]["since"] > 60]:
+                del self.requested[tid]  # answered (or long gone)
+            for tid, r in self.requested.items():
+                late = now - r["since"] > ANSWER
+                rows.append({"id": tid, "kind": r["kind"], "node": r["node"], "state": "error" if late else "pending",
+                             "phase": "asked", "progress": None, "exclusive": KINDS[r["kind"]]["exclusive"],
+                             "message": f"no answer from the {r['node']}: is it running?" if late else "asked",
+                             "started": None, "ended": None, "result": {}, "params": r["params"]})
             for tid, s in self.sending.items():
                 if not any(x["id"] == tid for x in rows):
                     rows.append({"id": tid, "kind": "replay", "node": "controller", "state": "pending",
