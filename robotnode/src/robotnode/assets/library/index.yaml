@@ -54,6 +54,12 @@ assets:
   description: a bin with a slide from a conveyor's height (0.75 m) down into it (the slide on -x)
   urdf: chute_slide/chute_slide.urdf
   sensors: 0
+- name: parcel_source
+  kind: source
+  category: equipment
+  description: 'where parcels appear (robotnode line): an area on a conveyor''s start, a parcel every 2 s'
+  urdf: parcel_source/parcel_source.urdf
+  sensors: 0
 - name: ir_sensor
   kind: ir_sensor
   category: sensor

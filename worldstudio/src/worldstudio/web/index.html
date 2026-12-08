@@ -40,6 +40,8 @@
         <div id="cfg-meta" class="project-meta"></div>
       </div>
       <div class="top-actions">
+        <button id="btn-undo" class="btn small ghost" title="undo the last change to the world or the layout (Ctrl+Z)">↶</button>
+        <button id="btn-redo" class="btn small ghost" title="redo (Ctrl+Shift+Z)">↷</button>
         <button id="btn-save" class="btn small" title="write the robots' places and the world (Design) back into the project file">Save</button>
         <button id="btn-reload" class="btn small" title="re-read the project and the robots' configs">Reload</button>
         <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
@@ -72,11 +74,13 @@
     <nav class="tabs">
       <button data-tab="explore" class="tab active" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
+      <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
       <button data-tab="design" class="tab" title="the world: add, edit and move objects (boxes, cylinders, spheres), the ground">Design</button>
       <button data-tab="kin" class="tab" title="the tool frame, the Jacobian, inverse kinematics, the controller's points">Kinematics</button>
       <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
       <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
       <button data-tab="tasks" class="tab" title="tasks for a robot's nodes: control (hold, home, teleop, replay: one at a time) and alongside (disturb, record); what they say back">Tasks <span id="tab-tk" class="count"></span></button>
+      <button data-tab="line" class="tab" title="robotnode line: the conveyors moving parcels; its sources, motors, sorters, chutes, sensors, PLC program">Line <span id="tab-ln" class="count"></span></button>
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
 
@@ -108,6 +112,49 @@
       <div class="card">
         <div class="card-title"><span id="proj-text-title">The project file</span> <span class="hint">read only here; Save writes its robots: and world: blocks</span></div>
         <pre id="proj-text" class="code"></pre>
+      </div>
+    </section>
+
+    <section id="tab-layout" class="tabpane">
+      <div id="ly-toolbar" class="card ly-active hidden">
+        <div class="card-title"><span id="ly-mode"></span> <span id="ly-hint" class="hint"></span></div>
+        <div class="row-actions">
+          <input id="ly-input" class="text" type="text" placeholder="x,y · @dx,dy · length<angle · Enter" style="width:220px">
+          <button id="ly-finish" class="btn small" title="end the chain (Enter in an empty field)">Finish</button>
+          <button id="ly-stop" class="btn small danger" title="Esc">Stop</button>
+          <span id="ly-note" class="hint"></span>
+        </div>
+        <div class="hint">click in the 3D view; the click snaps (below). Esc stops the tool.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Place <span class="hint">the asset library by clicks: a conveyor's start and end, a curve's centre, start, end; a sensor or a source on a conveyor</span></div>
+        <div class="row-actions">
+          <select id="ly-asset"></select>
+          <span class="hint">yaw</span><input id="ly-yaw" class="num tiny" type="number" step="15" value="0"><span class="hint">°</span>
+          <button id="ly-place" class="btn small primary">Place</button>
+          <button id="ly-along" class="btn small" title="a conveyor along a line (or an arc) of the sketch or a drawing: click it">Along a line</button>
+          <button id="ly-point" class="btn small ghost" title="a click: its coordinates">Measure</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Sketch <span id="ly-sk-count" class="hint"></span></div>
+        <div class="row-actions">
+          <span class="seg small" id="ly-sketch">
+            <button data-m="line">Line</button><button data-m="rect">Rect</button><button data-m="circle">Circle</button><button data-m="arc">Arc</button>
+            <button data-m="trim">Trim</button><button data-m="extend">Extend</button><button data-m="erase">Erase</button>
+          </span>
+          <button id="ly-sk-clear" class="btn small ghost">Clear</button>
+          <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the sketch">Walls from it</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Snaps</div>
+        <div class="row-actions"><span id="ly-snaps" class="chips"></span><span class="hint">grid</span><input id="ly-grid" class="num tiny" type="number" step="0.01" min="0.001" value="0.05"><span class="hint">m</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Drawings <span class="hint">DXF floor plans on the floor (saved beside the project, drawings/)</span></div>
+        <div class="row-actions"><input type="file" id="ly-file" accept=".dxf"><select id="ly-units" title="the drawing's units (auto: its header; none: mm)"><option>auto</option><option>m</option><option>cm</option><option>mm</option><option>inch</option><option>ft</option></select></div>
+        <div id="ly-drawings"></div>
       </div>
     </section>
 
@@ -312,6 +359,24 @@
       </div>
     </section>
 
+    <section id="tab-line" class="tabpane">
+      <div class="card">
+        <div class="card-title">Line <span id="ln-who" class="hint"></span></div>
+        <div id="ln-status" class="tp-run"></div>
+        <div class="row-actions" style="margin-top:6px">
+          <button id="ln-src-on" class="btn small" title="every source puts parcels on">Sources on</button>
+          <button id="ln-src-off" class="btn small" title="no new parcels">Sources off</button>
+          <button id="ln-clear" class="btn small" title="every parcel off the line">Clear parcels</button>
+          <button id="ln-reset" class="btn small danger" title="the line back to its start (time 0, counts 0)">Reset</button>
+        </div>
+        <div id="ln-warn"></div>
+      </div>
+      <div class="card"><div class="card-title">Conveyors <span class="hint">speed m/s (set, now); run; a diverter's push, a sorter's steer, an elevator's level</span></div><div id="ln-conv"></div></div>
+      <div class="card"><div class="card-title">Sources and chutes</div><div id="ln-flow"></div></div>
+      <div class="card"><div class="card-title">Sensors <span class="hint">what parcels block (the robots' runners: what the robots block)</span></div><div id="ln-sens"></div></div>
+      <div class="card"><div class="card-title">PLC programs <span class="hint">line: controllers: step(io) every scan (robotnode/flow/controls.py)</span></div><div id="ln-ctrl"></div></div>
+    </section>
+
     <section id="tab-monitor" class="tabpane">
       <div class="card">
         <div class="card-title">Record <span id="mn-rec-who" class="hint"></span></div>
@@ -361,5 +426,7 @@
 <script src="/static/replay.js"></script>
 <script src="/static/tasks.js"></script>
 <script src="/static/monitor.js"></script>
+<script src="/static/line.js"></script>
+<script src="/static/layout.js"></script>
 </body>
 </html>

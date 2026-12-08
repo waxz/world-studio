@@ -56,6 +56,7 @@ class Scene:
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
         self.on_target = None  # f(robot name, pos, wxyz) when the IK target is dragged
         self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
+        self.on_pick = None  # f(kind, name) when an asset (or object) is clicked in the 3D view
         self.teleop_targets: dict[str, object] = {}
         self.trails: dict[str, object] = {}
         self.rebuild_world()
@@ -97,6 +98,8 @@ class Scene:
             else:
                 h = s.add_icosphere(name, radius=float(o.size[0]), **kw)
             self.objects[o.name] = h
+            if self.on_pick is not None:
+                h.on_click(lambda _e, _n=o.name: self.on_pick("object", _n))
         self.ground.visible = self.display["world"] and self.world.ground
         self.rebuild_assets()
         if self.gizmo is not None:  # the gizmo follows the object (moved, renamed away: off)
@@ -123,6 +126,7 @@ class Scene:
             from robotnode.assets import resolve
 
             hs = [root]
+            groups = []
             for k, p in enumerate(resolve(wa)["parts"]):
                 if not p["draw"]:
                     continue
@@ -134,8 +138,51 @@ class Scene:
                     hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
                 else:
                     hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
+                if p.get("group"):  # a moving part (a pusher's plate, a carriage, a wheel): robotnode line moves it
+                    groups.append(hs[-1])
+                if self.on_pick is not None:  # a click on it chooses the asset
+                    hs[-1].on_click(lambda _e, _n=a["name"]: self.on_pick("asset", _n))
             self.asset_nodes[a["name"]] = hs
+            self.group_nodes = getattr(self, "group_nodes", {})
+            self.group_nodes[a["name"]] = groups
+            for h in groups:  # the line draws its own while it runs
+                h.visible = a["name"] not in getattr(self, "line_elements", set())
         self.set_beam_states({})
+
+    # ---- robotnode line: the parcels and the moving parts where it says ----
+    def set_line_scene(self, scene: dict) -> None:
+        """The line's parcels (boxes, hidden until spawned) and moving parts, made once a scene."""
+        for h in getattr(self, "line_nodes", {}).values():
+            h.remove()
+        self.line_nodes = {}
+        s = self.server.scene
+        for p in scene.get("parcels", []):
+            self.line_nodes[p["name"]] = s.add_box(f"/line/{p['name']}", dimensions=tuple(p["size"]),
+                                                   color=rgb(p["rgba"]), visible=False)
+        for p in scene.get("moving", []):
+            sz = p["size"]
+            path = f"/line/{p['name']}"
+            if p["type"] == "box":
+                h = s.add_box(path, dimensions=tuple(sz[:3]), color=rgb(p["rgba"]))
+            elif p["type"] == "cylinder":
+                h = s.add_cylinder(path, radius=float(sz[0]), height=float(sz[1]), color=rgb(p["rgba"]))
+            else:
+                h = s.add_icosphere(path, radius=float(sz[0]), color=rgb(p["rgba"]))
+            self.line_nodes[p["name"]] = h
+        self.line_elements = {p["element"] for p in scene.get("moving", [])}
+        for name, hs in getattr(self, "group_nodes", {}).items():  # the static copies of what moves: hidden
+            for h in hs:
+                h.visible = name not in self.line_elements
+
+    def set_line_bodies(self, bodies: dict) -> None:
+        for name, (on, pos, wxyz) in bodies.items():
+            h = getattr(self, "line_nodes", {}).get(name)
+            if h is None:
+                continue
+            if on:
+                h.position, h.wxyz = tuple(map(float, pos)), tuple(map(float, wxyz))
+            if h.visible != bool(on):
+                h.visible = bool(on)
 
     def set_beam_states(self, values: dict) -> None:
         """Every sensor's beams: red where the sensor says blocked (link.sensors' values), green clear."""

@@ -1,0 +1,314 @@
+"""robotnode line: the conveyors of a project's world moving parcels (MuJoCo), as the main studio's material flow does
+(flow.py, copied): sources put parcels on, belts, rollers, curves, diverters, wheel sorters and elevators carry and
+steer them, chutes take them, IR sensors and laser banners see them; a PLC program (a controller: step(io) every scan,
+controls.py) runs the line.
+
+    python -m robotnode line PROJECT.yaml [--speed 1] [--duration S]
+
+The project's world (robotnode/project.py): its assets (robotnode/assets: the library's kinds), its objects (static
+props) and the ground. No robots: each robot's runner simulates its own robot in the same world. The project's line:
+
+    line:
+      name: line                 # the topics' stem (below)
+      timestep: 0.002            # s a physics step
+      scan: 0.004                # s between scans (sources, sensors, controllers)
+      traction: kinematic        # kinematic | friction: how conveyors carry (flow.py)
+      speed: 1.0                 # 1: real time; 0: as fast as it goes
+      controllers: [plc.py]      # the line's programs (relative to the project file)
+
+On the link (linkmsg on fastmq), with STUDIO_LINK_NS's prefix like every topic:
+    {name}_bodies    Signals: every parcel's and moving part's pose (<body>.x .y .z .qw .qx .qy .qz; a parcel's .on),
+                     about 30 times a second
+    {name}_sensors   Signals: the sensors, as the robots' runners name them (<id>.blocked, <id>.distance; <id>.count,
+                     <id>.b00 ...): what blocks them here is the parcels; every scan
+    {name}_state     NodeState: the units' state (motors, counts, sensors), the controllers' logs, the time; and the
+                     scene: the parcels' and moving parts' shapes; about 4 times a second
+    {name}_request   TaskRequest: commands (kind "command": flow.py's Flow.command, e.g. {"element": "belt_1",
+                     "speed": 0.3}, {"element": "sorter", "steer": 30}, {"clear": true}); kind "reset": back to the start
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+HIDDEN_GROUP = 4  # geoms that collide but are not drawn (a roller conveyor's flat surface)
+BODIES_HZ, STATE_HZ = 30.0, 4.0
+STATE_MAX = 1 << 16  # bytes: the state topic's messages (both ends; fastmq's largest): a long line's units and logs
+
+
+def _mj_size(shape: dict) -> list[float]:
+    s = shape["size"]
+    if shape["type"] == "box":
+        return [s[0] / 2, s[1] / 2, s[2] / 2]
+    if shape["type"] == "sphere":
+        return [s[0], 0, 0]
+    return [s[0], s[1] / 2, 0]
+
+
+def elements(world) -> list[dict]:
+    """The world as the flow's elements: the ground, the library's assets (generators), every other asset's parts and
+    the objects (static props)."""
+    from robotnode.assets import placed
+    from robotnode.assets.library import CATALOG, params_of
+
+    out = [{"id": "ground", "type": "ground"}] if world.ground else []
+    for a, pa in zip(world.assets, placed(world)):
+        if a.asset in CATALOG:
+            kind, p = params_of(a.asset, a.params)
+            out.append({"id": a.name, "type": "generator", "kind": kind, "params": p,
+                        "pose": {"pos": [float(v) for v in a.pos], "rpy_deg": [float(v) for v in np.degrees(a.rpy)]}})
+        else:  # a URDF's parts: fixed shapes
+            for k, part in enumerate(pa["parts"]):
+                out.append({"id": f"{a.name}#{k}", "type": "shape", "part": part})
+    for o in world.objects:
+        out.append({"id": o.name, "type": "prop", "shape": o.shape, "size": [float(v) for v in o.size],
+                    "pose": {"pos": [float(v) for v in o.pos], "rpy_deg": [float(v) for v in np.degrees(o.rpy)]},
+                    "color": list(o.color)[:3], "collide": o.collision})
+    return out
+
+
+def build(world, opts: dict | None = None, base: Path | None = None):
+    """(model, data, flow, scene): the line's MuJoCo model and its material flow. scene: the parcels' and moving parts'
+    shapes (for the studio's drawing)."""
+    import mujoco
+
+    from robotnode.assets.shapes import expand
+    from robotnode.flow import flow as fl
+
+    opts = dict(opts or {})
+    spec = mujoco.MjSpec()
+    spec.modelname = "line"
+    spec.compiler.fusestatic = False
+    spec.option.timestep = float(opts.get("timestep", 0.002))
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    kinds = {"box": mujoco.mjtGeom.mjGEOM_BOX, "sphere": mujoco.mjtGeom.mjGEOM_SPHERE,
+             "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER, "capsule": mujoco.mjtGeom.mjGEOM_CAPSULE}
+    els = elements(world)
+    parts: dict[str, list] = {}
+    pools: dict[str, list] = {}
+    moving = []
+    for el in els:
+        if el["type"] == "ground":
+            spec.worldbody.add_geom(name="ground", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
+            continue
+        if el["type"] == "shape":
+            p = el["part"]
+            extra = {} if p["collide"] else {"contype": 0, "conaffinity": 0}
+            spec.worldbody.add_geom(name=el["id"], type=kinds[p["type"]], size=_mj_size(p), pos=p["pos"], quat=p["quat"],
+                                    **extra)
+            continue
+        if el["type"] == "prop":
+            shapes = expand({**el, "id": el["id"], "type": "prop"})
+            for sh in shapes:
+                spec.worldbody.add_geom(name=sh["name"], type=kinds[sh["type"]], size=_mj_size(sh), pos=sh["pos"],
+                                        quat=sh["quat"], rgba=sh["rgba"],
+                                        **({} if el.get("collide", True) else {"contype": 0, "conaffinity": 0}))
+            continue
+        for sh in expand(el):  # the equipment: a moving group's parts as mocap bodies (flow.py places them)
+            mov = bool(sh.get("group"))
+            body = spec.worldbody.add_body(name=sh["name"], pos=sh["pos"], quat=sh["quat"], mocap=mov)
+            extra = {}
+            if not sh.get("collide", True):
+                extra = {"contype": 0, "conaffinity": 0}
+            elif sh.get("role") == "surface":  # a conveying surface: slippery, the flow's traction drives
+                mu = float(opts.get("surface_friction", fl.SURFACE_FRICTION[0]))
+                extra = {"priority": 1, "friction": [mu, *fl.SURFACE_FRICTION[1:]]}
+                if mu <= 0.01:
+                    extra["condim"] = 1
+            if not sh.get("draw", True):
+                extra["group"] = HIDDEN_GROUP
+            body.add_geom(type=kinds[sh["type"]], size=_mj_size(sh), rgba=sh["rgba"], density=0.0,
+                          **{"friction": [sh.get("friction", 0.8), 0.005, 0.0001], **extra})
+            parts.setdefault(el["id"], []).append((sh["name"], sh))
+            if mov and sh.get("draw", True):
+                moving.append({"name": sh["name"], "element": el["id"], "type": sh["type"], "size": sh["size"],
+                               "rgba": sh["rgba"]})
+        if el["kind"] in fl.POOLED:  # its parcels, parked until spawned
+            slots = []
+            for k, ps in enumerate(fl.pool_specs(el)):
+                name = f"{el['id']}/parcel{k}"
+                body = spec.worldbody.add_body(name=name, pos=[0.4 * k, 0, fl.PARK_Z], gravcomp=1.0)
+                body.add_freejoint()
+                body.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[v / 2 for v in ps["size"]], mass=ps["mass"],
+                              rgba=ps["rgba"], friction=[float(opts.get("parcel_friction", 0.5)), 0.005, 0.0001],
+                              group=fl.PARCEL_GROUP, contype=0, conaffinity=0)
+                slots.append({"name": name, **ps})
+            pools[el["id"]] = slots
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731
+    ctrls = [str((base / c) if base is not None and not Path(c).is_absolute() else Path(c))
+             for c in opts.get("controllers") or []]
+    flow = fl.Flow(m, d, els, {e: [(bid(n), sh) for n, sh in ps] for e, ps in parts.items()},
+                   {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in pools.items()},
+                   traction=str(opts.get("traction", "kinematic")), controllers=ctrls)
+    mujoco.mj_forward(m, d)
+    scene = {"parcels": [{"name": x["name"], "source": e, "size": [float(v) for v in x["size"]], "rgba": list(x["rgba"])}
+                         for e, slots in pools.items() for x in slots],
+             "moving": moving, "elements": [e["id"] for e in els if e["type"] == "generator"],
+             "warnings": list(flow.warnings) + [f"controller {Path(c['file']).name}: {c['error']}" for c in flow.ctrls
+                                                 if c["error"]]}
+    return m, d, flow, scene
+
+
+def _plain(x):
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return _plain(x.tolist())
+    if isinstance(x, (np.floating, float)):
+        return None if not np.isfinite(x) else round(float(x), 5)
+    if isinstance(x, np.integer):
+        return int(x)
+    return x
+
+
+class LineNode:
+    def __init__(self, project, bus=None, log=print):
+        import mujoco
+
+        from linkmsg import NodeState, Signals, TaskRequest
+
+        from robotnode.assets import sensor_channels, world_sensors
+        from robotnode.link import _reader, _writer
+
+        self.mj, self.log = mujoco, log
+        self.project = project
+        self.opts = dict(project.line or {})
+        self.name = str(self.opts.get("name", "line"))
+        base = Path(project.path).parent if project.path else None
+        self.m, self.d, self.flow, self.scene = build(project.world, self.opts, base)
+        for w in self.scene["warnings"]:
+            log(f"[line] {w}")
+        self.dt = float(self.m.opt.timestep)
+        self.scan_steps = max(1, round(float(self.opts.get("scan", 0.004)) / self.dt))
+        self.speed = float(self.opts.get("speed", 1.0))
+        bid = lambda n: mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731
+        self.parcel_ids = np.array([bid(p["name"]) for p in self.scene["parcels"]], int)
+        self.moving_ids = np.array([bid(p["name"]) for p in self.scene["moving"]], int)
+        names = [f"{p['name']}.{c}" for p in self.scene["parcels"] for c in ("on", "x", "y", "z", "qw", "qx", "qy", "qz")]
+        names += [f"{p['name']}.{c}" for p in self.scene["moving"] for c in ("x", "y", "z", "qw", "qx", "qy", "qz")]
+        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names, {"units": "m, quaternion"}, bus,
+                                **({} if bus is not None else {"max_size": 1 << 16}))
+        # the sensors, named as the robots' runners name them (robotnode/assets): the flow's units by element id
+        self.sensors = [w for w in world_sensors(project.world) if w["name"] in self.flow.units]
+        self.sensor_w = _writer(f"{self.name}_sensors", Signals, [c for w in self.sensors for c in w["channels"]],
+                                {"units": "0/1, m; beams"}, bus) if self.sensors else None
+        self.state_w = _writer(f"{self.name}_state", NodeState, [], {"node": self.name}, bus,
+                               **({} if bus is not None else {"max_size": STATE_MAX}))
+        self.req_r = _reader(f"{self.name}_request", TaskRequest, bus)
+        self._sensor_channels = sensor_channels
+        self.k = 0
+        self.t_bodies = self.t_state = -1.0
+        self.commands = 0
+        log(f"[line] {project.name}: {len(self.flow.units)} units, {len(self.scene['parcels'])} parcels in the pools, "
+            f"{len(self.flow.ctrls)} controllers; {self.dt * 1e3:g} ms a step, a scan every {self.scan_steps}; topics "
+            f"{self.bodies_w.topic}, {self.state_w.topic}, {self.req_r.topic}")
+
+    def reset(self) -> None:
+        self.mj.mj_resetData(self.m, self.d)
+        self.flow.reset()
+        self.mj.mj_forward(self.m, self.d)
+
+    def _requests(self) -> None:
+        for f in self.req_r.read():
+            meta = f.layout.meta or {}
+            kind, params = meta.get("kind"), meta.get("params") or {}
+            try:
+                if kind == "command":
+                    self.flow.command(params)
+                    self.commands += 1
+                elif kind == "reset":
+                    self.reset()
+                    self.log("[line] reset")
+            except Exception as e:  # noqa: BLE001  (a bad command: said, the line goes on)
+                self.log(f"[line] command {params}: {e}")
+
+    def step(self) -> None:
+        """One physics step; a scan every scan_steps (the flow's sources, sensors, controllers), and what goes out."""
+        flow, d = self.flow, self.d
+        flow.before_step(self.dt)
+        self.mj.mj_step(self.m, d)
+        self.k += 1
+        if self.k % self.scan_steps:
+            return
+        flow.after_steps()
+        self.mj.mj_kinematics(self.m, d)
+        self._requests()
+        t = float(d.time)
+        if self.sensor_w is not None:
+            vals = []
+            for w in self.sensors:
+                u = flow.units[w["name"]]
+                state = [bool(b) for b in u.beam_state]
+                if w["kind"] == "ir_sensor":
+                    L = float(np.linalg.norm(np.subtract(w["beams"][0][1], w["beams"][0][0])))
+                    vals += [1.0 if state[0] else 0.0, float("nan") if state[0] else L]
+                else:
+                    vals += [float(sum(state)), *[1.0 if b else 0.0 for b in state]]
+            self.sensor_w.write(t=t, values=vals)
+        if t - self.t_bodies >= 1.0 / BODIES_HZ:
+            self.t_bodies = t
+            out = []
+            for k, b in enumerate(self.parcel_ids):
+                out += [1.0 if flow.parcels[k]["active"] else 0.0, *d.xpos[b], *d.xquat[b]]
+            for b in self.moving_ids:
+                out += [*d.xpos[b], *d.xquat[b]]
+            self.bodies_w.write(t=t, values=out)
+        if t - self.t_state >= 1.0 / STATE_HZ:
+            self.t_state = t
+            st = flow.state()
+            st["log"] = st.get("log", [])[-20:]
+            for c in st.get("controllers", []):
+                c["log"] = c.get("log", [])[-20:]
+            st.pop("controller", None)
+            self.state_w.set_layout(meta={"node": self.name, "state": _plain({**st, "scene": self.scene,
+                                                                               "commands": self.commands})})
+            self.state_w.write(t=t)
+
+    def run(self, duration: float | None = None) -> None:
+        wall0, k0 = time.monotonic(), self.k
+        try:
+            while duration is None or (self.k - k0) * self.dt < duration - 1e-12:
+                self.step()
+                if self.speed > 0 and self.k % self.scan_steps == 0:
+                    wait = wall0 + (self.k - k0) * self.dt / self.speed - time.monotonic()
+                    if wait > 0:
+                        time.sleep(wait)
+        except KeyboardInterrupt:
+            self.log("[line] stopped")
+
+    def close(self) -> None:
+        self.flow.close()
+        for w in (self.bodies_w, self.sensor_w, self.state_w):
+            if w is not None:
+                w.close()
+
+
+def main(argv=None) -> int:
+    import argparse
+
+    from robotnode.project import load_project
+
+    ap = argparse.ArgumentParser(prog="robotnode line", description="A project's conveyors moving parcels (MuJoCo).")
+    ap.add_argument("project")
+    ap.add_argument("--speed", type=float, help="1: real time; 0: as fast as it goes (default: the project's line:)")
+    ap.add_argument("--duration", type=float, help="s of the line's time (default: until Ctrl-C)")
+    a = ap.parse_args(argv)
+    project = load_project(a.project)
+    node = LineNode(project, log=lambda *x: print(*x, flush=True))
+    if a.speed is not None:
+        node.speed = a.speed
+    try:
+        node.run(a.duration)
+    finally:
+        st = node.flow.state()
+        print(f"[line] {st['time']:.1f} s: {st['parcels']} parcels on the line", flush=True)
+        node.close()
+    return 0

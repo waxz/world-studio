@@ -109,6 +109,10 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   (each runner simulates its own robot: a beam is red when any robot crosses it).
 - **View bar**: Top, Front, Side, Iso, around the chosen robot or the whole *Cell*; the closest self pair and the
   closest world object at the pose shown (the preview's while it is on).
+- **Undo, redo** (↶ ↷ in the top bar, Ctrl+Z, Ctrl+Shift+Z): every change to the world (objects, assets, the ground)
+  and the layout, back to 100 steps. **Keys** on every tab (not while typing): Delete removes the chosen object or
+  asset, Ctrl+D duplicates it, Esc stops a layout tool, Enter ends a line chain. A **click on an asset or object** in
+  the 3D view chooses it (while no layout tool takes the clicks).
 - **Toolbar**: the end-effector's *path* in 3D and *Clear path*; **● Rec**, a record task on the chosen robot with
   what Monitor's Record says to keep, from any tab (■ and its progress while it runs); **📈 Plots**, the live window.
 - **The live window** floats over the 3D view, whichever tab is open: per joint of the chosen robot, position,
@@ -128,8 +132,10 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 | tab | |
 |---|---|
 | Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects and assets, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object, an asset with its sensors' values live); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
+| Layout | the floor plan: **drawings** (a DXF uploaded, saved beside the project in drawings/; its units (from its header, or chosen), origin, position, turn, layers shown), a **sketch** drawn like CAD (line chains, rectangles, circles, arcs; trim, extend, erase; *Walls from it*: a box object on each line), and **placing** the asset library by clicks in the 3D view or typed points (`x,y`, `@dx,dy`, `length<angle`, a bare number): a straight conveyor's start and end (the next starts at its end), a curve's centre, start and end, *Along a line* (a conveyor along a sketch or drawing line, a curved one along an arc), a sensor or a source clicked on a conveyor goes across it there (its heading, height, width), anything else where clicked, turned by yaw; *Measure*. Every click snaps: endpoints (sketch, drawings, block inserts, conveyors' ends), midpoints, centres, intersections, the nearest point on a line, the grid |
+| Line | robotnode line (below): running or not, time, parcels on the line; sources on or off, *Clear parcels*, *Reset*; each conveyor's speed and run, a diverter's push, a sorter's steer, an elevator's level; sources (on, interval), chutes (count, *Empty*), sensors (blocked, how many seen); the PLC programs, their state and log |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
-| Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. **Assets** (robotnode/assets: conveyors, a diverter, a wheel sorter, an elevator, chutes, IR sensors, laser banners): pick one of the library and *Add*; its name, position, rpy and numbers (bold: changed from the library's), its sensors' values live, *Remove*. The selected object or asset gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
+| Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. **Assets** (robotnode/assets: conveyors, a diverter, a wheel sorter, an elevator, chutes, IR sensors, laser banners): pick one of the library and *Add*; its name, position, rpy and numbers (bold: changed from the library's; a number that is one of a few, as a sorter's or a conveyor's open side, a banner's mount and beams, a chute's mode, a diverter's side, a conveyor's traction: a drop-down), its sensors' values live, *Duplicate*, *Remove*. The selected object or asset gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
 | Kinematics | a card per robot with its tool's pose, live; the chosen robot's tool frame (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
 | Link | a card per robot (its state topic, rate, the controller's status, drive); the chosen robot's sensors (link.sensors: its own, and every world sensor's beams, red where blocked); its topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | a card per robot with its verify result and *Verify*; *Verify all*; the chosen robot's report (below) |
@@ -201,6 +207,32 @@ not kept.
 Following `state` beside the controller needs fastmq's **broadcast** mode (fastmq's `multi-consumer` branch), where
 every reader gets every frame. On a queue topic a second reader would take frames from the controller. The studio
 then reads the first `link.state_copies` topic if the config has one, and otherwise says why it is not following.
+
+### The line: conveyors moving parcels
+
+`worldstudio/run.sh project` starts `robotnode line` too when the project has a `line:` (robotnode's README). The
+studio reads its topics: the parcels and moving parts (a pusher's plate, an elevator's carriage, a sorter's wheels) are
+drawn where it says (the assets' own copies of what moves hidden while it runs), its sensors join the robots' runners'
+(a beam is red when a parcel or a robot crosses it), and the Line tab drives it.
+
+### Compared with the main studio (robot_studio)
+
+What came over (copied code, the same behaviour): the equipment generators and their numbers, the material flow (the
+parcels, the traction, chutes, sensors, PLC programs and their blocks), the DXF reader and the sketch geometry, the
+snaps and typed points, placing conveyors by clicks, along a line, sensors on a conveyor, undo, Delete, duplicate.
+
+Better here: several robots (each its own config, runner and controller) in one project and one world, and a robot bar
+that every tab follows; tasks (hold, home, teleop with commands that start it, replay with designs kept in the config,
+record with chosen channels, disturb) on the robots' own nodes, so the same requests drive a simulator or a robot; the
+robots' sensors (MuJoCo and Isaac, checked against each other) and the world's beams seen by the robots; the live plots
+over the 3D view on every tab; recordings sliced, zoomed, exported; the line in a node of its own, so a PLC beside it
+sees the same topics a real line would give.
+
+Not here yet (the main studio has them): a hover preview of a tool before the click (viser gives no pointer-move
+events: the main studio measured the camera to do it), alignment and polar tracking snaps, rectangles at an angle,
+polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, a robot in the line
+(picking parcels: here the robots and the line are separate simulations), the fieldbus (Modbus, OPC UA) to a real PLC,
+and a project browser.
 
 ## Known
 

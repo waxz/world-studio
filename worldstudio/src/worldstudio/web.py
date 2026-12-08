@@ -36,7 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STATIC = Path(__file__).with_name("web")
-MAX_JSON = 4 * 1024 * 1024
+MAX_JSON = 40 << 20  # bytes a POST body: a DXF floor plan comes base64 in one (layout_upload)
 
 
 class WorldWeb:

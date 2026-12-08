@@ -46,7 +46,7 @@ def test_world_assets_and_beams_in_mujoco():
     cfg = load(EXAMPLES / "ur5e_teleop.yaml")
     apply(cfg, load_project(EXAMPLES / "two_arm_cell.yaml"))
     names = cfg.sensor_channels()
-    assert [a.name for a in cfg.world.assets][:3] == ["infeed", "curtain", "eye_1"] and "curtain.b15" in names
+    assert {"infeed", "curtain", "eye_1"} <= {a.name for a in cfg.world.assets} and "curtain.b15" in names
     r = make_robot(cfg, log=lambda *a: None)
     assert any(r.m.geom(k).name.startswith("asset/infeed/") for k in range(r.m.ngeom))
     v = dict(zip(names, r.sensors()))

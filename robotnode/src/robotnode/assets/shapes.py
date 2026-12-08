@@ -678,6 +678,7 @@ GENERATOR_CHOICES = {"chute": {"mode": ["delete", "keep"], "stack": ["none", "pa
                      "belt": {"open_side": _SIDES, "openings": None}, "roller": {"open_side": _SIDES, "openings": None},
                      "polygon_belt": {"outline": None, "frame_edges": None},
                      "laser_banner": {"mount": ["side", "top"], "beams": list(BANNER_BEAMS)},
+                     "diverter": {"side": [1.0, -1.0]},  # +1 pushes to the left (+y), -1 to the right (robotnode)
                      "control_panel": {"buttons": None, "leds": None}}
 # how a conveyor carries (studio/workers/flow.py): the project's choice, or its own
 TRACTIONS = ["project", "kinematic", "friction"]

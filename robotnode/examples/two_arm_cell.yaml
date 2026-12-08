@@ -3,6 +3,7 @@
 # they share (it replaces each config's own world:).
 #   python -m worldstudio examples/two_arm_cell.yaml                                   (the studio)
 #   python -m robotnode sim examples/ur5e_teleop.yaml --project examples/two_arm_cell.yaml   (a runner in this world)
+#   python -m robotnode line examples/two_arm_cell.yaml                                (its conveyors moving parcels)
 #   worldstudio/run.sh project examples/two_arm_cell.yaml                              (all of it)
 project:
   name: two-arm cell
@@ -17,8 +18,19 @@ world:                      # the simulators build it, the studio shows it (writ
     - {name: post, shape: cylinder, size: [0.03, 0.5], pos: [0, -0.55, 0.25], color: [0.3, 0.5, 0.7]}
     - {name: crx_bench, shape: box, size: [0.5, 0.6, 0.04], pos: [0.75, 1.4, 0.3], color: [0.45, 0.5, 0.42]}
   assets:                   # the asset library's (robotnode/assets): python -m robotnode.assets list
+    # the UR5e's side: parcels on a low belt, past a light curtain and a photo-eye, down a slide into a bin
+    - {name: parcels_in, asset: parcel_source, pos: [-0.2, -0.9, 0], params: {height: 0.4, length: 0.4, width: 0.4, interval: 3.0, min_length: 0.15, max_length: 0.3, min_width: 0.15, max_width: 0.25, min_height: 0.12, max_height: 0.2, pool: 12}}
     - {name: infeed, asset: belt_conveyor, pos: [-0.2, -0.9, 0], params: {length: 1.6, width: 0.5, height: 0.4}}
     - {name: curtain, asset: laser_banner, pos: [0.3, -0.9, 0], params: {span: 0.6, beam_bottom: 0.45, beam_top: 0.7}}
     - {name: eye_1, asset: ir_sensor, pos: [1.0, -0.9, 0], params: {span: 0.6, beam_height: 0.5}}
+    - {name: bin_out, asset: chute_slide, pos: [1.8, -0.9, 0], params: {length: 0.8, width: 0.6, wall: 0.3, slide: 0.4, entry_height: 0.4, mode: delete}}
+    # the CRX's side: parcels on a roller conveyor into a wheel sorter: every second one off its right side
+    - {name: parcels_crx, asset: parcel_source, pos: [-0.6, 2.3, 0], params: {interval: 4.0, pool: 12}}
     - {name: crx_feed, asset: roller_conveyor, pos: [-0.6, 2.3, 0], params: {length: 1.6}}
-    - {name: sorter, asset: wheel_sorter, pos: [1.0, 2.3, 0]}
+    - {name: eye_2, asset: ir_sensor, pos: [0.8, 2.3, 0]}
+    - {name: sorter, asset: wheel_sorter, pos: [1.0, 2.3, 0], params: {open_side: right}}
+    - {name: bin_side, asset: chute_bin, pos: [1.05, 1.6, 0], params: {length: 0.9, width: 0.6, mode: delete}}
+    - {name: bin_crx, asset: chute_bin, pos: [2.05, 2.3, 0], params: {length: 0.8, width: 0.8, mode: delete}}
+line:                       # robotnode line: these conveyors moving parcels (robotnode/flow/line.py)
+  name: line
+  controllers: [cell_plc.py]

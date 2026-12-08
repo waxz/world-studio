@@ -453,11 +453,14 @@ function renderAssets() {
     libEntry ? h("div", { class: "section-title" }, "numbers ", h("span", { class: "hint" }, "m, m/s, degrees; bold: changed from the library's")) : null,
     libEntry ? h("div", { class: "rp-grid" }, ...Object.entries(params).map(([k, v]) => h("label", { title: k },
       h("span", { style: k in a.params ? "font-weight:650;color:var(--text)" : null }, k),
-      typeof v === "number" ? h("input", { class: "num tiny", type: "number", step: "any", value: v, onchange: (ev) => setParam(k, +ev.target.value) })
-        : h("input", { class: "text", type: "text", value: v ?? "", style: "width:90px", onchange: (ev) => setParam(k, ev.target.value) })))) : null,
+      (libEntry.choices || {})[k] ? h("select", { onchange: (ev) => setParam(k, typeof v === "number" ? +ev.target.value : ev.target.value) },
+        ...libEntry.choices[k].map((c) => h("option", { value: c, selected: String(c) === String(v) ? true : null }, String(c))))
+        : typeof v === "number" ? h("input", { class: "num tiny", type: "number", step: "any", value: v, onchange: (ev) => setParam(k, +ev.target.value) })
+          : h("input", { class: "text", type: "text", value: v ?? "", style: "width:90px", onchange: (ev) => setParam(k, ev.target.value) })))) : null,
     ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
     h("div", { class: "sel-actions" },
       Object.keys(a.params).length ? h("button", { class: "btn small", onclick: () => upd({ params: {} }) }, "The library's numbers") : null,
+      h("button", { class: "btn small", title: "a copy beside it (Ctrl+D)", onclick: () => act("asset_duplicate", { name: a.name }) }, "Duplicate"),
       h("button", { class: "btn small danger", onclick: () => act("asset_remove", { name: a.name }) }, "Remove")));
 }
 
@@ -623,6 +626,8 @@ function renderAll() {
   if (typeof renderReplay === "function") renderReplay();
   if (typeof renderTasks === "function") renderTasks();
   if (typeof renderMonitor === "function") renderMonitor();
+  if (typeof renderLine === "function" && S.tab === "line") renderLine();
+  if (typeof renderLayout === "function") renderLayout();
 }
 
 async function loadState() {
@@ -656,6 +661,7 @@ function onEvent(ev) {
     plotsLive(ev.monitor);
     if (typeof tasksLive === "function") tasksLive(ev.tasks);
     if (typeof recordingsLive === "function") recordingsLive(ev.recordings);
+    if (typeof lineLive === "function") lineLive(ev.line);
   }
 }
 
@@ -669,6 +675,7 @@ function openTab(name) {
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
+  if (name === "line" && typeof renderLine === "function") renderLine();
 }
 
 // ---------- wiring ----------

@@ -10,8 +10,8 @@
 #   worldstudio/run.sh drive   [CONFIG]      studio + sim, no controller: drive the robot from the sliders
 #   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a sim and a task controller per robot of a project
 #                                            (default robotnode/examples/two_arm_cell.yaml: the UR5e and the FANUC
-#                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab
-#                                            (project, teleop: the same)
+#                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab;
+#                                            a project's line: robotnode line too (project, teleop: the same)
 #   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
@@ -159,6 +159,11 @@ case "$cmd" in
       ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
       PIDS+=($!)
     done
+    if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode line "$PROJECT" ) > >(sed -u "s/^/[line] /") 2>&1 &
+      PIDS+=($!)
+      say "the line: its conveyors moving parcels (the Line tab)"
+    fi
     sleep 3  # the runners publishing before the controllers start
     for c in "${ROBOTS[@]}"; do
       n="$(basename "$c" .yaml)"

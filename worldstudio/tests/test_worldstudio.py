@@ -713,3 +713,88 @@ def test_assets_placed_edited_saved(tmp_path):
         assert [x.name for x in app.world.assets] == ["eye"] and name not in app.scene.asset_nodes
     finally:
         app.stop()
+
+
+def test_layout_tools_undo_and_the_line(tmp_path):
+    """The Layout tab: a DXF on the floor, a sketch, the library placed by clicks and typed points (snapped to a
+    conveyor's end; a sensor across a conveyor; along a line; a curve), undo and redo, walls from the sketch, Save with
+    the layout; the choices as drop-downs; robotnode line's parcels drawn where it says."""
+    pytest.importorskip("viser")
+    pytest.importorskip("ezdxf")
+    pytest.importorskip("mujoco")
+    import base64
+
+    from robotnode.flow.line import LineNode
+    from robotnode.project import load_project
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    f = tmp_path / "p.yaml"
+    f.write_text(f"project: {{name: t}}\nrobots:\n  - {ex / 'ur5e_teleop.yaml'}\nworld:\n  ground: true\n"
+                 "  assets:\n    - {name: src, asset: parcel_source, pos: [1, 1, 0]}\n"
+                 "line: {name: ln}\n")
+    project = load_project(f)
+    (ur,) = project.configs()
+    ur.controller.record_dir = ""
+    bus = Bus()
+    app = WorldApp(ur, None, bus=bus, log=lambda *a: None, project=project)
+    pt = lambda x, y: {"point": [x, y], "snap": "test", "raw": [x, y], "radius": 0.05}  # noqa: E731
+    try:
+        dxf = EXAMPLE.parents[2] / "examples" / "factory_layout" / "plan.dxf"
+        app.action("layout_upload", {"name": "plan.dxf", "data": base64.b64encode(dxf.read_bytes()).decode()})
+        d = app.state()["layout"]["drawings"][0]
+        assert d["segments"] == 141 and d["size"] == pytest.approx([24.0, 14.0], abs=0.1) and (tmp_path / "drawings" / "plan.dxf").exists()
+        app.action("layout_tool", {"mode": "line"})
+        for p in ([0, 3], [4, 3], [4, 5]):
+            app.layout.point(pt(*p))
+        assert app.project.layout["sketch"]["lines"] == [[0, 3, 4, 3], [4, 3, 4, 5]]
+        app.action("layout_tool", {"mode": "place", "asset": "belt_conveyor"})
+        for t in ("1,1", "@2,0", "1.5<90"):
+            app.action("layout_input", {"text": t})
+        belts = [a for a in app.world.assets if a.asset == "belt_conveyor"]
+        assert [a.params["length"] for a in belts] == [2.0, 1.5] and belts[1].rpy[2] == pytest.approx(np.pi / 2)
+        assert app.layout.snap([3.02, 1.01], 0.05)["point"] == [3.0, 1.0]  # a conveyor's end
+        app.action("layout_tool", {"mode": "place", "asset": "ir_sensor"})
+        app.layout.point(pt(2.0, 1.1))  # on the belt: across it, at the belt's axis
+        eye = app.world.assets[-1]
+        np.testing.assert_allclose(eye.pos[:2], [2.0, 1.0])
+        app.action("layout_tool", {"mode": "along", "asset": "roller_conveyor"})
+        app.layout.point(pt(2.0, 3.02))
+        assert app.world.assets[-1].params == {"length": 4.0} and list(app.world.assets[-1].pos[:2]) == [0, 3]
+        app.action("layout_tool", {"mode": "place", "asset": "curved_belt_90"})
+        for p in ([6, 1], [7, 1], [6, 2]):
+            app.layout.point(pt(*p))
+        assert app.world.assets[-1].params == {"radius": 1.0, "start_deg": 0.0, "end_deg": 90.0}
+        app.action("layout_stop", {})
+        n = len(app.world.assets)
+        app.action("undo", {})
+        assert len(app.world.assets) == n - 1
+        app.action("redo", {})
+        assert len(app.world.assets) == n
+        walls = app.action("walls_from_sketch", {})["walls"]
+        assert walls == 2 and sum(o.name.startswith("wall") for o in app.world.objects) == 2
+        app._picked("asset", "src")  # a click on it in the 3D view
+        assert app.selection == {"kind": "asset", "name": "src"}
+        dup = app.action("asset_duplicate", {"name": "src"})["name"]
+        np.testing.assert_allclose(next(a for a in app.world.assets if a.name == dup).pos[:2], [1.3, 1.3])
+        lib = {x["name"]: x for x in app.state()["world"]["library"]}
+        assert lib["wheel_sorter"]["choices"]["open_side"] == ["none", "left", "right", "both"]
+        assert lib["laser_banner"]["choices"]["mount"] == ["side", "top"] and lib["pusher_diverter"]["choices"]["side"] == [1.0, -1.0]
+        app.action("save", {})
+        q = load_project(f)
+        assert len(q.layout["sketch"]["lines"]) == 2 and q.layout["drawings"][0]["file"] == "drawings/plan.dxf" and q.line == {"name": "ln"}
+        # the line: a node on the same bus; its parcels drawn where it says, its commands taken
+        q.world = app.world
+        node = LineNode(q, bus=bus, log=lambda *a: None)
+        node.speed = 0.0
+        node.run(4.0)
+        app.step()
+        assert app.line.up and app.state()["line"]["units"]["src"]["spawned"] >= 1
+        on = [k for k, (o, _, _) in app.line.bodies.items() if o]
+        assert on and app.scene.line_nodes[on[0]].visible
+        app.action("line_command", {"params": {"element": "src", "on": False}})
+        node.run(0.1)
+        assert node.flow.units["src"].on is False
+        node.close()
+    finally:
+        app.stop()

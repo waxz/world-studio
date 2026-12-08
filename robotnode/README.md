@@ -270,6 +270,7 @@ python -m robotnode.assets show belt_conveyor length=2
 | wheel_sorter | wheel_sorter | pop-up steerable wheels in a deck |
 | elevator_2_levels | elevator | four masts, a roller carriage, two levels |
 | chute_bin, chute_slide | chute | a bin; a bin with a slide from a conveyor's height |
+| parcel_source | source | where parcels appear (robotnode line): an area on a conveyor's start |
 | ir_sensor | ir_sensor | a photo-eye: one beam across (along y) |
 | laser_banner, laser_banner_top | laser_banner | a light curtain: 16 beams across; 24 looking down |
 
@@ -293,6 +294,38 @@ for the robot that crosses it (the studio shows it blocked when any runner says 
 anything here (robotnode has no parcels; the main studio's flow does). verify and the studio's clearances count the
 assets' colliding parts. `examples/two_arm_cell.yaml` has a belt with a light curtain and a photo-eye in front of the
 UR5e, a roller conveyor into a wheel sorter beside the CRX.
+
+## The line: conveyors moving parcels (`robotnode line`)
+
+```bash
+python -m robotnode line examples/two_arm_cell.yaml [--speed 1] [--duration 60]
+```
+
+The project's conveyors carry parcels in MuJoCo, as the main studio's material flow does (robotnode/flow: its
+flow.py, controls.py and C kernel, copied): sources (`parcel_source`) put parcels on, belts, rollers, curves,
+diverters, wheel sorters and elevators carry and steer them, chutes count and take them, IR sensors and laser banners
+see them, and the line's PLC programs (`line: controllers:`, `step(io)` every scan; blocks in flow/controls.py) run it.
+The robots are not in it (each robot's runner simulates its own robot in the same world).
+
+```yaml
+line:
+  name: line                 # the topics: line_bodies, line_sensors, line_state, line_request
+  timestep: 0.002            # s
+  scan: 0.004                # s between scans (sources, sensors, programs)
+  traction: kinematic        # kinematic | friction
+  speed: 1.0                 # 1: real time; 0: as fast as it goes
+  controllers: [cell_plc.py] # relative to the project file
+```
+
+On the link: `{name}_bodies` (Signals: each parcel's and moving part's pose, a parcel's `.on`, about 30 Hz),
+`{name}_sensors` (Signals, named as the robots' runners name the world's sensors: what parcels block), `{name}_state`
+(NodeState: the units' state, the programs' logs, the parcels' and moving parts' shapes), `{name}_request`
+(TaskRequest: kind `command` with flow.py's Flow.command fields, e.g. `{"element": "infeed", "speed": 0.3}`,
+`{"element": "sorter", "steer": -30}`, `{"clear": true}`; kind `reset`). worldstudio draws the parcels and has a
+Line tab. `examples/two_arm_cell.yaml`: parcels on the UR5e's belt past the light curtain and the photo-eye down a
+slide into a bin; on the CRX's side a roller conveyor into a wheel sorter that `cell_plc.py` steers every second
+parcel off to the right. Two minutes of it (headless): 40 of 42 parcels in the bin, 2 on the belt; 15 to the side bin
+and 15 to the end. About 5 times real time on w1 (`--speed 0`).
 
 ## Recording channels
 

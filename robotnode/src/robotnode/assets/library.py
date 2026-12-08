@@ -42,6 +42,8 @@ CATALOG = {
                   "description": "a bin on the floor with walls (parcels land in it)"},
     "chute_slide": {"kind": "chute", "category": "equipment", "params": {"slide": 0.6},
                     "description": "a bin with a slide from a conveyor's height (0.75 m) down into it (the slide on -x)"},
+    "parcel_source": {"kind": "source", "category": "equipment", "params": {},
+                      "description": "where parcels appear (robotnode line): an area on a conveyor's start, a parcel every 2 s"},
     # sensors (across a conveyor: the beams along y, the origin under the beams' middle)
     "ir_sensor": {"kind": "ir_sensor", "category": "sensor", "params": {},
                   "description": "an IR photo-eye: an emitter and a reflector on posts, one beam across at 0.85 m"},
@@ -70,7 +72,8 @@ def generate(name: str, overrides: dict | None = None) -> dict:
     raw = expand({"type": "generator", "kind": kind, "id": name, "params": p, "color": list(COLOR)})
     parts = [{"name": r["name"].split("/", 1)[1], "type": r["type"], "size": [float(v) for v in r["size"]],
               "pos": [float(v) for v in r["pos"]], "quat": [float(v) for v in r["quat"]], "rgba": list(r["rgba"]),
-              "collide": bool(r.get("collide", True)), "draw": bool(r.get("draw", True))}
+              "collide": bool(r.get("collide", True)), "draw": bool(r.get("draw", True)),
+              **({"group": r["group"]} if r.get("group") else {}), **({"role": r["role"]} if r.get("role") else {})}
              for r in raw if r.get("collide", True) or r.get("draw", True)]
     sensors = [{"kind": kind, "beams": [([float(v) for v in a], [float(v) for v in b]) for a, b in sensor_beams(kind, p)]}] \
         if kind in SENSOR_KINDS else []

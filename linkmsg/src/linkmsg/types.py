@@ -97,12 +97,20 @@ RecordSignals = MessageType(
         "joints the controller is going to; <sensor>.<channel>, the robot's sensors). NaN: not recorded, or none.",
     meta=("task", "units"))
 
+NodeState = MessageType(
+    "NodeState", 12, 1,
+    (Field("t"),),
+    doc="A node's state that is not numbers by name (robotnode line: its units, counts, controllers' logs, the parcels' "
+        "and moving parts' shapes): JSON in the layout's meta (meta.node names it, meta.state is it). Sent a few times a "
+        "second: each one a layout and a frame.",
+    meta=("node", "state"))
+
 TASK_CAPACITY = 1024  # messages a task topic keeps: a task's waypoints go at once
 
 POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
 
 TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget, TrajectoryPoint, RecordSample,
-         TaskRequest, TaskStatus, RecordSignals)
+         TaskRequest, TaskStatus, RecordSignals, NodeState)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

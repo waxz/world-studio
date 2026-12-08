@@ -1,0 +1,14 @@
+# parcel_source: written by python -m robotnode.assets build
+name: parcel_source
+kind: source
+category: equipment
+description: 'where parcels appear (robotnode line): an area on a conveyor''s start, a parcel every 2 s'
+urdf: parcel_source.urdf
+params: {length: 0.8, width: 0.6, height: 0.75, interval: 2.0, jitter: 0.5, min_length: 0.2, max_length: 0.5, min_width: 0.15,
+  max_width: 0.4, min_height: 0.1, max_height: 0.3, min_mass: 0.5, max_mass: 5.0, yaw_jitter_deg: 10.0, pool: 20.0,
+  seed: 1.0}
+parts: 2
+extent:
+  min: [0.0, -0.35, 0.675]
+  max: [0.4, 0.0, 0.752]
+sensors: []

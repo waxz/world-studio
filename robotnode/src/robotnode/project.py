@@ -38,6 +38,8 @@ class Project:
     robots: list[ProjectRobot]
     world: WorldConfig = field(default_factory=WorldConfig)
     description: str = ""
+    line: dict = field(default_factory=dict)  # robotnode line's settings (robotnode/flow/line.py): its conveyors moving
+    layout: dict = field(default_factory=dict)  # worldstudio's: the drawings (DXF) and the sketch on the floor
 
     def configs(self) -> list[Config]:
         """The robots' configs, each with the project's world and placement. The world is one object, shared."""
@@ -73,9 +75,9 @@ def load_project(path: str | Path) -> Project:
 
     path = Path(path).resolve()
     d = yaml.safe_load(path.read_text()) or {}
-    unknown = set(d) - {"project", "robots", "world"}
+    unknown = set(d) - {"project", "robots", "world", "line", "layout"}
     if unknown:
-        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world)")
+        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout)")
     meta = d.get("project") or {}
     robots = []
     for k, r in enumerate(d.get("robots") or []):
@@ -90,10 +92,10 @@ def load_project(path: str | Path) -> Project:
             if len(base) != 3:
                 raise ValueError(f"robots[{k}].base_pos: x, y, z")
         robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
-    if not robots:
-        raise ValueError(f"{path.name}: robots: at least one robot config")
+    if not robots and not d.get("line"):
+        raise ValueError(f"{path.name}: robots: at least one robot config (or a line:)")
     return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
-                   str(meta.get("description") or ""))
+                   str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}))
 
 
 def apply(cfg: Config, project: Project, entry: ProjectRobot | None = None) -> Config:
@@ -136,6 +138,8 @@ def replace_block(text: str, key: str, block: str) -> str:
 def robots_yaml(project: Project) -> str:
     base = Path(project.path).parent if project.path else Path.cwd()
     lines = ["robots:                     # robotnode configs, relative to this file (written by worldstudio)"]
+    if not project.robots:
+        return "robots: []\n"
     for r in project.robots:
         try:
             rel = r.config.relative_to(base)
@@ -151,11 +155,15 @@ def robots_yaml(project: Project) -> str:
 
 
 def save_project(project: Project, world_yaml: str) -> None:
-    """The project file's robots: and world: blocks written back."""
+    """The project file's robots:, world: and layout: blocks written back (the rest of the file as it is)."""
     import yaml
 
     path = Path(project.path)
     out = replace_block(replace_block(path.read_text(), "robots", robots_yaml(project)), "world", world_yaml)
+    if project.layout:
+        body = yaml.safe_dump(project.layout, default_flow_style=None, sort_keys=False, width=110)
+        out = replace_block(out, "layout", "layout:                     # the floor plan: drawings (DXF) and the sketch "
+                            "(written by worldstudio)\n" + "".join("  " + ln + "\n" for ln in body.splitlines()))
     d = yaml.safe_load(out)  # still YAML, and it reads back
     world_from_dict(d.get("world") or {})
     path.write_text(out)

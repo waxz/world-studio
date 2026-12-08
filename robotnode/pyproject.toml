@@ -23,6 +23,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "robotnode.assets" = ["library/index.yaml", "library/*/*.urdf", "library/*/asset.yaml"]
+"robotnode.flow" = ["flowkern.c"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

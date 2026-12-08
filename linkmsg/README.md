@@ -34,6 +34,7 @@ f.t, f["q"], f.by_name("q"), f.names, r.connected
 | `RecordSample` | t, tr; task, phase (u32); q, dq, tau, q_cmd, dq_cmd, tau_ff per joint | joints | phases, task, units |
 | `TaskRequest` | t; task, action (u32: 1 start, 2 stop) | none | kind, params |
 | `TaskStatus` | t; running (u32) | none | node, tasks (the node's task table) |
+| `NodeState` | t | none | node, state (JSON: robotnode line's units, counts, logs, shapes) |
 | `RecordSignals` | t; task (u32); values per name | target.x .. target.qz, goal.<joint>, <sensor>.<channel> | task, units |
 
 SI units; NaN where not measured or not commanded. A change to a type's fields bumps its version; a reader refuses a

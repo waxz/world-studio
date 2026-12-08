@@ -334,6 +334,8 @@ class WorldApp:
             self.scene.add_robot(rv.cfg, rv.kin)
         self.viser_port = self.scene.port
         self.scene.on_gizmo = self._dragged_object
+        self.scene.on_pick = self._picked
+        self.scene.rebuild_world()  # (built before: now with the clicks that choose)
         self.scene.on_target = self._dragged_target
         from worldstudio.monitor import Monitor, Recordings
         from worldstudio.tasks import TaskRobot, Tasks
@@ -344,6 +346,17 @@ class WorldApp:
         self.scene.on_teleop = lambda name, pos, wxyz: self._teleop_dragged(dragged, name, pos, wxyz)
         self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
         self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
+        self.line = None  # robotnode line (the conveyors moving parcels): its topics, when the project has a line
+        if self.project.line and (bus is not None or any(lv is not None for _, lv in pairs)):
+            from worldstudio.line import LineClient
+
+            self.line = LineClient(self.project.line, bus)
+        self._line_sig = None
+        self._undo: list = []  # the world and the layout before each edit (undo, redo)
+        self._redo: list = []
+        from worldstudio.layout import Layout
+
+        self.layout = Layout(self)
         self.selection: dict | None = None
         self.dirty = False
         self.message = ""
@@ -443,6 +456,8 @@ class WorldApp:
                 "report": card["report"], "verifying": rv.verifying, "target": dict(rv.target),
                 "plan_error": rv.plan_error, "message": self.message, "teleop": self.teleop.state(),
                 "replay": self.replay_state(), "tasks": self.tasks.state(), "monitor": self.monitor.state(),
+                "line": None if self.line is None else self.line.snapshot(),
+                "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
                 **self.live_state(),
             }
 
@@ -471,6 +486,7 @@ class WorldApp:
                 if t - last_live > 0.2:
                     last_live = t
                     self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(),
+                               "line": None if self.line is None else self.line.snapshot(),
                                "tasks": self.tasks.state(), "monitor": self.monitor.event(),
                                "recordings": self.monitor.state()["robots"]})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
@@ -502,6 +518,18 @@ class WorldApp:
                 if f is not None:
                     rv.sensor_values = dict(zip(f.layout.names, (float(x) for x in np.asarray(f["values"]).ravel())))
                     beams = True
+            if self.line is not None:
+                moved = self.line.poll()
+                scene = (self.line.state or {}).get("scene")
+                sig = None if scene is None else (len(scene.get("parcels", [])), len(scene.get("moving", [])),
+                                                  tuple(scene.get("elements", [])))
+                if sig != self._line_sig and scene is not None:
+                    self._line_sig = sig
+                    self.scene.set_line_scene(scene)
+                if moved:
+                    self.scene.set_line_bodies(self.line.bodies)
+                if self.line.sensor_values:
+                    beams = True
             if beams:
                 self.scene.set_beam_states(self.sensor_values())
             self.teleop.step()
@@ -531,6 +559,8 @@ class WorldApp:
             rv.close()
         self.teleop.close()
         self.tasks.close()
+        if self.line is not None:
+            self.line.close()
         self.scene.close()
 
     # ---- actions ----------------------------------------------------------------------------------------------------
@@ -540,6 +570,14 @@ class WorldApp:
             with self.lock:
                 self._select_robot(str(data["robot"]))
             self.changed()
+            return {}
+        if name in ("line_command", "line_reset"):  # robotnode line: the conveyors, sources, chutes
+            if self.line is None:
+                raise RuntimeError("no line: the project has no line: block (robotnode line)")
+            if name == "line_reset":
+                self.line.send("reset", {})
+            else:
+                self.line.send("command", dict(data.get("params") or {}))
             return {}
         if name.startswith("replay_"):  # the replay editor's helpers
             return self._replay_action(name[len("replay_"):], data)
@@ -568,6 +606,11 @@ class WorldApp:
                 out = {**out, "started": started}
             if name != "teleop_history":
                 self.changed()
+            return out
+        if name.startswith("layout_"):
+            with self.lock:
+                out = self._layout_action(name[len("layout_"):], data)
+            self.changed()
             return out
         f = getattr(self, f"_a_{name}", None)
         if f is None:
@@ -783,16 +826,24 @@ class WorldApp:
     def library_state() -> list[dict]:
         from robotnode.assets.library import CATALOG, params_of
 
+        from robotnode.assets.shapes import GENERATOR_CHOICES
+
         return [{"name": n, "kind": e["kind"], "category": e["category"], "description": e["description"],
-                 "params": params_of(n)[1]} for n, e in CATALOG.items()]
+                 "params": params_of(n)[1],
+                 # words chosen from a list (open_side, mount, mode, ...) and the banner's beam counts: a drop-down each
+                 "choices": {k: v for k, v in GENERATOR_CHOICES.get(e["kind"], {}).items() if v is not None}}
+                for n, e in CATALOG.items()]
 
     def sensor_values(self) -> dict:
         """The newest sensor values the robots' runners sent (link.sensors): {name: value}. Each runner simulates its
         own robot in the world: a world sensor is blocked when any runner sees it blocked (the largest count and flag,
         the shortest distance to what blocks it)."""
         out = {}
-        for rv in self.robots.values():
-            for k, v in rv.sensor_values.items():
+        sources = [rv.sensor_values for rv in self.robots.values()]
+        if self.line is not None:
+            sources.append(self.line.sensor_values)  # the line's: what parcels block
+        for values in sources:
+            for k, v in values.items():
                 if k not in out or not np.isfinite(out[k]):
                     out[k] = v
                 elif np.isfinite(v):
@@ -812,7 +863,42 @@ class WorldApp:
             self.selection = None
             self.scene.select_object(None)
 
+    # ---- undo, redo: the world (objects, assets, the ground) and the layout, before each edit ----
+    def _snapshot(self) -> None:
+        self._undo.append(self._capture())
+        del self._undo[:-100]
+        self._redo.clear()
+
+    def _capture(self) -> dict:
+        return copy.deepcopy({"objects": self._objects(), "assets": self._assets(), "ground": self.world.ground,
+                              "layout": self.project.layout})
+
+    def _restore(self, snap: dict) -> None:
+        self._set_world(world_from_dict({"ground": snap["ground"], "objects": snap["objects"], "assets": snap["assets"]},
+                                        self._world_base()))
+        self.project.layout.clear()
+        self.project.layout.update(copy.deepcopy(snap["layout"]))
+        self.layout.data = self.project.layout
+        self.layout.read_drawings()
+        self.layout.draw()
+        self.dirty = True
+
+    def _a_undo(self) -> dict:
+        if not self._undo:
+            raise RuntimeError("nothing to undo")
+        self._redo.append(self._capture())
+        self._restore(self._undo.pop())
+        return {"undo": len(self._undo), "redo": len(self._redo)}
+
+    def _a_redo(self) -> dict:
+        if not self._redo:
+            raise RuntimeError("nothing to redo")
+        self._undo.append(self._capture())
+        self._restore(self._redo.pop())
+        return {"undo": len(self._undo), "redo": len(self._redo)}
+
     def _set_objects(self, objs: list[dict], ground: bool | None = None, assets: list[dict] | None = None) -> None:
+        self._snapshot()
         self._set_world(world_from_dict({"ground": self.world.ground if ground is None else ground, "objects": objs,
                                          "assets": self._assets() if assets is None else assets}, self._world_base()))
         self.dirty = True
@@ -883,6 +969,81 @@ class WorldApp:
     def _a_ground(self, on: bool) -> dict:
         self._set_objects(self._objects(), ground=bool(on))
         return {}
+
+    # Layout (layout.py): drawings, the sketch, placing the library's assets by clicks
+    def _layout_action(self, name: str, data: dict) -> dict:
+        L = self.layout
+        if name == "tool":
+            return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0))}
+        if name == "stop":
+            L.stop()
+            return {}
+        if name == "finish":
+            L.finish()
+            return {}
+        if name == "input":
+            return {"tool": L.type_point(str(data["text"]))}
+        if name == "snaps":
+            if "snaps" in data:
+                from worldstudio.layout import SNAPS
+
+                L.snaps = [x for x in data["snaps"] if x in SNAPS]
+            if data.get("grid"):
+                L.grid = max(0.001, float(data["grid"]))
+            return {}
+        if name == "upload":  # a DXF: {name, data (base64)}
+            import base64
+
+            return L.add_drawing(str(data["name"]), base64.b64decode(data["data"]), str(data.get("units", "auto")))
+        if name == "drawing":
+            L.update_drawing(int(data["index"]), dict(data.get("fields") or {}))
+            return {}
+        if name == "drawing_remove":
+            L.remove_drawing(int(data["index"]))
+            return {}
+        if name == "sketch_clear":
+            L._sketch_set(lines=[], arcs=[])
+            return {}
+        raise ValueError(f"no layout action {name}")
+
+    def _picked(self, kind: str, name: str) -> None:
+        """An asset or object clicked in the 3D view: chosen (not while a layout tool takes the clicks)."""
+        if getattr(self, "layout", None) is not None and self.layout.tool is not None:
+            return
+        with self.lock:
+            self._a_select(kind, name)
+        self.changed()
+
+    def _a_asset_duplicate(self, name: str) -> dict:
+        """A copy of an asset 0.3 m along x and y, chosen."""
+        a = next((copy.deepcopy(x) for x in self._assets() if x["name"] == name), None)
+        if a is None:
+            raise ValueError(f"no asset {name}")
+        a["name"] = self._new_name(re.sub(r"_\d+$", "", name))
+        a["pos"] = [a["pos"][0] + 0.3, a["pos"][1] + 0.3, a["pos"][2]]
+        self._set_objects(self._objects(), assets=self._assets() + [a])
+        self._a_select("asset", a["name"])
+        return {"name": a["name"]}
+
+    def _a_walls_from_sketch(self, height: float = 1.0, thickness: float = 0.1) -> dict:
+        """A wall (a box object) on every line of the sketch; one undo step."""
+        lines = self.project.layout.get("sketch", {}).get("lines") or []
+        if not lines:
+            raise ValueError("no sketch lines: draw them in the Layout tab")
+        objs = self._objects()
+        for x0, y0, x1, y1 in lines:
+            L = float(np.hypot(x1 - x0, y1 - y0))
+            if L < 1e-3:
+                continue
+            name = self._new_name("wall")
+            while any(o["name"] == name for o in objs):
+                name = f"{name}x"
+            objs.append({"name": name, "shape": "box", "size": [L, float(thickness), float(height)],
+                         "pos": [(x0 + x1) / 2, (y0 + y1) / 2, float(height) / 2],
+                         "rpy": [0.0, 0.0, float(np.arctan2(y1 - y0, x1 - x0))], "color": [0.8, 0.8, 0.82]})
+        added = len(objs) - len(self.world.objects)
+        self._set_objects(objs)
+        return {"walls": added}
 
     # the asset library's equipment and sensors
     def _a_asset_add(self, asset: str, name: str | None = None, pos=None) -> dict:
