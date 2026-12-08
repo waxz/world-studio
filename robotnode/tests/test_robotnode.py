@@ -18,6 +18,7 @@ def _cfg(**controller):
     for k, v in controller.items():
         setattr(cfg.controller, k, v)
     cfg.runner.speed = 0.0
+    cfg.world.objects = []  # the robot alone (the example's table would stop the arm on its way into itself)
     return cfg
 
 

@@ -27,6 +27,21 @@ Pinocchio), or in a venv with MuJoCo, Pinocchio and fastmq for the Coal check; `
 Pinocchio. Inside this repository `linkmsg/src` and `dryrun/src` are put on the path when not installed. Topics are
 `{STUDIO_LINK_NS}_{name}` (default `studio_ur5e_state`, ...), so the studio can show the arm.
 
+## The world: `world:`
+
+```yaml
+world:
+  ground: true
+  objects:
+    - {name: table, shape: box, size: [0.40, 0.80, 0.04], pos: [0.45, 0.0, 0.18], color: [0.55, 0.42, 0.30]}
+    - {name: post, shape: cylinder, size: [0.03, 0.50], pos: [0.0, -0.55, 0.25]}   # radius, height
+```
+
+`shape`: `box` (size x y z), `cylinder` (radius, height) or `sphere` (radius); `rpy` in rad; `collision: false` for
+a shape that is only shown. Positions are in the world frame (the robot at `robot.base_pos`). MuJoCo adds them to the
+worldbody (`world_contacts()` reports the robot touching them), Isaac as UsdGeom shapes with collision.
+`worldstudio` shows them and checks the robot's distance to them.
+
 ## The actuator: `runner.actuator`
 
 A file (`examples/ur5e_actuator.yaml`) or the same keys inline: dryrun's `ActuatorSpec`, Isaac Lab's models, so one

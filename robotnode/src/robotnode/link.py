@@ -1,7 +1,8 @@
 """The data link of one robot, on linkmsg: the robot side and the controller side of three topics.
 
     topic (config link:)  type          written by       read by
-    state                 JointState    the robot side   the controller side (and the studio)
+    state                 JointState    the robot side   the controller side
+    state_copies          JointState    the robot side   one other reader each (an older fastmq only)
     command               JointCommand  the controller   the robot side
     status                RunStatus     the controller   the studio, a log
 
@@ -9,6 +10,10 @@ Arrays are in the robot's joint order (config robot.joints) on both sides; on th
 names (config link.joints maps the robot's name to the link's; the same name otherwise), so a robot and a controller
 that name their joints differently meet on the link. A frame's joints are matched by name: a joint missing from a
 command is NaN (not commanded).
+
+Every topic is a broadcast one (linkmsg's Writer, fastmq's broadcast mode): any number of readers, so the studio reads
+`state` beside the controller. A fastmq before broadcast mode gives queues, one reader a topic (a second one takes some
+of the frames); there the robot side can write its state again on each of `state_copies`, one per other reader.
 
 transport: fastmq (default), or a Bus: an in-process stand-in with the same calls, for one process (tests, `local`).
 """
@@ -139,10 +144,14 @@ class RobotSide:
     def __init__(self, cfg: Config, bus: Bus | None = None):
         names = cfg.link.link_names(cfg.robot.joints)
         self.state_w = _writer(cfg.link.state, JointState, names, {"units": "rad"}, bus)
+        self.copies = [_writer(t, JointState, names, {"units": "rad", "copy_of": cfg.link.state}, bus)
+                       for t in cfg.link.state_copies]
         self.cmd_r = _reader(cfg.link.command, JointCommand, bus)
         self._order = _Order(names)
 
     def publish(self, t: float, q, dq, tau) -> bool:
+        for w in self.copies:
+            w.write(t=t, q=q, dq=dq, tau=tau)
         return self.state_w.write(t=t, q=q, dq=dq, tau=tau)
 
     def command(self) -> Command | None:

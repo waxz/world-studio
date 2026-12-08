@@ -51,6 +51,46 @@ def app():
     return _APP
 
 
+def add_world(stage, cfg: Config) -> None:
+    """The config's world under /World/world: a ground plane at z = 0 and the objects, static colliders (no rigid
+    body; collision false: seen, not touched)."""
+    from pxr import Gf, UsdGeom, UsdPhysics
+
+    from robotnode.world import rpy_quat
+
+    if cfg.world.ground:
+        plane = UsdGeom.Plane.Define(stage, "/World/world/ground")
+        plane.CreateAxisAttr("Z")
+        plane.CreateWidthAttr(20.0)
+        plane.CreateLengthAttr(20.0)
+        UsdPhysics.CollisionAPI.Apply(plane.GetPrim())
+    for o in cfg.world.objects:
+        path = f"/World/world/{o.name}"
+        if o.shape == "box":
+            g = UsdGeom.Cube.Define(stage, path)
+            g.CreateSizeAttr(1.0)
+            scale = Gf.Vec3f(*map(float, o.size))
+        elif o.shape == "cylinder":
+            g = UsdGeom.Cylinder.Define(stage, path)
+            g.CreateRadiusAttr(float(o.size[0]))
+            g.CreateHeightAttr(float(o.size[1]))
+            g.CreateAxisAttr("Z")
+            scale = None
+        else:
+            g = UsdGeom.Sphere.Define(stage, path)
+            g.CreateRadiusAttr(float(o.size[0]))
+            scale = None
+        x = UsdGeom.Xformable(g)
+        x.AddTranslateOp().Set(Gf.Vec3d(*map(float, o.pos)))
+        w, qx, qy, qz = rpy_quat(o.rpy)
+        x.AddOrientOp().Set(Gf.Quatf(float(w), float(qx), float(qy), float(qz)))
+        if scale is not None:
+            x.AddScaleOp().Set(scale)
+        g.CreateDisplayColorAttr([Gf.Vec3f(*map(float, o.color[:3]))])
+        if o.collision:
+            UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+
+
 class IsaacRobot:
     def __init__(self, cfg: Config, log=print):
         app()
@@ -102,6 +142,7 @@ class IsaacRobot:
         root = stage.DefinePrim("/World/robot", "Xform")
         root.GetReferences().AddReference(str(entry))
         UsdGeom.Xformable(root).AddTranslateOp().Set(Gf.Vec3d(*map(float, cfg.robot.base_pos)))
+        add_world(stage, cfg)
         articulation, bodies = None, {}
         for p in Usd.PrimRange(root):
             if p.HasAPI(UsdPhysics.ArticulationRootAPI):

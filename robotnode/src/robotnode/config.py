@@ -10,6 +10,8 @@
       state: ur5e_state
       command: ur5e_command
       status: ur5e_status
+      state_copies: []                                 # the same states on more topics, one per other reader: only
+                                                       # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
     runner:
       kind: mujoco                                     # mujoco | isaac (Isaac Sim's Python)
@@ -37,6 +39,12 @@
         - {pos: [0.45, -0.25, 0.30]}
       hold: 0.5                                        # s at each point
       cycles: 2
+    world:                                             # what is around the robot: the simulators build it, the studio
+      ground: true                                     # shows it. A plane at z = 0
+      objects:                                         # fixed in the world; size in m (box: full lengths x y z;
+        - {name: table, shape: box, size: [0.6, 1.0, 0.05], pos: [0.45, 0, 0.2], color: [0.6, 0.5, 0.4]}
+        - {name: post, shape: cylinder, size: [0.03, 0.4], pos: [0.7, 0.4, 0.2]}   # cylinder: radius, length
+      #   sphere: [radius]; rpy (rad), collision: true (false: seen, not touched)
 
 The actuator (the runner's; a simulator's model of the drives, the hardware's own drives later) is dryrun's
 ActuatorSpec, Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
@@ -79,6 +87,7 @@ class LinkConfig:
     command: str
     status: str
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
+    state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
     def link_names(self, joints: list[str]) -> list[str]:
         return [self.joints.get(j, j) for j in joints]
@@ -136,6 +145,26 @@ class ControllerConfig:
     cycles: int = 1
 
 
+SHAPES = {"box": 3, "cylinder": 2, "sphere": 1}
+
+
+@dataclass
+class WorldObject:
+    name: str
+    shape: str
+    size: np.ndarray
+    pos: np.ndarray
+    rpy: np.ndarray
+    color: list[float] = field(default_factory=lambda: [0.6, 0.6, 0.6])
+    collision: bool = True
+
+
+@dataclass
+class WorldConfig:
+    ground: bool = False
+    objects: list[WorldObject] = field(default_factory=list)
+
+
 @dataclass
 class Config:
     robot: RobotConfig
@@ -143,6 +172,7 @@ class Config:
     runner: RunnerConfig
     controller: ControllerConfig
     path: Path | None = None
+    world: WorldConfig = field(default_factory=WorldConfig)
 
 
 def load(path: str | Path) -> Config:
@@ -166,7 +196,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     name = robot.name
     link = LinkConfig(state=str(lk.get("state") or f"{name}_state"), command=str(lk.get("command") or f"{name}_command"),
                       status=str(lk.get("status") or f"{name}_status"),
-                      joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()})
+                      joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
+                      state_copies=[str(t) for t in (lk.get("state_copies") or [])])
+    taken = [link.state, link.command, link.status, *link.state_copies]
+    if len(set(taken)) != len(taken):
+        raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
     act, act_folder = rn.get("actuator") or {}, base
     if isinstance(act, str):  # a file of its own
@@ -208,4 +242,31 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             feedforward=bool(c.get("feedforward", True)), path=path_kind,
                             max_speed=float(c.get("max_speed", 1.0)), max_acc=float(c.get("max_acc", 3.0)),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
-    return Config(robot, link, runner, ctrl, path)
+    return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
+
+
+def world_from_dict(w: dict) -> WorldConfig:
+    unknown = set(w) - {"ground", "objects"}
+    if unknown:
+        raise ValueError(f"world: unknown {', '.join(sorted(unknown))}")
+    objects, names = [], set()
+    for k, o in enumerate(w.get("objects") or []):
+        where = f"world.objects[{k}]"
+        bad = set(o) - {"name", "shape", "size", "pos", "rpy", "color", "collision"}
+        if bad:
+            raise ValueError(f"{where}: unknown {', '.join(sorted(bad))}")
+        shape = str(o.get("shape", "box"))
+        if shape not in SHAPES:
+            raise ValueError(f"{where}.shape is {shape}: {', '.join(SHAPES)}")
+        size = np.asarray(o.get("size", [0.1] * SHAPES[shape]), float).ravel()
+        if size.shape != (SHAPES[shape],) or (size <= 0).any():
+            raise ValueError(f"{where}.size: {SHAPES[shape]} positive numbers for a {shape}")
+        name = str(o.get("name") or f"{shape}_{k}")
+        if name in names:
+            raise ValueError(f"{where}: the name {name} is taken")
+        names.add(name)
+        objects.append(WorldObject(name, shape, size, _vec(o.get("pos"), 3, f"{where}.pos", 0.0),
+                                   _vec(o.get("rpy"), 3, f"{where}.rpy", 0.0),
+                                   [float(c) for c in o.get("color", [0.6, 0.6, 0.6])][:4],
+                                   bool(o.get("collision", True))))
+    return WorldConfig(bool(w.get("ground", False)), objects)

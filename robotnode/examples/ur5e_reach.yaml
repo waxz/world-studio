@@ -38,3 +38,8 @@ controller:
     - {pos: [0.45, -0.25, 0.30]}
   hold: 0.5
   cycles: 2
+world:                      # the simulators build it, the studio shows it
+  ground: true
+  objects:
+    - {name: table, shape: box, size: [0.40, 0.80, 0.04], pos: [0.45, 0.0, 0.18], color: [0.55, 0.42, 0.30]}  # top at 0.20: 10 cm under the points
+    - {name: post, shape: cylinder, size: [0.03, 0.50], pos: [0.0, -0.55, 0.25], color: [0.3, 0.5, 0.7]}

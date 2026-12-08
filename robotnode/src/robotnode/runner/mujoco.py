@@ -56,6 +56,7 @@ def build(cfg: Config, implicit: bool, log=print):
         spec, _, warnings = load_robot(Path(cfg.robot.urdf), "fixed")
         frame = world.worldbody.add_frame(pos=cfg.robot.base_pos)
         world.attach(spec, prefix="robot/", frame=frame)
+        add_world(world, cfg)
         for a, b in exclude:
             world.add_exclude(bodyname1=a, bodyname2=b)
         if implicit:
@@ -94,6 +95,26 @@ def build(cfg: Config, implicit: bool, log=print):
     info = {"warnings": warnings, "self_contacts": cfg.runner.collision.simulator, "excluded_at_start": start,
             "mass": float(m.body_subtreemass[0])}
     return m, mujoco.MjData(m), qa, da, act, info
+
+
+def add_world(world, cfg: Config) -> None:
+    """The config's world: a ground plane at z = 0 and the objects, fixed geoms of the world body (collision false:
+    seen, not touched). MuJoCo's sizes are half-lengths."""
+    import mujoco
+
+    from robotnode.world import rpy_quat
+
+    if cfg.world.ground:
+        world.worldbody.add_geom(name="world/ground", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05],
+                                 rgba=[0.35, 0.35, 0.35, 1])
+    kinds = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER,
+             "sphere": mujoco.mjtGeom.mjGEOM_SPHERE}
+    for o in cfg.world.objects:
+        size = {"box": o.size / 2, "cylinder": [o.size[0], o.size[1] / 2, 0], "sphere": [o.size[0], 0, 0]}[o.shape]
+        rgba = list(o.color) + [1.0] * (4 - len(o.color))
+        world.worldbody.add_geom(name=f"world/{o.name}", type=kinds[o.shape], size=list(np.pad(size, (0, 3))[:3]),
+                                 pos=list(o.pos), quat=list(rpy_quat(o.rpy)), rgba=rgba,
+                                 contype=1 if o.collision else 0, conaffinity=1 if o.collision else 0)
 
 
 class MujocoRobot:
@@ -172,7 +193,22 @@ class MujocoRobot:
         """The robot's own bodies touching now: (body, body, depth m)."""
         m, d = self.m, self.d
         return [(m.body(int(m.geom_bodyid[c.geom1])).name, m.body(int(m.geom_bodyid[c.geom2])).name, float(-c.dist))
-                for c in d.contact[:d.ncon] if c.dist < 0 and not c.exclude]
+                for c in d.contact[:d.ncon] if c.dist < 0 and not c.exclude
+                and m.geom_bodyid[c.geom1] > 0 and m.geom_bodyid[c.geom2] > 0]
+
+    def world_contacts(self) -> list[tuple[str, str, float]]:
+        """The robot touching the world's objects or the ground: (link, object, depth m)."""
+        m, d = self.m, self.d
+        out = []
+        for c in d.contact[:d.ncon]:
+            if c.dist >= 0:
+                continue
+            g = [c.geom1, c.geom2]
+            w = [k for k in (0, 1) if m.geom_bodyid[g[k]] == 0]
+            if len(w) == 1:
+                out.append((m.body(int(m.geom_bodyid[g[1 - w[0]]])).name.split("/", 1)[-1],
+                            m.geom(int(g[w[0]])).name.split("/", 1)[-1], float(-c.dist)))
+        return out
 
     def body_pos(self, link: str) -> np.ndarray:
         """A link's position in the world (a check on the controller's kinematics)."""
