@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Run worldstudio and robotnode (runner, controller) with the right Python and paths.
+#
+#   worldstudio/run.sh setup                 the sim venv (MuJoCo, Pinocchio, Coal) and fastmq with broadcast mode
+#   worldstudio/run.sh verify  [CONFIG]      verify the model, the report in the terminal (exit 1 on an error)
+#   worldstudio/run.sh studio  [CONFIG] ...  the page, http://$HOST:$PORT (extra args: --verify, --no-link)
+#   worldstudio/run.sh sim     [CONFIG] ...  the runner (MuJoCo; --runner isaac for Isaac, see ISAAC_PY)
+#   worldstudio/run.sh control [CONFIG] ...  the controller (reach), exits when done
+#   worldstudio/run.sh demo    [CONFIG]      studio + sim + control; studio and sim stay up until Ctrl-C
+#   worldstudio/run.sh drive   [CONFIG]      studio + sim, no controller: drive the robot from the sliders
+#   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
+#   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
+#   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
+#
+# CONFIG: a robotnode config; default robotnode/examples/ur5e_reach.yaml. Settings (environment):
+#   STUDIO_PY  the page's Python (viser, pinocchio, coal)        default ~/.venv-studio/bin/python
+#   SIM_VENV   the runner's and controller's venv (setup makes it) default ~/.venv-robotnode
+#   ISAAC_PY   Isaac Sim's Python                                default ~/.venv-isaac/bin/python
+#   FASTMQ     fastmq with broadcast mode: its source; the build's python/ goes on PYTHONPATH
+#                                                                default ~/dev/fastmq-multi
+#   HOST, PORT the page                                          default 127.0.0.1, 8092 (8090 is the main studio's)
+#   STUDIO_LINK_NS  the topics' prefix                           default studio
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(dirname "$HERE")"
+STUDIO_PY="${STUDIO_PY:-$HOME/.venv-studio/bin/python}"
+SIM_VENV="${SIM_VENV:-$HOME/.venv-robotnode}"
+SIM_PY="$SIM_VENV/bin/python"
+ISAAC_PY="${ISAAC_PY:-$HOME/.venv-isaac/bin/python}"
+FASTMQ="${FASTMQ:-$HOME/dev/fastmq-multi}"
+FASTMQ_PY="$FASTMQ/build/python"
+HOST="${HOST:-127.0.0.1}"
+PORT="${PORT:-8092}"
+DEFAULT_CONFIG="$REPO/robotnode/examples/ur5e_reach.yaml"
+
+say() { echo "[run.sh] $*" >&2; }
+die() { say "$*"; exit 1; }
+
+# the config: the first argument when it is a file, else the example
+CONFIG="$DEFAULT_CONFIG"
+cmd="${1:-help}"; shift || true
+if [[ $# -gt 0 && -f "$1" ]]; then CONFIG="$(realpath "$1")"; shift; fi
+EXTRA=("$@")
+
+need() { [[ -x "$1" ]] || die "$2"; }
+need_fastmq() {
+  [[ -d "$FASTMQ_PY/fastmq" ]] || die "no fastmq build in $FASTMQ_PY: run '$0 setup' (or set FASTMQ)"
+}
+sim_env() {  # the runner and the controller
+  need "$SIM_PY" "no sim venv at $SIM_VENV: run '$0 setup' (or set SIM_VENV)"
+  need_fastmq
+  export PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
+}
+studio_env() {
+  need "$STUDIO_PY" "no studio Python at $STUDIO_PY (set STUDIO_PY)"
+  need_fastmq
+  export PYTHONPATH="$HERE/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
+}
+
+wait_port() {  # the page is up
+  for _ in $(seq 1 100); do
+    (exec 3<>"/dev/tcp/$HOST/$PORT") 2>/dev/null && return 0
+    sleep 0.2
+  done
+  die "the studio did not come up on $HOST:$PORT"
+}
+
+PIDS=()
+cleanup() {
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+}
+start_bg() {  # name, command...: in the background, its output prefixed
+  local name="$1"; shift
+  ( "$@" 2>&1 | sed -u "s/^/[$name] /" ) &
+  PIDS+=($!)
+}
+
+case "$cmd" in
+  setup)
+    command -v uv >/dev/null || die "uv is needed (https://docs.astral.sh/uv/)"
+    if [[ ! -x "$SIM_PY" ]]; then
+      say "creating $SIM_VENV"
+      uv venv --python 3.12 "$SIM_VENV"
+    fi
+    uv pip install --python "$SIM_PY" "mujoco>=4" pin coal pydantic pyyaml numpy trimesh pillow pycollada pytest pybind11
+    if [[ ! -d "$FASTMQ_PY/fastmq" ]]; then
+      [[ -f "$FASTMQ/CMakeLists.txt" ]] || die "no fastmq source at $FASTMQ (git worktree of fastmq, branch multi-consumer)"
+      say "building fastmq in $FASTMQ/build"
+      cmake -S "$FASTMQ" -B "$FASTMQ/build" -DCMAKE_BUILD_TYPE=Release -DFASTMQ_BUILD_PYTHON=ON \
+        -DPython_EXECUTABLE="$SIM_PY" -Dpybind11_DIR="$("$SIM_PY" -m pybind11 --cmakedir)"
+      cmake --build "$FASTMQ/build" -j
+    fi
+    PYTHONPATH="$FASTMQ_PY" "$SIM_PY" -c "import fastmq, mujoco, pinocchio; print('sim venv ok: mujoco', mujoco.__version__, 'pinocchio', pinocchio.__version__)"
+    PYTHONPATH="$FASTMQ_PY" "$STUDIO_PY" -c "import fastmq, viser; print('studio ok: viser', viser.__version__)" \
+      || say "the studio's Python ($STUDIO_PY) is missing viser or cannot load fastmq"
+    ;;
+  verify)
+    studio_env
+    exec "$STUDIO_PY" -m worldstudio verify "$CONFIG" "${EXTRA[@]}"
+    ;;
+  studio)
+    studio_env
+    exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
+    ;;
+  sim)
+    sim_env
+    exec "$SIM_PY" -m robotnode sim "$CONFIG" "${EXTRA[@]}"
+    ;;
+  control)
+    sim_env
+    exec "$SIM_PY" -m robotnode control "$CONFIG" "${EXTRA[@]}"
+    ;;
+  local)
+    sim_env
+    exec "$SIM_PY" -m robotnode local "$CONFIG" "${EXTRA[@]}"
+    ;;
+  isaac)
+    need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
+    export OMNI_KIT_ACCEPT_EULA=YES PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src${PYTHONPATH:+:$PYTHONPATH}"
+    exec "$ISAAC_PY" -m robotnode local "$CONFIG" --runner isaac "${EXTRA[@]}"
+    ;;
+  demo|drive)
+    trap cleanup EXIT INT TERM
+    ( studio_env; export PYTHONUNBUFFERED=1
+      exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}" ) \
+      > >(sed -u "s/^/[studio] /") 2>&1 &
+    PIDS+=($!)
+    wait_port
+    say "studio: http://$HOST:$PORT"
+    ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$CONFIG" ) > >(sed -u "s/^/[sim] /") 2>&1 &
+    PIDS+=($!)
+    sleep 3  # the runner publishing before the controller starts
+    if [[ "$cmd" == demo ]]; then
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$CONFIG" ) 2>&1 | sed -u "s/^/[control] /" \
+        || say "the controller failed"
+      say "the controller is done; studio and sim stay up (Ctrl-C to stop)"
+    else
+      say "no controller: on the page, tick 'Drive the robot' and move the sliders (Ctrl-C to stop)"
+    fi
+    wait
+    ;;
+  test)
+    need "$STUDIO_PY" "no studio Python at $STUDIO_PY"
+    sim_env
+    PYTHONPATH="$FASTMQ_PY" "$STUDIO_PY" -m pytest -q -p no:cacheprovider "$HERE/tests"
+    cd "$REPO" && "$SIM_PY" -m pytest -q -p no:cacheprovider linkmsg/tests robotnode/tests -k "not isaac"
+    ;;
+  help|-h|--help)
+    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    die "unknown command '$cmd' ($0 help)"
+    ;;
+esac

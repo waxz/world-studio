@@ -83,6 +83,25 @@ timing and anything the robot reports. `--compare` replays the robot's run in th
 
 ![Dry-run report: the real PACE commands replayed on ANYmal D, target, simulated and real angles](docs/images/dryrun.jpg)
 
+### Robots as nodes, and a studio for their world (robotnode, worldstudio)
+
+`robotnode/` runs a robot as separate programs on fastmq: a runner (MuJoCo or Isaac Sim) and a controller (Pinocchio).
+They talk over linkmsg's binary messages. One config holds the robot, its link, its runner and its world (a ground,
+boxes, cylinders, spheres). `worldstudio/` reads the same config:
+- it verifies the model without a simulator (compiled mass, inertia, limits, gravity hold, self and world distances,
+  the planned path);
+- it shows the robot and its world in the browser (port 8092);
+- it follows the running robot, and can drive it from sliders.
+`worldstudio/run.sh` starts them:
+
+```bash
+worldstudio/run.sh setup     # once: a venv for the runner and fastmq with broadcast mode
+worldstudio/run.sh demo      # studio + MuJoCo runner + controller on the UR5e: http://127.0.0.1:8092
+worldstudio/run.sh drive     # studio + runner: drive the arm from the page
+```
+
+See [robotnode/README.md](robotnode/README.md) and [worldstudio/README.md](worldstudio/README.md).
+
 ### Kinematics and the arm's design
 
 Degrees of freedom, the Jacobian of any link (heatmap, singular values, rank, manipulability, condition number,
@@ -516,6 +535,7 @@ above.
 ## Documentation
 
 - [docs/design.md](docs/design.md): the design, every feature, and what was measured.
+- [docs/architecture.md](docs/architecture.md): linkmsg, robotnode and worldstudio, the plan and what was checked.
 - [docs/dryrun.md](docs/dryrun.md): the dry-run workflow, its checks, and how it compares with PACE and Isaac Lab.
 - [docs/ik_solver_guide.md](docs/ik_solver_guide.md): designing an IK solver, numerical or analytical, from the
   robot's geometry (the industrial spherical wrist, the FANUC CRX's offset wrist, 7-axis arms).
