@@ -15,8 +15,10 @@ def test_plan():
     from robotnode.project import load_project
 
     p = load_project(CELL)
-    assert plan(p) == {"simulator": "mujoco", "cell": ["ur5e", "crx10ia"], "line_in_cell": True, "standalone": {},
-                       "line_standalone": False, "configs": plan(p)["configs"]}
+    a = plan(p)
+    assert (a["simulator"], a["cell"], a["line_in_cell"], a["standalone"], a["line_standalone"]) == \
+        ("mujoco", ["ur5e", "crx10ia"], True, {}, False)
+    assert a["fieldbus"] and a["plcs"] == {"plc": str(EXAMPLES / "cell_plc_tcp.py")}
     q = plan(p, robots=["ur5e"], line=False)
     assert q["cell"] == ["ur5e"] and q["standalone"] == {"crx10ia": "mujoco"} and q["line_standalone"]
     p.cell = {"robots": ["ur5e"], "standalone": {"crx10ia": "isaac"}}

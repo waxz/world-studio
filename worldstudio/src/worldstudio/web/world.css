@@ -1,5 +1,5 @@
 /* worldstudio's additions to the studio's app.css (copied as it is) */
-#tab-project.active, #tab-design.active, #tab-kin.active, #tab-link.active, #tab-checks.active, #tab-teleop.active, #tab-replay.active, #tab-tasks.active, #tab-monitor.active, #tab-line.active, #tab-layout.active {
+#tab-project.active, #tab-design.active, #tab-kin.active, #tab-link.active, #tab-checks.active, #tab-teleop.active, #tab-replay.active, #tab-tasks.active, #tab-monitor.active, #tab-line.active, #tab-layout.active, #tab-fieldbus.active {
   overflow-y: auto; padding: 10px 12px; display: block; }
 .viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px;
   border-bottom: 1px solid var(--line); }

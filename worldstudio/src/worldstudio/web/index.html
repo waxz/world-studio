@@ -81,6 +81,7 @@
       <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
       <button data-tab="tasks" class="tab" title="tasks for a robot's nodes: control (hold, home, teleop, replay: one at a time) and alongside (disturb, record); what they say back">Tasks <span id="tab-tk" class="count"></span></button>
       <button data-tab="line" class="tab" title="robotnode line: the conveyors moving parcels; its sources, motors, sorters, chutes, sensors, PLC program">Line <span id="tab-ln" class="count"></span></button>
+      <button data-tab="fieldbus" class="tab" title="the line on a PLC's fieldbus: the channels' I/O images (offsets, addresses), the PLC's side generated (structured text), the I/O map">Fieldbus <span id="tab-fb" class="count"></span></button>
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
 
@@ -377,6 +378,20 @@
       <div class="card"><div class="card-title">PLC programs <span class="hint">line: controllers: step(io) every scan (robotnode/flow/controls.py)</span></div><div id="ln-ctrl"></div></div>
     </section>
 
+    <section id="tab-fieldbus" class="tabpane">
+      <div class="card">
+        <div class="card-title">Fieldbus <span class="hint">the line's I/O images to a PLC over TCP (robotnode/fieldbus): the gateway a port a channel</span></div>
+        <div id="fb-head"></div>
+        <div class="row-actions" style="margin-top:6px">
+          <button id="fb-report" class="btn small" title="every field with its offset and %I / %Q address, the findings: a page of its own">I/O map</button>
+          <button id="fb-write" class="btn small ghost" title="a config of every signal of the line, to cut down (beside the project)">Write the whole line's config</button>
+        </div>
+        <div id="fb-issues"></div>
+      </div>
+      <div id="fb-channels"></div>
+      <div class="card"><div class="card-title">The line's side <span class="hint">the inner controller (robotnode line): the gateway, the PLC's outputs, the round trip</span></div><div id="fb-log"></div></div>
+    </section>
+
     <section id="tab-monitor" class="tabpane">
       <div class="card">
         <div class="card-title">Record <span id="mn-rec-who" class="hint"></span></div>
@@ -428,5 +443,6 @@
 <script src="/static/monitor.js"></script>
 <script src="/static/line.js"></script>
 <script src="/static/layout.js"></script>
+<script src="/static/fieldbus.js"></script>
 </body>
 </html>

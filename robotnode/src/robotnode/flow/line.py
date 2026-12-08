@@ -15,6 +15,9 @@ props) and the ground. No robots: each robot's runner simulates its own robot in
       traction: kinematic        # kinematic | friction: how conveyors carry (flow.py)
       speed: 1.0                 # 1: real time; 0: as fast as it goes
       controllers: [plc.py]      # the line's programs (relative to the project file)
+      fieldbus:                  # a PLC of your own over TCP (robotnode/fieldbus): every scan the line's feedback as a
+        config: fieldbus.yaml    #   raw input image to the gateway, its output image applied as commands; the
+        endian: LE               #   gateway's channels (python -m robotnode.fieldbus.gateway PROJECT)
 
 On the link (linkmsg on fastmq), with STUDIO_LINK_NS's prefix like every topic:
     {name}_bodies    Signals: every parcel's and moving part's pose (<body>.x .y .z .qw .qx .qy .qz; a parcel's .on),
@@ -166,9 +169,17 @@ def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = No
     bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731
     ctrls = [str((base / c) if base is not None and not Path(c).is_absolute() else Path(c))
              for c in opts.get("controllers") or []]
+    cparams = {}
+    fb = opts.get("fieldbus")
+    if fb:  # the fieldbus: the inner controller (robotnode/fieldbus/inner.py) after the line's own programs
+        from robotnode.fieldbus import inner
+
+        ctrls.append(inner.__file__)
+        fb = fb if isinstance(fb, dict) else {}
+        cparams[inner.__file__] = {"line": str(opts.get("name", "line")), "big_endian": 1 if fb.get("endian") == "BE" else 0}
     flow = fl.Flow(m, d, els, {e: [(bid(n), sh) for n, sh in ps] for e, ps in parts.items()},
                    {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in pools.items()},
-                   traction=str(opts.get("traction", "kinematic")), controllers=ctrls)
+                   traction=str(opts.get("traction", "kinematic")), controllers=ctrls, controller_params=cparams)
     mujoco.mj_forward(m, d)
     scene = {"parcels": [{"name": x["name"], "source": e, "size": [float(v) for v in x["size"]], "rgba": list(x["rgba"])}
                          for e, slots in pools.items() for x in slots],

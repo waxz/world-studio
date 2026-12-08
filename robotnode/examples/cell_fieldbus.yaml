@@ -1,0 +1,23 @@
+# The two-arm cell's fieldbus (robotnode/fieldbus/tcp.py: the format): the gateway's channels, one TCP port each, the
+# fields its client reads in its input image and writes in its output image, in that order.
+#   python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml        (its line: fieldbus: config: this file)
+#   python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --program examples/cell_plc_tcp.py
+#   python -m robotnode.fieldbus.st_export examples/cell_fieldbus.yaml --channel plc -o plc_io.st   (the PLC's side, ST)
+#   python -m robotnode.fieldbus.report examples/two_arm_cell.yaml                                  (the I/O map, HTML)
+# Every field of the line, to cut down: python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --write-config all.yaml
+host: 127.0.0.1
+endian: LE
+channels:
+  plc:                                  # the infeed's PLC (cell_plc_tcp.py): it indexes the UR5e's belt at eye_1
+    port: 5101
+    node: 1
+    inputs:
+      eye_1: {type: PhotoEye, fields: [BIT blocked, DWORD count]}
+      curtain: {type: LaserBanner, fields: [BIT blocked]}
+      infeed: {type: Conveyor, fields: [BIT running, REAL speed]}
+      bin_out: {type: Chute, fields: [DWORD count]}
+      clock: {type: Clock, fields: [LWORD t_ns, DWORD scan]}
+    outputs:
+      infeed: {type: Conveyor, fields: [BIT run, REAL speed]}
+      parcels_in: {type: Source, fields: [BIT on]}
+      clock: {type: Clock, fields: [LWORD ack_ns, DWORD scan]}   # the inputs' clock copied back: the round trip logged

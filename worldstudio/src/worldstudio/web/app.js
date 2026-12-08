@@ -628,6 +628,7 @@ function renderAll() {
   if (typeof renderMonitor === "function") renderMonitor();
   if (typeof renderLine === "function" && S.tab === "line") renderLine();
   if (typeof renderLayout === "function") renderLayout();
+  if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
 }
 
 async function loadState() {
@@ -676,6 +677,7 @@ function openTab(name) {
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "line" && typeof renderLine === "function") renderLine();
+  if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
 }
 
 // ---------- wiring ----------

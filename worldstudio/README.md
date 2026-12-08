@@ -134,6 +134,7 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 | Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects and assets, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object, an asset with its sensors' values live); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
 | Layout | the floor plan: **drawings** (a DXF uploaded, saved beside the project in drawings/; its units (from its header, or chosen), origin, position, turn, layers shown), a **sketch** drawn like CAD (line chains, rectangles, circles, arcs; trim, extend, erase; *Walls from it*: a box object on each line), and **placing** the asset library by clicks in the 3D view or typed points (`x,y`, `@dx,dy`, `length<angle`, a bare number): a straight conveyor's start and end (the next starts at its end), a curve's centre, start and end, *Along a line* (a conveyor along a sketch or drawing line, a curved one along an arc), a sensor or a source clicked on a conveyor goes across it there (its heading, height, width), anything else where clicked, turned by yaw; *Measure*. Every click snaps: endpoints (sketch, drawings, block inserts, conveyors' ends), midpoints, centres, intersections, the nearest point on a line, the grid |
 | Line | robotnode line (below): running or not, time, parcels on the line; sources on or off, *Clear parcels*, *Reset*; each conveyor's speed and run, a diverter's push, a sorter's steer, an elevator's level; sources (on, interval), chutes (count, *Empty*), sensors (blocked, how many seen); the PLC programs, their state and log |
+| Fieldbus | the line on a PLC's fieldbus (robotnode/fieldbus): the config's channels (host, port, node, byte order, watchdog, the program run by robotnode's PLC stand-in, or a PLC of your own), each image's fields with offset, bit, type and IEC address (%IX0.0, %QD1), the config checked against the line; *Structured text (.st)* and *Tests (_test.st)* (SIMATIC AX, a namespace of your own), the *I/O map* (a page), *Write the whole line's config*; the line's side live: the gateway connected, the PLC's outputs arriving, the round trip |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
 | Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. **Assets** (robotnode/assets: conveyors, a diverter, a wheel sorter, an elevator, chutes, IR sensors, laser banners): pick one of the library and *Add*; its name, position, rpy and numbers (bold: changed from the library's; a number that is one of a few, as a sorter's or a conveyor's open side, a banner's mount and beams, a chute's mode, a diverter's side, a conveyor's traction: a drop-down), its sensors' values live, *Duplicate*, *Remove*. The selected object or asset gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
 | Kinematics | a card per robot with its tool's pose, live; the chosen robot's tool frame (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
@@ -219,7 +220,8 @@ drawn where it says (the assets' own copies of what moves hidden while it runs),
 
 With a `cell:` in the project (robotnode's README), `run.sh project` runs `robotnode cell` (the robots and the line
 in one MuJoCo, where they touch each other) and, standalone, what the cell leaves out: a robot in MuJoCo or Isaac, the
-line in robotnode line. Without one, every robot and the line run each in its own simulator as before. The studio is
+line in robotnode line; with the line's fieldbus, the gateway and robotnode's PLC stand-in for each channel that names
+a program. Without one, every robot and the line run each in its own simulator as before. The studio is
 the same either way: it reads every robot's and the line's topics.
 
 ### Compared with the main studio (robot_studio)
@@ -238,8 +240,9 @@ sees the same topics a real line would give.
 Not here yet (the main studio has them): a hover preview of a tool before the click (viser gives no pointer-move
 events: the main studio measured the camera to do it), alignment and polar tracking snaps, rectangles at an angle,
 polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
-already push and block each other), the fieldbus (Modbus, OPC UA) to a real PLC,
-and a project browser.
+already push and block each other), the main studio's fieldbus editor (channels made by picking signals in the
+page: here a channel is a YAML file, shown and checked in the Fieldbus tab), and a project browser. The fieldbus itself
+(framed TCP to a PLC, the I/O map, SIMATIC AX structured text) is here.
 
 ## Known
 

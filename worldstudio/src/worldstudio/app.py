@@ -354,9 +354,11 @@ class WorldApp:
         self._line_sig = None
         self._undo: list = []  # the world and the layout before each edit (undo, redo)
         self._redo: list = []
+        from worldstudio.fieldbus import Fieldbus
         from worldstudio.layout import Layout
 
         self.layout = Layout(self)
+        self.fieldbus = Fieldbus(self)
         self.selection: dict | None = None
         self.dirty = False
         self.message = ""
@@ -458,6 +460,7 @@ class WorldApp:
                 "replay": self.replay_state(), "tasks": self.tasks.state(), "monitor": self.monitor.state(),
                 "line": None if self.line is None else self.line.snapshot(),
                 "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
+                "fieldbus": self.fieldbus.state(),
                 **self.live_state(),
             }
 
@@ -605,6 +608,12 @@ class WorldApp:
             if name in TELEOP_COMMANDS and started:
                 out = {**out, "started": started}
             if name != "teleop_history":
+                self.changed()
+            return out
+        if name.startswith("fieldbus_"):
+            with self.lock:
+                out = self.fieldbus.action(name[len("fieldbus_"):], data)
+            if name == "fieldbus_write_config":
                 self.changed()
             return out
         if name.startswith("layout_"):

@@ -162,6 +162,7 @@ case "$cmd" in
       for c in "${ROBOTS[@]}"; do PLAN+=("sim mujoco $c"); done
       if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
         PLAN+=("line")
+        mapfile -t -O "${#PLAN[@]}" PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan | grep -E "^(gateway|plc) ")
       fi
     fi
     for item in "${PLAN[@]}"; do
@@ -185,6 +186,15 @@ case "$cmd" in
           ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode line "$PROJECT" ) > >(sed -u "s/^/[line] /") 2>&1 &
           PIDS+=($!)
           say "the line: its conveyors moving parcels (the Line tab)" ;;
+        gateway)  # the line's fieldbus on TCP: a port per channel (robotnode/fieldbus)
+          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode.fieldbus.gateway "$PROJECT" ) > >(sed -u "s/^/[fieldbus] /") 2>&1 &
+          PIDS+=($!)
+          say "the fieldbus gateway: the line's I/O images on TCP (the Fieldbus tab)" ;;
+        plc)  # robotnode's PLC stand-in on a channel: read "plc <channel> <program>"
+          ch="$kind"; prog="$c"; cfgf="$(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan --fieldbus-config)"
+          ( sim_env; export PYTHONUNBUFFERED=1; sleep 2
+            exec "$SIM_PY" -m robotnode.fieldbus.plc_mock --config "$cfgf" --channel "$ch" --program "$prog" ) > >(sed -u "s/^/[plc $ch] /") 2>&1 &
+          PIDS+=($!) ;;
       esac
     done
     sleep 3  # the runners publishing before the controllers start

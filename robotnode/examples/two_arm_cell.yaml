@@ -34,7 +34,11 @@ world:                      # the simulators build it, the studio shows it (writ
     - {name: bin_crx, asset: chute_bin, pos: [2.05, 2.3, 0], params: {length: 0.8, width: 0.8, mode: delete}}
 line:                       # robotnode line: these conveyors moving parcels (robotnode/flow/line.py)
   name: line
-  controllers: [cell_plc.py]
+  controllers: [cell_plc.py]  # in the simulator: the sorter's program
+  fieldbus:                 # a PLC outside it, over TCP (robotnode/fieldbus): the infeed's (cell_fieldbus.yaml)
+    config: cell_fieldbus.yaml
+    plc: {plc: cell_plc_tcp.py}   # a channel's program for robotnode's PLC stand-in (plc_mock); leave a channel
+                                  # out of it to connect your own PLC to its port
 cell:                       # robotnode cell: these in one MuJoCo, stepped together (robots meet parcels, conveyors, each other)
   robots: [ur5e, crx10ia]   # leave one out to run it standalone in its own runner,
   line: true                #   and false here: robotnode line runs the conveyors and parcels on their own

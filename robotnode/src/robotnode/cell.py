@@ -17,7 +17,9 @@ What the cell leaves out runs standalone: a robot in its own runner (`robotnode 
       timestep: 0.002              # s (default: the first robot's runner.dt)
       speed: 1.0                   # 1: real time; 0: as fast as it goes
 
---plan prints what to start, a line each (worldstudio/run.sh reads it): "cell", "sim <mujoco|isaac> <config>", "line".
+--plan prints what to start, a line each (worldstudio/run.sh reads it): "cell", "sim <mujoco|isaac> <config>", "line";
+with the line's fieldbus: "gateway" (robotnode/fieldbus/gateway.py) and "plc <channel> <program>" (plc_mock.py) for
+each channel line.fieldbus.plc names.
 """
 
 from __future__ import annotations
@@ -50,8 +52,14 @@ def plan(project, robots: list[str] | None = None, line: bool | None = None) -> 
             if kind not in ("mujoco", "isaac"):
                 raise ValueError(f"cell.standalone.{n}: mujoco or isaac")
             alone[n] = kind
+    fb = (project.line or {}).get("fieldbus") if has_line else None
+    fb = fb if isinstance(fb, dict) else ({} if fb else None)
+    base = Path(project.path).parent if project.path else Path(".")
+    plcs = {str(ch): str(base / prog) for ch, prog in ((fb or {}).get("plc") or {}).items()}
     return {"simulator": sim, "cell": names, "line_in_cell": in_cell, "standalone": alone,
-            "line_standalone": has_line and not in_cell, "configs": {n: str(cfg.path) for n, cfg in cfgs.items()}}
+            "line_standalone": has_line and not in_cell, "configs": {n: str(cfg.path) for n, cfg in cfgs.items()},
+            "fieldbus": fb is not None, "plcs": plcs,
+            "fieldbus_config": str(base / fb["config"]) if fb and fb.get("config") else None}
 
 
 class Cell:
@@ -157,18 +165,26 @@ def main(argv=None) -> int:
     ap.add_argument("--speed", type=float, help="1: real time; 0: as fast as it goes")
     ap.add_argument("--duration", type=float, help="s of the cell's time (default: until Ctrl-C)")
     ap.add_argument("--plan", action="store_true", help="print what to start, a line each, and exit")
+    ap.add_argument("--fieldbus-config", action="store_true", help="with --plan: print the line's fieldbus config file")
     a = ap.parse_args(argv)
     project = load_project(a.project)
     robots = None if a.robots is None else ([] if a.robots == "none" else [x for x in a.robots.split(",") if x])
     line = False if a.no_line else None
     if a.plan:
         p = plan(project, robots, line)
+        if a.fieldbus_config:
+            print(p["fieldbus_config"] or "")
+            return 0
         if p["cell"] or p["line_in_cell"]:
             print("cell")
         for n, kind in p["standalone"].items():
             print(f"sim {kind} {p['configs'][n]}")
         if p["line_standalone"]:
             print("line")
+        if p["fieldbus"]:
+            print("gateway")
+            for ch, prog in p["plcs"].items():
+                print(f"plc {ch} {prog}")
         return 0
     cell = Cell(project, robots, line, log=lambda *x: print(*x, flush=True))
     if a.speed is not None:

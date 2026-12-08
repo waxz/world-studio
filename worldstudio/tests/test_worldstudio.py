@@ -798,3 +798,43 @@ def test_layout_tools_undo_and_the_line(tmp_path):
         node.close()
     finally:
         app.stop()
+
+
+def test_fieldbus_tab(tmp_path):
+    """The Fieldbus tab on the example cell: its channel's images (offsets, IEC addresses), no finding, the PLC's side
+    generated (structured text and its tests), the I/O map, a whole-line config written beside the project."""
+    pytest.importorskip("viser")
+    import shutil
+
+    from robotnode.project import load_project
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    for f in ("two_arm_cell.yaml", "cell_fieldbus.yaml", "cell_plc.py", "cell_plc_tcp.py"):
+        shutil.copy(ex / f, tmp_path / f)
+    p = tmp_path / "two_arm_cell.yaml"
+    p.write_text(p.read_text().replace("  - ur5e_teleop.yaml", f"  - {ex / 'ur5e_teleop.yaml'}")
+                 .replace("config: crx10ia_teleop.yaml", f"config: {ex / 'crx10ia_teleop.yaml'}"))
+    project = load_project(p)
+    cfgs = project.configs()
+    for c in cfgs:
+        c.controller.record_dir = ""
+    app = WorldApp(cfgs[0], None, bus=Bus(), log=lambda *a: None, extras=[(cfgs[1], None)], project=project)
+    try:
+        F = app.state()["fieldbus"]
+        (ch,) = F["channels"]
+        assert ch["name"] == "plc" and ch["port"] == 5101 and ch["program"] == "cell_plc_tcp.py"
+        rows = {f["path"]: f for f in ch["inputs"]["fields"]}
+        assert rows["eye_1/blocked"]["address"] == "%IX0.0" and rows["eye_1/count"]["address"] == "%ID1"
+        assert {f["address"] for f in ch["outputs"]["fields"]} >= {"%QX0.0", "%QD1"}
+        assert not [i for i in F["issues"] if i[0] == "error"] and F["whole"]["devices"] >= 11
+        st = app.action("fieldbus_generate", {"channel": "plc", "generator": "ax", "namespace": "Cell.Io"})
+        assert st["name"] == "plc.st" and "NAMESPACE Cell.Io" in st["text"]
+        assert app.action("fieldbus_generate", {"channel": "plc", "generator": "ax_tests"})["name"] == "plc_test.st"
+        assert "%IX0.0" in app.action("fieldbus_report", {})["html"]
+        app.action("fieldbus_write_config", {"name": "all.yaml"})
+        assert "channels:" in (tmp_path / "all.yaml").read_text()
+        with pytest.raises(ValueError, match="exists"):
+            app.action("fieldbus_write_config", {"name": "all.yaml"})
+    finally:
+        app.stop()

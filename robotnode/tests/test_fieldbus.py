@@ -1,0 +1,95 @@
+"""The line's fieldbus (robotnode/fieldbus): the example cell's channel from its config and the line; the whole chain
+(the line's inner controller -> fastmq -> the gateway -> TCP -> a PLC program -> back) holding parcels at eye_1; the
+PLC's side generated (SIMATIC AX structured text) and the I/O map checked."""
+
+import os
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+CELL = EXAMPLES / "two_arm_cell.yaml"
+CONFIG = EXAMPLES / "cell_fieldbus.yaml"
+
+
+def test_channel_layouts_and_st():
+    from robotnode.fieldbus import load, tcp
+    from robotnode.fieldbus.codegen import GENERATORS
+    from robotnode.fieldbus.devices import channel_of_project
+    from robotnode.fieldbus.report import analyse
+
+    project = load(CELL)
+    assert {e.id for e in project.elements} >= {"infeed", "sorter", "eye_1", "curtain", "bin_out"}
+    whole = channel_of_project(project)
+    assert {d for d, _, _ in whole.inputs.devices} >= {"infeed", "eye_1", "curtain", "clock"}
+    (plc,) = tcp.channels(CONFIG)
+    assert plc.port == 5101 and plc.inputs.size == 25 and plc.outputs.size == 17
+    assert plc.inputs.field("eye_1/blocked").bit == 0 and plc.outputs.field("infeed/speed").byte == 1
+    assert not [i for i in analyse(project, [plc])["issues"] if i[0] == "error"]
+    st = GENERATORS["ax"].generate(plc, CONFIG.name, {"namespace": "", "max_payload": 4096})
+    assert "NAMESPACE Fieldbus.plc" in st and "PhotoEyeIn : STRUCT" in st and "FUNCTION SerializeToBytes" in st
+    assert f"{plc.inputs.fingerprint:08X}" in st
+    tests = GENERATORS["ax_tests"].generate(plc, CONFIG.name, {"namespace": ""})
+    assert "TEST_FIXTURE" in tests or "TestFixture" in tests or "{Test}" in tests
+
+
+def _free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def test_the_whole_chain(tmp_path, monkeypatch):
+    """robotnode line (its inner controller) and the gateway on fastmq, the PLC program on TCP: the belt held at eye_1
+    a second a parcel, and the gateway's watchdog stopping the line when the PLC leaves."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("fastmq")
+    from robotnode.fieldbus import gateway as gw
+    from robotnode.fieldbus import load, plc_mock, tcp
+    from robotnode.fieldbus.devices import project_speeds
+    from robotnode.flow.line import LineNode
+    from robotnode.link import Bus
+    from robotnode.project import load_project
+
+    monkeypatch.setenv("STUDIO_LINK_NS", f"fbtest{os.getpid()}")
+    port = _free_port()
+    cfg = tmp_path / "fb.yaml"
+    cfg.write_text(CONFIG.read_text().replace("port: 5101", f"port: {port}"))
+    project = load_project(CELL)
+    project.line["fieldbus"] = {"config": str(cfg)}
+    node = LineNode(project, bus=Bus(), log=lambda *a: None)
+    node.speed = 1.0  # real time: the PLC answers within a scan or two, as a PLC beside a simulator
+    specs = tcp.channels(cfg)
+    g = gw.Gateway(specs, project_speeds(load(CELL)), verbose=False, line="line")
+    threading.Thread(target=g.run, daemon=True).start()
+    stats = {}
+    plc = threading.Thread(target=lambda: stats.update(plc_mock.run(specs[0], "127.0.0.1", port, None,
+                                                                    EXAMPLES / "cell_plc_tcp.py", 0.0, seconds=14.0,
+                                                                    quiet=True)), daemon=True)
+    try:
+        node.run(2.0)  # the gateway there first
+        plc.start()
+        node.run(14.0)
+        u = node.flow.state()["units"]
+        log = " ".join(x["text"] for c in node.flow.state()["controllers"] for x in c.get("log", []))
+        assert "a PLC's outputs arrived" in log
+        assert u["eye_1"]["edges"] >= 2 and u["bin_out"]["count"] >= 1
+        assert g.stats["images_out"] > 1000 and g.stats["rejected"] == 0
+        plc.join(5.0)
+        node.run(2.0)  # the PLC gone: the watchdog stops what it commanded
+        assert node.flow.state()["units"]["infeed"]["run"] is False and g.stats["watchdog"] >= 1
+    finally:
+        g.close()
+        node.close()
+        import fastmq
+
+        from robotnode.fieldbus import link
+
+        time.sleep(0.5)  # the gateway's thread ended (it holds its topics until then)
+        for k in ("inputs", "outputs"):  # the test's topics, out of shared memory
+            fastmq.unlink(link.topic("line", k))

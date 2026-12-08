@@ -327,6 +327,49 @@ slide into a bin; on the CRX's side a roller conveyor into a wheel sorter that `
 parcel off to the right. Two minutes of it (headless): 40 of 42 parcels in the bin, 2 on the belt; 15 to the side bin
 and 15 to the end. About 5 times real time on w1 (`--speed 0`).
 
+## A PLC over TCP: the fieldbus (`robotnode/fieldbus`)
+
+The line's equipment as raw I/O images to and from a PLC, as on a real fieldbus (copied from the main studio's
+studio/fieldbus): robotnode line (or cell) runs the inner controller (fieldbus/inner.py) every scan: the line's
+feedback packed as an input image to the gateway on fastmq, the PLC's output image back, applied as commands. The
+gateway (fieldbus/gateway.py) serves a TCP port per channel of a config, each with its own two images (the fields its
+PLC uses, under its own names); a PLC connects, checks the layouts (their fingerprints), and exchanges images every
+cycle. A PLC that goes away (or stops writing for the watchdog's 0.5 s) gets its outputs put to the safe state:
+conveyors and sources stopped, pushers home.
+
+```yaml
+line:
+  fieldbus:
+    config: cell_fieldbus.yaml    # the channels (fieldbus/tcp.py: the format)
+    plc: {plc: cell_plc_tcp.py}   # a channel's program for robotnode's PLC stand-in (plc_mock); leave a channel out
+                                  # of it to connect a PLC of your own to its port
+```
+
+```bash
+python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml                     # the TCP ports
+python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --write-config all.yaml   # every signal, to cut down
+python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --program examples/cell_plc_tcp.py
+python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --print-layout   # offsets
+python -m robotnode.fieldbus.st_export examples/cell_fieldbus.yaml --channel plc -o plc_io.st --vectors plc_io_test.st
+python -m robotnode.fieldbus.report examples/two_arm_cell.yaml [--check]           # the I/O map (HTML), the findings
+```
+
+The wire (fieldbus/tcp.py, standard library only, for a client of your own): frames `12 34 56 78 | node | type |
+length | payload | 12 34 56 78`; IO (1) an image, LAYOUT_CHECK (7), TEXT (9), LAYOUT_JSON (12), HOLD (13: the
+outputs that keep the line as it is, a client's first image). An image: every BIT packed first, eight to a byte, then
+the values by type (BYTE, WORD, INT, DWORD, DINT, REAL, LWORD, LREAL), unaligned, in the channel's byte order; the
+clock last (t_ns, scan; the PLC copies t_ns back as ack_ns: the round trip is logged).
+
+**Structured text** (fieldbus/st_export.py): a channel as SIMATIC AX ST (IEC 61131-3): a STRUCT per device type and
+direction (each field's byte and bit as a comment), the Inputs and Outputs images, DeserializeFromBytes and
+SerializeToBytes (System.BitAccess, System.Serialization, the channel's byte order), the contract (port, node, sizes,
+fingerprints, frame types); and AxUnit tests: the gateway's own bytes read as sample values, sample outputs
+serialized to exactly its bytes. Generated from the same config as the gateway's, so the two cannot drift apart.
+
+The example: the infeed of the two-arm cell run by a PLC outside the simulator (cell_plc_tcp.py over TCP on 5101): it
+holds each parcel a second at eye_1 (a scan station). Checked: about 250 images a second each way, the layouts
+checked, the round trip 4 ms (one scan), the watchdog stopping the belt when the PLC disconnects.
+
 ## One simulator for the cell (`robotnode cell`)
 
 ```bash
