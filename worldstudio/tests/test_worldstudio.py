@@ -108,25 +108,33 @@ def world_app():
         app.stop()
 
 
-def test_app_follows_then_sliders(world_app):
+def test_app_shows_the_robot_and_a_preview(world_app):
+    """The robot in 3D is as its runner says; a slider sets a preview (a see-through copy) and leaves the robot alone;
+    preview_go sends the robot there (a home task)."""
     from worldstudio.app import FOLLOW, SLIDERS
 
     app, robot = world_app
-    assert app.model.mass() == pytest.approx(21.70, abs=0.01) and app.mode == FOLLOW
+    rv = app.cur
+    assert app.model.mass() == pytest.approx(21.70, abs=0.01) and rv.offline and app.mode == SLIDERS  # no state yet
     q = np.asarray(app.cfg.robot.initial, float) + 0.1
     robot.publish(1.0, q, np.zeros(6), np.zeros(6))
     app.live.poll()
     app.step()
-    np.testing.assert_allclose(app.q_shown, q)
+    np.testing.assert_allclose(rv.q_shown, q)
+    assert not rv.offline and app.mode == FOLLOW
     s = app.state()
     assert s["link"]["frames"] == 1 and s["clearance"]["world"] is not None and s["tip"]["frame"] == "tool0"
-    app.action("joint", {"name": "shoulder_pan_joint", "value": 0.5})  # a slider: the pose from the sliders
+    app.action("joint", {"name": "shoulder_pan_joint", "value": 0.5})  # the preview
     robot.publish(1.1, q + 0.2, np.zeros(6), np.zeros(6))
     app.live.poll()
     app.step()
-    assert app.mode == SLIDERS and app.q_shown[0] == pytest.approx(0.5) and app.q_shown[1] == pytest.approx(q[1])
-    app.action("mode", {"mode": "follow"})
-    app.step()
+    np.testing.assert_allclose(rv.q_shown, q + 0.2)  # the robot still as it is
+    assert rv.preview and app.q_shown[0] == pytest.approx(0.5) and app.q_shown[1] == pytest.approx(q[1])
+    assert app.scene._ghosts[("ur5e", "preview")]["urdf"].show_visual
+    out = app.action("preview_go", {})  # the robot there: a home task to the preview's joints
+    req = app.tasks.robots["ur5e"].requested[out["id"]]
+    assert req["kind"] == "home" and req["params"]["q"][0] == pytest.approx(0.5)
+    assert not rv.preview and not app.scene._ghosts[("ur5e", "preview")]["urdf"].show_visual
     np.testing.assert_allclose(app.q_shown, q + 0.2)
 
 
@@ -609,5 +617,54 @@ def test_project_robots_world_and_save(tmp_path):
         assert {o.name for o in q.world.objects} == {"box", "sphere_1"}
         app.action("reload", {})
         assert app.robots["crx10ia"].cfg.robot.base_pos == [0.0, 1.6, -0.75] and not app.robots["crx10ia"].moved
+    finally:
+        app.stop()
+
+
+def test_replay_designs_and_recorded_signals(tmp_path):
+    """The replay editor's designs kept in the robot's config (save, load, delete); a record task's target and
+    sensors in the studio's recording, its export and its plots' data."""
+    pytest.importorskip("viser")
+    pytest.importorskip("mujoco")
+    from robotnode.control import ControllerNode
+    from robotnode.runner import Runner, make_robot
+    from worldstudio.app import WorldApp
+    from worldstudio.live import Live
+
+    ex = EXAMPLE.parent
+    f = tmp_path / "ur5e.yaml"
+    f.write_text((ex / "ur5e_teleop.yaml").read_text()
+                 .replace("../../examples/robots", str(ex.parents[1] / "examples" / "robots"))
+                 .replace("ur5e_actuator.yaml", str(ex / "ur5e_actuator.yaml"))
+                 .replace("plugins/quintic_planner.py", str(ex / "plugins" / "quintic_planner.py")))
+    cfg = load(str(f))
+    cfg.controller.record_dir, cfg.runner.speed = "", 0.0
+    bus = Bus()
+    quiet = lambda *a: None  # noqa: E731
+    runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
+    node = ControllerNode(cfg, bus=bus, log=quiet)
+    app = WorldApp(cfg, live=Live(cfg, bus=bus), bus=bus, log=quiet)
+    try:
+        assert set(app.state()["robot"]["replays"]) == {"wave_wrists"}
+        d = app.action("replay_load", {"name": "wave_wrists"})["design"]
+        assert d["joints"]["wrist_3_joint"]["kind"] == "chirp"
+        app.action("replay_save", {"name": "mine", "design": {**d, "robot": "ur5e", "duration": 2.0}})
+        assert set(load(str(f)).replays) == {"wave_wrists", "mine"} and load(str(f)).replays["mine"]["duration"] == 2.0
+        app.action("replay_delete", {"name": "mine"})
+        assert set(load(str(f)).replays) == {"wave_wrists"} and set(app.state()["robot"]["replays"]) == {"wave_wrists"}
+        # a record task with the sensors, the studio's recording of it
+        runner.run(0.2, poll=node.poll)
+        tid = app.action("tasks_start", {"kind": "record", "params": {"duration": 0.4, "channels": ["position", "sensors"]}})["id"]
+        runner.run(0.6, poll=node.poll)
+        app.live.poll()
+        app.step()
+        rec = next(x for x in app.state()["monitor"]["robots"]["ur5e"]["recordings"] if x["id"] == str(tid))
+        assert rec["channels"] == ["position", "sensors"] and rec["samples"] == 101
+        data = app.action("monitor_data", {"id": str(tid)})
+        assert set(data["signals"]) == set(cfg.sensor_channels())  # only what came: no target, no goal
+        assert all(v is not None for v in data["signals"]["tool_imu.az"])
+        body, ctype, name = app.export({"robot": "ur5e", "id": str(tid), "format": "csv"})
+        head = body.decode().splitlines()[0].split(",")
+        assert "wrist_ft.fz" in head and "tool_imu.gx" in head
     finally:
         app.stop()

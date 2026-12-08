@@ -49,6 +49,18 @@ controller:
   planners:                 # your own planners (robotnode/plugins.py), chosen like joint and line
     quintic: plugins/quintic_planner.py:QuinticPlanner
   record_dir: recordings    # replay tasks: each recording also saved here (npz)
+sensors:                    # the runner simulates them (MuJoCo) and sends them on link.sensors; a record task keeps them
+  - {name: wrist_ft, kind: force_torque, link: flange}     # what the flange (and the tool on it) puts on the wrist
+  - {name: tool_imu, kind: imu, link: tool0}
+replays:                    # replay designs by name (robotnode/replay.py; written by worldstudio)
+  wave_wrists:
+    duration: 6.0
+    rate: 100.0
+    taper: 0.5
+    initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]
+    joints:
+      wrist_1_joint: {kind: sine, amp: 0.3, freq: 0.5}
+      wrist_3_joint: {kind: chirp, amp: 0.4, f0: 0.2, f1: 1.5}
 world:                      # the simulators build it, the studio shows it
   ground: true
   objects:

@@ -175,7 +175,9 @@ class TaskClient:
         self._send(int(tid), STOP, "", {})
 
     def start_replay(self, t, q, tid: int | None = None, initial=None, settle: dict | None = None,
-                     feedforward: bool = True, kp=None, kd=None, dq=None, tau_ff=None) -> int:
+                     feedforward: bool = True, kp=None, kd=None, dq=None, tau_ff=None, **params) -> int:
+        """The waypoints, then the request; params go with it (name, design: what made the waypoints, kept with the
+        recording; channels: what it records)."""
         from robotnode.control.task import send_task, task_writer
 
         tid = new_id() if tid is None else int(tid)
@@ -183,7 +185,7 @@ class TaskClient:
             self.task_w = task_writer(self.cfg, self.bus)
         send_task(self.task_w, tid, t, q, dq=dq, tau_ff=tau_ff, initial=initial, settle=settle,
                   feedforward=feedforward, kp=kp, kd=kd)
-        return self.start("replay", tid, settle=dict(settle or {}), feedforward=bool(feedforward))
+        return self.start("replay", tid, settle=dict(settle or {}), feedforward=bool(feedforward), **params)
 
     def close(self) -> None:
         for w in (self.w, self.task_w):

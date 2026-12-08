@@ -55,7 +55,7 @@ class TaskRobot:
             self.requested[tid] = {"kind": kind, "node": KINDS[kind]["node"], "since": time.time(), "params": params}
             return tid
 
-    def start_replay(self, t, q, initial, settle: dict, feedforward: bool) -> int:
+    def start_replay(self, t, q, initial, settle: dict, feedforward: bool, **params) -> int:
         """The waypoints (paced) and the request, in a thread: the id now."""
         from robotnode.tasks import new_id
 
@@ -67,7 +67,7 @@ class TaskRobot:
             try:
                 with self.lock:
                     client = self._client()
-                client.start_replay(t, q, tid=tid, initial=initial, settle=settle, feedforward=feedforward)
+                client.start_replay(t, q, tid=tid, initial=initial, settle=settle, feedforward=feedforward, **params)
             finally:
                 with self.lock:
                     self.sending.pop(tid, None)

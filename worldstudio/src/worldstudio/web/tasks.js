@@ -4,7 +4,7 @@
 // editor (replay.js) live in this tab.
 "use strict";
 
-const TK = { kind: "hold", side: "disturb", home: {}, filter: "all", cleared: {} };
+const TK = { kind: "hold", side: "disturb", home: {}, filter: "active", cleared: {} };
 const tkState = () => st() && st().tasks;
 const tkRobot = () => tkState() && tkState().robots[tkState().selected];
 const edState = () => st() && st().replay && st().replay[tkState().selected];
@@ -38,7 +38,19 @@ function renderTasks() {
   renderTasksLive();
 }
 
+function renderRunning() {  // the Control card's title: what drives the arm now
+  const c = tkRobot() && tkRobot().control, el = $("#tk-running");
+  const sig = c ? [c.id, c.state, c.phase, Math.round((c.progress || 0) * 20)].join("|") : "none";
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.replaceChildren(c ? h("span", { class: "run-on", title: c.message || "" }, h("i"), `${c.kind} ${c.state}` + (c.phase ? ` · ${c.phase}` : "")
+    + (c.progress !== null && c.progress !== undefined ? ` · ${Math.round(c.progress * 100)}%` : ""))
+    : h("span", { class: "run-off" }, "holding"));
+  $("#tk-q-stop").disabled = !c;
+}
+
 function renderStartNote() {
+  renderRunning();
   const c = tkRobot() && tkRobot().control;
   $("#tk-start").textContent = KIND_VERB[TK.kind];
   $("#tk-start-note").textContent = KIND_SAYS[TK.kind] + (c && c.kind !== TK.kind ? `. Starting it stops the ${c.kind} task (${c.id}).`
@@ -93,6 +105,7 @@ function renderTasksLive() {
     h("div", { class: "empty" }, TK.filter === "active" ? "Nothing running: the controller holds the arm." : "No tasks yet."));
   }
   if (typeof renderRobotbar === "function") renderRobotbar();  // the chips say each robot's control task
+  if (typeof renderQuickRec === "function") renderQuickRec();
   const tc = $("#tab-tk");
   tc.textContent = c ? "●" : ""; tc.className = "count" + (c ? " warn" : "");
 }
@@ -111,7 +124,7 @@ async function startControl() {
   const T = tkState();
   let body = { robot: T.selected, kind: TK.kind, params: {} };
   if (TK.kind === "home") body.params = { q: TK.home[T.selected] };
-  if (TK.kind === "replay") body = { robot: T.selected, kind: "replay", design: designJSON() };
+  if (TK.kind === "replay") body = { robot: T.selected, kind: "replay", design: designJSON(), name: $("#rp-name").value.trim() || null };
   if (TK.kind === "teleop") body.params = { frame: $("#tp-frame").value };
   const res = await act("tasks_start", body);
   if (res.ok) toast("info", `task ${res.id}: ${TK.kind}` + (res.count ? ` (${res.count} waypoints)` : ""));
@@ -152,6 +165,9 @@ function wireTasks() {
   $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "teleop") renderTeleop(); if (TK.kind === "replay") drawPreview(); }));
   $$("#tk-side button").forEach((b) => b.addEventListener("click", () => { TK.side = b.dataset.side; renderTasks(); }));
   $("#tk-start").addEventListener("click", startControl);
+  $("#tk-q-hold").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "hold", params: {} }));
+  $("#tk-q-home").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "home", params: {} }));
+  $("#tk-q-stop").addEventListener("click", () => { const c = tkRobot() && tkRobot().control; if (c) act("tasks_stop", { robot: tkState().selected, id: c.id }); });
   $("#tk-side-start").addEventListener("click", startSide);
   $("#hm-robot").addEventListener("click", () => { const ed = edState(); if (!ed.q) return toast("error", "no state from the robot"); TK.home[tkState().selected] = [...ed.q]; buildHome(); });
   $("#hm-config").addEventListener("click", () => { TK.home[tkState().selected] = [...edState().home]; buildHome(); });

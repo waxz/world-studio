@@ -57,6 +57,7 @@ def build(cfg: Config, implicit: bool, log=print):
         frame = world.worldbody.add_frame(pos=cfg.robot.base_pos)
         world.attach(spec, prefix="robot/", frame=frame)
         add_world(world, cfg)
+        add_sensors(world, cfg)
         for a, b in exclude:
             world.add_exclude(bodyname1=a, bodyname2=b)
         if implicit:
@@ -95,6 +96,23 @@ def build(cfg: Config, implicit: bool, log=print):
     info = {"warnings": warnings, "self_contacts": cfg.runner.collision.simulator, "excluded_at_start": start,
             "mass": float(m.body_subtreemass[0])}
     return m, mujoco.MjData(m), qa, da, act, info
+
+
+SENSOR_TYPES = {"force_torque": ("FORCE", "TORQUE"), "imu": ("ACCELEROMETER", "GYRO")}
+
+
+def add_sensors(world, cfg: Config) -> None:
+    """The config's sensors: a site at each one's link (its frame), MuJoCo's sensors on it (3 values each)."""
+    import mujoco
+
+    for sd in cfg.sensors:
+        body = world.body(f"robot/{sd.link}")
+        if body is None:
+            raise ValueError(f"sensors: {sd.name}: no link {sd.link} in MuJoCo")
+        site = body.add_site(name=f"sensor/{sd.name}", size=[0.005, 0.005, 0.005])
+        for part, kind in zip(("a", "b"), SENSOR_TYPES[sd.kind]):
+            world.add_sensor(name=f"sensor/{sd.name}/{part}", type=getattr(mujoco.mjtSensor, f"mjSENS_{kind}"),
+                             objtype=mujoco.mjtObj.mjOBJ_SITE, objname=site.name)
 
 
 def add_world(world, cfg: Config) -> None:
@@ -140,6 +158,8 @@ class MujocoRobot:
         for w in self.info["warnings"]:
             log(f"[mujoco] {w}")
         self.names, self.dt = list(cfg.robot.joints), float(cfg.runner.dt)
+        self._sensor_ids = [mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SENSOR, f"sensor/{sd.name}/{p}")
+                            for sd in cfg.sensors for p in ("a", "b")]
         self.kp, self.kd = a["kp"], a["kd"]  # the runner's gains when a command has none
         self.effort = a["effort_limit"]
         self.enc_offset, self.shift = frames(a["encoder_bias"], a["bias_convention"])
@@ -174,6 +194,15 @@ class MujocoRobot:
         d = self.d
         tau = d.actuator_force[self.act] + d.qfrc_applied[self.da] if self.implicit else self.tau
         return float(d.time), d.qpos[self.qa] - self.shift, d.qvel[self.da].copy(), np.array(tau, float)
+
+    def sensors(self) -> np.ndarray:
+        """The config's sensors now, in cfg.sensor_channels() order (MuJoCo's: the site's frame; force_torque: from
+        the link to its parent)."""
+        out = []
+        for name in self._sensor_ids:
+            a = self.m.sensor_adr[name]
+            out.append(self.d.sensordata[a:a + 3])
+        return np.concatenate(out) if out else np.zeros(0)
 
     def apply(self, q, dq, tau_ff, kp, kd) -> None:
         """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""

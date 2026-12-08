@@ -6,7 +6,8 @@
            (teleop: --target X Y Z [R P Y], for --duration s, then the tool's distance from the target)
   task     ask for a task (robotnode/tasks.py) and follow it: --kind hold|home|teleop|record|disturb [--params JSON]
            (e.g. --kind disturb --params '{"link": "tool0", "force": [0, 0, -20], "duration": 1}'), --csv FILE (a
-           replay: a header t, then the joints' names; rad, or deg with --deg), or --stop ID
+           replay: a header t, then the joints' names; rad, or deg with --deg), --replay NAME (the config's replays:),
+           or --stop ID
   target   send a teleop target: --target X Y Z [R P Y] (m, rad, the robot's base frame) [--frame F]
            [--position-only] [--path joint|line]; it is repeated for --duration s (default 1)
 
@@ -65,6 +66,7 @@ def _main(argv, load) -> int:
     ap.add_argument("--frame", help="target, local (teleop): the end-effector frame (default robot.tip)")
     ap.add_argument("--position-only", action="store_true", help="target, local (teleop): the orientation left free")
     ap.add_argument("--csv", help="task: the trajectory (t, then a column a joint)")
+    ap.add_argument("--replay", metavar="NAME", help="task: the config's replay design NAME (replays:), run as it says")
     ap.add_argument("--deg", action="store_true", help="task: the CSV's angles in degrees")
     ap.add_argument("--id", type=int, help="task: its id (default: from the time)")
     ap.add_argument("--kind", help="task: the kind to start")
@@ -221,7 +223,18 @@ def _send_task(cfg, a, log) -> int:
         client.stop(a.stop)
         log(f"[task] stop {a.stop} sent")
         return _follow(cfg, a.stop, log, 10.0)
-    if a.csv:
+    if a.replay:
+        from robotnode.replay import clean, design_from, generate
+
+        design = design_from(cfg, a.replay)
+        t, q, initial = generate(design, list(cfg.robot.joints), base=cfg.path.parent if cfg.path else None)
+        kept = clean(design)
+        kept.pop("imported", None)  # (the waypoints go on link.task; a CSV's file name stays)
+        tid = client.start_replay(t, q, tid=a.id, initial=initial, settle=design.get("settle"),
+                                  feedforward=bool(design.get("feedforward", True)), name=a.replay, design=kept)
+        log(f"[task] {tid} replay {a.replay}: {len(t)} waypoints, {t[-1]:.2f} s")
+        timeout = float(t[-1]) + 60.0
+    elif a.csv:
         with open(a.csv) as f:
             rows = list(csv.reader(f))
         head, body = rows[0], [r for r in rows[1:] if r]

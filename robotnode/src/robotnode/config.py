@@ -16,6 +16,7 @@
       record: ur5e_record                              # what record and replay tasks collect (RecordSample)
       request: ur5e_request                            # tasks asked of the nodes (TaskRequest)
       tasks: ur5e_tasks                                # the nodes' task tables: ur5e_tasks_controller, _runner
+      sensors: ur5e_sensors                            # the robot's sensors (Signals; sensors: below), from the runner
       state_copies: []                                 # the same states on more topics, one per other reader: only
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
@@ -62,6 +63,17 @@
         - {name: table, shape: box, size: [0.6, 1.0, 0.05], pos: [0.45, 0, 0.2], color: [0.6, 0.5, 0.4]}
         - {name: post, shape: cylinder, size: [0.03, 0.4], pos: [0.7, 0.4, 0.2]}   # cylinder: radius, length
       #   sphere: [radius]; rpy (rad), collision: true (false: seen, not touched)
+    sensors:                                           # on the robot's links; the runner simulates them (MuJoCo) and
+      - {name: wrist_ft, kind: force_torque, link: flange}     # sends them on link.sensors. force_torque: the force
+      - {name: tool_imu, kind: imu, link: tool0}       # and torque between the link and its parent (N, N m, the link's
+                                                       # frame; MuJoCo's sign: from the child to the parent);
+                                                       # imu: acceleration (m/s^2, gravity in) and turn rate (rad/s)
+    replays:                                           # replay designs by name (the studio's Replay editor; robotnode
+      chirp_j1:                                        # task --replay NAME): rad and s, as worldstudio/replay.py says
+        duration: 6.0
+        rate: 100
+        initial: [0, -1.57, 1.57, -1.57, -1.57, 0]
+        joints: {shoulder_pan_joint: {kind: chirp, amp: 0.2, f0: 0.1, f1: 1.0}}
 
 The actuator (the runner's; a simulator's model of the drives, the hardware's own drives later) is
 robotnode.actuator's ActuatorSpec (copied from dryrun), Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
@@ -109,6 +121,7 @@ class LinkConfig:
     record: str = ""  # teleop: what a task collects (RecordSample, a control step each)
     request: str = ""  # tasks asked of the nodes (TaskRequest; robotnode/tasks.py)
     tasks: str = ""  # the nodes' task tables: {tasks}_controller, {tasks}_runner (TaskStatus)
+    sensors: str = ""  # the robot's sensors, from the runner (Signals)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -117,6 +130,19 @@ class LinkConfig:
 
 
 COLLISION_CHECKS = ("none", "coal")
+SENSORS = {"force_torque": ("fx", "fy", "fz", "tx", "ty", "tz"), "imu": ("ax", "ay", "az", "gx", "gy", "gz")}
+SENSOR_UNITS = {"force_torque": "N, N m", "imu": "m/s^2, rad/s"}
+
+
+@dataclass
+class SensorConfig:
+    name: str
+    kind: str  # force_torque | imu
+    link: str
+
+    def channels(self) -> list[str]:
+        """Its values' names: <name>.<channel>."""
+        return [f"{self.name}.{c}" for c in SENSORS[self.kind]]
 
 
 @dataclass
@@ -209,6 +235,11 @@ class Config:
     controller: ControllerConfig
     path: Path | None = None
     world: WorldConfig = field(default_factory=WorldConfig)
+    sensors: list[SensorConfig] = field(default_factory=list)
+    replays: dict[str, dict] = field(default_factory=dict)  # replay designs by name (robotnode/replay.py)
+
+    def sensor_channels(self) -> list[str]:
+        return [c for s in self.sensors for c in s.channels()]
 
 
 def load(path: str | Path) -> Config:
@@ -236,10 +267,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                       joint_target=str(lk.get("joint_target") or f"{name}_joint_target"),
                       task=str(lk.get("task") or f"{name}_task"), record=str(lk.get("record") or f"{name}_record"),
                       request=str(lk.get("request") or f"{name}_request"), tasks=str(lk.get("tasks") or f"{name}_tasks"),
+                      sensors=str(lk.get("sensors") or f"{name}_sensors"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
     taken = [link.state, link.command, link.status, link.target, link.joint_target, link.task, link.record,
-             link.request, f"{link.tasks}_controller", f"{link.tasks}_runner", *link.state_copies]
+             link.request, f"{link.tasks}_controller", f"{link.tasks}_runner", link.sensors, *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
@@ -296,7 +328,19 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             planners=planners, record_dir=str(c.get("record_dir") or ""),
                             home=None if c.get("home") is None else _vec(c["home"], n, "controller.home"),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
-    return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}))
+    sensors = []
+    for k, sd in enumerate(d.get("sensors") or []):
+        bad = set(sd) - {"name", "kind", "link"}
+        if bad or not sd.get("link") or sd.get("kind") not in SENSORS:
+            raise ValueError(f"sensors[{k}]: name, kind ({', '.join(SENSORS)}) and link")
+        sensors.append(SensorConfig(str(sd.get("name") or f"{sd['kind']}_{k}"), str(sd["kind"]), str(sd["link"])))
+    if len({x.name for x in sensors}) != len(sensors):
+        raise ValueError("sensors: a name taken twice")
+    replays = d.get("replays") or {}
+    if not isinstance(replays, dict) or not all(isinstance(v, dict) for v in replays.values()):
+        raise ValueError("replays: designs by name ({name: {duration, rate, initial, joints, ...}})")
+    return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}), sensors,
+                  {str(k): dict(v) for k, v in replays.items()})
 
 
 def world_from_dict(w: dict) -> WorldConfig:

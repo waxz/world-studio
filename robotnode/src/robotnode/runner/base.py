@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 
-from robotnode.config import Config
+from robotnode.config import SENSOR_UNITS, Config
 
 
 class Runner:
@@ -48,6 +48,17 @@ class Runner:
         self.requests = RequestInbox(cfg, bus)  # tasks: the runner serves disturb (robotnode/tasks.py)
         self.board = TaskBoard(cfg, "runner", bus)
         self.disturb: dict[int, dict] = {}
+        self.sensor_w = None  # link.sensors (Signals): the config's sensors, with each state
+        if cfg.sensors:
+            if hasattr(robot, "sensors"):
+                from linkmsg import Signals
+
+                from robotnode.link import _writer
+
+                self.sensor_w = _writer(cfg.link.sensors, Signals, cfg.sensor_channels(),
+                                        {"units": {s.name: SENSOR_UNITS[s.kind] for s in cfg.sensors}}, bus)
+            else:
+                log(f"[runner] sensors: the {cfg.runner.kind} runner simulates none (MuJoCo does): not sent")
 
     def _guard(self):
         from robotnode.model import Guard, RobotModel
@@ -164,6 +175,8 @@ class Runner:
         self.board.publish(t)
         if self.k % self.cfg.runner.publish_every == 0:
             self.side.publish(t, q, dq, tau)
+            if self.sensor_w is not None:
+                self.sensor_w.write(t=t, values=self.robot.sensors())
             if self.guard is not None:
                 self._check(t, q)
         self.robot.apply(*self._target(q))

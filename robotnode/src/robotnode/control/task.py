@@ -10,8 +10,10 @@ TrajectoryPoint: one waypoint a message, the task's header in the layout's meta;
   done      held at the last waypoint; the teleop controller goes on from there
 
 Every control step of a task (all phases) goes out on link.record (RecordSample): the measured angle, speed and torque
-(NaN where the robot has no torque sensor) beside the command. With controller.record_dir set the recording is also
-saved there (npz). A pose or joint target that comes after the task stops it (the newer wins).
+(NaN where the robot has no torque sensor) beside the command; and, as the task's channels say, on the same topic's
+`_signals` twin (RecordSignals) the target (the teleop pose target, the joints the controller goes to) and the robot's
+sensors (link.sensors). With controller.record_dir set the recording is also saved there (npz, with the design of a
+replay and the channels). A pose or joint target that comes after the task stops it (the newer wins).
 
 The task arrives once: every waypoint, index of count, on a topic that keeps TASK_CAPACITY messages. RunStatus's
 message says "task N: loaded" when all came (the sender resends until it sees it) or "task N: incomplete" otherwise.
@@ -25,6 +27,21 @@ from pathlib import Path
 import numpy as np
 
 TASK_PHASES = ["approach", "settle", "replay", "done", "stopped", "record"]
+# what a recording can keep: the joints' feedback (position, velocity, torque), the command sent, the target the
+# controller follows (pose target and the joints it needs), the robot's sensors
+CHANNELS = ("position", "velocity", "torque", "command", "target", "sensors")
+FIELDS = {"position": ("q",), "velocity": ("dq",), "torque": ("tau",), "command": ("q_cmd", "dq_cmd", "tau_ff")}
+
+
+def channels_from(x) -> tuple[str, ...]:
+    """A task's channels (a list, or None: all), checked."""
+    if x is None:
+        return CHANNELS
+    x = tuple(str(c) for c in x)
+    bad = [c for c in x if c not in CHANNELS]
+    if bad or not x:
+        raise ValueError(f"channels: some of {', '.join(CHANNELS)} (not {', '.join(bad) or 'none'})")
+    return x
 SETTLE = {"tol_q": 0.002, "tol_dq": 0.01, "hold": 0.5, "timeout": 10.0}  # rad, rad/s, s, s
 
 
@@ -108,38 +125,98 @@ def sample(task: dict, tr: float):
     return q, dq, ddq, ff
 
 
+def signal_names(cfg) -> list[str]:
+    """RecordSignals' names: the pose target, the joints' goal, the sensors."""
+    from linkmsg import POSE_NAMES
+
+    return [f"target.{x}" for x in POSE_NAMES] + [f"goal.{j}" for j in cfg.robot.joints] + cfg.sensor_channels()
+
+
 class Recorder:
-    """link.record: a RecordSample a control step of each recording task (replay, record); their samples kept by task
-    id for record_dir."""
+    """link.record: a RecordSample a control step of each recording task (replay, record), and RecordSignals on
+    link.record + "_signals" when the task keeps the target or the sensors; their samples kept by task id for
+    record_dir."""
 
     def __init__(self, cfg, bus=None):
         self.cfg, self.bus = cfg, bus
-        self.w = None
+        self.names = signal_names(cfg)
+        self.w = self.sw = None  # made when the first recording starts (a controller made claims no topic)
+        self._fast_until = 0.0
         self.rows: dict[int, list] = {}
+        self.meta: dict[int, dict] = {}  # by task: channels, a replay's design
 
-    def write(self, tid: int, t: float, tr: float, phase: str, meas, cmd) -> None:
-        from linkmsg import RecordSample
+    def open(self) -> None:
+        """The topics made now (the controller node does it when it starts)."""
+        self._writers()
+
+    def _writers(self) -> None:
+        """Both topics, made at open() or at the first recording. A reader skips frames until a layout comes: for
+        their first 2 s the writers send it every 50 ms (then once a second)."""
+        if self.w is not None:
+            return
+        from linkmsg import RecordSample, RecordSignals
 
         from robotnode.link import _writer
 
-        if self.w is None:
-            self.w = _writer(self.cfg.link.record, RecordSample, self.cfg.link.link_names(self.cfg.robot.joints),
-                             {"phases": TASK_PHASES, "units": "rad"}, self.bus)
+        self.w = _writer(self.cfg.link.record, RecordSample, self.cfg.link.link_names(self.cfg.robot.joints),
+                         {"phases": TASK_PHASES, "units": "rad"}, self.bus)
+        self.sw = _writer(self.cfg.link.record + "_signals", RecordSignals, self.names,
+                          {"units": "m, quaternion, rad; sensors: their own"}, self.bus)
+        for w in (self.w, self.sw):
+            w.layout_every = 0.05
+        self._fast_until = time.monotonic() + 2.0
+
+    def start(self, tid: int, channels=None, **meta) -> None:
+        self.meta[int(tid)] = {"channels": list(channels_from(channels)), **meta}
+        self._writers()
+
+    def channels(self, tid: int) -> tuple[str, ...]:
+        return tuple(self.meta.get(int(tid), {}).get("channels") or CHANNELS)
+
+    def write(self, tid: int, t: float, tr: float, phase: str, meas, cmd, extra: dict | None = None) -> None:
+        """A step: meas (the state), cmd (the command sent), extra {"target": 7 or None, "goal": n or None,
+        "sensors": the sensors' values or None}; what the task's channels leave out is NaN."""
+        self._writers()
+        if self._fast_until and time.monotonic() > self._fast_until:
+            from linkmsg.topic import LAYOUT_EVERY
+
+            self.w.layout_every = self.sw.layout_every = LAYOUT_EVERY
+            self._fast_until = 0.0
+        ch = self.channels(tid)
         n = len(self.cfg.robot.joints)
         nan = np.full(n, np.nan)
         q, dq, tau = (nan, nan, nan) if meas is None else (meas.q, meas.dq, meas.tau)
         ff = cmd["tau_ff"] if cmd["tau_ff"] is not None else nan
-        self.w.write(t=t, tr=tr, task=int(tid), phase=TASK_PHASES.index(phase), q=q, dq=dq, tau=tau,
-                     q_cmd=cmd["q"], dq_cmd=cmd["dq"], tau_ff=ff)
-        self.rows.setdefault(int(tid), []).append((t, tr, TASK_PHASES.index(phase), np.array(q), np.array(dq),
-                                                   np.array(tau), np.array(cmd["q"]), np.array(cmd["dq"]),
-                                                   np.array(ff)))
+        v = {"q": q, "dq": dq, "tau": tau, "q_cmd": cmd["q"], "dq_cmd": cmd["dq"], "tau_ff": ff}
+        for c, fields in FIELDS.items():
+            if c not in ch:
+                for f in fields:
+                    v[f] = nan
+        self.w.write(t=t, tr=tr, task=int(tid), phase=TASK_PHASES.index(phase), **v)
+        sig = None
+        if "target" in ch or "sensors" in ch:
+            extra = extra or {}
+            sig = np.full(len(self.names), np.nan)
+            if "target" in ch:
+                if extra.get("target") is not None:
+                    sig[:7] = extra["target"]
+                if extra.get("goal") is not None:
+                    sig[7:7 + n] = extra["goal"]
+            if "sensors" in ch and extra.get("sensors") is not None:
+                sig[7 + n:] = extra["sensors"]
+            self.sw.write(t=t, task=int(tid), values=sig)
+        self.rows.setdefault(int(tid), []).append((t, tr, TASK_PHASES.index(phase), np.array(v["q"]), np.array(v["dq"]),
+                                                   np.array(v["tau"]), np.array(v["q_cmd"]), np.array(v["dq_cmd"]),
+                                                   np.array(v["tau_ff"]), sig))
 
     def count(self, tid: int) -> int:
         return len(self.rows.get(int(tid), []))
 
     def save(self, tid: int, folder: str, base: Path | None, log=print) -> Path | None:
+        import json
+
         rows = self.rows.pop(int(tid), [])
+        meta = self.meta.pop(int(tid), {})
         if not folder or not rows:
             return None
         d = Path(folder).expanduser()
@@ -148,9 +225,14 @@ class Recorder:
         d.mkdir(parents=True, exist_ok=True)
         path = d / f"{self.cfg.robot.name}_task{tid}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
         cols = list(zip(*rows))
+        extra = {}
+        if any(x is not None for x in cols[9]):
+            extra = {"signal_names": np.array(self.names),
+                     "signals": np.array([x if x is not None else np.full(len(self.names), np.nan) for x in cols[9]])}
         np.savez(path, joints=np.array(self.cfg.robot.joints), phases=np.array(TASK_PHASES), t=np.array(cols[0]),
                  tr=np.array(cols[1]), phase=np.array(cols[2]), q=np.array(cols[3]), dq=np.array(cols[4]),
-                 tau=np.array(cols[5]), q_cmd=np.array(cols[6]), dq_cmd=np.array(cols[7]), tau_ff=np.array(cols[8]))
+                 tau=np.array(cols[5]), q_cmd=np.array(cols[6]), dq_cmd=np.array(cols[7]), tau_ff=np.array(cols[8]),
+                 meta=np.array(json.dumps(meta)), **extra)
         log(f"[task] {tid}: {len(rows)} samples saved in {path}")
         return path
 

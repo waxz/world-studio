@@ -42,7 +42,7 @@ one. Each node serves its kinds and publishes its task table (`TaskStatus` on `{
 | home | controller | yes | `q` (default `controller.home`, else `robot.initial`): there, then done |
 | teleop | controller | yes | `frame`, `path`: the pose and joint targets followed, until stopped |
 | replay | controller | yes | `settle`, `feedforward`; the waypoints on `link.task` (below) |
-| record | controller | no | `duration` (none: until stopped): every control step on `link.record` |
+| record | controller | no | `duration` (none: until stopped), `channels` (default all: `position`, `velocity`, `torque`, `command`, `target`, `sensors`): every control step on `link.record` (and `_signals`) |
 | disturb | runner | no | `link`, `force` (N), `torque` (N m; world frame, at the link's centre of mass), `duration`, `ramp` |
 
 - **Exclusive tasks** drive the arm, one at a time; a new one preempts the one running. A stopped one brings the arm
@@ -217,6 +217,50 @@ Checked in MuJoCo:
 - a task that never settles stops with the reason, and a joint target stops a running task;
 - the quintic planner reaches its target within the speed limit;
 - with the PD + gravity joint controller (armature 0.05), the arm holds and follows a joint target.
+
+## Sensors: `sensors:`
+
+```yaml
+sensors:
+  - {name: wrist_ft, kind: force_torque, link: flange}   # the force and torque between the link and its parent
+  - {name: tool_imu, kind: imu, link: tool0}             # acceleration (gravity in) and turn rate
+```
+
+The MuJoCo runner adds a site at each link and MuJoCo's sensors on it (force and torque: N, N m in the link's frame,
+MuJoCo's sign, from the child to the parent; imu: m/s², rad/s), and sends them on `link.sensors` (`Signals`, names
+`<sensor>.fx` ... `.tz`, `.ax` ... `.gz`) with every state. The Isaac runner simulates none yet (it says so). A record
+task keeps them (channel `sensors`). On the UR5e the F/T is at `flange`, which carries the tool: `ft_frame` hangs off
+`wrist_3_link` beside it and carries nothing. Checked: 30 N pushed on `tool0` reads 30.0 N at the flange while the push
+lasts and 0 after.
+
+## Recording channels
+
+A record task's `channels` say what each control step keeps: `position`, `velocity`, `torque` (measured), `command`
+(the command sent) on `link.record` (`RecordSample`; NaN where not kept), and `target` (the teleop pose target in the
+base frame, `target.x` ... `target.qz`, and the joints the controller goes to, `goal.<joint>`) and `sensors` on
+`link.record` + `_signals` (`RecordSignals`, the same t). A replay keeps position, velocity, torque, command and
+target. With `controller.record_dir` the npz has them too (`signals`, `signal_names`), and `meta` (JSON: the channels,
+a replay's design and name).
+
+## Replay designs: `replays:`
+
+A replay task's trajectory, described by a few numbers (robotnode/replay.py), kept by name in the config:
+
+```yaml
+replays:
+  wave_wrists:
+    duration: 6.0
+    rate: 100.0
+    taper: 0.5
+    initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]
+    joints:
+      wrist_1_joint: {kind: sine, amp: 0.3, freq: 0.5}
+      wrist_3_joint: {kind: chirp, amp: 0.4, f0: 0.2, f1: 1.5}
+```
+
+`python -m robotnode task examples/ur5e_teleop.yaml --replay wave_wrists` runs it (the same waypoints every time);
+worldstudio's Replay editor loads, edits and saves them. A design can name a CSV file beside the config instead
+(`csv: wave.csv`, `degrees: true`). The design and its name go with the request and are kept with the recording.
 
 ## Projects: several robots in one world
 

@@ -7,7 +7,7 @@ Every tab shows the selected robot (robot_select; the Tasks and Monitor tabs too
   Robots      robot_select {robot}     robot_base {robot?, pos} (where it stands in the project)
   Explore     select {kind: link|joint|object, name, robot?} | {}
               joint {name, value}      joints {values: {name: value}}      initial      from_robot
-              mode {mode: follow|sliders}                     view {view: top|front|side|iso, robot?: name | "*"}
+              preview {on}   preview_go (a home task to the preview)   view {view: top|front|side|iso, robot?: name | "*"}
               display {visual?, collision?, world?, points?, plan?, tip?}
   Project     reload (re-read the project and the configs)   save (the robots' places and the world: into the
               project file; with no project file, the world into the first config)
@@ -20,8 +20,10 @@ Every tab shows the selected robot (robot_select; the Tasks and Monitor tabs too
               teleop.py) start a teleop task first when the robot holds
   Monitor     monitor_<action>: see monitor.py
 
-A robot's pose shown: "follow" (its runner's measured state, as it comes) or "sliders" (the joint values set here).
-Driving sends the sliders as JointCommand (live.Driver): only while no controller writes the command topic.
+A robot in 3D is the robot as its runner says (its measured state). The sliders and IK set a preview, drawn as a
+see-through copy beside it (Kinematics and the clearances are the preview's while it is on); *preview_go* sends the
+robot there (a home task). With no state (no runner, --no-link) the robot itself shows the sliders. Driving sends the
+preview as JointCommand (live.Driver): only while no controller writes the command topic.
 Events (GET /api/events): {"type": "live", ...} about 5 times a second (the poses, the links, the clearances, the
 tools), {"type": "state"} after anything else changes (the page then reads /api/state).
 """
@@ -40,7 +42,7 @@ import numpy as np
 
 from robotnode.config import SHAPES, Config, WorldObject, load, world_from_dict
 
-FOLLOW, SLIDERS = "follow", "sliders"
+FOLLOW, SLIDERS = "follow", "sliders"  # (the older names of the pose shown: the robot, the preview)
 
 
 def _f(x, d: int = 6):
@@ -125,9 +127,9 @@ def save_world(path: Path, world) -> None:
 
 
 class RobotView:
-    """One of the project's robots in the studio: its model and kinematics, the pose shown ("follow": its runner's
-    measured state; "sliders": the joint values set here), driving it from the sliders, its verify report, its IK
-    target, its clearances to itself and the world."""
+    """One of the project's robots in the studio: its model and kinematics, the robot's pose (measured), the preview
+    (the sliders, IK), driving it from the preview, its verify report, its IK target, its clearances to itself and the
+    world (at the preview while it is on)."""
 
     def __init__(self, cfg: Config, live=None):
         from robotnode.model import RobotModel
@@ -142,9 +144,9 @@ class RobotView:
             self.kin = Kinematics(cfg.robot.urdf, list(cfg.robot.joints), cfg.robot.tip)
         self.tree = urdf_tree(self.model.urdf)
         self.q0 = np.asarray(cfg.robot.initial, float)
-        self.q_sliders = self.q0.copy()
-        self.q_shown = self.q0.copy()
-        self.mode = FOLLOW if live is not None else SLIDERS
+        self.q_sliders = self.q0.copy()  # the preview's pose
+        self.q_shown = self.q0.copy()  # the robot's pose (measured; with no state: the preview's)
+        self.preview = False
         self.driver = None
         self.drive_note = ""
         self.report = None
@@ -159,6 +161,20 @@ class RobotView:
         order = [next(i for i, j in enumerate(self.model.joints) if j.name == n) for n in cfg.robot.joints]
         self.lower = np.array([self.model.joints[i].lower for i in order])
         self.upper = np.array([self.model.joints[i].upper for i in order])
+
+    @property
+    def offline(self) -> bool:
+        """No state from the robot (yet): the robot in 3D is the preview."""
+        return self.live is None or self.shown_frames is None
+
+    @property
+    def q_pose(self) -> np.ndarray:
+        """The pose Kinematics and the clearances are for: the preview while it is on, else the robot's."""
+        return self.q_sliders if (self.preview or self.offline) else self.q_shown
+
+    @property
+    def mode(self) -> str:
+        return SLIDERS if (self.preview or self.offline) else FOLLOW
 
     def clip(self, q) -> np.ndarray:
         return np.clip(np.asarray(q, float), self.lower, self.upper)
@@ -186,9 +202,9 @@ class RobotView:
 
         from worldstudio.scene import quat_rpy
 
-        p, R = self.kin.tip_pose(self.q_shown)
+        p, R = self.kin.tip_pose(self.q_pose)
         q = pin.Quaternion(R)
-        sv = np.linalg.svd(self.kin.jacobian(self.q_shown), compute_uv=False)
+        sv = np.linalg.svd(self.kin.jacobian(self.q_pose), compute_uv=False)
         return {"frame": self.cfg.robot.tip, "pos": _v(p), "rpy": _v(quat_rpy((q.w, q.x, q.y, q.z))),
                 "manipulability": _f(np.prod(sv)), "sv": _v(sv, 4),
                 "condition": _f(sv[0] / sv[-1], 2) if sv[-1] > 1e-9 else None}
@@ -207,13 +223,13 @@ class RobotView:
 
         out = {"self": None, "world": None}
         if self.model.geom is not None:
-            d = self_distances(self.model, self.cfg, self.q_shown)
+            d = self_distances(self.model, self.cfg, self.q_pose)
             if d:
                 out["self"] = [d[0][0], d[0][1], _f(d[0][2])]
             if self.cfg.world.objects or self.cfg.world.ground:
                 if self.shapes is None:
                     self.shapes = WorldShapes(self.cfg, self.model)
-                w = sorted(self.shapes.distances(self.q_shown), key=lambda x: x[2])
+                w = sorted(self.shapes.distances(self.q_pose), key=lambda x: x[2])
                 if w:
                     out["world"] = [w[0][0], w[0][1], _f(w[0][2])]
         self.clearance = out
@@ -246,6 +262,8 @@ class RobotView:
                 "links": list(self.tree["links"].values()), "urdf_joints": list(self.tree["joints"].values()),
                 "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects),
                 "config": self.config_state(), "has_link": self.live is not None, "mode": self.mode,
+                "preview": self.preview, "offline": self.offline, "replays": dict(self.cfg.replays),
+                "sensors": [{"name": x.name, "kind": x.kind, "link": x.link} for x in self.cfg.sensors],
                 "drive": self.driver is not None, "drive_note": self.drive_note, "moved": self.moved,
                 "target": dict(self.target), "plan_error": self.plan_error, "verifying": self.verifying,
                 "report": None if rep is None else {
@@ -253,7 +271,8 @@ class RobotView:
                     "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in rep.findings]}}
 
     def live_state(self) -> dict:
-        return {"q": _v(self.q_shown), "mode": self.mode, "link": self.link(), "clearance": dict(self.clearance),
+        return {"q": _v(self.q_pose), "robot_q": _v(self.q_shown), "mode": self.mode, "preview": self.preview,
+                "offline": self.offline, "link": self.link(), "clearance": dict(self.clearance),
                 "tip": self.tip(), "drive": self.driver is not None}
 
     def close(self) -> None:
@@ -264,7 +283,8 @@ class RobotView:
             self.live.stop()
 
 
-ROBOT_ACTIONS = {"joint", "joints", "initial", "from_robot", "mode", "ik", "target", "drive", "verify", "robot_base"}
+ROBOT_ACTIONS = {"joint", "joints", "initial", "from_robot", "mode", "preview", "preview_go", "ik", "target", "drive",
+                 "verify", "robot_base"}
 TELEOP_COMMANDS = ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set")
 
 
@@ -325,7 +345,7 @@ class WorldApp:
     model = property(lambda self: self.cur.model)
     kin = property(lambda self: self.cur.kin)
     mode = property(lambda self: self.cur.mode)
-    q_shown = property(lambda self: self.cur.q_shown)
+    q_shown = property(lambda self: self.cur.q_pose)
     q_sliders = property(lambda self: self.cur.q_sliders)
     world = property(lambda self: self.project.world)
 
@@ -396,7 +416,8 @@ class WorldApp:
                 "robot": card, "config": {**card["config"], "dirty": self.dirty},
                 "world": {"ground": self.world.ground, "objects": [object_dict(o) for o in self.world.objects],
                           "shapes": dict(SHAPES)},
-                "mode": rv.mode, "has_link": rv.live is not None, "drive": rv.driver is not None,
+                "mode": rv.mode, "preview": rv.preview, "offline": rv.offline, "has_link": rv.live is not None,
+                "drive": rv.driver is not None,
                 "drive_note": rv.drive_note, "selection": self.selection, "display": dict(self.scene.display),
                 "report": card["report"], "verifying": rv.verifying, "target": dict(rv.target),
                 "plan_error": rv.plan_error, "message": self.message, "teleop": self.teleop.state(),
@@ -409,7 +430,7 @@ class WorldApp:
             rv = self.cur
             each = {n: x.live_state() for n, x in self.robots.items()}
             me = each[rv.name]
-            return {"selected": rv.name, "q_shown": me["q"], "mode": rv.mode, "link": me["link"],
+            return {"selected": rv.name, "q_shown": me["q"], "mode": rv.mode, "preview": rv.preview, "link": me["link"],
                     "clearance": me["clearance"], "tip": me["tip"], "drive": me["drive"],
                     "margin": rv.cfg.runner.collision.margin, "robots_live": each}
 
@@ -441,11 +462,14 @@ class WorldApp:
         with self.lock:
             now = time.monotonic()
             for rv in self.robots.values():
-                if rv.mode == FOLLOW and rv.live is not None:
+                if rv.live is not None:  # the robot as it is
                     s = rv.live.snapshot()
                     if s["q"] is not None and s["frames"] != rv.shown_frames:
+                        first = rv.shown_frames is None
                         rv.shown_frames = s["frames"]
                         self._show(rv, s["q"])
+                        if first and rv.preview:  # the robot came: the preview beside it
+                            self._show_preview(rv)
                 if rv.driver is not None:
                     rv.driver.step(rv.q_sliders, rv.live)
                 if now - rv.clearance_at > 0.2:
@@ -462,13 +486,13 @@ class WorldApp:
     def clearance(self, q) -> dict:
         """The selected robot's clearances at q."""
         rv = self.cur
-        keep = rv.q_shown
-        rv.q_shown = np.asarray(q, float)
+        keep = rv.q_sliders, rv.preview
+        rv.q_sliders, rv.preview = np.asarray(q, float), True
         try:
             rv.update_clearance()
             return dict(rv.clearance)
         finally:
-            rv.q_shown = keep
+            rv.q_sliders, rv.preview = keep
 
     def stop(self) -> None:
         self._stop.set()
@@ -558,18 +582,26 @@ class WorldApp:
         return {}
 
     def _set_sliders(self, rv: RobotView, q) -> None:
+        """The preview to q (the sliders, IK)."""
         rv.q_sliders = rv.clip(q)
-        rv.mode = SLIDERS
-        self._show(rv, rv.q_sliders)
+        rv.preview = True
+        self._show_preview(rv)
+
+    def _show_preview(self, rv: RobotView) -> None:
+        if rv.offline:  # no robot to show: the robot is the preview
+            self.scene.ghost(rv.name, rv.cfg, None, key="preview")
+            self._show(rv, rv.q_sliders)
+        else:
+            self.scene.ghost(rv.name, rv.cfg, rv.q_sliders if rv.preview else None, key="preview")
 
     def _a_joint(self, rv: RobotView, name: str, value: float) -> dict:
-        q = rv.q_sliders.copy() if rv.mode == SLIDERS else rv.q_shown.copy()
+        q = rv.q_pose.copy()
         q[rv.joint_index(name)] = float(value)
         self._set_sliders(rv, q)
         return {"value": _f(rv.q_sliders[rv.joint_index(name)])}
 
     def _a_joints(self, rv: RobotView, values: dict) -> dict:
-        q = rv.q_sliders.copy() if rv.mode == SLIDERS else rv.q_shown.copy()
+        q = rv.q_pose.copy()
         for n, v in values.items():
             q[rv.joint_index(n)] = float(v)
         self._set_sliders(rv, q)
@@ -580,24 +612,38 @@ class WorldApp:
         return {}
 
     def _a_from_robot(self, rv: RobotView) -> dict:
+        """The preview to where the robot is (and off)."""
         s = rv.live.snapshot() if rv.live is not None else None
         if not s or s["q"] is None:
             raise RuntimeError(f"no state from {rv.name}")
-        self._set_sliders(rv, s["q"])
+        rv.q_sliders = rv.clip(s["q"])
+        return self._a_preview(rv, False)
+
+    def _a_preview(self, rv: RobotView, on: bool) -> dict:
+        """The preview on (from where the robot is, when it was off) or off (driving stops too)."""
+        if on and not rv.preview:
+            rv.q_sliders = rv.q_shown.copy()
+        if not on:
+            self._drive_off(rv)
+        rv.preview = bool(on)
+        self._show_preview(rv)
         return {}
 
+    def _a_preview_go(self, rv: RobotView) -> dict:
+        """The robot to the preview: a home task to its joints; the preview off."""
+        if rv.offline:
+            raise RuntimeError(f"no state from {rv.name}: is its runner running?")
+        q = rv.q_sliders.copy()
+        out = self._tasks_action("start", {"robot": rv.name, "kind": "home", "params": {"q": [float(x) for x in q]}})
+        self._a_preview(rv, False)
+        self.message = f"{rv.name}: home task {out['id']} to the preview"
+        return out
+
     def _a_mode(self, rv: RobotView, mode: str) -> dict:
+        """(the older switch) follow: the preview off; sliders: on."""
         if mode not in (FOLLOW, SLIDERS):
             raise ValueError(f"mode: {FOLLOW} or {SLIDERS}")
-        if mode == FOLLOW:
-            if rv.live is None:
-                raise RuntimeError("no data link (started with --no-link)")
-            self._drive_off(rv)
-            rv.shown_frames = None
-        else:
-            rv.q_sliders = rv.q_shown.copy()  # from the pose shown: no jump
-        rv.mode = mode
-        return {}
+        return self._a_preview(rv, mode == SLIDERS)
 
     def _a_view(self, view: str, robot: str | None = None) -> dict:
         """The camera around a robot (robot "*": the whole cell; none: the selected robot)."""
@@ -787,7 +833,7 @@ class WorldApp:
         from robotnode.control.kinematics import rpy_matrix
 
         R = None if rpy is None else rpy_matrix(rpy)
-        q0 = rv.q_sliders if rv.mode == SLIDERS else rv.q_shown
+        q0 = rv.q_pose
         q, ep, er = rv.kin.ik(np.asarray(pos, float), R, q0=q0)
         self._set_sliders(rv, q)
         return {"q": _v(q), "error_mm": _f(ep * 1e3, 4), "error_rad": _f(er, 6)}
@@ -803,7 +849,7 @@ class WorldApp:
             rv.target["orientation"] = bool(orientation)
         rv.target["on"] = bool(on)
         rv.target["error"] = None
-        p, R = rv.kin.tip_pose(rv.q_shown)
+        p, R = rv.kin.tip_pose(rv.q_pose)
         quat = pin.Quaternion(R)
         self.scene.show_target(rv.name, bool(on), p, (quat.w, quat.x, quat.y, quat.z))
         return {}
@@ -818,7 +864,7 @@ class WorldApp:
             rv = self.robots[name]
             R = pin.Quaternion(float(wxyz[0]), float(wxyz[1]), float(wxyz[2]), float(wxyz[3])).toRotationMatrix() \
                 if rv.target["orientation"] else None
-            q0 = rv.q_sliders if rv.mode == SLIDERS else rv.q_shown
+            q0 = rv.q_pose
             try:
                 q, _, _ = rv.kin.ik(pos, R, q0=q0)
                 self._set_sliders(rv, q)
@@ -847,9 +893,10 @@ class WorldApp:
         except DriverRefused as e:
             rv.drive_note = str(e)
             raise RuntimeError(str(e)) from None
-        if rv.mode != SLIDERS:
+        if not rv.preview:
             rv.q_sliders = rv.q_shown.copy()
-            rv.mode = SLIDERS
+            rv.preview = True
+            self._show_preview(rv)
         rv.drive_note = f"driving: commands on {rv.cfg.link.command}"
         return {}
 
@@ -885,10 +932,6 @@ class WorldApp:
             return None
         if c is not None and c["kind"] not in ("hold",):
             raise RuntimeError(f"{robot} runs a {c['kind']} task ({c['id']}): stop it first, or start a teleop task")
-        with self.lock:
-            rv = self.robots[robot]
-            if rv.live is not None and rv.mode != FOLLOW:
-                self._a_mode(rv, FOLLOW)  # the robot shown as it moves, not from the sliders
         tid = self._tasks_action("start", {"robot": robot, "kind": "teleop", "params": {}})["id"]
         self.message = f"teleop task {tid} started on {robot}"
         return tid
@@ -943,6 +986,31 @@ class WorldApp:
             tp, qp = R.preview(t, q)
             return {"t": tp.tolist(), "q": qp.tolist(), "initial": initial.tolist(), "issues": issues, "count": len(t),
                     "duration": float(t[-1])}
+        if name == "save":  # the design into the robot's config (replays:), by name
+            from robotnode.replay import save_design
+
+            if not tr.cfg.path:
+                raise RuntimeError(f"{robot} has no config file")
+            d = {k: v for k, v in dict(data["design"]).items() if k != "robot"}
+            tr.cfg.replays = save_design(Path(tr.cfg.path), str(data["name"]), d)
+            self.message = f"replay {data['name']} saved in {Path(tr.cfg.path).name}"
+            self.changed()
+            return {"replays": tr.cfg.replays}
+        if name == "delete":
+            from robotnode.replay import save_design
+
+            tr.cfg.replays = save_design(Path(tr.cfg.path), str(data["name"]), None)
+            self.changed()
+            return {"replays": tr.cfg.replays}
+        if name == "load":  # a config's design for the editor (a CSV file it names: read here)
+            from robotnode.replay import design_from, parse_csv
+
+            d = design_from(tr.cfg, str(data["name"]))
+            if d.get("csv") and not d.get("imported"):
+                f = Path(d["csv"]).expanduser()
+                f = f if f.is_absolute() or not tr.cfg.path else Path(tr.cfg.path).parent / f
+                d["imported"] = parse_csv(f.read_text(), joints, bool(d.get("degrees", False)))
+            return {"design": d}
         if name == "ghost":  # a designed pose, drawn as a see-through robot
             q = data.get("q")
             self.scene.ghost(robot, tr.cfg, None if q is None else np.asarray(q, float))
@@ -970,10 +1038,6 @@ class WorldApp:
             raise ValueError(f"task kind {kind!r}: {', '.join(KINDS)}")
         tr = self.teleop.robots[robot]
         if KINDS[kind]["exclusive"]:
-            with self.lock:
-                rv = self.robots[robot]
-                if rv.live is not None and rv.mode != FOLLOW:
-                    self._a_mode(rv, FOLLOW)  # the robot shown as it moves
             self.scene.ghost(robot, tr.cfg, None)
             if tr.target is not None or tr.joint_goal is not None:  # the last teleop task's targets: not again
                 tr.target, tr.joint_goal = None, None
@@ -984,7 +1048,13 @@ class WorldApp:
             issues = R.check(t, q, initial, self.replay_limits(robot), joints)
             if any(i["level"] == "error" for i in issues) and not data.get("force"):
                 raise ValueError("the trajectory has errors (see the checks): fix them first")
-            tid = tk.start_replay(t, q, initial, dict(design.get("settle") or {}), bool(design.get("feedforward", True)))
+            from robotnode.replay import clean
+
+            kept = clean({k: v for k, v in design.items() if k != "imported"})  # what made it (not the waypoints)
+            if design.get("imported"):
+                kept["imported"] = f"{len(design['imported']['t'])} waypoints (a CSV)"
+            tid = tk.start_replay(t, q, initial, dict(design.get("settle") or {}), bool(design.get("feedforward", True)),
+                                  name=data.get("name") or None, design=kept)
             return {"id": tid, "count": len(t)}
         params = dict(data.get("params") or {})
         if kind == "teleop":

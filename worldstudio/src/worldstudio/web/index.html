@@ -11,6 +11,25 @@
 <div id="app">
   <main id="viewer">
     <iframe id="viser" title="3D view"></iframe>
+    <div id="live-float" class="float hidden" title="">
+      <div class="float-head" id="live-head" title="drag to move; the corner resizes">
+        <b>Live</b> <span id="mn-who" class="hint"></span>
+        <span id="mn-link" class="hint"></span>
+        <button id="live-min" class="btn small ghost" title="fold or unfold">▁</button>
+        <button id="live-close" class="btn small ghost" title="close (the toolbar's Plots opens it)">✕</button>
+      </div>
+      <div class="float-body" id="live-body">
+        <div class="row-actions">
+          <span class="seg small" id="tp-window" title="the time shown"><button data-w="5">5 s</button><button data-w="10" class="active">10 s</button><button data-w="30">30 s</button></span>
+          <span class="seg small" id="mn-quant" title="the columns shown"><button data-q="pos" class="active">position</button><button data-q="vel" class="active">velocity</button><button data-q="tau" class="active">torque</button></span>
+          <button id="mn-pause" class="btn small" title="freeze the plots (the samples keep coming)">❚❚ Pause</button>
+          <button id="tp-csv" class="btn small ghost" title="the samples shown, as CSV">CSV</button>
+        </div>
+        <div class="row-actions"><span id="mn-joints" class="chips"></span></div>
+        <div id="tp-legend" class="tp-legend"></div>
+        <div id="tp-plots" class="tp-plots"></div>
+      </div>
+    </div>
   </main>
   <div id="splitter" title="drag to resize"></div>
   <aside id="panel">
@@ -31,17 +50,24 @@
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
       <span id="run-pill" class="pill neutral hidden"></span>
-      <span class="seg small" id="mode-seg" title="where the pose shown comes from">
-        <button data-mode="follow" title="the runner's measured state">Follow</button>
-        <button data-mode="sliders" title="the joint sliders (Explore)">Sliders</button>
+      <span id="preview-bar" class="preview-bar hidden" title="the sliders' and IK's pose, the orange see-through robot: the robot itself stays where it is">
+        <span class="pill mid">preview</span>
+        <button id="pv-go" class="btn small primary" title="a home task to the preview's joints">Move there</button>
+        <button id="pv-off" class="btn small ghost" title="the preview off">Clear</button>
       </span>
-      <label class="switch mini" title="send the sliders to the runner as commands (only while no controller runs)"><input type="checkbox" id="drive"><span></span>drive</label>
     </div>
     <div class="viewbar">
       <span class="hint">view</span>
       <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
       <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
       <span id="clear-pills" class="clear-pills"></span>
+    </div>
+    <div class="toolbar">
+      <label class="switch mini" title="the end-effector's path in 3D, as measured (the robot chosen)"><input type="checkbox" id="tp-trail" checked><span></span>path</label>
+      <button id="tp-clear" class="btn small ghost" title="clear the path">Clear path</button>
+      <span class="sep"></span>
+      <button id="q-rec" class="btn small" title="a record task on the robot chosen: what Monitor's Record says to keep">● Rec</button>
+      <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
     </div>
     <nav class="tabs">
       <button data-tab="explore" class="tab active" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
@@ -145,7 +171,22 @@
         <div id="tk-control" class="tk-control"></div>
       </div>
       <div class="card">
-        <div class="card-title">Control <span class="hint">one at a time: a new one stops the one running; with none, the arm holds</span></div>
+        <div class="card-title">Tasks <span class="hint">what the robot's nodes say: the newest first</span></div>
+        <div class="row-actions">
+          <span class="seg small" id="tk-filter"><button data-f="active" class="active">Active</button><button data-f="all">All</button></span>
+          <button id="tk-clear" class="btn small ghost" title="hide the tasks that ended (they stay on the nodes)">Clear ended</button>
+          <span id="tk-counts" class="hint" style="margin-left:auto"></span>
+        </div>
+        <div id="tk-table"></div>
+      </div>
+      <div class="card">
+        <div class="card-title ctl-title">Control <span id="tk-running" class="running-ind"></span>
+          <span class="quick">
+            <button class="btn small" id="tk-q-hold" title="a hold task: the arm to rest, held">Hold</button>
+            <button class="btn small" id="tk-q-home" title="a home task to the config's home pose">Home</button>
+            <button class="btn small danger" id="tk-q-stop" title="stop the control task">■ Stop</button>
+          </span></div>
+        <div class="hint" style="margin:-4px 0 6px">one at a time: a new one stops the one running; with none, the arm holds</div>
         <div class="row-actions">
           <span class="seg" id="tk-kind">
             <button data-kind="hold" title="the arm to rest, held there">Hold</button>
@@ -156,7 +197,7 @@
           <button id="tk-start" class="btn small primary" style="margin-left:auto">Start</button>
         </div>
         <div id="tk-start-note" class="hint"></div>
-        <div id="tk-ed-hold" class="tk-ed hint">Brings the arm to rest as quickly as its limits allow, and holds it there until another task.</div>
+        <div id="tk-ed-hold" class="tk-ed hint"></div>
         <div id="tk-ed-home" class="tk-ed">
           <div class="row-actions"><button id="hm-robot" class="btn small">From the robot</button><button id="hm-config" class="btn small" title="controller.home, else robot.initial">The config's</button><button id="hm-show" class="btn small">Show</button></div>
           <div id="hm-joints" class="rp-grid"></div>
@@ -178,8 +219,6 @@
             <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
             <button id="tp-send" class="btn small primary">Send</button>
             <label class="switch mini" title="a frame in the 3D view: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
-            <label class="switch mini" title="the end-effector's path, as measured"><input type="checkbox" id="tp-trail" checked><span></span>path in 3D</label>
-            <button id="tp-clear" class="btn small ghost">Clear path</button>
           </div>
           <div class="jog">
             <span class="k">jog</span>
@@ -199,6 +238,14 @@
           <div id="tp-joints" class="tp-joints"></div>
         </div>
         <div id="tk-ed-replay" class="tk-ed">
+          <div class="section-title">Design <span class="hint">kept in the robot's config (replays:), to run it again the same way (robotnode task --replay NAME)</span></div>
+          <div class="row-actions">
+            <select id="rp-designs" title="the config's designs"></select>
+            <button id="rp-load" class="btn small" title="the design into the editor">Load</button>
+            <button id="rp-delete" class="btn small ghost" title="remove it from the config">Delete</button>
+            <input id="rp-name" class="text" type="text" placeholder="name" style="width:150px">
+            <button id="rp-save" class="btn small primary" title="this design into the config, by this name">Save to config</button>
+          </div>
           <div class="section-title">Initial state <span class="hint">degrees (mm for a prismatic joint)</span></div>
           <div class="row-actions">
             <button id="rp-from-robot" class="btn small">From the robot</button>
@@ -252,39 +299,22 @@
           <span class="k">duration</span><span><input id="rc-dur" class="num tiny" type="number" step="1" min="0" value=""> s <span class="hint">(empty: until stopped) · the recording: Monitor</span></span>
         </div>
       </div>
-      <div class="card">
-        <div class="card-title">Tasks <span class="hint">what the robot's nodes say: the newest first</span></div>
-        <div class="row-actions">
-          <span class="seg small" id="tk-filter"><button data-f="active">Active</button><button data-f="all" class="active">All</button></span>
-          <button id="tk-clear" class="btn small ghost" title="hide the tasks that ended (they stay on the nodes)">Clear ended</button>
-          <span id="tk-counts" class="hint" style="margin-left:auto"></span>
-        </div>
-        <div id="tk-table"></div>
-      </div>
     </section>
 
     <section id="tab-monitor" class="tabpane">
       <div class="card">
-        <div class="card-title">Live <span id="mn-who" class="hint"></span></div>
-        <div class="row-actions">
-          <span id="mn-link" class="hint"></span>
-          <span style="margin-left:auto" class="hint">record for</span>
-          <span class="seg small" id="mn-rec-dur" title="how long a recording runs"><button data-d="">until stopped</button><button data-d="5">5 s</button><button data-d="10">10 s</button><button data-d="30">30 s</button></span>
-          <button id="mn-rec" class="btn small" title="a record task: every control step, measured beside commanded">● Record</button>
+        <div class="card-title">Record <span id="mn-rec-who" class="hint"></span></div>
+        <div class="ik-grid">
+          <span class="k">keep</span>
+          <span id="mn-channels" class="chips"></span>
+          <span class="k">for</span>
+          <span><span class="seg small" id="mn-rec-dur" title="how long a recording runs"><button data-d="">until stopped</button><button data-d="5">5 s</button><button data-d="10">10 s</button><button data-d="30">30 s</button></span>
+            <button id="mn-rec" class="btn small" title="a record task: every control step">● Record</button></span>
         </div>
-        <div class="row-actions">
-          <span class="hint">show the last</span>
-          <span class="seg small" id="tp-window" title="the time shown"><button data-w="5">5 s</button><button data-w="10" class="active">10 s</button><button data-w="30">30 s</button></span>
-          <span class="seg small" id="mn-quant" title="the columns shown"><button data-q="pos" class="active">position</button><button data-q="vel" class="active">velocity</button><button data-q="tau" class="active">torque</button></span>
-          <button id="mn-pause" class="btn small" title="freeze the plots (the samples keep coming)">❚❚ Pause</button>
-          <button id="tp-csv" class="btn small ghost" title="the samples shown, as CSV">CSV</button>
-        </div>
-        <div class="row-actions"><span class="hint">joints</span><span id="mn-joints" class="chips"></span></div>
-        <div id="tp-legend" class="tp-legend"></div>
-        <div id="tp-plots" class="tp-plots"></div>
+        <div id="mn-sensors" class="hint"></div>
       </div>
       <div class="card">
-        <div class="card-title">Recordings <span class="hint">record and replay tasks: every control step; drag over a plot to slice</span></div>
+        <div class="card-title">Recordings <span class="hint">record and replay tasks: every control step; drag over a plot to slice, ⤢ to look closer</span></div>
         <div id="mn-recs"></div>
         <div id="mn-sel" class="hidden">
           <div class="ik-grid">
@@ -302,10 +332,18 @@
           </div>
           <div id="rp-legend" class="tp-legend"></div>
           <div id="rp-rplots" class="tp-plots"></div>
+          <div id="rp-sigplots" class="sig-plots"></div>
         </div>
       </div>
     </section>
   </aside>
+</div>
+<div id="zoom" class="zmodal hidden">
+  <div class="zmodal-box">
+    <div class="float-head"><b id="zoom-title"></b> <span class="hint">drag to zoom in, double-click to see it all; the slice shaded</span>
+      <button id="zoom-close" class="btn small ghost">✕</button></div>
+    <div id="zoom-body" class="zoom-body"></div>
+  </div>
 </div>
 <div id="toasts"></div>
 <script src="/static/app.js"></script>

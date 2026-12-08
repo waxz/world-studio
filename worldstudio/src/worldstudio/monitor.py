@@ -1,6 +1,7 @@
 """The Monitor tab: a robot's joints live (commanded and measured angle, speed, torque), and the recordings: what the
-robot's record and replay tasks collected (link.record, RecordSample, every control step), each with a slice to keep
-(edited by hand or dragged on the plots), saved as a recording of its own, exported (CSV, JSON, NPZ).
+robot's record and replay tasks collected (link.record, RecordSample, every control step; and, as the task's channels
+say, the target and the sensors: RecordSignals on link.record + "_signals"), each with a slice to keep (edited by hand
+or dragged on the plots), saved as a recording of its own, exported (CSV, JSON, NPZ).
 
 A recording's time: s from its first sample. Its slice: [t0, t1] in that time (None: all of it).
 """
@@ -19,12 +20,13 @@ class Recordings:
     """One robot's recordings: read from link.record (when it is a broadcast topic, or on the in-process bus)."""
 
     def __init__(self, cfg, bus=None):
-        from linkmsg import RecordSample
+        from linkmsg import RecordSample, RecordSignals
 
         from robotnode.link import _Order, _reader
 
         self.cfg = cfg
         self.reader = _reader(cfg.link.record, RecordSample, bus)
+        self.sig_reader = _reader(cfg.link.record + "_signals", RecordSignals, bus)
         self._ok = bus is not None
         self._order = _Order(cfg.link.link_names(cfg.robot.joints))
         self.recs: dict[str, dict] = {}
@@ -37,19 +39,31 @@ class Recordings:
                 return 0
             self._ok = True
         frames = self.reader.read()
+        sigs = self.sig_reader.read()
         o = self._order
         with self.lock:
+            for f in sigs:  # a step's target and sensors: by task and time (its RecordSample has the same t)
+                tid = int(np.asarray(f["task"]).ravel()[0])
+                rec = self.recs.get(str(tid))
+                if rec is None:
+                    rec = self.recs[str(tid)] = self._new(tid)
+                rec["signal_names"] = list(f.layout.names)
+                rec["signals"][round(float(f.t), 6)] = np.asarray(f["values"], float).ravel().copy()
             for f in frames:
                 tid = int(np.asarray(f["task"]).ravel()[0])
                 rec = self.recs.get(str(tid))
                 if rec is None:
-                    rec = self.recs[str(tid)] = {"id": str(tid), "task": tid, "name": f"task {tid}", "rows": [],
-                                                 "started": time.time(), "slice": None, "source": "task"}
+                    rec = self.recs[str(tid)] = self._new(tid)
                 phases = (f.layout.meta or {}).get("phases") or []
                 ph = int(np.asarray(f["phase"]).ravel()[0])
                 rec["rows"].append((float(f.t), float(np.asarray(f["tr"]).ravel()[0]),
                                     phases[ph] if ph < len(phases) else str(ph), *(o.take(f, x) for x in NAMES)))
         return len(frames)
+
+    @staticmethod
+    def _new(tid: int) -> dict:
+        return {"id": str(tid), "task": tid, "name": f"task {tid}", "rows": [], "started": time.time(), "slice": None,
+                "source": "task", "signals": {}, "signal_names": []}
 
     def _get(self, rid: str) -> dict:
         rec = self.recs.get(str(rid))
@@ -65,10 +79,20 @@ class Recordings:
                 phases = sorted({x[2] for x in rows})
                 kind = "record" if "record" in phases else "replay" if rows else ""
                 tau_ok = bool(rows) and bool(np.all(np.isfinite(np.array([x[5] for x in rows[-50:]]))))
+                last = rows[-1] if rows else None
+                kept = [] if last is None else [c for c, k in (("position", 3), ("velocity", 4), ("torque", 5),
+                                                               ("command", 6)) if np.any(np.isfinite(last[k]))]
+                if rec["signals"]:
+                    v = next(reversed(rec["signals"].values()))
+                    names = rec["signal_names"]
+                    if any(np.isfinite(v[i]) for i, n in enumerate(names) if n.startswith(("target.", "goal."))):
+                        kept.append("target")
+                    if any(np.isfinite(v[i]) for i, n in enumerate(names) if not n.startswith(("target.", "goal."))):
+                        kept.append("sensors")
                 out.append({"id": rec["id"], "name": rec["name"], "task": rec["task"], "kind": kind,
                             "source": rec["source"], "samples": len(rows), "started": rec["started"],
                             "duration": round(rows[-1][0] - rows[0][0], 4) if rows else 0.0, "torque": tau_ok,
-                            "slice": rec["slice"], "phases": phases})
+                            "slice": rec["slice"], "phases": phases, "channels": kept})
             return out
 
     def data(self, rid: str, sliced: bool = True) -> dict:
@@ -78,6 +102,7 @@ class Recordings:
             rec = self._get(rid)
             rows = list(rec["rows"])
             sl = rec["slice"]
+            sigs, snames = dict(rec["signals"]), list(rec["signal_names"])
         if not rows:
             raise ValueError(f"recording {rid}: no samples yet")
         cols = list(zip(*rows))
@@ -91,6 +116,11 @@ class Recordings:
                "phase": [p for p, k in zip(cols[2], keep) if k]}
         for k, n in enumerate(NAMES):
             out[n] = np.array(cols[3 + k])[keep]
+        if snames:  # the target and the sensors, at each sample's time (NaN where none came)
+            S = np.array([sigs.get(round(float(x), 6), np.full(len(snames), np.nan)) for x in t[keep]])
+            have = np.any(np.isfinite(S), axis=0)
+            out["signal_names"] = [n for n, h in zip(snames, have) if h]
+            out["signals"] = S[:, have]
         return out
 
     def set_slice(self, rid: str, t0, t1) -> list | None:
@@ -121,7 +151,8 @@ class Recordings:
                 k += 1
             nid = f"{rec['id']}-{k}"
             self.recs[nid] = {"id": nid, "task": rec["task"], "name": f"{rec['name']} [{a:.2f} … {b:.2f} s]",
-                              "rows": rows, "started": time.time(), "slice": None, "source": "slice"}
+                              "rows": rows, "started": time.time(), "slice": None, "source": "slice",
+                              "signals": dict(rec["signals"]), "signal_names": list(rec["signal_names"])}
             return nid
 
     def delete(self, rid: str) -> None:
@@ -169,8 +200,10 @@ class Monitor:
             k = max(1, int(np.ceil(len(d["x"]) / int(data.get("limit", 2000)))))
             sl = slice(None, None, k)
             clean = lambda a: np.where(np.isfinite(a[sl]), a[sl], None).tolist()  # noqa: E731
+            sig = {} if "signals" not in d else {n: clean(d["signals"][:, k]) for k, n in enumerate(d["signal_names"])}
             return {"robot": robot, "id": d["recording"], "joints": d["joints"], "x": d["x"][sl].tolist(),
-                    "phase": d["phase"][sl], **{n: clean(d[n]) for n in NAMES}, "samples": len(d["x"])}
+                    "phase": d["phase"][sl], **{n: clean(d[n]) for n in NAMES}, "samples": len(d["x"]),
+                    "signals": sig}
         if name == "slice":
             return {"slice": recs.set_slice(str(data["id"]), data.get("t0"), data.get("t1"))}
         if name == "save_slice":

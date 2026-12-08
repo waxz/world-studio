@@ -89,12 +89,20 @@ TaskStatus = MessageType(
         "(the robot's time), result; meta.node names the node (controller, runner).",
     meta=("node", "tasks"))
 
+RecordSignals = MessageType(
+    "RecordSignals", 11, 1,
+    (Field("t"), Field("task", "u4"), Field("values", per_name=True)),
+    doc="What a record task collects besides the joints, a control step each, beside its RecordSample (the same t): "
+        "named values (names: target.x .. target.qz, the teleop pose target in the base frame; goal.<joint>, the "
+        "joints the controller is going to; <sensor>.<channel>, the robot's sensors). NaN: not recorded, or none.",
+    meta=("task", "units"))
+
 TASK_CAPACITY = 1024  # messages a task topic keeps: a task's waypoints go at once
 
 POSE_NAMES = ("x", "y", "z", "qw", "qx", "qy", "qz")
 
 TYPES = (JointState, JointCommand, RunStatus, Signals, PoseTarget, JointTarget, TrajectoryPoint, RecordSample,
-         TaskRequest, TaskStatus)
+         TaskRequest, TaskStatus, RecordSignals)
 BY_NAME = {t.name: t for t in TYPES}
 
 # RunStatus's states and dryrun's phases, as the layout's meta lists them by default

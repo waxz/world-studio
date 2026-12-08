@@ -99,3 +99,45 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 #tab-explore .row.robot { margin-top: 2px; }
 /* eight tabs in the panel's width */
 .tabs .tab { padding: 8px 7px; font-size: 12.5px; }
+/* the toolbar: path, record, plots */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 5px 12px; border-bottom: 1px solid var(--line); }
+.toolbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+.preview-bar { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+/* the live plots: a window over the 3D view */
+#viewer { position: relative; }
+.float { position: absolute; left: 12px; bottom: 12px; width: 560px; height: 440px; min-width: 300px; min-height: 120px;
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .18); resize: both; overflow: hidden; z-index: 5; }
+.float.folded { height: auto !important; min-height: 0; resize: none; }
+.float.folded .float-body { display: none; }
+.float-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--line);
+  background: var(--surface); cursor: move; user-select: none; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.float-head .hint { overflow: hidden; text-overflow: ellipsis; }
+.float-head button:first-of-type { margin-left: auto; }
+.float-body { flex: 1; overflow: auto; padding: 6px 10px 10px; }
+.float .row-actions { margin-bottom: 4px; }
+/* a closer look */
+.zmodal { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 30; display: flex; align-items: center; justify-content: center; }
+.zmodal-box { width: min(1200px, 92vw); max-height: 92vh; background: var(--panel); border-radius: var(--r-lg); box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+  display: flex; flex-direction: column; overflow: hidden; }
+.zmodal-box .float-head { cursor: default; padding: 8px 10px 8px 14px; }
+.zoom-body { padding: 8px 14px 14px; overflow: auto; }
+.zoom-body .hd { font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+.zoom-body canvas { width: 100%; display: block; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; }
+.zoom-btn { border: 0; background: none; color: var(--brand); cursor: pointer; padding: 0 4px 0 0; font-size: 13px; }
+.zoom-btn:hover { color: var(--brand-press); }
+/* the recordings' target and sensors */
+.sig-plots details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+.sig-plots summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.sig-grid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 3px 8px; align-items: center; margin-top: 4px; }
+.sig-grid .jn { font-size: 11.5px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-grid canvas { width: 100%; height: 52px; display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; }
+.chip.off { opacity: .45; cursor: not-allowed; }
+/* the Control card: what runs, quick buttons */
+.ctl-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctl-title .quick { margin-left: auto; display: inline-flex; gap: 4px; }
+.running-ind { font-size: 12px; font-weight: 500; }
+.run-on { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.run-on i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
+.run-off { color: var(--muted); }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, .45); } 50% { box-shadow: 0 0 0 5px rgba(21, 128, 61, 0); } }

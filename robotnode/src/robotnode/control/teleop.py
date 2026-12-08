@@ -112,7 +112,7 @@ def _axis_limits(d: np.ndarray, moving: np.ndarray, V: float, A: float, J: float
 class Teleop:
     def __init__(self, cfg: Config, kin: Kinematics | None = None, bus=None, log=print, reader=None,
                  joint_reader=None, task_reader=None, request_reader=None, board_writer=None):
-        self.cfg, self.c, self.log = cfg, cfg.controller, log
+        self.cfg, self.c, self.log, self.bus = cfg, cfg.controller, log, bus
         self.commands = list(COMMANDS)
         self.phases = PHASES
         self._kins: dict[str, Kinematics] = {}
@@ -159,6 +159,14 @@ class Teleop:
         self.loaded: dict[int, dict] = {}  # replays' waypoints that came, by task id
         self.pending: dict[int, tuple] = {}  # replay requests waiting for their waypoints: (request, since)
         self.records: dict[int, dict] = {}  # record tasks running
+        self.sensor_r = None  # link.sensors (Signals), read while a recording keeps the sensors (attached now: the
+        if cfg.sensors:      # layout comes before the frames)
+            from linkmsg import Signals
+
+            from robotnode.link import _reader
+
+            self.sensor_r = _reader(cfg.link.sensors, Signals, bus)
+        self._sensors = None  # the newest values
         self.meas = None  # the newest state, whole (observe)
         if self.c.kind in ("teleop", "replay"):  # the older configs: a teleop task from the start
             req = {"id": 0, "kind": "teleop", "params": {}}
@@ -322,6 +330,8 @@ class Teleop:
             if key in p:
                 task[key] = bool(p[key])
         self.task = task
+        self.rec.start(task["id"], p.get("channels") or ("position", "velocity", "torque", "command", "target"),
+                       design=p.get("design"), name=p.get("name"))
         kin = self.kin(self.tip)
         self.goal = np.clip(task["initial"], kin.lower, kin.upper)
         self.target = {"joints": self.goal.copy(), "path": "joint", "frame": self.tip, "R": None, "task": task["id"]}
@@ -342,12 +352,19 @@ class Teleop:
                 self.board.end(tid, self._now(), "error", "its waypoints did not come (link.task) within 5 s")
 
     def _start_record(self, req: dict) -> None:
+        from robotnode.control.task import channels_from
+
         dur = req["params"].get("duration")
         dur = None if dur in (None, "", 0) else float(dur)
         if dur is not None and dur <= 0:
             raise ValueError("duration: more than 0 s, or none (until stopped)")
+        ch = channels_from(req["params"].get("channels"))
+        if "sensors" in ch and not self.cfg.sensors:
+            ch = tuple(c for c in ch if c != "sensors")  # none configured: nothing to keep
+        self.rec.start(req["id"], ch)
         self.records[req["id"]] = {"id": req["id"], "t0": None, "duration": dur}
-        self.board.add(req, self._now(), "running", "recording" + (f" {dur:g} s" if dur else " until stopped"))
+        self.board.add(req, self._now(), "running", "recording " + ", ".join(ch)
+                       + (f" for {dur:g} s" if dur else " until stopped"))
         self.log(f"[task] {req['id']} record: started")
 
     def _end_record(self, tid: int, state: str) -> None:
@@ -359,12 +376,36 @@ class Teleop:
         self.board.end(tid, self._now(), state, f"{n} samples" + (f", saved in {path}" if path else ""),
                        samples=n, file=None if path is None else str(path))
 
+    def _extra(self, tid: int) -> dict | None:
+        """What a recording keeps besides the joints (its channels): the pose target (x y z, quaternion w x y z, the
+        base frame), the joints the controller goes to, the sensors' newest values."""
+        ch = self.rec.channels(tid)
+        out = {}
+        if "target" in ch:
+            tg = self.target
+            if tg is not None and "pos" in tg:
+                quat = np.full(4, np.nan)  # a position-only target: no orientation
+                if tg["R"] is not None:
+                    qq = self.kin(self.tip).pin.Quaternion(tg["R"])
+                    quat = np.array([qq.w, qq.x, qq.y, qq.z])
+                out["target"] = np.r_[np.asarray(tg["pos"], float), quat]
+            out["goal"] = None if self.goal is None else np.asarray(self.goal, float)
+        if "sensors" in ch and self.sensor_r is not None:
+            f = self.sensor_r.latest()
+            if f is not None:
+                names = list(f.layout.names)
+                vals = np.asarray(f["values"], float).ravel()
+                self._sensors = np.array([vals[names.index(c)] if c in names else np.nan
+                                          for c in self.cfg.sensor_channels()])
+            out["sensors"] = self._sensors
+        return out
+
     def _step_records(self, t: float, cmd: dict) -> None:
         for tid, r in list(self.records.items()):
             if r["t0"] is None:
                 r["t0"] = t
             tr = t - r["t0"]
-            self.rec.write(tid, t, tr, "record", self.meas, cmd)
+            self.rec.write(tid, t, tr, "record", self.meas, cmd, self._extra(tid))
             if r["duration"] is not None:
                 self.board.update(tid, progress=round(min(tr / r["duration"], 1.0), 3))
                 if tr >= r["duration"]:
@@ -426,7 +467,8 @@ class Teleop:
         phase = task["phase"]
         if phase in ("approach", "settle", "replay") or (phase == "done" and task["t0"] is not None):
             tr = float(t - task["t0"]) if task["t0"] is not None else float("nan")
-            self.rec.write(task["id"], t, tr, "replay" if phase == "done" else phase, self.meas, cmd)
+            self.rec.write(task["id"], t, tr, "replay" if phase == "done" else phase, self.meas, cmd,
+                           self._extra(task["id"]))
             task["samples"] += 1
         tid = task["id"]
         if phase in ("approach", "settle", "replay"):

@@ -63,6 +63,7 @@ bridge's codec already does (`studio/bridge_codec.py`).
 | `RecordSample` | f64 t, tr; u32 task, phase; f64 q, dq, tau, q_cmd, dq_cmd, tau_ff [n] | joint names; phases |
 | `TaskRequest` | f64 t; u32 task, action | the kind, the params |
 | `TaskStatus` | f64 t; u32 running | the node, its task table |
+| `RecordSignals` | f64 t; u32 task; f64 values[m] | the target, the joints' goal, the sensors |
 
 Header (24 bytes): magic `b"LMSG"`, u16 type, u16 version, u32 layout id, u32 sequence, f64 wall time. A reader that
 gets a frame whose layout it does not have yet waits for the layout. A C or C++ program reads the same frames from a

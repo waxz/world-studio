@@ -146,13 +146,9 @@ function renderLinkbar() {
     pill.textContent = `${run.state} · ${run.phase} · ${run.command_index + 1}/${run.commands}`;
     pill.className = "pill " + (run.state === "done" ? "good" : run.state === "running" ? "neutral" : "mid");
   }
-  $$("#mode-seg button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.mode === mode());
-    if (b.dataset.mode === "follow") b.disabled = !st().has_link;
-  });
-  const d = $("#drive");
-  d.checked = !!L.drive;
-  d.disabled = !st().has_link;
+  const pv = S.live && S.live.selected === st().selected ? S.live.preview : st().preview;
+  $("#preview-bar").classList.toggle("hidden", !pv);
+  $("#pv-go").disabled = !st().has_link;
   const tl = $("#tab-link");
   tl.textContent = L.drive ? "drive" : "";
   tl.className = "count" + (L.drive ? " warn" : "");
@@ -270,11 +266,14 @@ function poseCard() {
   const s = st();
   return h("div", {},
     h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "pose"), h("span", { class: "d-title" }, s.robot.name),
-      h("span", { class: "hint" }, mode() === "follow" ? "following the runner: a slider switches to Sliders" : "from the sliders")),
+      h("span", { class: "hint" }, s.offline ? "no state from the robot: the robot shows the sliders"
+        : s.preview ? "the preview (orange, see-through): the robot stays where it is" : "the robot as it is: a slider starts a preview")),
     ...s.robot.joints.map((j, k) => jointRow(j, k)),
     h("div", { class: "sel-actions" },
+      s.preview && !s.offline ? h("button", { class: "btn small primary", onclick: () => act("preview_go"), title: "a home task to these joints" }, "Move the robot there") : null,
+      s.preview ? h("button", { class: "btn small", onclick: () => act("preview", { on: false }) }, "Clear the preview") : null,
       h("button", { class: "btn small", onclick: () => act("initial") }, "Initial pose"),
-      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the runner's measured pose" }, "From the robot")));
+      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot")));
 }
 
 function renderDetails() {
@@ -492,7 +491,7 @@ function renderLink() {
     run ? h("div", {}, h("div", { class: "status-big" }, `${run.state} · ${run.phase}`),
       kv(["command", `${run.command_index + 1} of ${run.commands}: ${run.command}`], ["where", run.where || "–"], ["t", `${fmt(run.t, 3)} s`]),
       run.message ? h("div", { class: "issue warning" }, h("b", {}, "message"), run.message) : null) : h("div", { class: "hint" }, "no run status yet (no controller)"));
-  $("#drive-card").replaceChildren(h("div", { class: "card-title" }, "Drive ", h("span", { class: "hint" }, "the sliders as JointCommand, at most controller.max_speed")),
+  $("#drive-card").replaceChildren(h("div", { class: "card-title" }, "Drive ", h("span", { class: "hint" }, "the preview (the sliders) as JointCommand, at most controller.max_speed; only while no controller runs")),
     h("label", { class: "switch" }, h("input", { type: "checkbox", checked: !!L.drive, disabled: !s.has_link, onchange: (ev) => act("drive", { on: ev.target.checked }) }), h("span"),
       L.drive ? "driving the robot" : "not driving"),
     h("div", { class: "hint" }, s.drive_note || "fastmq allows one writer a topic: refused while a controller runs (and a controller started later is refused while this drives)."));
@@ -548,7 +547,7 @@ function onEvent(ev) {
     renderLinkbar();
     updateRobotDots();
     updateLiveValues();
-    if (modeBefore !== ev.mode) renderDetails();
+    if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
     if (S.tab === "kin") renderKin();
     if (S.tab === "link") renderLink();
     teleopLive(ev.teleop);
@@ -579,8 +578,8 @@ function wire() {
     renderTree();
   }));
   $("#search").addEventListener("input", (ev) => { S.search = ev.target.value; renderTree(); });
-  $$("#mode-seg button").forEach((b) => b.addEventListener("click", () => act("mode", { mode: b.dataset.mode })));
-  $("#drive").addEventListener("change", (ev) => act("drive", { on: ev.target.checked }).then(() => loadState()));
+  $("#pv-go").addEventListener("click", () => act("preview_go"));
+  $("#pv-off").addEventListener("click", () => act("preview", { on: false }));
   $$("#views button").forEach((b) => b.addEventListener("click", () => act("view", { view: b.dataset.v, robot: S.viewOn === "*" ? "*" : null })));
   $$("#view-on button").forEach((b) => b.addEventListener("click", () => {
     S.viewOn = b.dataset.on;
@@ -791,7 +790,7 @@ function tEnd() {
 function col(row, n, j, q) { return row[1 + q.off * n + j]; }
 
 function drawPlots(now) {
-  if (S.tab !== "monitor") return;
+  if (typeof liveOn !== "function" || !liveOn()) return;  // the live window is closed (monitor.js)
   const t = performance.now();
   if (!now && t - TP.drawAt < 200) {  // at most 5 times a second
     if (!TP.drawTimer) TP.drawTimer = setTimeout(() => { TP.drawTimer = null; drawPlots(true); }, 200);
@@ -891,7 +890,7 @@ function plotsLive(ev) {
   if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
   TP.states = cut(TP.states.concat(ev.states));
   TP.cmds = cut(TP.cmds.concat(ev.cmds));
-  if (S.tab === "monitor" && !TP.paused) drawPlots(false);
+  if (!TP.paused) drawPlots(false);
 }
 
 function rebuildPlots() {  // the columns or the joints shown changed

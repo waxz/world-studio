@@ -42,6 +42,9 @@ class ControllerNode:
         self.cfg, self.log = cfg, log
         self.ctrl = controller or make(cfg, log, bus)
         self.side = ControllerSide(cfg, bus, self.ctrl.commands, self.ctrl.phases)
+        rec = getattr(self.ctrl, "rec", None)
+        if rec is not None:  # the recordings' topics made now: fastmq's readers attach to a topic a moment after it
+            rec.open()       # appears, and would miss a first recording's start
         self.period = 1.0 / cfg.controller.rate
         self.t_last = None
         self.steps = 0

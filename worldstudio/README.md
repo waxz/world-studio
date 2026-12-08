@@ -103,28 +103,49 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   project file), *Reload*, *Sign out* (when signed in).
 - **Robot bar**: a chip per robot, with its link (green: states coming) and its control task (with ■ to stop it).
   The chip clicked is the robot every tab shows: Explore's details, Kinematics, Link, Checks, Tasks and Monitor.
-- **Link bar** (the chosen robot's): the state topic's rate and time, the run's status (`RunStatus`), *Follow* (the runner's measured
-  state) or *Sliders*, and **drive**: the sliders sent as `JointCommand`s, moving from the measured pose at
-  `controller.max_speed`. fastmq allows one writer a topic, so drive is refused while a controller runs.
+- **Link bar** (the chosen robot's): the state topic's rate and time, the run's status (`RunStatus`); while a preview
+  is on, *Move there* and *Clear* (below).
 - **View bar**: Top, Front, Side, Iso, around the chosen robot or the whole *Cell*; the closest self pair and the
-  closest world object at the pose shown.
+  closest world object at the pose shown (the preview's while it is on).
+- **Toolbar**: the end-effector's *path* in 3D and *Clear path*; **● Rec**, a record task on the chosen robot with
+  what Monitor's Record says to keep, from any tab (■ and its progress while it runs); **📈 Plots**, the live window.
+- **The live window** floats over the 3D view, whichever tab is open: per joint of the chosen robot, position,
+  velocity and torque, commanded (dashed; torque: feed-forward) against measured, over the last 5, 10 or 30 s. The
+  columns and the joints shown can be chosen; *Pause* freezes the plots (the samples keep coming) for a look with the
+  crosshair and its tooltip; *CSV*. Drag its head to move it, its corner to size it; ▁ folds it, ✕ closes it (the
+  page keeps where it was and whether it is open).
+
+**The robot and the preview** (in place of the earlier *Follow* and *Sliders*). With tasks, a controller always holds
+the command topic, so the robot in 3D is always the robot as its runner says, and the sliders could only ever show a
+pose the robot is not in. Now the sliders and IK (Kinematics, the target gizmo) set a **preview**, an orange
+see-through copy beside the robot; Kinematics and the clearances are the preview's while it is on. *Move there* sends
+the robot to it (a home task, the robot's own limits); *Clear* ends it. With no state from the robot (no runner yet,
+`--no-link`) the robot itself shows the sliders, as before. *Drive* (the Link tab) sends the preview as
+`JointCommand`s, for a runner with no controller (`run.sh drive`).
 
 | tab | |
 |---|---|
-| Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, the chosen robot's sliders, *Initial pose*, *From the robot* |
+| Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
 | Design | the world, shared by every robot: add a box, cylinder or sphere, edit its name, shape, size, position, rpy, colour and collision; duplicate, remove; the ground. The selected object gets a gizmo in the 3D view: drag it to move or turn it. A card per robot with its base position (the world frame): a runner takes a new place when it starts again. *Save* writes both into the project file |
 | Kinematics | a card per robot with its tool's pose, live; the chosen robot's tool frame (position, rpy, the Jacobian's singular values, manipulability, condition); inverse kinematics to a typed pose, or to a gizmo dragged in 3D (*target in 3D*); the controller's points, each with *go* |
 | Link | a card per robot (its state topic, rate, the controller's status, drive); the chosen robot's topics, the mode (broadcast or queue), rate, states read and missed; the run's status; drive |
 | Checks | a card per robot with its verify result and *Verify*; *Verify all*; the chosen robot's report (below) |
 | Tasks | ask a robot's nodes for tasks (control: hold, home, teleop, replay; alongside: disturb, record) and follow them: below |
-| Monitor | the joints live; recordings sliced and exported: below |
+| Monitor | what a recording keeps; recordings plotted, looked at closer, sliced and exported: below |
 
 **Tasks** (robotnode/tasks.py):
+In order, top to bottom:
 - **Now.** The chosen robot's two nodes (controller, runner), up or down, and its control task (kind, phase,
   progress, message, Stop). With none, the controller holds the arm.
-- **Control:** one task at a time; starting one stops the one running. The start button says what it does (*Hold*,
-  *Go home*, *Start teleop*, *Start replay*), and the line under it what the task does and what it would stop.
+- **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
+  progress, how long it took, message, result (samples, the file saved). A task asked for and not taken by its node
+  yet shows as pending (*asked*), and after 3 s as an error (*is it running?*). *Active* (the default: what runs) or
+  *All*; *Clear ended* hides the tasks that ended. *Stop* on what runs; *Monitor* opens a task's recording.
+- **Control:** one task at a time; starting one stops the one running. Its title shows what drives the arm now (a
+  pulsing dot, the kind, state, phase, progress; or *holding*) and quick *Hold*, *Home* (the config's home) and
+  *■ Stop*. The start button says what it does (*Hold*, *Go home*, *Start teleop*, *Start replay*), and the line under
+  it what the task does and what it would stop.
 
   | task | what you set |
   |---|---|
@@ -134,7 +155,7 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   | Replay | the trajectory, described below |
 
   - **Teleop commands**, with Teleop chosen: the target typed (Enter sends), taken from the tool, jogged (x y z,
-    roll pitch yaw) or dragged as a frame in 3D; the tool's path; the distance and angle to the target; per joint
+    roll pitch yaw) or dragged as a frame in 3D (the tool's path: the toolbar); the distance and angle to the target; per joint
     −/+ jogs (a joint target). A line says whether a teleop task runs. A command when none runs starts one when the
     arm holds (or runs nothing), then is sent; while a home or replay task runs it is refused (stop that first).
   - **Replay.** The initial state; a generator per joint (hold, sine, chirp, smoothed square, triangle, keyframes
@@ -142,29 +163,29 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
     steady rule; feed-forward. The preview shows the plots and the checks (out of range blocks the start; over the
     speed or acceleration limit, or a jump from the initial state, warns), and the see-through robot, scrubbed or
     played. Started, it goes to the initial state, waits until steady, replays, and holds at the end; every step is
-    recorded.
+    recorded, with the design that made it (and its name) kept beside the recording. **Designs in the config:** a
+    design is saved by name into the robot's config (`replays:`, *Save to config*), loaded back (*Load*) or removed;
+    `python -m robotnode task CONFIG --replay NAME` runs it the same way from a terminal (robotnode/replay.py).
 - **Alongside:** tasks that run beside the control task.
   - *Disturb* (the runner): a force and torque on a link (world frame, at its centre of mass), for a duration or
     until stopped, ramped on and off (MuJoCo and Isaac runners). While it acts, a red arrow at the link shows it in the 3D view.
-  - *Record* (the controller): every control step, for a duration or until stopped.
-- **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
-  progress, how long it took, message, result (samples, the file saved). A task asked for and not taken by its node
-  yet shows as pending (*asked*), and after 3 s as an error (*is it running?*). *Active* or *All*; *Clear ended* hides
-  the tasks that ended. *Stop* on what runs; *Monitor* opens a task's recording.
+  - *Record* (the controller): every control step, for a duration or until stopped (what it keeps: Monitor).
 
 **Monitor:**
-- **Live** (the chosen robot's). Per joint, position, velocity and torque, commanded (dashed; torque: feed-forward)
-  against measured, over the last 5, 10 or 30 s. The columns (position, velocity, torque) and the joints shown can be
-  chosen; *Pause* freezes the plots (the samples keep coming) for a look with the crosshair and its tooltip; *CSV*.
-  *● Record* starts a record task, until stopped or for 5, 10 or 30 s; *■ Stop recording* ends it.
-- **Recordings.** Every record and replay task's samples, as the controller streams them (`link.record`, every
-  control step). Each recording has:
-  - plots per joint (measured against commanded);
+- **Record.** What a record task keeps, every control step: the joints' **position**, **velocity**, **torque**
+  (measured), the **joint command** (angle, speed, feed-forward torque), the **teleop target** (the pose target, and
+  the joints the controller is going to), the **sensors** (the robot config's `sensors:`, simulated by the MuJoCo
+  runner: robotnode's README). For a duration (until stopped, 5, 10, 30 s); *● Record* (or the toolbar's ● Rec).
+- **Recordings.** Every record and replay task's samples, as the controller streams them (`link.record`, and the
+  target and sensors on `link.record` + `_signals`). Each recording says what it kept, and has:
+  - plots per joint (measured against commanded), and below them the target, the goal and each sensor (a group each);
+  - **a closer look** (⤢ at a joint or a group): large plots, dragged over to zoom in, double-click for all of it, a
+    tooltip with every value at the time under the pointer;
   - **a slice:** drag over any plot, type from and to, *Replay part* (the replay phase alone), or *All*. *Save slice*
     keeps it as a recording of its own; *Delete*; a name you can edit;
   - **export of the slice** as CSV, JSON or NPZ (`GET /api/export?robot=&id=&format=&all=1`). Columns: `x` (s from
     the recording's start), `t` (the robot's time), `tr` (the replay's time), `phase`, then q, dq, tau, q_cmd,
-    dq_cmd, tau_ff per joint.
+    dq_cmd, tau_ff per joint (NaN where not kept), then the target, goal and sensor values it kept.
 
 **Signing in** is the studio's: from this machine and its user there is none. From another machine (`--host 0.0.0.0`),
 through a proxy, or by a domain name (`--allowed-host NAME`), the page asks for the access key (`--access-key`, or

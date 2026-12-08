@@ -56,6 +56,41 @@ function renderReplay() {
   if (!R || !st().tasks) return;
   RP.robot = st().tasks.selected in R ? st().tasks.selected : Object.keys(R)[0];
   if ($("#rp-initial").dataset.robot !== RP.robot) { buildInitial(); buildGens(); schedulePreview(); }
+  renderDesigns();
+}
+
+// ---- designs kept in the robot's config (replays:) ----
+function renderDesigns() {
+  const r = robotCard(RP.robot), names = Object.keys((r && r.replays) || {});
+  const sel = $("#rp-designs"), sig = RP.robot + names.join();
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...(names.length ? names.map((n) => h("option", { value: n }, n)) : [h("option", { value: "" }, "(none in the config)")]));
+  }
+  $("#rp-load").disabled = $("#rp-delete").disabled = !names.length;
+}
+
+function applyDesign(name, x) {  // a config's design (rad) into the editor (degrees, mm)
+  const r = rpRobot(), d = design(RP.robot);
+  d.initial = x.initial ? [...x.initial] : (r.q ? [...r.q] : r.joints.map(() => 0));
+  d.imported = x.imported || null;
+  r.joints.forEach((j, i) => {
+    const g = (x.joints || {})[j] || { kind: "hold" }, k = unitK(r, i), out = { kind: g.kind || "hold" };
+    for (const [key, , def] of KIND_PARAMS[out.kind]) {
+      if (key === "keys") out.keys = (g.keys || []).map(([t, v]) => `${t}:${+(v * k).toFixed(3)}`).join(", ") || def;
+      else out[key] = g[key] === undefined ? def : ANGLE_KEYS.has(key) ? +(g[key] * (key === "phase" ? DEG : k)).toFixed(4) : g[key];
+    }
+    d.gens[j] = out;
+  });
+  const setv = (id, v) => { if (v !== undefined && v !== null) $(id).value = v; };
+  setv("#rp-dur", x.duration); setv("#rp-rate", x.rate); setv("#rp-taper", x.taper);
+  const st0 = x.settle || {};
+  setv("#rp-tolq", st0.tol_q !== undefined ? +(st0.tol_q * DEG).toFixed(4) : undefined);
+  setv("#rp-toldq", st0.tol_dq !== undefined ? +(st0.tol_dq * DEG).toFixed(4) : undefined);
+  setv("#rp-hold", st0.hold); setv("#rp-timeout", st0.timeout);
+  if (x.feedforward !== undefined) $("#rp-ff").checked = !!x.feedforward;
+  $("#rp-name").value = name;
+  buildInitial(); buildGens(); schedulePreview();
 }
 
 function buildInitial() {
@@ -192,6 +227,24 @@ function wireReplay() {
     buildInitial(); buildGens(); schedulePreview();
   });
   $("#rp-clear-import").addEventListener("click", () => { design(RP.robot).imported = null; buildGens(); schedulePreview(); });
+  $("#rp-load").addEventListener("click", async () => {
+    const name = $("#rp-designs").value;
+    if (!name) return;
+    const res = await act("replay_load", { robot: RP.robot, name });
+    if (res.ok) { applyDesign(name, res.design); toast("info", `design ${name} loaded`); }
+  });
+  $("#rp-save").addEventListener("click", async () => {
+    const name = $("#rp-name").value.trim();
+    if (!name) return toast("error", "a name for the design first");
+    const res = await act("replay_save", { robot: RP.robot, name, design: designJSON() });
+    if (res.ok) { const r = robotCard(RP.robot); if (r) r.replays = res.replays; renderDesigns(); $("#rp-designs").value = name; }
+  });
+  $("#rp-delete").addEventListener("click", async () => {
+    const name = $("#rp-designs").value;
+    if (!name || !confirm(`Remove the design "${name}" from ${RP.robot}'s config?`)) return;
+    const res = await act("replay_delete", { robot: RP.robot, name });
+    if (res.ok) { const r = robotCard(RP.robot); if (r) r.replays = res.replays; renderDesigns(); }
+  });
   window.addEventListener("resize", drawPreview);
 }
 

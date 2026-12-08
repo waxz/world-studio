@@ -279,22 +279,27 @@ class Scene:
         self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=(220, 38, 38),
                                                                thickness=0.006)]
 
-    def ghost(self, name: str, cfg, q) -> None:
-        """A see-through copy of a robot at q (a designed pose: a replay's initial state, a moment of it); None: hidden."""
+    GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4)}
+
+    def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
+        """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a
+        moment of it; blue); "preview": the sliders' pose (orange)."""
         from viser.extras import ViserUrdf
 
         if not hasattr(self, "_ghosts"):
             self._ghosts = {}
-        g = self._ghosts.get(name)
+        gk = name if key == "ghost" else (name, key)
+        g = self._ghosts.get(gk)
         if q is None:
             if g is not None:
                 g["urdf"].show_visual = False
             return
         if g is None:
-            urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/ghost",
-                             mesh_color_override=(0.35, 0.6, 1.0, 0.35), load_collision_meshes=False)
+            urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/{key}",
+                             mesh_color_override=self.GHOST_COLORS.get(key, (0.6, 0.6, 0.6, 0.35)),
+                             load_collision_meshes=False)
             names = list(urdf.get_actuated_joint_names())
-            g = self._ghosts[name] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints],
+            g = self._ghosts[gk] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints],
                                       "q": np.zeros(len(names))}
         g["urdf"].show_visual = True
         q = np.asarray(q, float)
