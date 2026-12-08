@@ -150,6 +150,15 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    checked against Coal on 1 500 random poses: a FilteredPairsAPI on a pair a joint already joins (dryrun's rule,
    base_link_inertia-shoulder) made PhysX drop every shoulder contact, 303 collisions missed; the runner leaves joined
    pairs to PhysX: 33 missed (21 under 2.5 mm), MuJoCo 0. dryrun's Isaac backend still sets that filter.
+   Then the world and a studio for it. robotnode's config gains `world:` (a ground, and box, cylinder and sphere
+   objects with a pose, a colour and a collision flag): MuJoCo puts them on the worldbody (`world_contacts()`), Isaac
+   as UsdGeom shapes with CollisionAPI (not yet run). `worldstudio/`, a new package, reads the same config: `verify`
+   (the compiled mass, inertia, joints, limits, actuator, gravity hold, self and world distances, the reach plan by IK,
+   on Pinocchio and Coal, no simulator), and a viser page (port 8092): the robot and its world, the plan, the link's
+   status, follow the link or pose with the sliders, drive the robot when no controller runs, live clearances. Check:
+   on the UR5e with a table and a post, verify finds 0 errors (21.70 kg; 68 mm from the table along the plan); runner,
+   controller and the studio as three processes on fastmq's broadcast topics: every point within 0.00 mm, and the
+   page follows the arm at 250 states a second. Next: designing the world with 3D assets (glTF, gizmos, manifests).
 3. **Bridges in the studio.** The inner controller renamed to a bridge (the project's `bridges:`; the old
    `controllers:` entries still load); the builtin worker gains a scan loop so Play runs bridges without MuJoCo; a
    robot bridge sets a robot's joints from a `JointState` and writes its sliders as a `JointCommand`. Check: both

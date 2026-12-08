@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "worldstudio"
+version = "0.1.0"
+description = "A light studio for robotnode's robots: verify the model, see the robot and its world, follow and drive it on the data link"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pyyaml>=6", "viser>=1.0", "pin>=3", "robotnode", "linkmsg", "dryrun"]
+
+[project.optional-dependencies]
+fastmq = ["fastmq @ git+https://github.com/waxz/fastmq"]   # broadcast mode (the multi-consumer branch on) to follow
+dev = ["pytest>=8"]
+
+[project.scripts]
+worldstudio = "worldstudio.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]  # collada, yourdfpy (meshes)
