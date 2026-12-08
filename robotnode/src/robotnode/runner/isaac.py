@@ -51,6 +51,14 @@ def app():
     return _APP
 
 
+def _rot(quat) -> np.ndarray:
+    """The rotation matrix of a quaternion x y z w (PhysX's order)."""
+    x, y, z, w = quat
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
 def add_world(stage, cfg: Config) -> None:
     """The config's world under /World/world: a ground plane at z = 0 and the objects, static colliders (no rigid
     body; collision false: seen, not touched)."""
@@ -242,6 +250,7 @@ class IsaacRobot:
         av.set_dof_position_targets(q0, idx)
         av.set_dof_actuation_forces(np.zeros_like(q0), idx)
         self.tau = np.zeros(nj)
+        self.wrench = None  # (force, torque) per PhysX link: set_wrenches
         self.bodies = set(bodies)
         self._contacts: list = []
         from pxr import PhysicsSchemaTools
@@ -291,8 +300,37 @@ class IsaacRobot:
             _, _, self.tau = self.motor(target, qs, dqs, dq_target=dq, tau_ff=tau_ff, kp=kp, kd=kd)
             av.set_dof_actuation_forces(self._full(self.tau), idx)
 
+    def set_wrenches(self, wrenches: dict) -> None:
+        """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's
+        centre of mass), in place of the last ones, as MujocoRobot.set_wrenches. PhysX clears an applied force after
+        each step: step() applies them again every step (the tensor API's apply_forces_and_torques_at_position). A
+        link: a PhysX link, or a frame fixed on one (tool0: its body's). An unknown link: KeyError."""
+        ids = {}
+        for link in wrenches:
+            if link in self.links:
+                ids[link] = self.links.index(link)
+            elif link in self.frames:
+                ids[link] = self.frames[link][0]
+            else:
+                raise KeyError(f"no link {link} in the simulator (its links: {', '.join(self.links)})")
+        f = np.zeros((1, self.av.max_links, 3), np.float32)
+        tau = np.zeros_like(f)
+        for link, (fl, tl) in wrenches.items():
+            f[0, ids[link]] += np.asarray(fl, float)
+            tau[0, ids[link]] += np.asarray(tl, float)
+        self.wrench = (f, tau) if np.any(f) or np.any(tau) else None
+
+    def _apply_wrenches(self) -> None:
+        f, tau = self.wrench
+        tf = np.asarray(self.av.get_link_transforms(), float)[0]  # (links, 7): position, quaternion x y z w
+        com = np.asarray(self.av.get_coms(), float)[0, :, :3]  # in each link's frame
+        pos = np.array([tf[k, :3] + _rot(tf[k, 3:7]) @ com[k] for k in range(len(tf))], np.float32)[None]
+        self.av.apply_forces_and_torques_at_position(f, tau, pos, self.idx, True)
+
     def step(self) -> None:
         self.t += self.dt
+        if self.wrench is not None:
+            self._apply_wrenches()
         self.physx.update_simulation(self.dt, self.t)
         self._contacts = self._read_contacts()
 
@@ -303,11 +341,7 @@ class IsaacRobot:
             raise KeyError(link)
         k, off = self.frames[link]
         tf = np.asarray(self.av.get_link_transforms(), float)[0, k]
-        x, y, z, w = tf[3:7]
-        R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-        return tf[:3] + R @ off
+        return tf[:3] + _rot(tf[3:7]) @ off
 
     def _read_contacts(self) -> list:
         """The robot's own links touching in the last step, from PhysX's contact reports (as dryrun's Isaac backend

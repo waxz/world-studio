@@ -124,7 +124,7 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
     recorded.
 - **Alongside:** tasks that run beside the control task.
   - *Disturb* (the runner): a force and torque on a link (world frame, at its centre of mass), for a duration or
-    until stopped, ramped on and off. While it acts, a red arrow at the link shows it in the 3D view.
+    until stopped, ramped on and off (MuJoCo and Isaac runners). While it acts, a red arrow at the link shows it in the 3D view.
   - *Record* (the controller): every control step, for a duration or until stopped.
 - **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
   progress, message, result (samples, the file saved). *Stop* on what runs; *Monitor* opens a task's recording.

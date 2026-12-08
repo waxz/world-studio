@@ -49,6 +49,10 @@ one. Each node serves its kinds and publishes its task table (`TaskStatus` on `{
   to rest as quickly as its limits allow (the shortest jerk-limited stop) and holds it. With none, the controller
   holds.
 - **Alongside:** record and disturb run beside them.
+- **Disturb in each simulator:** MuJoCo sets `xfrc_applied` on the link's body. Isaac (PhysX) uses the tensor API's
+  `ArticulationView.apply_forces_and_torques_at_position` in the world frame, at the link's centre of mass
+  (`get_link_transforms` and `get_coms`). PhysX clears an applied force after every step, so the runner applies it
+  again before each step. In Isaac, a frame fixed on a link (tool0) takes its body's force.
 - **Targets** (`link.target`, `link.joint_target`) are taken only while a teleop task runs. `controller.kind: teleop`
   (the older configs) starts a teleop task at once.
 
@@ -71,6 +75,14 @@ Checked in MuJoCo:
 - targets ignored until a teleop task runs;
 - a 50 N disturbance on the wrist bends the arm down and loads the shoulder (more than 5 N m), and the arm comes back
   when it ends.
+
+The same push in both simulators (the UR5e held by its PD at the initial pose, on wrist_3_link):
+
+| | MuJoCo | Isaac |
+|---|---|---|
+| 30 N down: tool0 sinks | 12.0 mm | 13.0 mm |
+| 3 N m about z: wrist 3 turns | 1.72° | 1.69° |
+| released: tool0 back within | < 0.001 mm | < 0.001 mm |
 
 ## Teleoperation (a teleop task)
 

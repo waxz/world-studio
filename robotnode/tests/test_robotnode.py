@@ -334,3 +334,57 @@ def test_isaac_self_contacts():
     found = json.loads(line[len("CONTACTS "):])
     assert ["forearm_link", "shoulder_link"] in found["True"], found
     assert found["False"] == []
+
+
+ISAAC_PUSH = r"""
+import json, os, sys, numpy as np
+from robotnode.runner.isaac import app
+app()
+from robotnode.config import load
+from robotnode.runner import make_robot
+cfg = load(sys.argv[1]); cfg.runner.kind = "isaac"
+r = make_robot(cfg, log=lambda *a: None)
+q0 = np.array(cfg.robot.initial, float); z = np.zeros_like(q0)
+def run(sec):
+    for _ in range(int(sec / r.dt)):
+        r.apply(q0, z, z, r.kp, r.kd); r.step()
+    return r.body_pos("tool0").copy(), r.state()[1].copy()
+p0, qa = run(1.5)
+r.set_wrenches({"wrist_3_link": (np.array([0, 0, -30.0]), np.zeros(3))})
+p1, _ = run(1.5)
+r.set_wrenches({"wrist_3_link": (np.zeros(3), np.array([0, 0, 3.0]))})
+_, qc = run(1.5)
+r.set_wrenches({})
+p3, _ = run(1.5)
+try:
+    r.set_wrenches({"no_such_link": (np.zeros(3), np.zeros(3))}); unknown = False
+except KeyError:
+    unknown = True
+print("PUSH " + json.dumps({"dz": (p1 - p0)[2], "turn": float(np.degrees(qc - qa)[5]),
+      "back": float(np.linalg.norm(p3 - p0)), "unknown": unknown}), flush=True)
+sys.stdout.flush(); os._exit(0)
+"""
+
+
+def test_isaac_disturbance():
+    """The disturb task's force in Isaac (the tensor API, applied again every step): 30 N down on the wrist sinks tool0
+    about as much as in MuJoCo (12 mm); 3 N m about z turns wrist 3 (MuJoCo -1.7°); released, the arm comes back."""
+    import importlib.util
+    import json
+    import os
+    import subprocess
+    import sys
+
+    if importlib.util.find_spec("isaacsim") is None or importlib.util.find_spec("pinocchio") is None:
+        pytest.skip("Isaac Sim and Pinocchio")
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = {**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES",
+           "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
+    r = subprocess.run([sys.executable, "-c", ISAAC_PUSH, str(EXAMPLE)], env=env, capture_output=True, text=True,
+                       timeout=900, cwd=src)
+    line = next((x for x in r.stdout.splitlines() if x.startswith("PUSH ")), None)
+    assert line, r.stdout[-2000:] + r.stderr[-2000:]
+    out = json.loads(line[5:])
+    assert -0.016 < out["dz"] < -0.009, out
+    assert -2.0 < out["turn"] < -1.4, out  # as MuJoCo: -1.72°
+    assert out["back"] < 1e-4 and out["unknown"], out
