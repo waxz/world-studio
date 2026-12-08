@@ -613,7 +613,7 @@ class WorldApp:
         if name.startswith("fieldbus_"):
             with self.lock:
                 out = self.fieldbus.action(name[len("fieldbus_"):], data)
-            if name == "fieldbus_write_config":
+            if name in ("fieldbus_write_config", "fieldbus_save"):
                 self.changed()
             return out
         if name.startswith("layout_"):

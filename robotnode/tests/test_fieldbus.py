@@ -44,6 +44,49 @@ def _free_port() -> int:
     return port
 
 
+def test_editor_model_round_trip(tmp_path):
+    """The Fieldbus tab's model (robotnode/fieldbus/editor.py): the example's config reads as a model, writes back to the
+    same channels, a channel added is saved with its program in the project's line: fieldbus:, the rest of the
+    project file as it was."""
+    import shutil
+
+    import yaml
+
+    from robotnode.fieldbus import editor, load, tcp
+
+    for f in ("two_arm_cell.yaml", "cell_fieldbus.yaml", "cell_plc_tcp.py"):
+        shutil.copy(EXAMPLES / f, tmp_path / f)
+    p = tmp_path / "two_arm_cell.yaml"
+    p.write_text(p.read_text().replace("  - ur5e_teleop.yaml", f"  - {EXAMPLES / 'ur5e_teleop.yaml'}")
+                 .replace("config: crx10ia_teleop.yaml", f"config: {EXAMPLES / 'crx10ia_teleop.yaml'}"))
+    d = editor.load(load(p))
+    assert d["file"] == "cell_fieldbus.yaml" and d["exists"] and d["error"] is None and d["wired"]
+    assert {"eye_1", "infeed", "clock"} <= {x["id"] for x in d["devices"]} and "REAL" in d["types"]
+    (ch,) = d["model"]["channels"]
+    assert ch["name"] == "plc" and ch["port"] == 5101 and ch["program"] == "cell_plc_tcp.py"
+    (old,) = tcp.channels(CONFIG)
+    (new,) = editor.specs_of_model(d["model"])
+    assert (new.inputs.fingerprint, new.outputs.fingerprint) == (old.inputs.fingerprint, old.outputs.fingerprint)
+    before = p.read_text()
+    assert editor.save(load(p), d["model"], "cell_fieldbus.yaml")["wired"] is False and p.read_text() == before
+    d["model"]["channels"].append({"name": "eyes", "port": 5102, "node": 2, "watchdog": 0, "program": "eyes.py",
+                                   "inputs": [{"dev": "eye", "from": "eye_1", "fields": [
+                                       {"type": "BIT", "name": "blocked", "count": None, "src": "blocked"}]}],
+                                   "outputs": []})
+    out = editor.save(load(p), d["model"], "cell_fieldbus.yaml")
+    assert out["wired"] and out["missing"] == ["eyes.py"]
+    doc = yaml.safe_load(p.read_text())
+    assert doc["line"]["fieldbus"] == {"config": "cell_fieldbus.yaml", "plc": {"plc": "cell_plc_tcp.py", "eyes": "eyes.py"}}
+    assert doc["cell"] == yaml.safe_load(before)["cell"] and doc["line"]["controllers"] == ["cell_plc.py"]
+    eyes = tcp.channel(tmp_path / "cell_fieldbus.yaml", "eyes")
+    assert eyes.port == 5102 and [f.path for f in eyes.inputs.fields] == ["eye/blocked"] and eyes.sources == {"eye/blocked": "eye_1/blocked"}
+    d["model"]["channels"][1]["port"] = 5101
+    with pytest.raises(ValueError, match="port"):
+        editor.specs_of_model(d["model"])
+    with pytest.raises(PermissionError):
+        editor.save(load(p), d["model"], "../x.yaml")
+
+
 def test_the_whole_chain(tmp_path, monkeypatch):
     """robotnode line (its inner controller) and the gateway on fastmq, the PLC program on TCP: the belt held at eye_1
     a second a parcel, and the gateway's watchdog stopping the line when the PLC leaves."""

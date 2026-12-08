@@ -836,5 +836,23 @@ def test_fieldbus_tab(tmp_path):
         assert "channels:" in (tmp_path / "all.yaml").read_text()
         with pytest.raises(ValueError, match="exists"):
             app.action("fieldbus_write_config", {"name": "all.yaml"})
+        # the editor: load, change (unsaved: previewed, generated), save (the config and line: fieldbus: to match)
+        ed = app.action("fieldbus_load", {})
+        assert ed["file"] == "cell_fieldbus.yaml" and ed["generators"] and ed["model"]["channels"][0]["program"] == "cell_plc_tcp.py"
+        m = ed["model"]
+        m["channels"][0]["port"] = 5111
+        m["channels"][0]["inputs"] = [d for d in m["channels"][0]["inputs"] if d["from"] != "bin_out"]
+        pv = app.action("fieldbus_preview", {"model": m})
+        assert pv["error"] is None and pv["channels"][0]["port"] == 5111 and "bin_out" not in pv["text"]
+        assert "port: 5111" in pv["text"] and not [i for i in pv["issues"] if i[0] == "error"]
+        g = app.action("fieldbus_generate", {"channel": "plc", "generator": "ax", "model": m})
+        assert "bin_out" not in g["text"] and "eye_1" in g["text"]
+        assert app.action("fieldbus_preview", {"model": {**m, "channels": m["channels"] * 2}})["error"]
+        out = app.action("fieldbus_save", {"model": m, "file": "cell_fieldbus.yaml"})
+        assert out["wired"] is False and "port: 5111" in (tmp_path / "cell_fieldbus.yaml").read_text()
+        assert app.state()["fieldbus"]["channels"][0]["port"] == 5111
+        m["channels"][0]["program"] = ""
+        assert app.action("fieldbus_save", {"model": m, "file": "cell_fieldbus.yaml"})["wired"] is True
+        assert "plc" not in app.project.line["fieldbus"] and load_project(p).line["fieldbus"] == {"config": "cell_fieldbus.yaml"}
     finally:
         app.stop()

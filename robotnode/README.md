@@ -360,6 +360,10 @@ outputs that keep the line as it is, a client's first image). An image: every BI
 the values by type (BYTE, WORD, INT, DWORD, DINT, REAL, LWORD, LREAL), unaligned, in the channel's byte order; the
 clock last (t_ns, scan; the PLC copies t_ns back as ack_ns: the round trip is logged).
 
+**The editor's model** (fieldbus/editor.py, worldstudio's Fieldbus tab): the line's devices and signals to pick from
+(`catalog`), a config as an editable model and back (`model_of_doc`, `text_of_model`), `save`: the config beside the
+project and its `line: fieldbus:` block rewritten to match (the rest of the file as it was).
+
 **Structured text** (fieldbus/st_export.py): a channel as SIMATIC AX ST (IEC 61131-3): a STRUCT per device type and
 direction (each field's byte and bit as a comment), the Inputs and Outputs images, DeserializeFromBytes and
 SerializeToBytes (System.BitAccess, System.Serialization, the channel's byte order), the contract (port, node, sizes,

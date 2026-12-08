@@ -383,12 +383,17 @@
         <div class="card-title">Fieldbus <span class="hint">the line's I/O images to a PLC over TCP (robotnode/fieldbus): the gateway a port a channel</span></div>
         <div id="fb-head"></div>
         <div class="row-actions" style="margin-top:6px">
-          <button id="fb-report" class="btn small" title="every field with its offset and %I / %Q address, the findings: a page of its own">I/O map</button>
           <button id="fb-write" class="btn small ghost" title="a config of every signal of the line, to cut down (beside the project)">Write the whole line's config</button>
         </div>
-        <div id="fb-issues"></div>
       </div>
-      <div id="fb-channels"></div>
+      <div class="card" id="fb-edit"></div>
+      <div class="card">
+        <div class="card-title"><span id="fb-sig-title">Signals</span>
+          <input id="fb-search" class="text" type="search" placeholder="filter: id, kind" spellcheck="false" style="flex:1;max-width:220px">
+          <label class="chk hint" title="only the devices with a signal on this channel"><input id="fb-only" type="checkbox"> chosen only</label></div>
+        <div id="fb-signals"></div>
+      </div>
+      <div class="card" id="fb-out"></div>
       <div class="card"><div class="card-title">The line's side <span class="hint">the inner controller (robotnode line): the gateway, the PLC's outputs, the round trip</span></div><div id="fb-log"></div></div>
     </section>
 
