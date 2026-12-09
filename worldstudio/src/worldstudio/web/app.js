@@ -292,7 +292,10 @@ function renderTree() {
 }
 
 async function select(sel) {
+  if (S.state) { S.state.selection = sel || null; renderDetails(); renderTree(); }   // at once; the server's answer follows
   await act("select", sel || {});
+  await loadState();   // at once: the "state" event can come late behind the live ones
+  if (sel) $("#details").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 let jointTimer = null, jointPending = null;
