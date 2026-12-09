@@ -382,3 +382,14 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .ly-status > * { white-space: nowrap; } .ly-status button { padding: 0 6px; }
 .ly-opts { flex-wrap: nowrap; } .ly-opts .num { width: 52px; }
 .ly-opts .btn { padding: 0 8px; }
+
+/* Design: assets grouped by category, a filter, compact rows */
+.grp-head { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--faint); padding: 6px 8px 2px; border-bottom: 1px solid var(--line); }
+.cat-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; background: #94a3b8; }
+.cat-conveyor { background: #3fa0f0; } .cat-equipment { background: #a78bfa; } .cat-device { background: #4cc47a; }
+.cat-sensor { background: #f2b134; } .cat-safety { background: #ff6b6b; }
+#assets .el-row, #objects .el-row { padding: 3px 8px; }
+#assets .el-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#assets { max-height: 320px; overflow-y: auto; }
+#tab-design .card { padding: 8px 10px; margin-bottom: 8px; }

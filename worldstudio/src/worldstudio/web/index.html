@@ -220,7 +220,7 @@
 
     <section id="tab-design" class="tabpane">
       <div class="card">
-        <div class="card-title">World <span class="hint">the project's, shared by every robot; click an object to edit it, drag its gizmo in the 3D view</span></div>
+        <div class="card-title" title="the project's, shared by every robot; click an object to edit it, drag its gizmo in the 3D view">World</div>
         <div class="row-actions">
           <button class="btn small" data-add="box">+ Box</button>
           <button class="btn small" data-add="cylinder">+ Cylinder</button>
@@ -231,7 +231,7 @@
       </div>
       <div id="obj-form" class="card"></div>
       <div class="card">
-        <div class="card-title">Assets <span class="hint">the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything</span></div>
+        <div class="card-title" title="the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything">Assets <span id="as-count" class="pill"></span><input id="as-filter" class="text tiny-filter hidden" type="search" placeholder="filter…" style="margin-left:auto;width:120px"></div>
         <div class="row-actions">
           <select id="as-lib" title="the library"></select>
           <button id="as-add" class="btn small primary">+ Add</button>
@@ -241,7 +241,7 @@
       </div>
       <div id="asset-form" class="card hidden"></div>
       <div class="card">
-        <div class="card-title">Robots in the cell <span class="hint">where each stands (its base, the world frame); a runner takes it when it starts again</span></div>
+        <div class="card-title" title="where each stands (its base, the world frame); a runner takes it when it starts again">Robots in the cell</div>
         <div id="design-robots" class="rcards"></div>
       </div>
     </section>
