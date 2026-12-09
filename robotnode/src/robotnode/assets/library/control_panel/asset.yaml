@@ -1,0 +1,13 @@
+# control_panel: written by python -m robotnode.assets build
+name: control_panel
+kind: control_panel
+category: device
+description: 'an operator panel on a post: push buttons (PLC inputs) and lamps (PLC outputs)'
+urdf: control_panel.urdf
+params: {buttons: 'start:green, stop:red, reset:yellow', leds: 'running:green, fault:red', columns: 4.0, height: 1.1,
+  tilt_deg: 30.0, press_time: 0.5}
+parts: 11
+extent:
+  min: [0.0, -0.09, 0.01]
+  max: [0.055, 0.09, 1.158]
+sensors: []

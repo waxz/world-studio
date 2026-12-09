@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- work_table: work_table from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="work_table">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="top0"><origin xyz="0 0.6 0.73" rpy="0 -0 0"/><geometry><box size="0.8 1.2 0.04"/></geometry><material name="c0"><color rgba="0.72 0.6 0.42 1"/></material></visual>
+    <collision name="top0"><origin xyz="0 0.6 0.73" rpy="0 -0 0"/><geometry><box size="0.8 1.2 0.04"/></geometry></collision>
+    <visual name="leg1"><origin xyz="-0.36 0.04 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg1"><origin xyz="-0.36 0.04 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry></collision>
+    <visual name="leg2"><origin xyz="-0.36 1.16 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry><material name="c2"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg2"><origin xyz="-0.36 1.16 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry></collision>
+    <visual name="leg3"><origin xyz="0.36 0.04 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry><material name="c3"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg3"><origin xyz="0.36 0.04 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry></collision>
+    <visual name="leg4"><origin xyz="0.36 1.16 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry><material name="c4"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="leg4"><origin xyz="0.36 1.16 0.355" rpy="0 -0 0"/><geometry><box size="0.05 0.05 0.71"/></geometry></collision>
+    <visual name="shelf5"><origin xyz="0 0.6 0.2" rpy="0 -0 0"/><geometry><box size="0.7 1.1 0.02"/></geometry><material name="c5"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="shelf5"><origin xyz="0 0.6 0.2" rpy="0 -0 0"/><geometry><box size="0.7 1.1 0.02"/></geometry></collision>
+  </link>
+</robot>

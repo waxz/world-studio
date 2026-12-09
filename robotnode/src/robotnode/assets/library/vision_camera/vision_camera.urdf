@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- vision_camera: vision_camera from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="vision_camera">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry><material name="c0"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry></collision>
+    <visual name="post1"><origin xyz="0 0 0.9" rpy="0 -0 0"/><geometry><box size="0.05 0.05 1.8"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="post1"><origin xyz="0 0 0.9" rpy="0 -0 0"/><geometry><box size="0.05 0.05 1.8"/></geometry></collision>
+    <visual name="arm2"><origin xyz="0.25 0 1.785" rpy="0 -0 0"/><geometry><box size="0.5 0.03 0.03"/></geometry><material name="c2"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="arm2"><origin xyz="0.25 0 1.785" rpy="0 -0 0"/><geometry><box size="0.5 0.03 0.03"/></geometry></collision>
+    <visual name="camera3"><origin xyz="0.5 0 1.76" rpy="0 1.5708 0"/><geometry><box size="0.1 0.06 0.06"/></geometry><material name="c3"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <visual name="lens4"><origin xyz="0.55 0 1.76" rpy="0 1.5708 0"/><geometry><cylinder radius="0.022" length="0.03"/></geometry><material name="c4"><color rgba="0.1 0.25 0.5 1"/></material></visual>
+  </link>
+</robot>

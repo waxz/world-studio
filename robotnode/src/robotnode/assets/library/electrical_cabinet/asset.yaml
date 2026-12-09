@@ -1,0 +1,12 @@
+# electrical_cabinet: written by python -m robotnode.assets build
+name: electrical_cabinet
+kind: cabinet
+category: device
+description: 'an electrical cabinet, 0.8 x 0.4 x 2 m: two doors, handles, a vent'
+urdf: electrical_cabinet.urdf
+params: {width: 0.8, depth: 0.4, height: 2.0, doors: 2.0}
+parts: 6
+extent:
+  min: [0.0, -0.048, 0.04]
+  max: [0.205, 0.352, 1.82]
+sensors: []

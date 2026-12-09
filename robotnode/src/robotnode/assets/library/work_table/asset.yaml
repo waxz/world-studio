@@ -1,0 +1,12 @@
+# work_table: written by python -m robotnode.assets build
+name: work_table
+kind: work_table
+category: device
+description: a work bench 1.2 x 0.8 m at 0.75 m, with a lower shelf
+urdf: work_table.urdf
+params: {length: 1.2, width: 0.8, height: 0.75, top: 0.04, shelf: 1.0}
+parts: 6
+extent:
+  min: [-0.36, 0.04, 0.2]
+  max: [0.36, 1.16, 0.73]
+sensors: []

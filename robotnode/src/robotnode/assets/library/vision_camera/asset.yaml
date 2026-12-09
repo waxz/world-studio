@@ -1,0 +1,12 @@
+# vision_camera: written by python -m robotnode.assets build
+name: vision_camera
+kind: vision_camera
+category: sensor
+description: a vision camera on a stand with an arm, looking down at 1.8 m
+urdf: vision_camera.urdf
+params: {height: 1.8, reach: 0.5, tilt_deg: 90.0}
+parts: 5
+extent:
+  min: [0.0, 0.0, 0.01]
+  max: [0.55, 0.0, 1.785]
+sensors: []

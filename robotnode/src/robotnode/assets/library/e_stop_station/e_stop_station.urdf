@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- e_stop_station: e_stop_station from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="e_stop_station">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry><material name="c0"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry></collision>
+    <visual name="post1"><origin xyz="0 0 0.5" rpy="0 -0 0"/><geometry><box size="0.05 0.05 1"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="post1"><origin xyz="0 0 0.5" rpy="0 -0 0"/><geometry><box size="0.05 0.05 1"/></geometry></collision>
+    <visual name="box2"><origin xyz="0 0 1.08" rpy="0 -0 0"/><geometry><box size="0.1 0.12 0.16"/></geometry><material name="c2"><color rgba="0.96 0.8 0.1 1"/></material></visual>
+    <collision name="box2"><origin xyz="0 0 1.08" rpy="0 -0 0"/><geometry><box size="0.1 0.12 0.16"/></geometry></collision>
+    <visual name="button3"><origin xyz="0.075 0 1.08" rpy="0 1.5708 0"/><geometry><cylinder radius="0.03" length="0.03"/></geometry><material name="c3"><color rgba="0.86 0.15 0.15 1"/></material></visual>
+    <visual name="collar4"><origin xyz="0.055 0 1.08" rpy="0 1.5708 0"/><geometry><cylinder radius="0.0405" length="0.01"/></geometry><material name="c4"><color rgba="0.1 0.1 0.1 1"/></material></visual>
+  </link>
+</robot>

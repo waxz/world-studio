@@ -301,3 +301,19 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 #db-sim .sim-stats { margin-left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #db-sim .sim-chips { flex-wrap: wrap; }
 .db > .db-card:first-child { margin-bottom: 8px; }
+
+/* Layout: a CAD ribbon (grouped tools with line icons), the status bar as toggle chips, the asset's description */
+.ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico .dot { fill: currentColor; stroke: none; }
+.ico .cut { stroke: var(--err); }
+.ly-ribbon { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.ly-ribbon .ly-group { grid-column: 1 / -1; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); padding-top: 4px; border-top: 1px solid var(--line); }
+.ly-ribbon .ly-group:first-child { border-top: 0; padding-top: 0; }
+.ly-ribbon button { position: relative; gap: 3px; padding: 8px 4px 6px; border-radius: var(--r-sm); color: var(--text); }
+.ly-ribbon button:hover { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-hover); }
+.ly-ribbon button.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-hover); box-shadow: 0 0 0 1px var(--brand) inset; }
+.ly-ribbon button kbd { position: absolute; top: 3px; right: 4px; font: 600 10px var(--mono); opacity: .55; margin: 0; }
+.ly-ribbon button span { font-size: 12px; }
+.ly-asset-desc { margin-top: 6px; }
+.ly-status button { min-height: var(--ctl-xs); }

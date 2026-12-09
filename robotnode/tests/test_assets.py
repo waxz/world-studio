@@ -84,3 +84,18 @@ def test_isaac_sensors_as_mujoco():
     assert i["rest"]["eye.blocked"] == 1 and i["rest"]["curtain.count"] == 0
     assert i["push"]["wrist_ft.fx"] == pytest.approx(-29.9, abs=0.5) and abs(i["rest"]["wrist_ft.fx"]) < 0.5
     assert i["rest"]["tool_imu.az"] == pytest.approx(-9.80, abs=0.1)
+
+
+def test_device_assets_generate_and_stand_on_the_floor():
+    """The cell's devices (control panel, e-stop, signal tower, cabinet, fence, table, camera, pallet) are in the library
+    and every one builds parts that stand on the floor."""
+    from robotnode.assets.library import CATALOG, generate
+
+    names = ["control_panel", "e_stop_station", "signal_tower", "electrical_cabinet", "safety_fence", "work_table",
+             "vision_camera", "pallet_stack"]
+    for n in names:
+        assert n in CATALOG
+        a = generate(n)
+        assert a["parts"], n
+        lowest = min(p["pos"][2] - (p["size"][2] / 2 if p["type"] == "box" else 0) for p in a["parts"])
+        assert lowest > -0.02, f"{n} sinks into the floor ({lowest})"

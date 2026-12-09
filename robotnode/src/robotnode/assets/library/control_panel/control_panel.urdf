@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- control_panel: control_panel from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="control_panel">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="post0"><origin xyz="0 0 0.525" rpy="0 -0 0"/><geometry><box size="0.06 0.06 1.05"/></geometry><material name="c0"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="post0"><origin xyz="0 0 0.525" rpy="0 -0 0"/><geometry><box size="0.06 0.06 1.05"/></geometry></collision>
+    <visual name="foot1"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="foot1"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><box size="0.3 0.3 0.02"/></geometry></collision>
+    <visual name="housing2"><origin xyz="0 0 1.1" rpy="0 -0.523599 0"/><geometry><box size="0.06 0.33 0.24"/></geometry><material name="c2"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="housing2"><origin xyz="0 0 1.1" rpy="0 -0.523599 0"/><geometry><box size="0.06 0.33 0.24"/></geometry></collision>
+    <visual name="bezel3"><origin xyz="0.0502128 -0.09 1.07703" rpy="0 -0.523599 0"/><geometry><box size="0.012 0.056 0.056"/></geometry><material name="c3"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <visual name="button_start4"><origin xyz="0.055409 -0.09 1.08003" rpy="0 1.0472 0"/><geometry><cylinder radius="0.022" length="0.016"/></geometry><material name="c4"><color rgba="0.13 0.7 0.3 1"/></material></visual>
+    <visual name="bezel5"><origin xyz="0.0502128 0 1.07703" rpy="0 -0.523599 0"/><geometry><box size="0.012 0.056 0.056"/></geometry><material name="c5"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <visual name="button_stop6"><origin xyz="0.055409 0 1.08003" rpy="0 1.0472 0"/><geometry><cylinder radius="0.022" length="0.016"/></geometry><material name="c6"><color rgba="0.86 0.15 0.15 1"/></material></visual>
+    <visual name="bezel7"><origin xyz="0.0502128 0.09 1.07703" rpy="0 -0.523599 0"/><geometry><box size="0.012 0.056 0.056"/></geometry><material name="c7"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <visual name="button_reset8"><origin xyz="0.055409 0.09 1.08003" rpy="0 1.0472 0"/><geometry><cylinder radius="0.022" length="0.016"/></geometry><material name="c8"><color rgba="0.96 0.8 0.1 1"/></material></visual>
+    <visual name="led_running9"><origin xyz="0.010409 -0.045 1.15797" rpy="0 1.0472 0"/><geometry><cylinder radius="0.014" length="0.012"/></geometry><material name="c9"><color rgba="0.146 0.345 0.205 1"/></material></visual>
+    <visual name="led_fault10"><origin xyz="0.010409 0.045 1.15797" rpy="0 1.0472 0"/><geometry><cylinder radius="0.014" length="0.012"/></geometry><material name="c10"><color rgba="0.401 0.152 0.152 1"/></material></visual>
+  </link>
+</robot>

@@ -60,6 +60,54 @@ assets:
   description: 'where parcels appear (robotnode line): an area on a conveyor''s start, a parcel every 2 s'
   urdf: parcel_source/parcel_source.urdf
   sensors: 0
+- name: pallet_stack
+  kind: pallet
+  category: equipment
+  description: 'a loaded pallet: boxes in layers, taken by a robot''s gripper'
+  urdf: pallet_stack/pallet_stack.urdf
+  sensors: 0
+- name: control_panel
+  kind: control_panel
+  category: device
+  description: 'an operator panel on a post: push buttons (PLC inputs) and lamps (PLC outputs)'
+  urdf: control_panel/control_panel.urdf
+  sensors: 0
+- name: e_stop_station
+  kind: e_stop_station
+  category: device
+  description: 'an emergency-stop station: a yellow box with a red mushroom button on a post'
+  urdf: e_stop_station/e_stop_station.urdf
+  sensors: 0
+- name: signal_tower
+  kind: signal_tower
+  category: device
+  description: 'a stack light: green, amber and red lenses and a buzzer on a post'
+  urdf: signal_tower/signal_tower.urdf
+  sensors: 0
+- name: electrical_cabinet
+  kind: cabinet
+  category: device
+  description: 'an electrical cabinet, 0.8 x 0.4 x 2 m: two doors, handles, a vent'
+  urdf: electrical_cabinet/electrical_cabinet.urdf
+  sensors: 0
+- name: safety_fence
+  kind: safety_fence
+  category: safety
+  description: 'a guard panel, 2 m long and 2 m high: yellow posts, a see-through mesh, a kick plate'
+  urdf: safety_fence/safety_fence.urdf
+  sensors: 0
+- name: work_table
+  kind: work_table
+  category: device
+  description: a work bench 1.2 x 0.8 m at 0.75 m, with a lower shelf
+  urdf: work_table/work_table.urdf
+  sensors: 0
+- name: vision_camera
+  kind: vision_camera
+  category: sensor
+  description: a vision camera on a stand with an arm, looking down at 1.8 m
+  urdf: vision_camera/vision_camera.urdf
+  sensors: 0
 - name: ir_sensor
   kind: ir_sensor
   category: sensor

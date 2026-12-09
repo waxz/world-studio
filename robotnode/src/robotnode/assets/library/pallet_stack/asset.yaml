@@ -1,0 +1,13 @@
+# pallet_stack: written by python -m robotnode.assets build
+name: pallet_stack
+kind: pallet
+category: equipment
+description: 'a loaded pallet: boxes in layers, taken by a robot''s gripper'
+urdf: pallet_stack.urdf
+params: {length: 1.2, width: 0.8, pallet_height: 0.144, box_length: 0.39, box_width: 0.26, box_height: 0.25, layers: 3.0,
+  mass: 5.0, refill: 5.0, spare: 24.0}
+parts: 18
+extent:
+  min: [0.05, -0.35, 0.011]
+  max: [1.15, 0.35, 0.133]
+sensors: []

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- electrical_cabinet: cabinet from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="electrical_cabinet">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="body0"><origin xyz="0 0 1.04" rpy="0 -0 0"/><geometry><box size="0.4 0.8 1.92"/></geometry><material name="c0"><color rgba="0.8 0.82 0.84 1"/></material></visual>
+    <collision name="body0"><origin xyz="0 0 1.04" rpy="0 -0 0"/><geometry><box size="0.4 0.8 1.92"/></geometry></collision>
+    <visual name="plinth1"><origin xyz="0 0 0.04" rpy="0 -0 0"/><geometry><box size="0.42 0.82 0.08"/></geometry><material name="c1"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <collision name="plinth1"><origin xyz="0 0 0.04" rpy="0 -0 0"/><geometry><box size="0.42 0.82 0.08"/></geometry></collision>
+    <visual name="handle02"><origin xyz="0.205 -0.048 1.1" rpy="0 -0 0"/><geometry><box size="0.01 0.02 0.2"/></geometry><material name="c2"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <visual name="handle13"><origin xyz="0.205 0.352 1.1" rpy="0 -0 0"/><geometry><box size="0.01 0.02 0.2"/></geometry><material name="c3"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+    <visual name="seam14"><origin xyz="0.202 0 0.98" rpy="0 -0 0"/><geometry><box size="0.004 0.006 1.8"/></geometry><material name="c4"><color rgba="0.35 0.37 0.4 1"/></material></visual>
+    <visual name="vent5"><origin xyz="0.203 0 1.82" rpy="0 -0 0"/><geometry><box size="0.006 0.4 0.12"/></geometry><material name="c5"><color rgba="0.3 0.32 0.36 1"/></material></visual>
+  </link>
+</robot>

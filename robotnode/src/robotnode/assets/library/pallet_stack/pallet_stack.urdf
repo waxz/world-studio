@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!-- pallet_stack: pallet from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<robot name="pallet_stack">
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <visual name="deck0"><origin xyz="0.1 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c0"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck0"><origin xyz="0.1 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="deck1"><origin xyz="0.3 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c1"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck1"><origin xyz="0.3 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="deck2"><origin xyz="0.5 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c2"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck2"><origin xyz="0.5 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="deck3"><origin xyz="0.7 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c3"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck3"><origin xyz="0.7 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="deck4"><origin xyz="0.9 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c4"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck4"><origin xyz="0.9 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="deck5"><origin xyz="1.1 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry><material name="c5"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="deck5"><origin xyz="1.1 0 0.133" rpy="0 -0 0"/><geometry><box size="0.15 0.8 0.022"/></geometry></collision>
+    <visual name="block6"><origin xyz="0.05 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c6"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block6"><origin xyz="0.05 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block7"><origin xyz="0.05 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c7"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block7"><origin xyz="0.05 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block8"><origin xyz="0.05 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c8"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block8"><origin xyz="0.05 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block9"><origin xyz="0.6 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c9"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block9"><origin xyz="0.6 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block10"><origin xyz="0.6 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c10"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block10"><origin xyz="0.6 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block11"><origin xyz="0.6 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c11"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block11"><origin xyz="0.6 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block12"><origin xyz="1.15 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c12"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block12"><origin xyz="1.15 -0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block13"><origin xyz="1.15 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c13"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block13"><origin xyz="1.15 0 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="block14"><origin xyz="1.15 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry><material name="c14"><color rgba="0.62 0.47 0.3 1"/></material></visual>
+    <collision name="block14"><origin xyz="1.15 0.35 0.072" rpy="0 -0 0"/><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <visual name="runner15"><origin xyz="0.6 -0.35 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry><material name="c15"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="runner15"><origin xyz="0.6 -0.35 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry></collision>
+    <visual name="runner16"><origin xyz="0.6 0 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry><material name="c16"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="runner16"><origin xyz="0.6 0 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry></collision>
+    <visual name="runner17"><origin xyz="0.6 0.35 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry><material name="c17"><color rgba="0.72 0.56 0.36 1"/></material></visual>
+    <collision name="runner17"><origin xyz="0.6 0.35 0.011" rpy="0 -0 0"/><geometry><box size="1.2 0.1 0.022"/></geometry></collision>
+  </link>
+</robot>

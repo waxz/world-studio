@@ -492,7 +492,76 @@ def _equipment(kind: str, p: dict) -> list[dict]:
             parts.append(_cyl(PANEL_LED_R, 0.012, item["pos"], q=lay["cap_quat"], rgba=dim, name=f"led_{item['name']}",
                               collide=False))
         return parts
+    if kind in PASSIVE_KINDS:
+        return _passive(kind, p)
     raise ValueError(f"unknown generator '{kind}'")
+
+
+def _passive(kind: str, p: dict) -> list[dict]:
+    """Devices that only stand there (the origin on the floor, the front towards +x)."""
+    col = lambda n: PANEL_COLORS.get(str(n).strip(), PANEL_COLORS["gray"])  # noqa: E731
+    if kind == "signal_tower":  # a stack light: a base, a post, one lens per colour, a buzzer on top
+        d, h = p["diameter"], p["height"]
+        colours = [c for c in str(p["colors"]).replace(",", " ").split() if c] or ["green"]
+        seg = 0.07
+        top = h - seg * len(colours) - (0.06 if p["buzzer"] else 0.0)
+        parts = [_cyl(0.09, 0.02, [0, 0, 0.01], q=(1, 0, 0, 0), rgba=DARK, name="foot"),
+                 _cyl(0.015, top, [0, 0, top / 2], q=(1, 0, 0, 0), rgba=LEG, name="post")]
+        for k, c in enumerate(colours):
+            parts.append(_cyl(d / 2, seg * 0.95, [0, 0, top + seg * (k + 0.5)], q=(1, 0, 0, 0), rgba=col(c), name=f"lens_{c}{k}",
+                              collide=False))
+        z = top + seg * len(colours)
+        parts.append(_cyl(d / 2, 0.012, [0, 0, z + 0.006], q=(1, 0, 0, 0), rgba=DARK, name="cap", collide=False))
+        if p["buzzer"]:
+            parts.append(_cyl(d / 2 * 0.8, 0.05, [0, 0, z + 0.037], q=(1, 0, 0, 0), rgba=(0.1, 0.1, 0.12), name="buzzer",
+                              collide=False))
+        return parts
+    if kind == "e_stop_station":  # a post with a yellow box and a red mushroom button on its face
+        h, r = p["height"], p["button_d"] / 2
+        return [_box([0.3, 0.3, 0.02], [0, 0, 0.01], LEG, name="foot"),
+                _box([0.05, 0.05, h - 0.1], [0, 0, (h - 0.1) / 2], LEG, name="post"),
+                _box([0.1, 0.12, 0.16], [0, 0, h - 0.02], PANEL_COLORS["yellow"], name="box"),
+                _cyl(r, 0.03, [0.06 + 0.015, 0, h - 0.02], q=X_AXIS, rgba=PANEL_COLORS["red"], name="button", collide=False),
+                _cyl(r * 1.35, 0.01, [0.055, 0, h - 0.02], q=X_AXIS, rgba=(0.1, 0.1, 0.1), name="collar", collide=False)]
+    if kind == "cabinet":  # an electrical cabinet: a body, door seams and handles, a vent
+        w, dp, h, n = p["width"], p["depth"], p["height"], max(1, int(p["doors"]))
+        light = (0.80, 0.82, 0.84)
+        parts = [_box([dp, w, h - 0.08], [0, 0, 0.08 + (h - 0.08) / 2], light, name="body"),
+                 _box([dp + 0.02, w + 0.02, 0.08], [0, 0, 0.04], DARK, name="plinth")]
+        for k in range(n):
+            y = -w / 2 + (k + 0.5) * w / n
+            parts.append(_box([0.01, 0.02, 0.2], [dp / 2 + 0.005, y + (w / n) * 0.38, h * 0.55], DARK, name=f"handle{k}", collide=False))
+            if k:
+                parts.append(_box([0.004, 0.006, h - 0.2], [dp / 2 + 0.002, -w / 2 + k * w / n, 0.08 + (h - 0.2) / 2], (0.35, 0.37, 0.4),
+                                  name=f"seam{k}", collide=False))
+        parts.append(_box([0.006, w * 0.5, 0.12], [dp / 2 + 0.003, 0, h - 0.18], DARK, name="vent", collide=False))
+        return parts
+    if kind == "safety_fence":  # a guard panel: a post at each end, a mesh between (see-through), a kick plate
+        L, h, t = p["length"], p["height"], p["post"]
+        yellow = PANEL_COLORS["yellow"]
+        return [_box([t, t, h], [0, 0, h / 2], yellow, name="post_a"), _box([t, t, h], [L, 0, h / 2], yellow, name="post_b"),
+                _box([L, 0.02, h - 0.2], [L / 2, 0, 0.2 + (h - 0.2) / 2], [*LEG, p["mesh"]], name="mesh"),
+                _box([L, 0.02, 0.2], [L / 2, 0, 0.1], yellow, name="kick"),
+                _box([L, t * 0.6, t * 0.6], [L / 2, 0, h - t * 0.3], yellow, name="top_rail", collide=False)]
+    if kind == "work_table":  # a bench: a top, four legs, an optional lower shelf
+        L, W, h, tt = p["length"], p["width"], p["height"], p["top"]
+        parts = [_box([W, L, tt], [0, L / 2, h - tt / 2], (0.72, 0.60, 0.42), name="top")]
+        for x in (-W / 2 + 0.04, W / 2 - 0.04):
+            for y in (0.04, L - 0.04):
+                parts.append(_box([0.05, 0.05, h - tt], [x, y, (h - tt) / 2], LEG, name="leg"))
+        if p["shelf"]:
+            parts.append(_box([W - 0.1, L - 0.1, 0.02], [0, L / 2, 0.2], LEG, name="shelf"))
+        return parts
+    # vision_camera: a stand with an arm out to +x and a camera body, its lens looking down (tilt 90) or ahead (0)
+    h, reach = p["height"], p["reach"]
+    tilt = np.radians(p["tilt_deg"])
+    cam = [reach, 0.0, h - 0.04]
+    q = rpy_quat([0, p["tilt_deg"], 0])
+    lens = [cam[0] + 0.05 * np.sin(tilt), 0.0, cam[2] - 0.05 * np.cos(tilt)]
+    return [_box([0.3, 0.3, 0.02], [0, 0, 0.01], LEG, name="foot"), _box([0.05, 0.05, h], [0, 0, h / 2], LEG, name="post"),
+            _box([reach, 0.03, 0.03], [reach / 2, 0, h - 0.015], LEG, name="arm"),
+            _box([0.1, 0.06, 0.06], cam, DARK, q=q, name="camera", collide=False),
+            _cyl(0.022, 0.03, lens, q=q, rgba=(0.1, 0.25, 0.5), name="lens", collide=False)]
 
 
 PALLET = (0.72, 0.56, 0.36)
@@ -671,7 +740,15 @@ EQUIPMENT_DEFAULTS = {
     # press_time: s a click in the 3D view holds a button down
     "control_panel": {"buttons": "start:green, stop:red, reset:yellow", "leds": "running:green, fault:red",
                       "columns": 4, "height": 1.1, "tilt_deg": 30.0, "press_time": 0.5},
+    # passive devices (shape only): what a cell is made of beside conveyors and robots
+    "signal_tower": {"height": 1.3, "colors": "green, amber, red", "diameter": 0.07, "buzzer": 1.0},
+    "e_stop_station": {"height": 1.1, "button_d": 0.06},
+    "cabinet": {"width": 0.8, "depth": 0.4, "height": 2.0, "doors": 2},
+    "safety_fence": {"length": 2.0, "height": 2.0, "post": 0.06, "mesh": 0.35},
+    "work_table": {"length": 1.2, "width": 0.8, "height": 0.75, "top": 0.04, "shelf": 1.0},
+    "vision_camera": {"height": 1.8, "reach": 0.5, "tilt_deg": 90.0},
 }
+PASSIVE_KINDS = ("signal_tower", "e_stop_station", "cabinet", "safety_fence", "work_table", "vision_camera")
 # parameters that are words: a choice of values, or (None) free text such as another element's id
 _SIDES = ["none", "left", "right", "both"]  # an open side has no frame: parcels merge in or leave there
 GENERATOR_CHOICES = {"chute": {"mode": ["delete", "keep"], "stack": ["none", "pallet"], "open_side": list(CHUTE_SIDES)}, "wheel_sorter": {"open_side": _SIDES},

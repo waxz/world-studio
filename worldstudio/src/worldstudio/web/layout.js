@@ -27,6 +27,8 @@ function renderLayout() {
     const cats = [...new Set(lib.map((x) => x.category))];
     sel.replaceChildren(...cats.map((c) => h("optgroup", { label: c }, ...lib.filter((x) => x.category === c).map((x) => h("option", { value: x.name, title: x.description }, x.name)))));
   }
+  const cur = lib.find((x) => x.name === sel.value);
+  $("#ly-asset-desc").textContent = cur ? `${cur.category} · ${cur.description}` : "";
   renderLayoutTool();
   const flag = { on: L.on, grid: L.snaps.includes("grid"), ortho: L.ortho, polar: L.snaps.includes("polar"), align: L.snaps.includes("align") };
   for (const b of $$("#ly-status button")) b.classList.toggle("on", !!flag[b.dataset.s]);
@@ -337,6 +339,10 @@ function lyCropRender() {
 
 function wireLayout() {
   $("#ly-place").addEventListener("click", () => lyStartKey("place"));
+  $("#ly-asset").addEventListener("change", () => {
+    const cur = (st().world.library || []).find((x) => x.name === $("#ly-asset").value);
+    $("#ly-asset-desc").textContent = cur ? `${cur.category} · ${cur.description}` : "";
+  });
   $("#ly-along").addEventListener("click", () => lyStart("along", { asset: $("#ly-asset").value }));
   $$("#ly-sketch button").forEach((b) => b.addEventListener("click", () => lyStart(b.dataset.m)));
   $("#ly-rect-angle").addEventListener("change", (ev) => { if (CT && CT.mode === "rect") { CT.angle = +ev.target.value || 0; renderLayoutTool(); planDraw(); } });
