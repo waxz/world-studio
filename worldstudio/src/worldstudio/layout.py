@@ -1,15 +1,17 @@
 """The Layout tab: the floor plan and placing equipment on it, as the main studio's Layout tab does (studio/app.py's
-tools, studio/cad: copied): drawings (DXF) on the floor, a sketch drawn like CAD, the asset library placed by clicks in
-the 3D view, every click snapped.
+tools, studio/cad: copied), and drawn the way CAD draws: drawings (DXF) on the floor, cropped and placed; a sketch;
+the asset library placed by clicks in the 3D view; every point snapped, with the snap's mark, tracking guides, a
+preview of what the next click makes and its dimensions, live as the pointer moves.
 
-The project file keeps it (layout:): drawings [{file, units, origin, pos: [x, y], yaw_deg, hidden_layers}], the sketch
-{lines: [[x0, y0, x1, y1]], arcs: [[cx, cy, r, a0, a1]]} (m, degrees counter-clockwise; a circle 0 -> 360).
+The project file keeps it (layout:): drawings [{file, units, origin, pos: [x, y], yaw_deg, hidden_layers, crop}],
+the sketch {lines: [[x0, y0, x1, y1]], arcs: [[cx, cy, r, a0, a1]]} (m, degrees counter-clockwise; a circle 0 -> 360).
 
-Tools (layout_tool {mode, asset?, yaw?}; a click in the 3D view, or a typed point layout_input {text}: "x,y",
-"@dx,dy" from the last point, "length<angle", a bare number: a length along the last direction, or a radius):
+Tools (layout_tool {mode, asset?, yaw?, index?}; a click in the 3D view, or a typed point layout_input {text}: "x,y",
+"@dx,dy" from the last point, "length<angle", a bare number: a length along the pointer's direction (the last one's
+without a pointer), or a radius):
 
-  sketch   line (a chain; Finish ends it), rect (two corners), circle (centre, a point on it), arc (centre, start, end),
-           trim, extend, erase (click the line or arc)
+  sketch   line (a chain: U takes its last segment back, C closes it to its start, Enter or Esc ends it), rect (two
+           corners), circle (centre, a point on it), arc (centre, start, end), trim, extend, erase (click the piece)
   place    the chosen asset, by its kind:
              a straight conveyor (belt, roller, diverter, wheel sorter): its start, its end (its length and heading);
                the next starts at that end
@@ -20,24 +22,111 @@ Tools (layout_tool {mode, asset?, yaw?}; a click in the 3D view, or a typed poin
                width); elsewhere where clicked
              anything else (a chute, an elevator): where clicked, turned by yaw
   point    a click: its coordinates and what it snapped to
+  drawing  (index) a click: where the drawing's anchor goes (its crop's lower-left corner, or its own 0,0)
 
-Snaps (layout_snaps {snaps, grid}): endpoint (sketch and drawing ends, block inserts, conveyors' ends), midpoint,
-center (arcs, curved conveyors), intersection, nearest (on a line), grid.
+Snaps (layout_snaps {snaps, grid, ortho, on}): object snaps (endpoint, midpoint, center, intersection, nearest), grid,
+tracking (align: x or y lined up with a point; polar: the direction from the last point at a multiple of 15 degrees),
+ortho (the direction from the last point horizontal or vertical), on (all of them on or off: CAD's F3).
+
+The plan editor (web/plan.js: the Layout tab's 2D view) draws the plan (layout_plan: the geometry), snaps and previews
+in the browser as the pointer moves, and sends each point snapped (layout_point {x, y, snap, radius}); this keeps the
+tools' steps and the project. A click in the 3D view still works (viser reports clicks only: no live preview there).
 """
 
 from __future__ import annotations
 
 import math
+import time
 from pathlib import Path
 
 import numpy as np
 
 SKETCH_MODES = ("line", "rect", "circle", "arc", "trim", "extend", "erase")
-SNAPS = ("endpoint", "midpoint", "center", "intersection", "nearest", "grid")
+OBJECT_SNAPS = ("endpoint", "midpoint", "center", "intersection", "nearest")
+SNAPS = (*OBJECT_SNAPS, "grid", "align", "polar")
 LINEAR = ("belt", "roller", "diverter", "wheel_sorter")
 CURVED = ("curved_belt", "curved_roller")
 ON_CONVEYOR = ("ir_sensor", "laser_banner", "source")
 CONVEYOR_KINDS = (*LINEAR, *CURVED, "elevator")
+Z_DRAWING, Z_SKETCH, Z_TOOL = 0.015, 0.02, 0.03  # m above the floor (far away a few mm fight the ground for depth)
+SKETCH_COLOR, TOOL_COLOR, SNAP_COLOR, TRACK_COLOR = (234, 88, 12), (37, 99, 235), (22, 163, 74), (217, 119, 6)
+
+
+def _quat_mat(wxyz) -> np.ndarray:
+    w, x, y, z = (float(v) for v in wxyz)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def snap_glyph(snap: str, r: float) -> np.ndarray | None:
+    """A snap's mark as CAD draws it, around 0,0 (line segments, z 0): a square on an endpoint, a triangle on a
+    midpoint, a circle on a centre, an X on an intersection, an hourglass on the nearest point of a line; None for
+    the grid, a free point and tracking."""
+    kind = "endpoint" if snap in ("first point", "block") or snap.startswith("end of") else snap
+    if kind == "endpoint":
+        pts = [(-r, -r), (r, -r), (r, r), (-r, r)]
+    elif kind == "midpoint":
+        pts = [(-r, -0.7 * r), (r, -0.7 * r), (0, r)]
+    elif kind == "center":
+        pts = [(r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
+    elif kind == "intersection":
+        return np.array([[[-r, -r, 0], [r, r, 0]], [[-r, r, 0], [r, -r, 0]]], np.float32)
+    elif kind == "on a line":
+        pts = [(-r, r), (r, r), (-r, -r), (r, -r)]
+    else:
+        return None
+    return np.array([[[*pts[i], 0], [*pts[(i + 1) % len(pts)], 0]] for i in range(len(pts))], np.float32)
+
+
+def _footprint(part: dict) -> np.ndarray | None:
+    """A part's outline on the floor (its convex hull, x y): a box's 8 corners, a cylinder's two rims, a sphere's
+    circle, projected down. None: a part that does not collide or is not drawn (a sensor's beam)."""
+    if not part.get("collide", True) and part.get("type") != "box":
+        return None
+    R = _quat_mat(part["quat"])
+    c = np.asarray(part["pos"], float)
+    sz = part["size"]
+    if part["type"] == "box":
+        h = np.asarray(sz[:3], float) / 2
+        P = np.array([[sx * h[0], sy * h[1], sz_ * h[2]] for sx in (-1, 1) for sy in (-1, 1) for sz_ in (-1, 1)])
+    elif part["type"] in ("cylinder", "capsule"):
+        r, hl = float(sz[0]), float(sz[1]) / 2 if part["type"] == "cylinder" else float(sz[1])
+        a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+        ring = np.stack([r * np.cos(a), r * np.sin(a)], 1)
+        P = np.concatenate([np.c_[ring, np.full(12, z)] for z in (-hl, hl)])
+    elif part["type"] == "sphere":
+        a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+        return np.stack([c[0] + sz[0] * np.cos(a), c[1] + sz[0] * np.sin(a)], 1)
+    else:
+        return None
+    Q = (P @ R.T + c)[:, :2]
+    return _hull(Q)
+
+
+def _hull(P: np.ndarray) -> np.ndarray:
+    """The convex hull of 2D points (Andrew's monotone chain), counter-clockwise."""
+    pts = sorted(set(map(tuple, np.round(P, 6))))
+    if len(pts) <= 2:
+        return np.array(pts)
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])  # noqa: E731
+    lo, hi = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return np.array(lo[:-1] + hi[:-1])
+
+
+def _arc_points(cx, cy, r, a0, a1, step_deg: float = 4.0) -> np.ndarray:
+    sweep = (a1 - a0) % 360 or 360.0
+    n = max(2, int(math.ceil(sweep / step_deg)) + 1)
+    a = np.radians(a0 + np.linspace(0, sweep, n))
+    return np.stack([cx + r * np.cos(a), cy + r * np.sin(a)], 1)
 
 
 class Layout:
@@ -46,11 +135,15 @@ class Layout:
         self.data = app.project.layout  # the project's layout: (the same dict, saved with the project)
         self.data.setdefault("drawings", [])
         self.data.setdefault("sketch", {"lines": [], "arcs": []})
-        self.drawings: dict[int, object] = {}  # index -> dxf.Drawing, or the error reading it
+        self.drawings: dict[int, object] = {}  # index -> dxf.Drawing (cropped), or the error reading it
         self.tool = None
-        self.snaps = list(SNAPS)
+        self.last_tool = None  # (mode, asset, yaw): Enter with no tool starts it again (CAD's repeat)
+        self.snaps = [s for s in SNAPS]
+        self.on = True  # every snap on or off at once (F3)
+        self.ortho = False  # F8
         self.grid = 0.05
         self._click_on = False
+        self.version = 0  # the plan's geometry: changes when a drawing, the sketch or the equipment does
         self.read_drawings()
         self.draw()
 
@@ -58,15 +151,20 @@ class Layout:
     def base(self) -> Path:
         return Path(self.app.project.path).parent if self.app.project.path else Path.cwd()
 
+    def _file(self, dr: dict) -> Path:
+        f = Path(dr["file"])
+        return f if f.is_absolute() else self.base() / f
+
     def read_drawings(self) -> None:
         from worldstudio.cad import dxf
 
         self.drawings = {}
         for k, dr in enumerate(self.data["drawings"]):
-            f = Path(dr["file"])
-            f = f if f.is_absolute() else self.base() / f
             try:
-                self.drawings[k] = dxf.read(f, dr.get("units", "auto"), origin=dr.get("origin", "lower_left"))
+                d = dxf.read(self._file(dr), dr.get("units", "auto"), origin=dr.get("origin", "lower_left"))
+                if dr.get("crop"):
+                    d = dxf.crop(d, dr["crop"], dr.get("origin", "lower_left") == "lower_left")
+                self.drawings[k] = d
             except Exception as e:  # noqa: BLE001  (a drawing that cannot be read: said in its card)
                 self.drawings[k] = e
 
@@ -83,19 +181,23 @@ class Layout:
         dr = self.data["drawings"][k]
         segs, _ = d.visible(dr.get("hidden_layers", []))
         R, t = self._T(dr)
-        return (segs.reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
+        return (np.asarray(segs, float).reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
 
     def add_drawing(self, name: str, data: bytes, units: str = "auto") -> dict:
-        """A DXF uploaded: saved beside the project (drawings/), read, put on the floor at 0, 0."""
+        """A DXF uploaded: saved beside the project (drawings/; a different file of the same name gets _1 ...), read,
+        put on the floor at 0, 0 (the page then opens its crop and placement)."""
         name = Path(name).name
         if Path(name).suffix.lower() != ".dxf":
             raise ValueError("a drawing: a .dxf file (DWG: save it as DXF first)")
         folder = self.base() / "drawings"
         folder.mkdir(parents=True, exist_ok=True)
+        stem, k = Path(name).stem, 1
+        while (folder / name).exists() and (folder / name).read_bytes() != data:
+            name, k = f"{stem}_{k}.dxf", k + 1
         (folder / name).write_bytes(data)
         self.app._snapshot()
         self.data["drawings"].append({"file": f"drawings/{name}", "units": units, "origin": "lower_left",
-                                      "pos": [0.0, 0.0], "yaw_deg": 0.0, "hidden_layers": []})
+                                      "pos": [0.0, 0.0], "yaw_deg": 0.0, "hidden_layers": [], "crop": None})
         self.read_drawings()
         d = self.drawings[len(self.data["drawings"]) - 1]
         if isinstance(d, Exception):
@@ -107,12 +209,17 @@ class Layout:
         return {"index": len(self.data["drawings"]) - 1}
 
     def update_drawing(self, index: int, fields: dict) -> None:
-        bad = set(fields) - {"pos", "yaw_deg", "units", "origin", "hidden_layers"}
+        bad = set(fields) - {"pos", "yaw_deg", "units", "origin", "hidden_layers", "crop"}
         if bad:
             raise ValueError(f"a drawing: no {', '.join(sorted(bad))}")
+        if fields.get("crop") is not None:
+            c = [float(v) for v in fields["crop"]]
+            if len(c) != 4 or abs(c[2] - c[0]) < 1e-6 or abs(c[3] - c[1]) < 1e-6:
+                raise ValueError("crop: [x0, y0, x1, y1] with an area (m, the drawing as read)")
+            fields["crop"] = [min(c[0], c[2]), min(c[1], c[3]), max(c[0], c[2]), max(c[1], c[3])]
         self.app._snapshot()
         dr = self.data["drawings"][int(index)]
-        reread = any(k in fields and fields[k] != dr.get(k) for k in ("units", "origin"))
+        reread = any(k in fields and fields[k] != dr.get(k) for k in ("units", "origin", "crop"))
         dr.update({k: v for k, v in fields.items()})
         if reread:
             self.read_drawings()
@@ -125,6 +232,28 @@ class Layout:
         self.read_drawings()
         self.app.dirty = True
         self.draw()
+
+    def preview(self, index: int, units: str | None = None, limit: int = 40000) -> dict:
+        """The whole drawing, uncropped, for its crop and placement dialog: its line pieces in metres as read (at most
+        `limit`, the longest kept), the layer colours, its extents, the crop and the placement now."""
+        from worldstudio.cad import dxf
+
+        dr = self.data["drawings"][int(index)]
+        d = dxf.read(self._file(dr), units or dr.get("units", "auto"), origin=dr.get("origin", "lower_left"))
+        vis, lay = d.visible(dr.get("hidden_layers", []))
+        segs = np.asarray(vis, float).reshape(-1, 2, 2)
+        lay = np.asarray(lay)
+        if len(segs) > limit:  # a huge plan: the longest pieces carry its shape
+            keep = np.argsort(-np.linalg.norm(segs[:, 1] - segs[:, 0], axis=1))[:limit]
+            segs, lay = segs[keep], lay[keep]
+        lo = segs.reshape(-1, 2).min(axis=0) if len(segs) else np.zeros(2)
+        hi = segs.reshape(-1, 2).max(axis=0) if len(segs) else np.ones(2)
+        return {"index": int(index), "file": dr["file"], "units": d.units, "units_setting": units or dr.get("units", "auto"),
+                "segments": np.round(segs.reshape(-1, 4), 4).tolist(), "layer": lay.tolist(),
+                "colors": [list(d.colors.get(n, (90, 90, 90))) for n in d.layers], "bounds": [*lo.tolist(), *hi.tolist()],
+                "crop": dr.get("crop"), "origin": dr.get("origin", "lower_left"), "pos": list(dr.get("pos", [0, 0])),
+                "yaw_deg": float(dr.get("yaw_deg", 0.0)), "count": int(len(vis)), "shown": int(len(segs)),
+                "inserts": len(d.inserts)}
 
     def drawing_info(self) -> list[dict]:
         from worldstudio.cad import dxf
@@ -142,11 +271,84 @@ class Layout:
                         "warnings": s["warnings"][:5]})
         return out
 
-    # ---- drawing it: the drawings (their layers' colours), the sketch (orange), the tool's points ----
-    def draw(self) -> None:
-        from worldstudio.cad.sketch import flatten
+    def extent(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """The floor plan's extent (the drawings, the sketch, the assets): (lo, hi) in x, y, or None (nothing)."""
+        pts = [self.drawing_segments(k).reshape(-1, 2) for k in range(len(self.data["drawings"]))]
+        sk = self.data["sketch"]
+        if sk["lines"]:
+            pts.append(np.asarray(sk["lines"], float).reshape(-1, 2))
+        for cx, cy, r, *_ in sk["arcs"]:
+            pts.append(np.array([[cx - r, cy - r], [cx + r, cy + r]]))
+        for a in self.app.world.assets:
+            ends, centre = self._asset_ends(a)
+            pts.append(np.asarray([*ends, *([centre] if centre is not None else [])] or [a.pos[:2]], float).reshape(-1, 2))
+        pts = [p for p in pts if len(p)]
+        if not pts:
+            return None
+        P = np.concatenate(pts)
+        return P.min(axis=0), P.max(axis=0)
 
+    # ---- the plan editor's (web/plan.js): the floor plan as geometry; its points, snapped there ----
+    def plan(self, limit: int = 60000) -> dict:
+        """Everything the plan editor draws and snaps to, in the world (m): the drawings' visible lines (their layers'
+        colours; the longest `limit` of a huge plan), the sketch, each asset's footprint (its parts' outlines on the
+        floor) with its snap points (a conveyor's ends, a curve's centre), the robots' bases, the extent."""
+        from robotnode.assets import placed
+
+        drawings = []
+        for k, dr in enumerate(self.data["drawings"]):
+            d = self.drawings.get(k)
+            if d is None or isinstance(d, Exception):
+                continue
+            segs, lay = d.visible(dr.get("hidden_layers", []))
+            w = self.drawing_segments(k)
+            lay = np.asarray(lay)
+            if len(w) > limit:
+                keep = np.argsort(-np.linalg.norm(w[:, 1] - w[:, 0], axis=1))[:limit]
+                w, lay = w[keep], lay[keep]
+            cols = [list(d.colors.get(n, (90, 90, 90))) for n in d.layers]
+            ins = []
+            if d.inserts:
+                R, t = self._T(dr)
+                ins = (np.array([i["pos"] for i in d.inserts], float) @ R.T + t).round(4).tolist()
+            drawings.append({"index": k, "segments": np.round(w.reshape(-1, 4), 4).tolist(), "layer": lay.tolist(),
+                             "colors": cols, "inserts": ins})
+        assets = []
+        for a, pa in zip(self.app.world.assets, placed(self.app.world)):
+            outlines = []
+            for part in pa["parts"]:
+                hull = _footprint(part)
+                if hull is not None:
+                    outlines.append(np.round(hull, 4).tolist())
+            ends, centre = self._asset_ends(a)
+            assets.append({"name": a.name, "asset": a.asset, "pos": [float(v) for v in a.pos[:2]],
+                           "yaw": float(a.rpy[2]), "outlines": outlines, "ends": ends, "centre": centre})
+        robots = [{"name": n, "pos": [float(v) for v in np.asarray(rv.cfg.robot.base_pos, float)[:2]]}
+                  for n, rv in self.app.robots.items()]
+        e = self.extent()
+        return {"version": f"{self.version}-{self._assets_sig()}", "drawings": drawings, "sketch": self.data["sketch"], "assets": assets,
+                "robots": robots, "extent": None if e is None else [*e[0].tolist(), *e[1].tolist()]}
+
+    def point_at(self, x: float, y: float, snap: str = "plan", radius: float = 0.05) -> dict:
+        """A point from the plan editor, snapped there (its snap's name, the pick radius in m for trim, erase, along)."""
+        if self.tool is None:
+            raise ValueError("no tool: pick one first")
+        p = [float(x), float(y)]
+        self.point({"point": p, "snap": str(snap), "raw": p, "radius": max(float(radius), 1e-4)})
+        return self.state_tool()
+
+    # ---- drawing it: the drawings (their layers' colours), the sketch (with its points), the tool ----
+    def _scale(self) -> float:
+        """A mark's size in metres: about the same on screen whatever the plan's size."""
+        e = self.extent()
+        size = float(np.max(e[1] - e[0])) if e is not None else 4.0
+        return float(np.clip(size / 250.0, 0.02, 0.4))
+
+    def draw(self) -> None:
+        self.version += 1
         s = self.app.scene.server.scene
+        if hasattr(self.app.scene, "fit_ground"):
+            self.app.scene.fit_ground(self.extent())
         for h in getattr(self, "_nodes", []):
             h.remove()
         self._nodes = []
@@ -158,19 +360,43 @@ class Layout:
             if not len(segs):
                 continue
             R, t = self._T(dr)
-            w = (segs.reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
-            pts = np.concatenate([w, np.full((len(w), 2, 1), 0.004)], axis=2).astype(np.float32)
+            w = (np.asarray(segs, float).reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
+            pts = np.concatenate([w, np.full((len(w), 2, 1), Z_DRAWING)], axis=2).astype(np.float32)
             cols = np.array([d.colors[d.layers[i]] for i in lay], np.uint8)
+            cols = np.where(cols.sum(axis=1, keepdims=True) > 600, 90, cols).astype(np.uint8)  # white on white: grey
             cols = np.repeat(cols[:, None, :], 2, axis=1)
-            self._nodes.append(s.add_line_segments(f"/layout/drawing{k}", pts, colors=cols, line_width=1.5))
+            self._nodes.append(s.add_line_segments(f"/layout/drawing{k}", pts, colors=cols, thickness=1.5,
+                                                   thickness_units="screen"))
         sk = self.data["sketch"]
-        segs = [list(x) for x in sk["lines"]] + flatten([list(a) for a in sk["arcs"]])
+        lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
+        segs = [[[x0, y0], [x1, y1]] for x0, y0, x1, y1 in lines]
+        for a in arcs:
+            P = _arc_points(*a)
+            segs += [[P[i].tolist(), P[i + 1].tolist()] for i in range(len(P) - 1)]
         if segs:
-            pts = np.array([[[x0, y0, 0.006], [x1, y1, 0.006]] for x0, y0, x1, y1 in segs], np.float32)
-            self._nodes.append(s.add_line_segments("/layout/sketch", pts, colors=(249, 115, 22), line_width=2.5))
+            pts = np.array([[[*a, Z_SKETCH], [*b, Z_SKETCH]] for a, b in segs], np.float32)
+            self._nodes.append(s.add_line_segments("/layout/sketch", pts, colors=SKETCH_COLOR, thickness=2.5,
+                                                   thickness_units="screen"))
+            # its points, as CAD shows a drawing's grips: the lines' and arcs' ends (squares), the arcs' centres (+)
+            r = self._scale() * 0.5
+            ends = [(x0, y0) for x0, y0, *_ in lines] + [(x1, y1) for *_, x1, y1 in lines]
+            for cx, cy, rad, a0, a1 in arcs:
+                if (a1 - a0) % 360 > 1e-6:
+                    ends += [(cx + rad * math.cos(math.radians(a)), cy + rad * math.sin(math.radians(a))) for a in (a0, a1)]
+            marks = []
+            sq = snap_glyph("endpoint", r)
+            for x, y in {(round(x, 6), round(y, 6)) for x, y in ends}:
+                marks.append(sq + np.array([x, y, Z_SKETCH], np.float32))
+            for cx, cy, *_ in arcs:
+                marks.append(np.array([[[cx - r, cy, Z_SKETCH], [cx + r, cy, Z_SKETCH]],
+                                       [[cx, cy - r, Z_SKETCH], [cx, cy + r, Z_SKETCH]]], np.float32))
+            if marks:
+                self._nodes.append(s.add_line_segments("/layout/sketch_points", np.concatenate(marks),
+                                                       colors=(124, 45, 18), thickness=1.5, thickness_units="screen"))
         self._draw_tool()
 
     def _draw_tool(self) -> None:
+        """The tool's points so far (blue squares), in the 3D view (the plan editor draws the rest)."""
         s = self.app.scene.server.scene
         for h in getattr(self, "_tool_nodes", []):
             h.remove()
@@ -178,23 +404,15 @@ class Layout:
         t = self.tool
         if not t:
             return
+        r = self._scale()
         for k, p in enumerate(t["points"]):
-            self._tool_nodes.append(s.add_icosphere(f"/layout/tool/p{k}", radius=0.025, color=(37, 99, 235),
-                                                    position=(p[0], p[1], 0.01)))
-        if len(t["points"]) >= 2:
-            P = np.array([[*p, 0.01] for p in t["points"]], np.float32)
-            self._tool_nodes.append(s.add_line_segments("/layout/tool/path", np.stack([P[:-1], P[1:]], 1),
-                                                         colors=(37, 99, 235), line_width=2.0))
-        last = t.get("last")
-        if last:  # where the last click snapped
-            self._tool_nodes.append(s.add_icosphere("/layout/tool/snap", radius=0.035, color=(22, 163, 74),
-                                                    position=(last["point"][0], last["point"][1], 0.012)))
+            self._tool_nodes.append(s.add_line_segments(
+                f"/layout/tool/p{k}", snap_glyph("endpoint", 0.5 * r), colors=TOOL_COLOR, thickness=2.0,
+                thickness_units="screen", position=(p[0], p[1], Z_TOOL)))
 
     # ---- snapping ----
     def _targets(self):
         """Points to snap to (by kind) and every line piece (world)."""
-        from worldstudio.cad.sketch import flatten
-
         pts, kinds, segs = [], [], []
         for k, dr in enumerate(self.data["drawings"]):
             w = self.drawing_segments(k)
@@ -206,7 +424,7 @@ class Layout:
             if d is not None and not isinstance(d, Exception) and d.inserts:
                 R, t = self._T(dr)
                 pts.append(np.array([i["pos"] for i in d.inserts], float) @ R.T + t)
-                kinds.append("endpoint")
+                kinds.append("block")
         sk = self.data["sketch"]
         lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
         if lines:
@@ -215,14 +433,16 @@ class Layout:
             kinds += ["endpoint", "endpoint", "midpoint"]
             segs.append(L.reshape(-1, 2, 2))
         for cx, cy, r, a0, a1 in arcs:
-            full = (a1 - a0) % 360 < 1e-6
-            if not full:
+            if (a1 - a0) % 360 > 1e-6:
                 pts.append(np.array([[cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))] for a in (a0, a1)]))
                 kinds.append("endpoint")
+                mid = math.radians(a0 + ((a1 - a0) % 360) / 2)
+                pts.append(np.array([[cx + r * math.cos(mid), cy + r * math.sin(mid)]]))
+                kinds.append("midpoint")
             pts.append(np.array([[cx, cy]]))
             kinds.append("center")
-        if arcs:
-            segs.append(np.array(flatten(arcs), float).reshape(-1, 2, 2))
+            P = _arc_points(cx, cy, r, a0, a1)
+            segs.append(np.stack([P[:-1], P[1:]], 1))
         for a in self.app.world.assets:  # the conveyors' ends, a curve's centre
             ends, centre = self._asset_ends(a)
             if ends:
@@ -231,6 +451,9 @@ class Layout:
             if centre is not None:
                 pts.append(np.array([centre], float))
                 kinds.append("center")
+        if self.tool and self.tool.get("start") is not None:  # the chain's first point (to close it)
+            pts.append(np.array([self.tool["start"]], float))
+            kinds.append("first point")
         return pts, kinds, (np.concatenate(segs) if segs else np.zeros((0, 2, 2)))
 
     def _asset_ends(self, a):
@@ -248,12 +471,24 @@ class Layout:
             return [[x, y], [x + float(p["length"]) * math.cos(yaw), y + float(p["length"]) * math.sin(yaw)]], None
         return [[x, y]], None
 
+    @staticmethod
+    def _kind_on(kind: str, on: set) -> bool:
+        return (("endpoint" if kind in ("block", "first point") else kind) in on)
+
     def snap(self, p, radius: float) -> dict:
-        """p snapped: an endpoint, intersection or centre (first), a midpoint, the nearest point on a line, the grid."""
+        """p snapped (CAD's order): an object snap (endpoint, block, intersection, centre: first; then a midpoint), the
+        nearest point on a line, tracking (aligned with a point, a polar angle), the grid; ortho holds the direction
+        from the last point horizontal or vertical. All off (F3): the point as it is (ortho still holds)."""
         from worldstudio.cad.sketch import intersections
 
         p = np.asarray(p, float)
-        on = set(self.snaps)
+        raw = [float(p[0]), float(p[1])]
+        out = {"raw": raw, "radius": radius}
+        last = np.array(self.tool["points"][-1], float) if self.tool and self.tool["points"] else None
+        if self.ortho and last is not None:  # F8: the direction from the last point square to the axes
+            d = p - last
+            p = last + (np.array([d[0], 0.0]) if abs(d[0]) >= abs(d[1]) else np.array([0.0, d[1]]))
+        on = set(self.snaps) if self.on else set()
         pts, kinds, segs = self._targets()
         if "intersection" in on and len(segs):
             a, b = segs[:, 0], segs[:, 1]
@@ -266,16 +501,15 @@ class Layout:
                 kinds.append("intersection")
         best = None
         for arr, kind in zip(pts, kinds):
-            if not len(arr) or kind not in on:
+            if not len(arr) or not self._kind_on(kind, on):
                 continue
             dist = np.linalg.norm(arr - p, axis=1)
             k = int(np.argmin(dist))
             rank = 1 if kind == "midpoint" else 0.5 if kind == "intersection" else 0
             if dist[k] < radius and (best is None or (rank, dist[k]) < (best[0], best[1])):
                 best = (rank, float(dist[k]), arr[k], kind)
-        raw = [float(p[0]), float(p[1])]
         if best is not None:
-            return {"point": [float(best[2][0]), float(best[2][1])], "snap": best[3], "raw": raw, "radius": radius}
+            return {**out, "point": [float(best[2][0]), float(best[2][1])], "snap": best[3]}
         if "nearest" in on and len(segs):
             a, b = segs[:, 0], segs[:, 1]
             ab = b - a
@@ -284,19 +518,97 @@ class Layout:
             dist = np.linalg.norm(q - p, axis=1)
             k = int(np.argmin(dist))
             if dist[k] < radius:
-                return {"point": [float(q[k, 0]), float(q[k, 1])], "snap": "on a line", "raw": raw, "radius": radius}
+                return {**out, "point": [float(q[k, 0]), float(q[k, 1])], "snap": "on a line"}
+        tracked = self._track(p, radius, on, pts, kinds, last)
+        if tracked is not None:
+            return {**out, **tracked}
         if "grid" in on:
             g = self.grid
-            return {"point": [float(round(p[0] / g) * g), float(round(p[1] / g) * g)], "snap": "grid", "raw": raw,
-                    "radius": radius}
-        return {"point": raw, "snap": "free", "raw": raw, "radius": radius}
+            if self.ortho and last is not None:  # the length along the held direction on the grid
+                d = p - last
+                L = float(np.hypot(*d))
+                q = last + (round(L / g) * g / L) * d if L > 1e-12 else last
+                return {**out, "point": [float(q[0]), float(q[1])], "snap": "ortho"}
+            return {**out, "point": [float(round(p[0] / g) * g), float(round(p[1] / g) * g)], "snap": "grid"}
+        return {**out, "point": [float(p[0]), float(p[1])], "snap": "ortho" if self.ortho and last is not None else "free"}
+
+    def _track(self, p, radius: float, on: set, pts: list, kinds: list, last) -> dict | None:
+        """CAD's object tracking: x or y lined up with a point of the drawings, the sketch, the equipment or the last
+        point (align), the direction from the last point at a multiple of 15° (polar); the free coordinate (or the
+        length) on the grid. "track" holds the guide lines (orange) to draw."""
+        g = self.grid
+        snap_grid = (lambda v: float(round(v / g) * g)) if "grid" in on else float  # noqa: E731
+        ax = ay = None
+        if "align" in on:
+            feats = [np.asarray(a, float).reshape(-1, 2) for a, k in zip(pts, kinds) if len(a) and k != "intersection"]
+            if last is not None:
+                feats.append(last[None])
+            F = np.concatenate(feats) if feats else np.zeros((0, 2))
+            if len(F) > 20000:  # a big drawing: the points around the pointer
+                F = F[np.abs(F - p).min(axis=1) < 20 * radius]
+            d = np.linalg.norm(F - p, axis=1)
+            tol = 0.6 * radius
+            for axis in (0, 1):
+                m = (np.abs(F[:, axis] - p[axis]) < tol) & (d > 1e-9)
+                if m.any():
+                    k = np.flatnonzero(m)[np.argmin(d[m])]
+                    if axis == 0:
+                        ax = F[k]
+                    else:
+                        ay = F[k]
+        polar = None
+        if "polar" in on and last is not None and not self.ortho:
+            v = p - last
+            length = float(np.hypot(*v))
+            if length > radius:
+                ang = math.degrees(math.atan2(v[1], v[0]))
+                t = round(ang / 15.0) * 15.0
+                if abs(length * math.sin(math.radians(ang - t))) < 0.6 * radius:
+                    polar = (t, np.array([math.cos(math.radians(t)), math.sin(math.radians(t))]))
+        q, snap, track = None, None, []
+        if ax is not None and ay is not None:
+            q, snap, track = np.array([ax[0], ay[1]]), "aligned x and y", [ax, ay]
+        elif (ax is not None or ay is not None) and polar is not None:
+            f, axis = (ax, 0) if ax is not None else (ay, 1)
+            if abs(polar[1][axis]) > 0.05:
+                s_ = (f[axis] - last[axis]) / polar[1][axis]
+                if s_ > 0:
+                    q, snap, track = last + s_ * polar[1], f"polar {polar[0] % 360:.0f}° and aligned", [f, last]
+        if q is None and ax is not None:
+            q, snap, track = np.array([ax[0], snap_grid(p[1])]), "aligned x", [ax]
+        elif q is None and ay is not None:
+            q, snap, track = np.array([snap_grid(p[0]), ay[1]]), "aligned y", [ay]
+        elif q is None and polar is not None:
+            q = last + max(snap_grid(float((p - last) @ polar[1])), 0.0) * polar[1]
+            snap, track = f"polar {polar[0] % 360:.0f}°", [last]
+        if q is None:
+            return None
+        return {"point": [float(q[0]), float(q[1])], "snap": snap,
+                "track": [[[float(a[0]), float(a[1])], [float(q[0]), float(q[1])]] for a in track]}
+
+    def _click(self, event) -> None:
+        """A click in the 3D view while a tool is on (the plan editor is the main way): its floor point, snapped."""
+        if self.tool is None:
+            return
+        o, d = np.asarray(event.ray_origin, float), np.asarray(event.ray_direction, float)
+        if d[2] > -1e-6:
+            return  # looking up: no floor there
+        t = -o[2] / d[2]
+        p, dist = (o + t * d)[:2], t * float(np.linalg.norm(d))
+        with self.app.lock:
+            try:
+                self.point(self.snap(p, max(0.04, 0.012 * dist)))
+            except Exception as e:  # noqa: BLE001  (a bad placement: said, the tool goes on)
+                self.tool["note"] = str(e)
+        self.app.changed()
 
     # ---- the tools ----
-    def start(self, mode: str, asset: str | None = None, yaw_deg: float = 0.0) -> dict:
+    def start(self, mode: str, asset: str | None = None, yaw_deg: float = 0.0, index: int | None = None) -> dict:
         from robotnode.assets.library import CATALOG
 
-        if mode not in (*SKETCH_MODES, "place", "along", "point"):
-            raise ValueError(f"a tool: {', '.join((*SKETCH_MODES, 'place', 'along', 'point'))}")
+        modes = (*SKETCH_MODES, "place", "along", "point", "drawing")
+        if mode not in modes:
+            raise ValueError(f"a tool: {', '.join(modes)}")
         kind = None
         if mode in ("place", "along"):
             if asset not in CATALOG:
@@ -304,13 +616,24 @@ class Layout:
             kind = CATALOG[asset]["kind"]
             if mode == "along" and kind not in (*LINEAR, *CURVED):
                 raise ValueError(f"along a line: a conveyor (not a {kind})")
+        if mode == "drawing" and not (index is not None and 0 <= int(index) < len(self.data["drawings"])):
+            raise ValueError("which drawing (index)")
         if not self._click_on:
             self.app.scene.server.scene.on_click()(self._click)
             self._click_on = True
         self.tool = {"mode": mode, "asset": asset, "kind": kind, "yaw_deg": float(yaw_deg), "points": [], "last": None,
-                     "note": ""}
+                     "note": "", "start": None, "chain": [], "index": None if index is None else int(index)}
+        if mode != "drawing":
+            self.last_tool = (mode, asset, float(yaw_deg))
         self.tool["hint"] = self.hint()
         self._draw_tool()
+        return self.state_tool()
+
+    def repeat(self) -> dict | None:
+        """CAD's Enter with no command: the last tool again."""
+        if self.tool is None and self.last_tool is not None:
+            mode, asset, yaw = self.last_tool
+            return self.start(mode, asset, yaw)
         return self.state_tool()
 
     def stop(self) -> None:
@@ -322,6 +645,46 @@ class Layout:
             self._click_on = False
         self.tool = None
         self._draw_tool()
+
+    def cancel(self) -> bool:
+        """Esc: the piece in progress dropped (the tool stays); with none, False (the page then stops the tool)."""
+        t = self.tool
+        if not t or not t["points"]:
+            return False
+        t.update(points=[], start=None, chain=[], note="cancelled")
+        t["hint"] = self.hint()
+        self._draw_tool()
+        return True
+
+    def undo_point(self) -> None:
+        """U (CAD's Undo inside a command): a line chain's last segment taken back, its point the current one; else
+        the last point dropped."""
+        t = self.tool
+        if not t:
+            return
+        if t["mode"] == "line" and t["chain"]:
+            k = t["chain"].pop()
+            lines = [list(x) for x in self.data["sketch"]["lines"]]
+            if 0 <= k < len(lines):
+                x0, y0, *_ = lines.pop(k)
+                self._sketch_set(lines=lines)
+                t["points"] = [[x0, y0]]
+            if not t["chain"]:
+                t["start"] = t["points"][0] if t["points"] else None
+        elif t["points"]:
+            t["points"].pop()
+            if not t["points"]:
+                t["start"] = None
+        t["hint"] = self.hint()
+        self._draw_tool()
+
+    def close_chain(self) -> None:
+        """C in a line chain (CAD's Close): a last segment back to the chain's start, the chain ended."""
+        t = self.tool
+        if not t or t["mode"] != "line" or not t["points"] or t["start"] is None or len(t["chain"]) < 2:
+            raise ValueError("close: a line chain of two segments or more")
+        self.point({"point": list(t["start"]), "snap": "first point", "raw": list(t["start"]), "radius": 0.05})
+        self.finish()
 
     def hint(self) -> str:
         t = self.tool
@@ -338,36 +701,23 @@ class Layout:
                 return f"{what}: click a conveyor (it goes across it there), or anywhere"
             return f"{what}: where it goes (turned {t['yaw_deg']:g}°)"
         hints = {"along": [f"{what}: click a line or an arc of the sketch or a drawing"],
-                 "line": ["line: its start", "line: the next point (Finish ends the chain)"],
-                 "rect": ["rectangle: a corner", "rectangle: the opposite corner"],
+                 "line": ["line: its first point", "line: the next point · U undo · C close · Enter or Esc: done"],
+                 "rect": ["rectangle: a corner", "rectangle: the opposite corner (or @width,height)"],
                  "circle": ["circle: its centre", "circle: a point on it (or type the radius)"],
-                 "arc": ["arc: its centre", "arc: where it starts", "arc: where it ends (the shorter way)"],
+                 "arc": ["arc: its centre", "arc: where it starts (or type the radius)", "arc: where it ends (the shorter way)"],
                  "trim": ["trim: click the piece to cut away"], "extend": ["extend: click near the end of a line"],
-                 "erase": ["erase: click a line or arc"], "point": ["click a point: its coordinates"]}[mode]
+                 "erase": ["erase: click a line or arc"], "point": ["measure: click a point"],
+                 "drawing": ["drawing: click where its anchor goes (its crop's lower-left corner)"]}[mode]
         return hints[min(n, len(hints) - 1)]
 
     def state_tool(self) -> dict | None:
         t = self.tool
         if not t:
             return None
-        return {k: t[k] for k in ("mode", "asset", "kind", "yaw_deg", "points", "last", "note", "hint")}
+        return {**{k: t[k] for k in ("mode", "asset", "kind", "yaw_deg", "points", "last", "note", "hint", "index")},
+                "segments": len(t["chain"])}
 
-    def _click(self, event) -> None:
-        if self.tool is None:
-            return
-        o, d = np.asarray(event.ray_origin, float), np.asarray(event.ray_direction, float)
-        if d[2] > -1e-6:
-            return  # looking up: no floor there
-        t = -o[2] / d[2]
-        p = (o + t * d)[:2]
-        with self.app.lock:
-            try:
-                self.point(self.snap(p, max(0.04, 0.012 * t)))
-            except Exception as e:  # noqa: BLE001  (a bad placement: said, the tool goes on)
-                self.tool["note"] = str(e)
-        self.app.changed()
-
-    def type_point(self, text: str) -> dict:
+    def type_point(self, text: str, toward=None) -> dict:
         t = self.tool
         if t is None:
             raise ValueError("no tool: pick one first")
@@ -393,10 +743,13 @@ class Layout:
                     raise ValueError("a bare number needs a last point")
                 if len(t["points"]) == 1 and (t["mode"] in ("circle", "arc") or t["kind"] in CURVED):
                     q = last + [v, 0.0]  # a radius
-                else:
-                    prev = np.array(t["points"][-2], float) if len(t["points"]) > 1 else last - [1.0, 0.0]
-                    dvec = (last - prev) / max(np.linalg.norm(last - prev), 1e-12)
-                    q = last + v * dvec
+                else:  # a length: towards the pointer (CAD's direct distance), else along the last direction
+                    if toward is not None and np.linalg.norm(np.subtract(toward, last)) > 1e-9:
+                        d = np.subtract(toward, last)
+                    else:
+                        prev = np.array(t["points"][-2], float) if len(t["points"]) > 1 else last - [1.0, 0.0]
+                        d = last - prev
+                    q = last + v * d / max(float(np.linalg.norm(d)), 1e-12)
         except ValueError as e:
             raise ValueError(f"'{text}': {e}" if "needs" in str(e) else f"'{text}': type x,y · @dx,dy · length<angle")
         self.point({"point": [float(q[0]), float(q[1])], "snap": "typed", "raw": [float(q[0]), float(q[1])], "radius": 0.05})
@@ -421,17 +774,29 @@ class Layout:
         t["note"] = ""
         pts = t["points"]
         pts.append(hit["point"])
-        mode, kind = t["mode"], t["kind"]
+        mode = t["mode"]
         sk = self.data["sketch"]
         lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
         if mode == "point":
             t["note"] = f"{hit['point'][0]:.4f}, {hit['point'][1]:.4f} m ({hit['snap']})"
+            if len(pts) == 2:
+                d = np.subtract(pts[1], pts[0])
+                t["note"] += f" · from the last: {float(np.hypot(*d)):.4f} m < {math.degrees(math.atan2(d[1], d[0])) % 360:.1f}°"
             t["points"] = [hit["point"]]
+        elif mode == "drawing":
+            k = t["index"]
+            self.update_drawing(k, {"pos": [round(hit["point"][0], 6), round(hit["point"][1], 6)]})
+            t["note"] = f"{Path(self.data['drawings'][k]['file']).name} placed at {hit['point'][0]:.3f}, {hit['point'][1]:.3f}"
+            self.stop()
+            return
         elif mode == "line":
+            if t["start"] is None:
+                t["start"] = list(hit["point"])
             if len(pts) >= 2:
                 (x0, y0), (x1, y1) = pts[-2:]
                 if math.hypot(x1 - x0, y1 - y0) > 1e-4:
                     self._sketch_set(lines=lines + [[x0, y0, x1, y1]])
+                    t["chain"].append(len(lines))
                 t["points"] = [pts[-1]]
         elif mode == "rect" and len(pts) == 2:
             (x0, y0), (x1, y1) = pts
@@ -469,7 +834,7 @@ class Layout:
 
     def finish(self) -> None:
         if self.tool:
-            self.tool["points"] = []
+            self.tool.update(points=[], start=None, chain=[])
             self.tool["hint"] = self.hint()
             self._draw_tool()
 
@@ -596,4 +961,11 @@ class Layout:
     def state(self) -> dict:
         return {"drawings": self.drawing_info(), "sketch": {"lines": len(self.data["sketch"]["lines"]),
                                                             "arcs": len(self.data["sketch"]["arcs"])},
-                "tool": self.state_tool(), "snaps": list(self.snaps), "grid": self.grid}
+                "tool": self.state_tool(), "snaps": list(self.snaps), "grid": self.grid, "on": self.on,
+                "ortho": self.ortho, "repeat": None if self.last_tool is None else self.last_tool[0],
+                "version": f"{self.version}-{self._assets_sig()}"}
+
+    def _assets_sig(self) -> int:
+        """Changes when the equipment does (the plan editor then reads the plan again)."""
+        return hash(tuple((a.name, a.asset, tuple(np.round(a.pos, 4)), tuple(np.round(a.rpy, 4)), repr(sorted((a.params or {}).items())))
+                          for a in self.app.world.assets)) & 0xFFFFFFF

@@ -758,6 +758,7 @@ function openTab(name) {
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "line" && typeof renderLine === "function") renderLine();
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
+  if (typeof planShow === "function") planShow();
 }
 
 // ---------- wiring ----------

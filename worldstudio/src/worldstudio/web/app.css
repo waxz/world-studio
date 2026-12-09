@@ -501,6 +501,36 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 .parcels-card .pc-title { font-weight: 700; }
 .parcels-card .pc-n { font-weight: 600; }
 #sim-speed { font-size: 12px; }
+/* the plan editor (plan.js): the Layout tab's 2D view over the 3D view; the box by the pointer (dynamic input) */
+.plan { position: absolute; inset: 0; z-index: 5; background: #fbfbfc; }
+.plan canvas { display: block; cursor: none; outline: none; }
+.plan-switch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; box-shadow: var(--shadow-xs, 0 1px 2px rgba(0,0,0,.06)); }
+.plan-switch .seg button.active { font-weight: 650; }
+#plan-xy { min-width: 120px; font-size: 12px; }
+.ly-dyn { position: absolute; z-index: 7; pointer-events: none; background: rgba(255,255,255,0.95); border: 1px solid #93c5fd;
+  border-radius: 4px; padding: 3px 6px; font-size: 11.5px; line-height: 1.35; box-shadow: 0 2px 6px rgba(15,23,42,0.12); }
+.ly-dyn-snap { color: #15803d; font-size: 11px; }
+.ly-dyn-dim { color: #1d4ed8; }
+/* the Layout tab: the command bar, the status bar (CAD's), the ribbon */
+.ly-cmd-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.ly-cmd-name { font-weight: 700; font-family: var(--mono); color: #1d4ed8; }
+.ly-prompt { color: var(--text, #1f2937); font-size: 13px; }
+.ly-note { margin-top: 4px; min-height: 1em; }
+.ly-status { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ly-status button { font: 600 11px var(--mono); letter-spacing: .02em; padding: 3px 7px; border-radius: 5px; border: 1px solid var(--line-strong, #d1d5db);
+  background: var(--panel); color: #94a3b8; cursor: pointer; }
+.ly-status button.on { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+.ly-status kbd, .ly-ribbon kbd, #ly-place kbd { font: 10px var(--mono); color: inherit; opacity: .7; margin-left: 3px; }
+.ly-osnaps { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.ly-osnaps .chip.off { opacity: .45; }
+.ly-ribbon { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.ly-ribbon button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); cursor: pointer; font-size: 12px; }
+.ly-ribbon button b { font-size: 15px; line-height: 1; }
+.ly-ribbon button:hover { background: var(--hover); }
+.ly-ribbon button.active { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+.ly-keys { font-size: 11.5px; line-height: 1.5; }
 /* the studio: the workspace's projects (switcher), the project's nodes */
 #project-switch { cursor: pointer; border-radius: 6px; padding: 2px 6px; }
 #project-switch:hover { background: var(--hover); }
@@ -521,7 +551,8 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 #nodes-log { max-height: 320px; margin-top: 6px; white-space: pre-wrap; }
 body.no-robot .tab[data-tab="kin"], body.no-robot .tab[data-tab="link"], body.no-robot .tab[data-tab="checks"],
 body.no-robot .tab[data-tab="tasks"], body.no-robot .tab[data-tab="monitor"], body.no-robot #q-rec,
-body.no-robot #tp-trail, body.no-robot #tp-clear { display: none; }
+body.no-robot #tp-trail, body.no-robot #tp-clear, body.no-robot #live-float, body.no-robot #q-live { display: none; }
+#viewer { position: relative; }
 .sim-stats { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; font-size: 12px; }
 .sim-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .sim-chips .pill { white-space: nowrap; }

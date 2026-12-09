@@ -83,6 +83,34 @@ class Scene:
         cam.look_at = tuple(c + [0.2, 0.0, 0.2])
         cam.position = tuple(c + np.array([1.6, -1.4, 1.1]) * k)
 
+    def fit_ground(self, extent) -> None:
+        """The floor's grid over the floor plan and the robots (at least 6 m square; 0.1 m cells, 1 m on a big plan)."""
+        pts = [np.asarray(r["cfg"].robot.base_pos, float)[:2] for r in self.robots.values()] + [np.zeros(2)]
+        if extent is not None:
+            pts += [np.asarray(extent[0], float), np.asarray(extent[1], float)]
+        P = np.array(pts)
+        lo, hi = P.min(axis=0) - 1.0, P.max(axis=0) + 1.0
+        w, h = max(float(hi[0] - lo[0]), 6.0), max(float(hi[1] - lo[1]), 6.0)
+        key = (round(w, 1), round(h, 1), *np.round((lo + hi) / 2, 1))
+        if key == getattr(self, "_ground_key", None):
+            return
+        self._ground_key = key
+        big = max(w, h) > 30
+        self.ground.remove()
+        self.ground = self.server.scene.add_grid("/ground", width=w, height=h, cell_size=1.0 if big else 0.1,
+                                                 section_size=10.0 if big else 1.0, position=(*((lo + hi) / 2), 0.0),
+                                                 visible=self.world.ground)
+
+    def frame_extent(self, extent) -> None:
+        """The opening camera over a floor extent ((lo, hi) in x, y): from the side, above, all of it in view."""
+        lo, hi = (np.asarray(v, float) for v in extent)
+        c = np.array([*(lo + hi) / 2, 0.0])
+        half = max(float(np.max(hi - lo)) / 2, 1.0)
+        d = np.array([1.6, -1.4, 1.1]) / np.linalg.norm([1.6, -1.4, 1.1])
+        cam = self.server.initial_camera
+        cam.look_at = tuple(c)
+        cam.position = tuple(c + d * 1.15 * half / np.tan(np.radians(25)))
+
     # ---- the world ----
     def set_world(self, world) -> None:
         self.world = world
@@ -467,13 +495,23 @@ class Scene:
         self.ground.visible = d["world"] and self.world.ground
         return dict(d)
 
-    def set_view(self, view: str, name: str | None = None) -> None:
-        """Every browser's camera: top, front, side or iso, around a robot (None: the whole cell)."""
-        c = (np.asarray(self.robots[name]["cfg"].robot.base_pos, float) if name in self.robots else self.center()) \
-            + [0.2, 0.0, 0.25]
+    def set_view(self, view: str, name: str | None = None, extent=None) -> None:
+        """Every browser's camera: top, front, side or iso, around a robot (None: the whole cell); extent ((lo, hi) on
+        the floor: the floor plan, the equipment, the robots): the cell framed to fit it."""
         at = {"top": [0.0, -0.01, 2.2], "front": [2.0, 0.0, 0.3], "side": [0.0, -2.0, 0.3], "iso": [1.6, -1.4, 1.1]}
         if view not in at:
             raise ValueError(f"view: {view} ({', '.join(at)})")
+        if name not in self.robots and extent is not None:  # the whole of it in view (a vertical field of view ~50°)
+            lo, hi = (np.asarray(v, float) for v in extent)
+            c = np.array([*(lo + hi) / 2, 0.0])
+            half = max(float(np.max(hi - lo)) / 2, 1.0)
+            k = 1.15 * half / np.tan(np.radians(25)) / float(np.linalg.norm(at[view]))
+            for client in self.server.get_clients().values():
+                client.camera.position = tuple(c + np.asarray(at[view]) * k)
+                client.camera.look_at = tuple(c)
+            return
+        c = (np.asarray(self.robots[name]["cfg"].robot.base_pos, float) if name in self.robots else self.center()) \
+            + [0.2, 0.0, 0.25]
         k = 1.0 if name in self.robots else 1.0 + max(
             [np.linalg.norm(np.asarray(r["cfg"].robot.base_pos, float)[:2] - c[:2]) for r in self.robots.values()] + [0.0]) / 1.2
         for client in self.server.get_clients().values():

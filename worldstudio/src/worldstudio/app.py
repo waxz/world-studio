@@ -362,6 +362,8 @@ class WorldApp:
 
         self.layout = Layout(self)
         self.fieldbus = Fieldbus(self)
+        if not self.robots and self._extent() is not None:  # no robots: the camera over the floor plan, the line
+            self.scene.frame_extent(self._extent())
         self.selection: dict | None = None
         self.studio = None  # the studio on a workspace (studio.py), when started on one
         self.dirty = False
@@ -778,9 +780,25 @@ class WorldApp:
         return self._a_preview(rv, mode == SLIDERS)
 
     def _a_view(self, view: str, robot: str | None = None) -> dict:
-        """The camera around a robot (robot "*": the whole cell; none: the selected robot)."""
-        self.scene.set_view(view, None if robot == "*" else self._rv(robot).name)
+        """The camera around a robot (robot "*": the whole cell, its floor plan, its equipment; no robots: that)."""
+        if robot == "*" or not self.robots:
+            self.scene.set_view(view, None, extent=self._extent())
+        else:
+            self.scene.set_view(view, self._rv(robot).name)
         return {}
+
+    def _extent(self):
+        """The world's extent on the floor: the robots' bases, the floor plan and the equipment (layout.py), the
+        objects. (lo, hi) in x, y, or None."""
+        pts = [np.asarray(rv.cfg.robot.base_pos, float)[:2] for rv in self.robots.values()]
+        pts += [np.asarray(o.pos, float)[:2] for o in self.world.objects]
+        e = self.layout.extent() if getattr(self, "layout", None) is not None else None
+        if e is not None:
+            pts += [e[0], e[1]]
+        if not pts:
+            return None
+        P = np.array(pts, float)
+        return P.min(axis=0), P.max(axis=0)
 
     def _a_display(self, **kw) -> dict:
         return {"display": self.scene.set_display(**kw)}
@@ -1033,7 +1051,27 @@ class WorldApp:
     def _layout_action(self, name: str, data: dict) -> dict:
         L = self.layout
         if name == "tool":
-            return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0))}
+            return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0),
+                                    data.get("index"))}
+        if name == "plan":  # the plan editor's geometry (web/plan.js)
+            return L.plan()
+        if name == "point":  # a point from the plan editor, snapped there
+            return {"tool": L.point_at(float(data["x"]), float(data["y"]), str(data.get("snap", "plan")),
+                                       float(data.get("radius", 0.05)))}
+        if name == "cancel":  # Esc: the piece in progress dropped; with none, the tool stopped
+            if not L.cancel():
+                L.stop()
+            return {"tool": L.state_tool()}
+        if name == "undo_point":
+            L.undo_point()
+            return {"tool": L.state_tool()}
+        if name == "close":
+            L.close_chain()
+            return {"tool": L.state_tool()}
+        if name == "repeat":
+            return {"tool": L.repeat()}
+        if name == "drawing_preview":
+            return L.preview(int(data["index"]), data.get("units"))
         if name == "stop":
             L.stop()
             return {}
@@ -1041,7 +1079,7 @@ class WorldApp:
             L.finish()
             return {}
         if name == "input":
-            return {"tool": L.type_point(str(data["text"]))}
+            return {"tool": L.type_point(str(data["text"]), data.get("toward"))}
         if name == "snaps":
             if "snaps" in data:
                 from worldstudio.layout import SNAPS
@@ -1049,7 +1087,11 @@ class WorldApp:
                 L.snaps = [x for x in data["snaps"] if x in SNAPS]
             if data.get("grid"):
                 L.grid = max(0.001, float(data["grid"]))
-            return {}
+            if "ortho" in data:
+                L.ortho = bool(data["ortho"])
+            if "on" in data:
+                L.on = bool(data["on"])
+            return {"snaps": L.snaps, "grid": L.grid, "ortho": L.ortho, "on": L.on}
         if name == "upload":  # a DXF: {name, data (base64)}
             import base64
 

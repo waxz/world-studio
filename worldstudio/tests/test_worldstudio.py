@@ -945,3 +945,66 @@ def test_workspace_projects_and_switching(tmp_path):
         assert ws.remembered([w]) == (w / "my_cell/project.yaml").resolve()
     finally:
         studio.close()
+
+
+def test_layout_plan_editor_side(tmp_path):
+    """The plan editor's server side (layout.py): a drawing cropped (the crop's corner at its place), the plan's
+    geometry, points from the plan (a line chain: U, C, Esc, repeat), ortho and polar snaps, the view in a project
+    without robots."""
+    pytest.importorskip("viser")
+    import base64
+    import shutil
+
+    from robotnode.project import load_project
+    from worldstudio.app import WorldApp
+
+    repo = Path(__file__).resolve().parents[2]
+    (tmp_path / "ll").mkdir()
+    shutil.copy(repo / "robotnode/examples/long_line/project.yaml", tmp_path / "ll/project.yaml")
+    app = WorldApp(None, project=load_project(tmp_path / "ll"), log=lambda *a: None)
+    try:
+        dxf = repo / "examples/factory_layout/plan.dxf"
+        k = app.action("layout_upload", {"name": "plan.dxf", "data": base64.b64encode(dxf.read_bytes()).decode()})["index"]
+        whole = app.action("layout_drawing_preview", {"index": k})
+        bx0, by0, bx1, by1 = whole["bounds"]
+        crop = [bx0 + 1, by0 + 1, bx0 + 6, by0 + 4]
+        app.action("layout_drawing", {"index": k, "fields": {"crop": crop, "pos": [-2.0, 20.0]}})
+        segs = app.layout.drawing_segments(k).reshape(-1, 2)
+        assert len(segs) and (segs >= np.array([-2.0, 20.0]) - 1e-6).all()  # inside the crop, its corner at -2, 20
+        assert (segs <= np.array([3.0, 23.0]) + 1e-6).all()
+        assert app.state()["layout"]["drawings"][k]["crop"] == pytest.approx(crop)
+        plan = app.action("layout_plan", {})
+        assert len(plan["assets"]) == 11 and plan["drawings"][0]["segments"] and plan["extent"][3] > 22.0
+        south = next(a for a in plan["assets"] if a["name"] == "south")
+        assert south["ends"] == [[0.0, 0.0], [40.0, 0.0]] and south["outlines"]
+        v0 = app.state()["layout"]["version"]
+        # a line chain from the plan: two segments, U takes one back, C closes a triangle
+        app.action("layout_tool", {"mode": "line"})
+        for x, y in ((0, -3), (4, -3), (4, -6)):
+            app.action("layout_point", {"x": x, "y": y, "snap": "grid"})
+        app.action("layout_undo_point", {})
+        assert app.layout.data["sketch"]["lines"] == [[0.0, -3.0, 4.0, -3.0]]
+        app.action("layout_point", {"x": 4, "y": -6})
+        app.action("layout_close", {})
+        assert len(app.layout.data["sketch"]["lines"]) == 3 and app.layout.data["sketch"]["lines"][-1][2:] == [0.0, -3.0]
+        assert app.state()["layout"]["version"] != v0  # the plan editor reads the plan again
+        # a typed length towards the pointer
+        app.action("layout_point", {"x": 10, "y": 10})
+        app.action("layout_input", {"text": "2", "toward": [10, 15]})
+        assert app.layout.data["sketch"]["lines"][-1] == pytest.approx([10, 10, 10, 12])
+        # ortho and polar on the server's snap (a click in the 3D view)
+        app.action("layout_snaps", {"ortho": True})
+        assert app.layout.snap([13.0, 12.4], 0.05)["point"][1] == pytest.approx(12.0)
+        app.action("layout_snaps", {"ortho": False, "snaps": ["polar", "grid"]})
+        hit = app.layout.snap([11.0, 13.02], 0.05)
+        assert hit["snap"].startswith("polar 45") and hit["point"][0] - 10 == pytest.approx(hit["point"][1] - 12)
+        # Esc: the piece, then the tool; Enter with no tool: the last one again
+        assert app.action("layout_cancel", {})["tool"]["mode"] == "line"
+        assert app.action("layout_cancel", {})["tool"] is None
+        assert app.action("layout_repeat", {})["tool"]["mode"] == "line"
+        app.action("layout_stop", {})
+        for v in ("top", "iso"):
+            app.action("view", {"view": v, "robot": "*"})
+        app.action("view", {"view": "front"})  # no robots: the plan's extent
+    finally:
+        app.stop()

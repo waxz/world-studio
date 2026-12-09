@@ -11,6 +11,13 @@
 <div id="app">
   <main id="viewer">
     <iframe id="viser" title="3D view"></iframe>
+    <div id="plan" class="plan hidden"><canvas id="plan-canvas" tabindex="0" title="the floor plan: wheel zoom · middle or right drag pan · Home fit"></canvas></div>
+    <div id="plan-switch" class="plan-switch hidden">
+      <span class="seg small"><button id="plan-2d" title="the floor plan, top-down: draw and place here (snaps live)">2D plan</button><button id="plan-3d" title="the 3D view">3D</button></span>
+      <button id="plan-fit" class="btn small" title="all of it (Home, a middle double-click)">Fit</button>
+      <span id="plan-xy" class="mono hint"></span>
+    </div>
+    <div id="ly-dyn" class="ly-dyn hidden"></div>
     <div id="live-float" class="float hidden" title="">
       <div class="float-head" id="live-head" title="drag to move; the corner resizes">
         <b>Live</b> <span id="mn-who" class="hint"></span>
@@ -146,44 +153,65 @@
 
     <section id="tab-layout" class="tabpane">
       <div id="ly-toolbar" class="card ly-active hidden">
-        <div class="card-title"><span id="ly-mode"></span> <span id="ly-hint" class="hint"></span></div>
+        <div class="ly-cmd-head"><span id="ly-mode" class="ly-cmd-name"></span><span id="ly-hint" class="ly-prompt"></span></div>
         <div class="row-actions">
-          <input id="ly-input" class="text" type="text" placeholder="x,y · @dx,dy · length<angle · Enter" style="width:220px">
-          <button id="ly-finish" class="btn small" title="end the chain (Enter in an empty field)">Finish</button>
-          <button id="ly-stop" class="btn small danger" title="Esc">Stop</button>
-          <span id="ly-note" class="hint"></span>
+          <input id="ly-input" class="text mono" type="text" placeholder="x,y · @dx,dy · length<angle · a length or radius · Enter" spellcheck="false" style="flex:1;min-width:180px">
+          <button id="ly-finish" class="btn small" title="end the chain (Enter, Space)">Done ⏎</button>
+          <button id="ly-undo-pt" class="btn small ghost" title="take the last point or segment back (U)">Undo U</button>
+          <button id="ly-close" class="btn small ghost" title="close the line chain back to its first point (C)">Close C</button>
+          <button id="ly-stop" class="btn small danger" title="Esc: the piece in progress, then the tool">Cancel Esc</button>
         </div>
-        <div class="hint">click in the 3D view; the click snaps (below). Esc stops the tool.</div>
+        <div id="ly-note" class="hint ly-note"></div>
       </div>
       <div class="card">
-        <div class="card-title">Place <span class="hint">the asset library by clicks: a conveyor's start and end, a curve's centre, start, end; a sensor or a source on a conveyor</span></div>
-        <div class="row-actions">
-          <select id="ly-asset"></select>
-          <span class="hint">yaw</span><input id="ly-yaw" class="num tiny" type="number" step="15" value="0"><span class="hint">°</span>
-          <button id="ly-place" class="btn small primary">Place</button>
-          <button id="ly-along" class="btn small" title="a conveyor along a line (or an arc) of the sketch or a drawing: click it">Along a line</button>
-          <button id="ly-point" class="btn small ghost" title="a click: its coordinates">Measure</button>
+        <div class="ly-status" id="ly-status" title="CAD's status bar: click, or the keys">
+          <button data-s="on" title="object snaps on or off (F3)">SNAP <kbd>F3</kbd></button>
+          <button data-s="grid" title="snap to the grid (F9)">GRID <kbd>F9</kbd></button>
+          <button data-s="ortho" title="lines and moves only horizontal or vertical (F8)">ORTHO <kbd>F8</kbd></button>
+          <button data-s="polar" title="polar tracking: the direction from the last point at multiples of 15° (F10)">POLAR <kbd>F10</kbd></button>
+          <button data-s="align" title="object tracking: x or y lined up with a point (F11)">TRACK <kbd>F11</kbd></button>
+          <span class="hint">grid</span><input id="ly-grid" class="num tiny" type="number" step="0.01" min="0.001" value="0.05"><span class="hint">m</span>
         </div>
+        <div class="ly-osnaps"><span class="hint">object snaps</span><span id="ly-snaps" class="chips"></span></div>
       </div>
       <div class="card">
-        <div class="card-title">Sketch <span id="ly-sk-count" class="hint"></span></div>
-        <div class="row-actions">
-          <span class="seg small" id="ly-sketch">
-            <button data-m="line">Line</button><button data-m="rect">Rect</button><button data-m="circle">Circle</button><button data-m="arc">Arc</button>
-            <button data-m="trim">Trim</button><button data-m="extend">Extend</button><button data-m="erase">Erase</button>
-          </span>
-          <button id="ly-sk-clear" class="btn small ghost">Clear</button>
+        <div class="card-title">Draw <span id="ly-sk-count" class="hint"></span></div>
+        <div class="ly-ribbon" id="ly-sketch">
+          <button data-m="line" title="a chain of lines (L)"><b>╱</b>Line<kbd>L</kbd></button>
+          <button data-m="rect" title="a rectangle from two corners (R)"><b>▭</b>Rect<kbd>R</kbd></button>
+          <button data-m="circle" title="a circle: its centre, a point on it (C)"><b>◯</b>Circle<kbd>C</kbd></button>
+          <button data-m="arc" title="an arc: its centre, its start, its end (A)"><b>◠</b>Arc<kbd>A</kbd></button>
+          <button data-m="trim" title="cut a piece away at the crossings (T)"><b>✂</b>Trim<kbd>T</kbd></button>
+          <button data-m="extend" title="extend a line to the next one (X)"><b>⇥</b>Extend<kbd>X</kbd></button>
+          <button data-m="erase" title="remove a line or an arc (E)"><b>⌫</b>Erase<kbd>E</kbd></button>
+          <button data-m="point" title="a point's coordinates, and the distance from the last (M)"><b>⌖</b>Measure<kbd>M</kbd></button>
+        </div>
+        <div class="row-actions" style="margin-top:6px">
+          <button id="ly-sk-clear" class="btn small ghost">Clear sketch</button>
           <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the sketch">Walls from it</button>
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Snaps</div>
-        <div class="row-actions"><span id="ly-snaps" class="chips"></span><span class="hint">grid</span><input id="ly-grid" class="num tiny" type="number" step="0.01" min="0.001" value="0.05"><span class="hint">m</span></div>
+        <div class="card-title">Place <span class="hint">the asset library by clicks</span></div>
+        <div class="row-actions">
+          <select id="ly-asset"></select>
+          <span class="hint">yaw</span><input id="ly-yaw" class="num tiny" type="number" step="15" value="0"><span class="hint">°</span>
+          <button id="ly-place" class="btn small primary" title="a conveyor: its start, its end · a curve: centre, start, end · a sensor or a source: on a conveyor (P)">Place <kbd>P</kbd></button>
+          <button id="ly-along" class="btn small" title="a conveyor along a line (or an arc) of the sketch or a drawing: click it">Along a line</button>
+        </div>
       </div>
       <div class="card">
-        <div class="card-title">Drawings <span class="hint">DXF floor plans on the floor (saved beside the project, drawings/)</span></div>
-        <div class="row-actions"><input type="file" id="ly-file" accept=".dxf"><select id="ly-units" title="the drawing's units (auto: its header; none: mm)"><option>auto</option><option>m</option><option>cm</option><option>mm</option><option>inch</option><option>ft</option></select></div>
+        <div class="card-title">Drawings <span class="hint">DXF floor plans (kept beside the project, drawings/)</span></div>
+        <div class="row-actions"><label class="btn small primary" for="ly-file">Import DXF…</label><input type="file" id="ly-file" accept=".dxf" class="hidden">
+          <select id="ly-units" title="the drawing's units (auto: its header; none: mm)"><option>auto</option><option>m</option><option>cm</option><option>mm</option><option>inch</option><option>ft</option></select>
+          <span class="hint">then crop it and place it</span></div>
         <div id="ly-drawings"></div>
+      </div>
+      <div class="card ly-keys hint">
+        <b>Keys</b> (in the panel or the 3D view): L R C A T X E M P a tool · Enter or Space: done (no tool: the last one again) ·
+        Esc: the piece, then the tool · U undo a point · C close a line chain · type a number: the command line
+        (a length towards the pointer, a radius) · F3 snaps · F8 ortho · F9 grid · F10 polar · F11 tracking ·
+        Ctrl+Z / Ctrl+Shift+Z undo, redo · Delete the selected asset
       </div>
     </section>
 
@@ -476,6 +504,7 @@
 <script src="/static/monitor.js"></script>
 <script src="/static/line.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/plan.js"></script>
 <script src="/static/layout.js"></script>
 <script src="/static/fieldbus.js"></script>
 </body>

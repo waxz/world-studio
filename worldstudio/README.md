@@ -160,7 +160,7 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 | tab | |
 |---|---|
 | Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects and assets, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object, an asset with its sensors' values live); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
-| Layout | the floor plan: **drawings** (a DXF uploaded, saved beside the project in drawings/; its units (from its header, or chosen), origin, position, turn, layers shown), a **sketch** drawn like CAD (line chains, rectangles, circles, arcs; trim, extend, erase; *Walls from it*: a box object on each line), and **placing** the asset library by clicks in the 3D view or typed points (`x,y`, `@dx,dy`, `length<angle`, a bare number): a straight conveyor's start and end (the next starts at its end), a curve's centre, start and end, *Along a line* (a conveyor along a sketch or drawing line, a curved one along an arc), a sensor or a source clicked on a conveyor goes across it there (its heading, height, width), anything else where clicked, turned by yaw; *Measure*. Every click snaps: endpoints (sketch, drawings, block inserts, conveyors' ends), midpoints, centres, intersections, the nearest point on a line, the grid |
+| Layout | the floor plan, drawn and edited like CAD in a **2D plan** over the 3D view (*2D plan* / *3D* at its top; below). **Drawings**: *Import DXF…* (saved beside the project, drawings/), then **crop and place** (the whole drawing; drag a rectangle to keep part of it; its units; where its anchor, the crop's lower-left corner, goes and its turn; *Pick position*: a click in the plan), its layers shown or not. A **sketch** (line chains, rectangles, circles, arcs; trim, extend, erase; *Walls from it*), **placing** the asset library (a straight conveyor's start and end, a curve's centre, start and end, *Along a line*, a sensor or a source across a conveyor, the rest where clicked), *Measure* |
 | Line | robotnode line (below): running or not, time, parcels on the line; sources on or off, *Clear parcels*, *Reset*; each conveyor's speed and run, a diverter's push, a sorter's steer, an elevator's level; sources (on, interval), chutes (count, *Empty*), sensors (blocked, how many seen); the PLC programs, their state and log |
 | Fieldbus | the line on a PLC's fieldbus (robotnode/fieldbus), edited here (robotnode/fieldbus/editor.py): *+ Channel*, a channel's name, TCP port, node, watchdog and the program run by robotnode's PLC stand-in (empty: a PLC of your own connects); the line's devices with a checkbox per signal (inputs: the PLC reads, outputs: it writes; an output another channel writes is greyed), each chosen signal's type and name on the channel, a device's name on it; checked as you go (sizes, layout fingerprints, each field's offset and IEC address %IX0.0 / %QD1, the findings); *Save* writes the config beside the project and its `line: fieldbus:` (config, a program per channel) to match (restart the simulation for the gateway and the PLC to read it); *Download &lt;channel&gt;.st* (SIMATIC AX structured text, or AxUnit tests; a namespace of your own) and the *I/O map* of what is in the editor, saved or not; *Write the whole line's config*; the line's side live: the gateway connected, the PLC's outputs arriving, the round trip |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
@@ -265,11 +265,33 @@ robots' sensors (MuJoCo and Isaac, checked against each other) and the world's b
 over the 3D view on every tab; recordings sliced, zoomed, exported; the line in a node of its own, so a PLC beside it
 sees the same topics a real line would give.
 
-Not here yet (the main studio has them): a hover preview of a tool before the click (viser gives no pointer-move
-events: the main studio measured the camera to do it), alignment and polar tracking snaps, rectangles at an angle,
-polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
+Not here yet (the main studio has them): rectangles at an angle, polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
 already push and block each other), and a project browser. The fieldbus (framed TCP to a PLC, its channel editor, the
 I/O map, SIMATIC AX structured text) is here.
+
+## The plan editor (the Layout tab), next to AutoCAD
+
+The Layout tab's 2D plan (`web/plan.js`) draws the floor plan top-down on a canvas and does what CAD does as the
+pointer moves, in the browser: the crosshair, the snap and its mark, tracking guides, the tool's rubber band with its
+dimensions, a box by the pointer with the coordinates (dynamic input). The server (`layout.py`) keeps the tools' steps
+and the project; each click sends the snapped point. (The 3D view reports clicks only: it still takes them, without
+the live preview; it shows the result.)
+
+| AutoCAD | here |
+|---|---|
+| LINE, RECTANG, CIRCLE, ARC, TRIM, EXTEND, ERASE, DIST | Line **L**, Rect **R**, Circle **C**, Arc **A** (centre, start, end), Trim **T**, Extend **X**, Erase **E**, Measure **M**; Place **P** (the asset library) |
+| Enter / Space ends a command, repeats the last | the same |
+| Esc cancels | Esc: the piece in progress, a second Esc the tool |
+| LINE's Undo and Close options | **U** takes the last segment back, **C** closes the chain to its first point |
+| the command line: absolute, @relative, polar `length<angle` | the same (`x,y`, `@dx,dy`, `length<angle`); a bare number: a length towards the pointer (direct distance entry), or a radius |
+| dynamic input by the cursor | a box by the pointer: x, y, the snap, the length and angle (a radius, a sweep) |
+| OSNAP marks: □ endpoint, △ midpoint, ○ centre, ✕ intersection, ⧗ nearest | the same marks (green), the object snaps chosen in the panel |
+| F3 OSNAP, F8 ORTHO, F9 SNAP (grid), F10 POLAR, F11 OTRACK | the same keys, the same status bar |
+| object snap tracking, polar tracking (15°) | aligned x / y with a point (orange guides), polar angles in 15° steps |
+| grips (the ends, an arc's centre) | drawn on the sketch (squares, +) |
+| wheel zoom at the cursor, middle-button pan, double-click wheel: zoom extents | the same (right drag pans too; Home, *Fit*) |
+| XREF / attached DXF, layers on and off, clip | drawings: layers shown or not, crop (*Crop & place*), position, turn |
+| not here | grip editing (drag a grip), MOVE / COPY / ROTATE of the sketch, OFFSET, FILLET, text, hatches, dimension objects |
 
 ## Known
 
