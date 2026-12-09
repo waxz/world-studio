@@ -171,7 +171,7 @@ class Monitor:
     def __init__(self, robots: dict, recordings: dict):
         self.robots = robots  # name -> TeleopRobot (its Live, its plot samples)
         self.recordings = recordings  # name -> Recordings
-        self.selected = next(iter(robots))
+        self.selected = next(iter(robots), None)  # (a project without robots: none)
         self.lock = threading.RLock()
 
     def poll(self) -> None:
@@ -219,6 +219,8 @@ class Monitor:
     def event(self) -> dict:
         """The selected robot's new plot samples (each once), its link."""
         with self.lock:
+            if self.selected is None:
+                return {"robot": None, "states": [], "cmds": [], "link": None}
             r = self.robots[self.selected]
             s, c, r.ev_state, r.ev_cmd, r.ev_t_state, r.ev_t_cmd = r.samples(r.ev_state, r.ev_cmd, r.ev_t_state,
                                                                              r.ev_t_cmd)

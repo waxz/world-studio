@@ -811,11 +811,11 @@ def test_fieldbus_tab(tmp_path):
     from worldstudio.app import WorldApp
 
     ex = EXAMPLE.parent
-    for f in ("two_arm_cell.yaml", "cell_fieldbus.yaml", "cell_plc.py", "cell_plc_tcp.py"):
-        shutil.copy(ex / f, tmp_path / f)
-    p = tmp_path / "two_arm_cell.yaml"
-    p.write_text(p.read_text().replace("  - ur5e_teleop.yaml", f"  - {ex / 'ur5e_teleop.yaml'}")
-                 .replace("config: crx10ia_teleop.yaml", f"config: {ex / 'crx10ia_teleop.yaml'}"))
+    for f in ("project.yaml", "cell_fieldbus.yaml", "cell_plc.py", "cell_plc_tcp.py"):
+        shutil.copy(ex / "two_arm_cell" / f, tmp_path / f)
+    p = tmp_path / "project.yaml"
+    p.write_text(p.read_text().replace("  - ../ur5e_teleop.yaml", f"  - {ex / 'ur5e_teleop.yaml'}")
+                 .replace("config: ../crx10ia_teleop.yaml", f"config: {ex / 'crx10ia_teleop.yaml'}"))
     project = load_project(p)
     cfgs = project.configs()
     for c in cfgs:
@@ -869,7 +869,7 @@ def test_line_client_reads_the_compact_line():
     from worldstudio.line import LineClient
 
     bus = Bus()
-    node = LineNode(load_project(Path(__file__).resolve().parents[2] / "robotnode/examples/long_line.yaml"), bus=bus,
+    node = LineNode(load_project(Path(__file__).resolve().parents[2] / "robotnode/examples/long_line"), bus=bus,
                     log=lambda *a: None)
     node.speed = 0.0
     node.perf.window = 0.2  # (the pace measured over 0.2 s of wall time: the test is quick)
@@ -891,3 +891,57 @@ def test_line_client_reads_the_compact_line():
     finally:
         client.close()
         node.close()
+
+
+def test_workspace_projects_and_switching(tmp_path):
+    """A workspace (workspace.py): its project folders found; the studio (studio.py) opens one, then another (a new
+    app behind the page), a project without robots (parcels and belts), a new one; its nodes planned (nodes.py)."""
+    pytest.importorskip("viser")
+    import shutil
+
+    from worldstudio import workspace as ws
+    from worldstudio.nodes import plan
+    from worldstudio.studio import Studio
+    from robotnode.project import load_project
+
+    repo = Path(__file__).resolve().parents[2]
+    ex = repo / "robotnode/examples"
+    w = tmp_path / "robotnode/examples"  # (the configs' URDFs: ../../examples/robots: the repo's, linked beside)
+    shutil.copytree(ex, w, ignore=shutil.ignore_patterns("recordings", "__pycache__"))
+    (tmp_path / "examples").symlink_to(repo / "examples")
+    found = {p["rel"]: p for p in ws.scan([w])}
+    assert set(found) == {"two_arm_cell", "long_line"}
+    assert found["two_arm_cell"]["robots"] == 2 and found["two_arm_cell"]["cell"] and found["long_line"]["robots"] == 0
+    t = ws.resolve(w / "long_line")
+    assert t.workspaces == [w.resolve()] and t.project == (w / "long_line/project.yaml").resolve()
+    assert [s["name"] for s in plan(load_project(w / "long_line"))] == ["line"]
+    names = [s["name"] for s in plan(load_project(w / "two_arm_cell"))]
+    assert names == ["cell", "gateway", "plc plc", "controller ur5e", "controller crx10ia"]
+
+    class Web:  # the page's server: the studio puts the open project's app here
+        app = None
+
+    studio = Studio([w], log=lambda *a: None, no_link=True, run_nodes=False)
+    studio.web = Web()
+    app = studio.start(t.project)
+    studio.web.app = app
+    try:
+        st = app.state()
+        assert st["robot"] is None and st["robots"] == [] and st["studio"]["current"].endswith("long_line/project.yaml")
+        assert len(st["world"]["assets"]) == 11 and app.live_state()["selected"] is None
+        events = app.subscribe()
+        out = app.action("workspace_open", {"path": str(w / "two_arm_cell")})
+        seen = []
+        while not events.empty():  # (the live events come too)
+            seen.append(events.get_nowait()["type"])
+        assert out["name"] == "two-arm cell" and "reload" in seen
+        assert studio.app is studio.web.app is not app and [r["name"] for r in studio.app.state()["robots"]] == ["ur5e", "crx10ia"]
+        lst = studio.app.action("workspace_list", {})
+        assert lst["current"].endswith("two_arm_cell/project.yaml") and len(lst["projects"]) == 2
+        studio.app.action("workspace_new", {"name": "My Cell"})
+        assert (w / "my_cell/project.yaml").is_file() and studio.app.project.name == "My Cell" and studio.app.state()["robot"] is None
+        with pytest.raises(PermissionError):
+            studio.app.action("workspace_open", {"path": str(ex / "long_line")})  # not in the workspace
+        assert ws.remembered([w]) == (w / "my_cell/project.yaml").resolve()
+    finally:
+        studio.close()

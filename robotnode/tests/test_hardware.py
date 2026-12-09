@@ -146,7 +146,7 @@ def test_cell_leaves_a_hardware_robot_standalone():
     from robotnode import cell
     from robotnode.project import load_project
 
-    project = load_project(Path(__file__).resolve().parents[1] / "examples" / "two_arm_cell.yaml")
+    project = load_project(Path(__file__).resolve().parents[1] / "examples" / "two_arm_cell")
     cfgs = project.configs()
     cfgs[1].runner.kind = "hardware"
     project.configs = lambda: cfgs

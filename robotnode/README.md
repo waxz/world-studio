@@ -342,13 +342,13 @@ the robot's: an IR sensor `<name>.blocked` (0, 1), `<name>.distance` (m; the bea
 `<name>.count` and `<name>.b00` ... a beam each. Each runner simulates its own robot in the world: a beam is blocked
 for the robot that crosses it (the studio shows it blocked when any runner says so). The conveyors do not carry
 anything here (robotnode has no parcels; the main studio's flow does). verify and the studio's clearances count the
-assets' colliding parts. `examples/two_arm_cell.yaml` has a belt with a light curtain and a photo-eye in front of the
+assets' colliding parts. `examples/two_arm_cell` has a belt with a light curtain and a photo-eye in front of the
 UR5e, a roller conveyor into a wheel sorter beside the CRX.
 
 ## The line: conveyors moving parcels (`robotnode line`)
 
 ```bash
-python -m robotnode line examples/two_arm_cell.yaml [--speed 1] [--duration 60] [--bench]
+python -m robotnode line examples/two_arm_cell [--speed 1] [--duration 60] [--bench]
 ```
 
 The project's conveyors carry parcels in MuJoCo, as the main studio's material flow does (robotnode/flow: its
@@ -374,7 +374,7 @@ On the link: `{name}_bodies` (Signals: each parcel's and moving part's pose, a p
 `{"element": "sorter", "steer": -30}`, `{"clear": true}`; kind `reset`; kind `speed`: `{"speed": 2}`, the real-time
 scale, 0 as fast as it goes). The bodies' channels are `<k>.x` ... with the bodies' names in the layout's meta: short
 names keep the layout under fastmq's 64 KB to about 900 parcels (the state, with every parcel's shape, to about 500). worldstudio draws the parcels and has a
-Line tab. `examples/two_arm_cell.yaml`: parcels on the UR5e's belt past the light curtain and the photo-eye down a
+Line tab. `examples/two_arm_cell`: parcels on the UR5e's belt past the light curtain and the photo-eye down a
 slide into a bin; on the CRX's side a roller conveyor into a wheel sorter that `cell_plc.py` steers every second
 parcel off to the right. Two minutes of it (headless): 40 of 42 parcels in the bin, 2 on the belt; 15 to the side bin
 and 15 to the end. About 5 times real time on w1 (`--speed 0`).
@@ -393,7 +393,14 @@ its own 3D view's frames beside them. `--bench` (line, cell) prints them:
         [traction 0.051 physics 0.607 scan 0.097 publish 0.163] parcels 181 contacts 882
 ```
 
-**`examples/long_line.yaml`** (the main studio's `long_line`: a 113 m loop of belts and curves at 2 m/s, one source
+**Belts as joints.** Each conveyor's drive is a placeholder joint in the line's MuJoCo model (`flow/line.py`
+Drives): a hinge on a small drum under the conveyor's start (no contacts, not drawn), turned every step at its belt's
+speed, so its angle is the belt's travel (the line's state: `drives`: q, dq, travel, speed). Nothing drives a belt
+through it yet; it is where a belt becomes a robot's joint later (its JointState, its commands). Its cost, measured on
+the long line with 183 parcels: 8 drives (one a belt) +1% a step (0.838 to 0.846 ms), 200 drives +9% (0.915 ms):
+MuJoCo's contacts are the cost, not the joints.
+
+**`examples/long_line`** (the main studio's `long_line`: a 113 m loop of belts and curves at 2 m/s, one source
 of up to 300 parcels): the loop holds about 182 parcels in single file (a parcel every 0.6 m: the source waits for a
 clear area), so the 300 never all come out. On w1, 150 s each:
 
@@ -431,12 +438,12 @@ line:
 ```
 
 ```bash
-python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml                     # the TCP ports
-python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --write-config all.yaml   # every signal, to cut down
-python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --program examples/cell_plc_tcp.py
-python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --print-layout   # offsets
-python -m robotnode.fieldbus.st_export examples/cell_fieldbus.yaml --channel plc -o plc_io.st --vectors plc_io_test.st
-python -m robotnode.fieldbus.report examples/two_arm_cell.yaml [--check]           # the I/O map (HTML), the findings
+python -m robotnode.fieldbus.gateway examples/two_arm_cell                     # the TCP ports
+python -m robotnode.fieldbus.gateway examples/two_arm_cell --write-config all.yaml   # every signal, to cut down
+python -m robotnode.fieldbus.plc_mock --config examples/two_arm_cell/cell_fieldbus.yaml --channel plc --program examples/two_arm_cell/cell_plc_tcp.py
+python -m robotnode.fieldbus.plc_mock --config examples/two_arm_cell/cell_fieldbus.yaml --channel plc --print-layout   # offsets
+python -m robotnode.fieldbus.st_export examples/two_arm_cell/cell_fieldbus.yaml --channel plc -o plc_io.st --vectors plc_io_test.st
+python -m robotnode.fieldbus.report examples/two_arm_cell [--check]           # the I/O map (HTML), the findings
 ```
 
 The wire (fieldbus/tcp.py, standard library only, for a client of your own): frames `12 34 56 78 | node | type |
@@ -462,7 +469,7 @@ checked, the round trip 4 ms (one scan), the watchdog stopping the belt when the
 ## One simulator for the cell (`robotnode cell`)
 
 ```bash
-python -m robotnode cell examples/two_arm_cell.yaml [--robots ur5e,crx10ia | none] [--no-line] [--plan]
+python -m robotnode cell examples/two_arm_cell [--robots ur5e,crx10ia | none] [--no-line] [--plan]
 ```
 
 The project's robots and its line in one MuJoCo model, stepped together: a robot touches the other robots, the
@@ -524,21 +531,28 @@ replays:
 worldstudio's Replay editor loads, edits and saves them. A design can name a CSV file beside the config instead
 (`csv: wave.csv`, `degrees: true`). The design and its name go with the request and are kept with the recording.
 
-## Projects: several robots in one world
+## Projects: several robots in one world (or none: parcels and belts)
 
-A project file (`project.py`) names the robots (each a config here), where each stands, and the world they share:
+A project is a folder with a `project.yaml` (`project.py`; its other files beside it: a fieldbus config, PLC
+programs); a folder of projects is a workspace (worldstudio opens one and switches between its projects). The project
+file names the robots (each a robotnode config, anywhere: the examples share theirs, `../ur5e_teleop.yaml`), where each
+stands, the world they share, the line (parcels and belts) and the cell. A project may have no robots: its line alone
+(`examples/long_line`), or nothing yet (a new one). The commands take the folder or the file.
 
 ```yaml
 project: {name: two-arm cell}
 robots:                     # configs, relative to this file
-  - ur5e_teleop.yaml
-  - {config: crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place (else its config's robot.base_pos)
-world: {ground: true, objects: [...]}                           # replaces each config's own world:
+  - ../ur5e_teleop.yaml
+  - {config: ../crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place (else its config's robot.base_pos)
+world: {ground: true, objects: [...]}                              # replaces each config's own world:
 ```
 
+`examples/` is a workspace: `two_arm_cell/` (two robots, a line, a cell, a fieldbus) and `long_line/` (no robots: a
+113 m loop of belts and hundreds of parcels), with the robots' configs (`ur5e_*.yaml`, `crx10ia_*.yaml`) at its top.
+
 `--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode runner examples/ur5e_teleop.yaml
---project examples/two_arm_cell.yaml`. Each runner simulates its own robot in the shared world (the other robots are
-not in its simulation). worldstudio opens the project (`python -m worldstudio examples/two_arm_cell.yaml`), and
+--project examples/two_arm_cell`. Each runner simulates its own robot in the shared world (the other robots are
+not in its simulation). worldstudio opens the project (`python -m worldstudio examples/two_arm_cell`), and
 `worldstudio/run.sh project` starts it all.
 
 ## The world: `world:`

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-CELL = EXAMPLES / "two_arm_cell.yaml"
+CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
 
 
 def test_plan():
@@ -18,7 +18,7 @@ def test_plan():
     a = plan(p)
     assert (a["simulator"], a["cell"], a["line_in_cell"], a["standalone"], a["line_standalone"]) == \
         ("mujoco", ["ur5e", "crx10ia"], True, {}, False)
-    assert a["fieldbus"] and a["plcs"] == {"plc": str(EXAMPLES / "cell_plc_tcp.py")}
+    assert a["fieldbus"] and a["plcs"] == {"plc": str(EXAMPLES / "two_arm_cell" / "cell_plc_tcp.py")}
     q = plan(p, robots=["ur5e"], line=False)
     assert q["cell"] == ["ur5e"] and q["standalone"] == {"crx10ia": "mujoco"} and q["line_standalone"]
     p.cell = {"robots": ["ur5e"], "standalone": {"crx10ia": "isaac"}}

@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-CELL = EXAMPLES / "two_arm_cell.yaml"
-CONFIG = EXAMPLES / "cell_fieldbus.yaml"
+CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
+CONFIG = EXAMPLES / "two_arm_cell" / "cell_fieldbus.yaml"
 
 
 def test_channel_layouts_and_st():
@@ -54,11 +54,11 @@ def test_editor_model_round_trip(tmp_path):
 
     from robotnode.fieldbus import editor, load, tcp
 
-    for f in ("two_arm_cell.yaml", "cell_fieldbus.yaml", "cell_plc_tcp.py"):
-        shutil.copy(EXAMPLES / f, tmp_path / f)
-    p = tmp_path / "two_arm_cell.yaml"
-    p.write_text(p.read_text().replace("  - ur5e_teleop.yaml", f"  - {EXAMPLES / 'ur5e_teleop.yaml'}")
-                 .replace("config: crx10ia_teleop.yaml", f"config: {EXAMPLES / 'crx10ia_teleop.yaml'}"))
+    for f in ("project.yaml", "cell_fieldbus.yaml", "cell_plc_tcp.py"):
+        shutil.copy(EXAMPLES / "two_arm_cell" / f, tmp_path / f)
+    p = tmp_path / "project.yaml"
+    p.write_text(p.read_text().replace("  - ../ur5e_teleop.yaml", f"  - {EXAMPLES / 'ur5e_teleop.yaml'}")
+                 .replace("config: ../crx10ia_teleop.yaml", f"config: {EXAMPLES / 'crx10ia_teleop.yaml'}"))
     d = editor.load(load(p))
     assert d["file"] == "cell_fieldbus.yaml" and d["exists"] and d["error"] is None and d["wired"]
     assert {"eye_1", "infeed", "clock"} <= {x["id"] for x in d["devices"]} and "REAL" in d["types"]
@@ -112,7 +112,7 @@ def test_the_whole_chain(tmp_path, monkeypatch):
     threading.Thread(target=g.run, daemon=True).start()
     stats = {}
     plc = threading.Thread(target=lambda: stats.update(plc_mock.run(specs[0], "127.0.0.1", port, None,
-                                                                    EXAMPLES / "cell_plc_tcp.py", 0.0, seconds=14.0,
+                                                                    EXAMPLES / "two_arm_cell" / "cell_plc_tcp.py", 0.0, seconds=14.0,
                                                                     quiet=True)), daemon=True)
     try:
         node.run(2.0)  # the gateway there first

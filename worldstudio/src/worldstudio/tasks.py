@@ -120,7 +120,7 @@ class Tasks:
     def __init__(self, robots: dict, teleop, scene):
         self.robots = robots  # name -> TaskRobot
         self.teleop, self.scene = teleop, scene  # teleop: its robots' kinematics (the disturbance arrows)
-        self.selected = next(iter(robots))
+        self.selected = next(iter(robots), None)  # (a project without robots: none)
         self._arrows: dict[str, set] = {}
 
     def poll(self) -> None:

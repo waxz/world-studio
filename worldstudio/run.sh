@@ -9,12 +9,11 @@
 #   worldstudio/run.sh bringup    [CONFIG] ...  robotnode bringup: the real motors checked (--hold S)
 #   worldstudio/run.sh demo    [CONFIG]      studio + runner + controller; studio and runner stay up until Ctrl-C
 #   worldstudio/run.sh drive   [CONFIG]      studio + runner, no controller: drive the robot from the sliders
-#   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a runner and a controller per robot of a project
-#                                            (default robotnode/examples/two_arm_cell.yaml: the UR5e and the FANUC
-#                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab;
-#                                            a project's line: robotnode line too; a project's cell: robotnode cell
-#                                            and what it leaves out standalone (MuJoCo, Isaac, the real motors)
-#                                            (project, teleop: the same)
+#   worldstudio/run.sh project [PROJECT_DIR | WORKSPACE]  the studio on a workspace: a project folder (default
+#                                            robotnode/examples/two_arm_cell: the UR5e and the FANUC CRX-10iA, a
+#                                            line), its neighbours open from the page; the studio starts the open
+#                                            project's nodes (the cell or runners, the line, the fieldbus, the
+#                                            controllers) and switches them with the project (tasks, teleop: the same)
 #   worldstudio/run.sh selftest [CONFIG]     robotnode selftest: runner and controller in one process, as fast as it
 #                                            goes, simulated (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
@@ -141,79 +140,21 @@ case "$cmd" in
     exec "$ISAAC_PY" -m robotnode selftest "$CONFIG" --backend isaac "${EXTRA[@]}"
     ;;
   tasks|teleop|project)
+    # the studio on a workspace (worldstudio/workspace.py): a project folder (its parent the workspace: its other
+    # projects open from the page) or a workspace folder. The studio starts the open project's nodes (the cell or the
+    # runners, the line, the fieldbus, the controllers: worldstudio/nodes.py) and switches them with the project.
     trap cleanup EXIT INT TERM
-    CONFIGS=()
-    [[ "$CONFIG" != "$DEFAULT_CONFIG" ]] && CONFIGS+=("$CONFIG")
-    for x in "${EXTRA[@]}"; do [[ -f "$x" ]] && CONFIGS+=("$(realpath "$x")"); done
-    if [[ ${#CONFIGS[@]} -eq 0 ]]; then
-      CONFIGS=("$REPO/robotnode/examples/two_arm_cell.yaml")
-    fi
-    PROJECT_ARGS=()
-    if [[ ${#CONFIGS[@]} -eq 1 ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import is_project; sys.exit(0 if is_project(sys.argv[1]) else 1)" "${CONFIGS[0]}"); then
-      PROJECT="${CONFIGS[0]}"
-      PROJECT_ARGS=(--project "$PROJECT")
-      mapfile -t ROBOTS < <(studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; print(*[r.config for r in load_project(sys.argv[1]).robots], sep=chr(10))" "$PROJECT")
-      say "project $(basename "$PROJECT"): ${#ROBOTS[@]} robots"
-    else
-      ROBOTS=("${CONFIGS[@]}")
-    fi
-    ( studio_env; export PYTHONUNBUFFERED=1
-      exec "$STUDIO_PY" -m worldstudio "${CONFIGS[@]}" --host "$HOST" --port "$PORT" ) \
+    TARGET="$REPO/robotnode/examples/two_arm_cell"
+    if [[ "$CONFIG" != "$DEFAULT_CONFIG" && "$(basename "$CONFIG")" == project.yaml ]]; then TARGET="$(dirname "$CONFIG")"; fi
+    if [[ ${#EXTRA[@]} -gt 0 && -d "${EXTRA[0]}" ]]; then TARGET="$(realpath "${EXTRA[0]}")"; EXTRA=("${EXTRA[@]:1}"); fi
+    need "$SIM_PY" "no sim venv at $SIM_VENV: run '$0 setup' (or set SIM_VENV)"
+    ( studio_env; export PYTHONUNBUFFERED=1 WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
+      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${EXTRA[@]}" ) \
       > >(sed -u "s/^/[studio] /") 2>&1 &
     PIDS+=($!)
     wait_port
-    say "studio: http://$HOST:$PORT (the Tasks and Monitor tabs)"
-    PLAN=()
-    if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).cell else 1)" "$PROJECT"); then
-      mapfile -t PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan)  # the project's cell: what runs where
-    else  # no cell: each robot in its own runner, the line in its own
-      for c in "${ROBOTS[@]}"; do PLAN+=("runner config $c"); done  # each in its config's runner.kind
-      if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
-        PLAN+=("line")
-        mapfile -t -O "${#PLAN[@]}" PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan | grep -E "^(gateway|plc) ")
-      fi
-    fi
-    for item in "${PLAN[@]}"; do
-      read -r what kind c <<< "$item"
-      case "$what" in
-        cell)
-          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode cell "$PROJECT" ) > >(sed -u "s/^/[cell] /") 2>&1 &
-          PIDS+=($!)
-          say "the cell: its robots and line in one MuJoCo (robotnode cell)" ;;
-        runner)
-          n="$(basename "$c" .yaml)"
-          if [[ "$kind" == isaac ]]; then
-            need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
-            ( need_fastmq; export OMNI_KIT_ACCEPT_EULA=YES PYTHONUNBUFFERED=1 PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
-              exec "$ISAAC_PY" -m robotnode runner "$c" --backend isaac "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[isaac $n] /") 2>&1 &
-          else  # MuJoCo, or the real robot (hardware: motorlab's motors, robotnode/runner/hardware.py)
-            RUNNER_ARGS=(); [[ "$kind" != config ]] && RUNNER_ARGS=(--backend "$kind")
-            tag="runner $n"; [[ "$kind" == hardware ]] && tag="hw $n"
-            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode runner "$c" "${RUNNER_ARGS[@]}" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[$tag] /") 2>&1 &
-          fi
-          PIDS+=($!) ;;
-        line)
-          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode line "$PROJECT" ) > >(sed -u "s/^/[line] /") 2>&1 &
-          PIDS+=($!)
-          say "the line: its conveyors moving parcels (the Line tab)" ;;
-        gateway)  # the line's fieldbus on TCP: a port per channel (robotnode/fieldbus)
-          ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode.fieldbus.gateway "$PROJECT" ) > >(sed -u "s/^/[fieldbus] /") 2>&1 &
-          PIDS+=($!)
-          say "the fieldbus gateway: the line's I/O images on TCP (the Fieldbus tab)" ;;
-        plc)  # robotnode's PLC stand-in on a channel: read "plc <channel> <program>"
-          ch="$kind"; prog="$c"; cfgf="$(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan --fieldbus-config)"
-          ( sim_env; export PYTHONUNBUFFERED=1; sleep 2
-            exec "$SIM_PY" -m robotnode.fieldbus.plc_mock --config "$cfgf" --channel "$ch" --program "$prog" ) > >(sed -u "s/^/[plc $ch] /") 2>&1 &
-          PIDS+=($!) ;;
-      esac
-    done
-    sleep 3  # the runners publishing before the controllers start
-    for c in "${ROBOTS[@]}"; do
-      n="$(basename "$c" .yaml)"
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode controller "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[controller $n] /") 2>&1 &
-      PIDS+=($!)
-    done
-    say "tasks: choose a robot (the bar under the title), start hold, home, teleop or replay; disturb or record alongside (Ctrl-C to stop)"
+    say "studio: http://$HOST:$PORT"
+    say "the project's name in the top bar: the workspace's projects; Run / Stop: its nodes (Ctrl-C to stop all)"
     wait
     ;;
   demo|drive)

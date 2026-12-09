@@ -2,7 +2,7 @@
 PLC (or device) on that channel needs to exchange its images with the gateway, generated from the same config
 (robotnode/fieldbus/tcp.py), so the two can not drift apart. A file per channel: a PLC is a client of one channel.
 
-    python -m robotnode.fieldbus.st_export examples/two_arm_cell.yaml --channel plc -o plc.st
+    python -m robotnode.fieldbus.st_export examples/two_arm_cell --channel plc -o plc.st
     python -m robotnode.fieldbus.st_export fieldbus.yaml --channel plc --namespace Line.Io \\
         -o src/io/plc_io.st --vectors test/plc_io_test.st               (and AxUnit golden vectors)
     python -m robotnode.fieldbus.st_export fieldbus.yaml --channel plc --check   (CI: 1 if stale)

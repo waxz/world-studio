@@ -3,8 +3,8 @@ two images come from the channel's config, as a PLC project has its I/O table; i
 (LAYOUT_CHECK), then each cycle reads the input image, runs a program and writes the output image. It needs only
 robotnode/fieldbus/tcp.py (and PyYAML for a YAML config), as a PLC or a robot cell of your own would.
 
-    python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc \\
-        --program examples/cell_plc_tcp.py
+    python -m robotnode.fieldbus.plc_mock --config examples/two_arm_cell/cell_fieldbus.yaml --channel plc \\
+        --program examples/two_arm_cell/cell_plc_tcp.py
     (worldstudio/run.sh project starts it for each channel the project's line.fieldbus.plc names)
 
 Without --config: the gateway's layouts (LAYOUT_JSON) on --host/--port, whatever they are.

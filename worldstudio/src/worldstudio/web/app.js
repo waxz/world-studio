@@ -92,7 +92,7 @@ function rcard(r, ...body) {
 function renderTop() {
   const s = st(), P = s.project;
   $("#cfg-name").textContent = P.name;
-  $("#cfg-meta").textContent = `${s.robots.length} robot${s.robots.length === 1 ? "" : "s"} · ${s.world.objects.length} objects · ${P.path || "no project file: " + (s.robots[0].config.path || "")}`;
+  $("#cfg-meta").textContent = `${s.robots.length} robot${s.robots.length === 1 ? "" : "s"} · ${s.world.objects.length} objects · ${P.path || "no project file: " + ((s.robots[0] && s.robots[0].config.path) || "")}`;
   $("#cfg-dirty").classList.toggle("hidden", !s.config.dirty);
   $("#tab-dirty").textContent = s.config.dirty ? "•" : "";
   $("#tab-dirty").className = "count" + (s.config.dirty ? " warn" : "");
@@ -110,6 +110,11 @@ function renderRobotbar() {
   const s = st();
   const sig = s.selected + "|" + robotsAll().map((r) => { const c = ctlOf(r.name); return r.name + (c ? c.kind + c.id + c.state : ""); }).join(",");
   const bar = $("#robotbar");
+  if (noRobot()) {
+    bar.dataset.sig = "";
+    bar.replaceChildren(h("span", { class: "hint" }, "no robots in this project" + (s.line ? ": parcels and belts (its line)" : "")));
+    return;
+  }
   if (bar.dataset.sig !== sig) {
     bar.dataset.sig = sig;
     bar.replaceChildren(h("span", { class: "hint" }, "robot"), ...robotsAll().map((r) => {
@@ -136,6 +141,16 @@ function renderLinkbar() {
   const L = S.live || st();
   const link = L.link;
   const dot = $("#link-dot"), txt = $("#link-text"), pill = $("#run-pill");
+  if (noRobot()) {  // no robot's link: the line's
+    const ln = L.line;
+    dot.className = "dot-lg " + (ln && ln.up ? "on" : "off");
+    txt.textContent = ln && ln.up ? `line · t ${fmt(ln.time, 2)} s` : "the line is not running";
+    pill.classList.add("hidden");
+    $("#preview-bar").classList.add("hidden");
+    $("#clear-pills").replaceChildren();
+    renderSimStats();
+    return;
+  }
   if (!st().has_link) { dot.className = "dot-lg off"; txt.textContent = "no link (--no-link)"; }
   else if (link && link.connected && link.t !== null) { dot.className = "dot-lg on"; txt.textContent = `${link.rate.toFixed(0)}/s · t ${link.t.toFixed(2)} s`; }
   else if (link && link.frames) { dot.className = "dot-lg stale"; txt.textContent = `stopped · t ${fmt(link.t, 2)} s`; }
@@ -314,7 +329,7 @@ function poseCard() {
 
 function renderDetails() {
   const s = st(), sel = s.selection, d = $("#details");
-  if (!sel) return d.replaceChildren(poseCard());
+  if (!sel) return d.replaceChildren(s.robot ? poseCard() : noRobotCard());
   const R = (sel.robot && robotCard(sel.robot)) || s.robot;
   if (sel.kind === "joint") {
     const uj = R.urdf_joints.find((j) => j.name === sel.name);
@@ -363,6 +378,7 @@ function renderDetails() {
 
 // the live values without rebuilding the controls (a slider being dragged keeps its place)
 function updateLiveValues() {
+  if (noRobot()) return;
   const s = st();
   if (!s) return;
   const q = qShown();
@@ -434,6 +450,7 @@ function sensorLine(w) {  // a world sensor: its beams, blocked or clear
 }
 
 function updateSensorLive() {
+  if (noRobot()) return;
   const s = st();
   if (!s) return;
   for (const el of $$("[data-sensor]")) {
@@ -654,9 +671,28 @@ function renderChecks() {
 }
 
 // ---------- state and events ----------
+// a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
+const ROBOT_TABS = ["kin", "link", "checks", "tasks", "monitor"];
+const noRobot = () => !(st() && st().robot);
+function noRobotCard() {
+  const s = st(), line = s.line;
+  return h("div", { class: "card" }, h("div", { class: "card-title" }, "No robots in this project"),
+    h("div", { class: "hint" }, `${s.world.assets.length} assets, ${s.world.objects.length} objects${line ? "; its line: the Line tab" : ""}. ` +
+      "Choose one in the tree or the 3D view; add robots in the project file (robots:)."));
+}
 function renderAll() {
   if (!st()) return;
-  renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign(); renderKin(); renderLink(); renderChecks();
+  document.body.classList.toggle("no-robot", noRobot());
+  if (noRobot() && ROBOT_TABS.includes(S.tab)) openTab("explore");
+  renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign();
+  if (typeof renderStudio === "function") renderStudio();
+  if (noRobot()) {
+    if (typeof renderLine === "function" && S.tab === "line") renderLine();
+    if (typeof renderLayout === "function") renderLayout();
+    if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
+    return;
+  }
+  renderKin(); renderLink(); renderChecks();
   renderTeleop();
   if (typeof renderReplay === "function") renderReplay();
   if (typeof renderTasks === "function") renderTasks();
@@ -668,7 +704,7 @@ function renderAll() {
 
 async function loadState() {
   const s = await api("/api/state");
-  if (!s || !s.robot) return;
+  if (!s || !s.project) return;
   if (!S.state) for (const r of s.robots.slice(1)) S.collapsed.add("robot:" + r.name);  // the other robots folded at first
   const robotChanged = S.state && S.state.selected !== s.selected;
   S.state = s;
@@ -682,10 +718,18 @@ function onEvent(ev) {
   if (ev.type === "state") {  // something changed: read it once (several close together are one read)
     clearTimeout(stateTimer);
     stateTimer = setTimeout(loadState, 30);
+  } else if (ev.type === "reload") {  // another project opened (from another page: this one reloads itself)
+    if (!S.opening) location.reload();
   } else if (ev.type === "live") {
     const modeBefore = mode();
     S.live = ev;
     if (st() && ev.selected !== st().selected) return;  // a robot change on its way: the state comes next
+    if (typeof renderNodes === "function") renderNodes(ev.nodes);
+    if (noRobot()) {
+      renderLinkbar();
+      if (typeof lineLive === "function") lineLive(ev.line);
+      return;
+    }
     renderLinkbar();
     updateRobotDots();
     updateLiveValues();
@@ -702,6 +746,7 @@ function onEvent(ev) {
 }
 
 function openTab(name) {
+  if (noRobot() && ROBOT_TABS.includes(name)) name = "explore";
   if (S.tab === "tasks" && name !== "tasks" && typeof RP !== "undefined" && RP.robot) {
     act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
   }

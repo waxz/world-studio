@@ -9,7 +9,7 @@ import pytest
 from robotnode.config import load
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-CELL = EXAMPLES / "two_arm_cell.yaml"
+CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
 
 
 def test_the_example_project():
@@ -29,8 +29,7 @@ def test_errors(tmp_path):
 
     f = tmp_path / "p.yaml"
     f.write_text("robots: []\n")
-    with pytest.raises(ValueError, match="at least one"):
-        load_project(f)
+    assert load_project(f).robots == []  # an empty project (a new one: a world, nothing in it yet)
     f.write_text(f"robots:\n  - {EXAMPLES / 'ur5e_teleop.yaml'}\n  - {EXAMPLES / 'ur5e_reach.yaml'}\n")
     with pytest.raises(ValueError, match="two robots named ur5e"):
         load_project(f).configs()
@@ -43,8 +42,8 @@ def test_written_back_keeping_the_rest(tmp_path):
     from robotnode.project import load_project, save_project
 
     f = tmp_path / "cell.yaml"
-    f.write_text("# my cell, my comments\n" + CELL.read_text().replace("crx10ia_teleop.yaml", str(EXAMPLES / "crx10ia_teleop.yaml"))
-                 .replace("- ur5e_teleop.yaml", f"- {EXAMPLES / 'ur5e_teleop.yaml'}"))
+    f.write_text("# my cell, my comments\n" + CELL.read_text().replace("../crx10ia_teleop.yaml", str(EXAMPLES / "crx10ia_teleop.yaml"))
+                 .replace("- ../ur5e_teleop.yaml", f"- {EXAMPLES / 'ur5e_teleop.yaml'}"))
     p = load_project(f)
     p.robots[0].base_pos = [0.1, -0.2, 0.0]
     p.world.objects = p.world.objects[:1]

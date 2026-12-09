@@ -3,9 +3,9 @@ variable with its offset, PLC address and type, the simulation's signal behind i
 the line does not have, a value narrowed into a smaller type, an output two channels write). One HTML page, no
 dependencies; --check prints the findings and exits 1 on an error (for a script or CI).
 
-    python -m robotnode.fieldbus.report examples/two_arm_cell.yaml                (its gateway's --config)
-    python -m robotnode.fieldbus.report examples/two_arm_cell.yaml --config fieldbus.yaml -o io_map.html
-    python -m robotnode.fieldbus.report examples/two_arm_cell.yaml --check
+    python -m robotnode.fieldbus.report examples/two_arm_cell                (its gateway's --config)
+    python -m robotnode.fieldbus.report examples/two_arm_cell --config fieldbus.yaml -o io_map.html
+    python -m robotnode.fieldbus.report examples/two_arm_cell --check
 
 Addresses are IEC 61131-3 style, relative to the image's first byte (%IX3.2 is inputs byte 3, bit 2; %QD12 is the
 DWORD at output byte 12): add your fieldbus module's start address on the PLC.

@@ -501,6 +501,27 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 .parcels-card .pc-title { font-weight: 700; }
 .parcels-card .pc-n { font-weight: 600; }
 #sim-speed { font-size: 12px; }
+/* the studio: the workspace's projects (switcher), the project's nodes */
+#project-switch { cursor: pointer; border-radius: 6px; padding: 2px 6px; }
+#project-switch:hover { background: var(--hover); }
+.studio-run { display: inline-flex; gap: 4px; align-items: center; margin-right: 6px; }
+.switcher { position: absolute; top: 52px; left: 8px; right: 8px; z-index: 900; max-height: 70vh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); padding: 10px; }
+#nodes-panel { top: 88px; }
+.switcher-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.switcher-head .text { flex: 1; }
+.switcher-list { display: flex; flex-direction: column; gap: 2px; }
+.sw-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.sw-row:hover { background: var(--hover); }
+.sw-row.on { background: var(--brand-soft); }
+.sw-row .sw-name { font-weight: 600; }
+.sw-row .sw-meta, .sw-row .sw-rel { font-size: 12px; color: var(--muted); }
+.node-row { display: grid; grid-template-columns: 150px 90px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; font-size: 12px; }
+.node-row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nodes-log { max-height: 320px; margin-top: 6px; white-space: pre-wrap; }
+body.no-robot .tab[data-tab="kin"], body.no-robot .tab[data-tab="link"], body.no-robot .tab[data-tab="checks"],
+body.no-robot .tab[data-tab="tasks"], body.no-robot .tab[data-tab="monitor"], body.no-robot #q-rec,
+body.no-robot #tp-trail, body.no-robot #tp-clear { display: none; }
 .sim-stats { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; font-size: 12px; }
 .sim-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .sim-chips .pill { white-space: nowrap; }

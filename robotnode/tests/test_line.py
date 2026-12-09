@@ -17,7 +17,7 @@ def line():
     from robotnode.project import load_project
 
     bus = Bus()
-    node = LineNode(load_project(EXAMPLES / "two_arm_cell.yaml"), bus=bus, log=lambda *a: None)
+    node = LineNode(load_project(EXAMPLES / "two_arm_cell"), bus=bus, log=lambda *a: None)
     node.speed = 0.0
     try:
         yield node, bus
@@ -114,14 +114,14 @@ def test_perf_numbers():
 
 
 def test_long_line_holds_hundreds_of_parcels():
-    """examples/long_line.yaml (the main studio's long_line): the loop fills; the compact wire formats stay under
+    """examples/long_line (the main studio's long_line): the loop fills; the compact wire formats stay under
     fastmq's 64 KB with its 300 parcels."""
     pytest.importorskip("mujoco")
     from robotnode.flow.line import LineNode
     from robotnode.link import Bus
     from robotnode.project import load_project
 
-    node = LineNode(load_project(EXAMPLES / "long_line.yaml"), bus=Bus(), log=lambda *a: None)
+    node = LineNode(load_project(EXAMPLES / "long_line"), bus=Bus(), log=lambda *a: None)
     node.speed = 0.0
     try:
         assert len(node.scene["parcels"]) == 300
@@ -129,5 +129,8 @@ def test_long_line_holds_hundreds_of_parcels():
         on = sum(1 for x in node.flow.parcels if x["active"])
         assert on >= 100 and node.flow.state()["units"]["eye_lap"]["edges"] >= 3  # (the first reach it after ~38 s)
         assert len(node.bodies_w.enc.layout_message()) < 40_000 and len(node.state_w.enc.layout_message()) < 40_000
+        drives = node.flow.drives.state(node.d)  # each conveyor's drive: a placeholder joint turning at its belt's speed
+        assert len(drives) == 8 and all(d["speed"] == pytest.approx(2.0, abs=1e-6) for d in drives.values())
+        assert drives["south"]["travel"] == pytest.approx(2.0 * 40.0 - 1.0, abs=0.05)  # 1 s of 2 m/s^2 to 2 m/s
     finally:
         node.close()

@@ -14,8 +14,26 @@ worldstudio/run.sh setup              # once: the sim venv (uv) and fastmq's bui
 worldstudio/run.sh verify             # the model's report in the terminal (exit 1 on an error)
 worldstudio/run.sh demo               # studio + runner + controller: open http://127.0.0.1:8090
 worldstudio/run.sh drive              # studio + runner, no controller: tick "Drive the robot", move the sliders
-worldstudio/run.sh project            # a project: studio + a runner and a task controller per robot (the two-arm cell)
+worldstudio/run.sh project            # the studio on the examples workspace, the two-arm cell open, its nodes running
+worldstudio/run.sh project robotnode/examples/long_line   # the long line (no robots: parcels and belts)
 ```
+
+## Workspaces and projects
+
+The studio is started on a **workspace**, a folder of projects (`workspace.py`; each project a folder with a
+`project.yaml`, robotnode/project.py): `python -m worldstudio WORKSPACE` opens the project last opened there (else the
+first), `python -m worldstudio WORKSPACE/PROJECT` that one (its parent the workspace), `--new NAME` a new one. In the
+page the project's name in the top bar opens the **switcher**: the workspace's projects (robots, assets, a line, a
+cell), a search, *+ New* (a project folder with a ground). Opening a project builds its app first (one that does not
+load leaves the open one as it is), then the page reloads on it (`studio.py`). A project may have **no robots**: its
+world and its line (parcels and belts); the robot tabs (Kinematics, Link, Checks, Tasks, Monitor) are hidden then.
+
+The studio **runs the open project's nodes** (`nodes.py`, as run.sh did): the cell (`robotnode cell`) or each robot's
+runner (MuJoCo, Isaac, the real motors), the line, the fieldbus gateway and its PLC stand-ins, then a controller per
+robot; opening another project stops them and starts its own. The simulation bar: *nodes n/m* (click: each node, its
+state, its output), *▶ Run* (starts them again), *■ Stop*. `--no-run`: the studio starts none (start them yourself).
+The nodes' Python: `WORLDSTUDIO_SIM_PY` (run.sh sets it to the sim venv's), Isaac's `ISAAC_PY`. Robot configs given
+directly (`python -m worldstudio CONFIG ...`) still open as before: no workspace, no switching, no nodes.
 
 | command | what |
 |---|---|
@@ -26,7 +44,7 @@ worldstudio/run.sh project            # a project: studio + a runner and a task 
 | `control [CONFIG]` | the controller alone; it exits when done |
 | `demo [CONFIG]` | the page, then the runner, then the controller; the page and the runner stay up after the controller exits |
 | `drive [CONFIG]` | the page and the runner |
-| `project [PROJECT \| CONFIG ...]` (or `tasks`, `teleop`) | the page with a project's robots (default `robotnode/examples/two_arm_cell.yaml`), or the configs given, and a runner and a task controller per robot; a project's runners and controllers get `--project` (its world, each robot's place) |
+| `project [PROJECT \| CONFIG ...]` (or `tasks`, `teleop`) | the page with a project's robots (default `robotnode/examples/two_arm_cell`), or the configs given, and a runner and a task controller per robot; a project's runners and controllers get `--project` (its world, each robot's place) |
 | `local [CONFIG]` | runner and controller in one process, as fast as it goes: a check, exit 0 when every point is reached |
 | `isaac [CONFIG]` | the same in Isaac Sim |
 | `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
@@ -60,7 +78,7 @@ world: {ground: true, objects: [...]}                           # replaces each 
 ```
 
 `python -m worldstudio PROJECT` opens it; Save writes the robots' places and the world back into it. Each runner takes
-the project with `--project` (`python -m robotnode runner ur5e_teleop.yaml --project two_arm_cell.yaml`), so it simulates
+the project with `--project` (`python -m robotnode runner ur5e_teleop.yaml --project two_arm_cell`), so it simulates
 the same world. Configs given without a project are the robots of a project with no file, in the first config's world.
 
 Checked on w1 (2026-12-08):

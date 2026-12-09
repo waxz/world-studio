@@ -219,7 +219,7 @@ class Teleop:
         self.robots = {r.name: r for r in robots}
         self.order = [r.name for r in robots]
         self.scene, self.log = scene, log
-        self.selected = self.order[0]
+        self.selected = self.order[0] if self.order else None  # (a project without robots: none)
         self.gizmo = False
         self.show_trail = True
         self.orientation = True  # whether the orientation counts (the next targets)
@@ -413,6 +413,8 @@ class Teleop:
         with self.lock:
             for r in self.robots.values():  # (the robots are shown by app.py, each as it is followed)
                 r.send(force=r.pending)  # a drag's last pose; else again, now and then
+            if self.selected is None:
+                return
             r = self.robot
             grew = r.update_trail()
             now = time.monotonic()
@@ -423,6 +425,8 @@ class Teleop:
     def event(self) -> dict:
         """The live event's teleop part: the selected robot's tool, target, errors, run (its plots: monitor.py)."""
         with self.lock:
+            if self.selected is None:
+                return {"robot": None}
             r = self.robot
             return {"robot": r.name, **self._now(r)}
 
@@ -455,7 +459,7 @@ class Teleop:
 
     def state(self) -> dict:
         with self.lock:
-            r = self.robot
+            r = self.robot if self.selected is not None else None
             return {"robots": [{"name": n, "joints": list(self.robots[n].cfg.robot.joints),
                                 "prismatic": self.robots[n].prismatic,
                                 "frames": self.robots[n].frames, "frame": self.robots[n].frame,
@@ -476,7 +480,7 @@ class Teleop:
                                 "upper": [None if not np.isfinite(x) else float(x) for x in self.robots[n].upper]}
                                for n in self.order],
                     "selected": self.selected, "gizmo": self.gizmo, "trail": self.show_trail,
-                    "orientation": self.orientation, **self._now(r)}
+                    "orientation": self.orientation, **(self._now(r) if r is not None else {})}
 
     def close(self) -> None:
         for r in self.robots.values():

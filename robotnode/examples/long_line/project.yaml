@@ -6,8 +6,9 @@ project:
     2 m/s. One source (src_north) puts up to 300 parcels on it, one every 0.3 s while its area is clear; the parcels go
     round, eye_lap counts them passing, a chute beside the source. 4 ms steps: the kinematic traction needs no finer
     step, and MuJoCo's contacts are most of a step's time.
-      python -m robotnode line examples/long_line.yaml                    the line, in real time (the studio shows it)
-      python -m robotnode line examples/long_line.yaml --speed 0 --duration 120 --bench   the numbers, as fast as it goes
+    No robots: parcels and belts only (each belt's drive a placeholder joint: robotnode/flow/line.py Drives).
+      python -m robotnode line examples/long_line                         the line, in real time (the studio shows it)
+      python -m robotnode line examples/long_line --speed 0 --duration 120 --bench   the numbers, as fast as it goes
 world:
   ground: true
   assets:

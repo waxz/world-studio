@@ -135,6 +135,7 @@ class Cell:
         parts = self.line.parts if self.line else None
         if flow is not None:
             flow.before_step(self.dt)
+            flow.drives.apply(self.d)
         c2 = clock()
         self.mj.mj_step(self.m, self.d)
         c3 = clock()

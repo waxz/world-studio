@@ -60,21 +60,34 @@ class Project:
         return next((r for r in self.robots if p is not None and r.config == p), None)
 
 
+PROJECT_FILE = "project.yaml"  # a project is a folder with this file (its other files beside it)
+
+
+def project_file(path: str | Path) -> Path:
+    """A project's file: the folder's project.yaml, or the file given."""
+    p = Path(path).expanduser()
+    return p / PROJECT_FILE if p.is_dir() else p
+
+
 def is_project(path: str | Path) -> bool:
-    """A YAML file with a top-level robots: list (a robot config has robot:)."""
+    """A project folder (its project.yaml), or a YAML file of a project (project:, robots: or line:; a robot config has
+    robot:)."""
     import yaml
 
+    p = project_file(path)
     try:
-        d = yaml.safe_load(Path(path).read_text()) or {}
+        d = yaml.safe_load(p.read_text()) or {}
     except (OSError, yaml.YAMLError):
         return False
-    return isinstance(d, dict) and isinstance(d.get("robots"), list) and "robot" not in d
+    if not isinstance(d, dict) or "robot" in d:
+        return False
+    return p.name == PROJECT_FILE or isinstance(d.get("robots"), list) or "line" in d or "project" in d
 
 
 def load_project(path: str | Path) -> Project:
     import yaml
 
-    path = Path(path).resolve()
+    path = project_file(path).resolve()
     d = yaml.safe_load(path.read_text()) or {}
     unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell"}
     if unknown:
@@ -93,8 +106,6 @@ def load_project(path: str | Path) -> Project:
             if len(base) != 3:
                 raise ValueError(f"robots[{k}].base_pos: x, y, z")
         robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
-    if not robots and not d.get("line"):
-        raise ValueError(f"{path.name}: robots: at least one robot config (or a line:)")
     return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
                    str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}),
                    dict(d.get("cell") or {}))

@@ -43,20 +43,29 @@ class WorldWeb:
     """The page's server. app: a WorldApp (state(), action(), subscribe(), unsubscribe(), viser_port, guard_viser())."""
 
     def __init__(self, app, host: str = "127.0.0.1", port: int = 8090, allowed_hosts=(), access_key: str | None = None):
-        self.app = app
         self.token = secrets.token_urlsafe(32)
         self.allowed_hosts = frozenset(h.strip().lower() for h in allowed_hosts if h.strip())
         self.access_key = access_key or (secrets.token_urlsafe(24) if self.allowed_hosts or not _loopback(host) else None)
         self.viser_secret = secrets.token_urlsafe(24)
-        guard = getattr(app, "guard_viser", None)
-        if callable(guard):
-            guard(self.viser_secret)
-        handler = type("Handler", (_Handler,), {"app": app, "token": self.token, "lock": threading.RLock(),
+        self.app = app  # (the setter: its viser guarded)
+        handler = type("Handler", (_Handler,), {"web": self, "token": self.token, "lock": threading.RLock(),
                                                 "viser_secret": self.viser_secret, "sessions_scope": id(self),
                                                 "allowed_hosts": self.allowed_hosts, "access_key": self.access_key})
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def app(self):
+        """The app the page talks to: the studio (studio.py) puts another one here when a project opens."""
+        return self._app
+
+    @app.setter
+    def app(self, app) -> None:
+        guard = getattr(app, "guard_viser", None)
+        if callable(guard):
+            guard(self.viser_secret)
+        self._app = app
 
     @property
     def port(self) -> int:
@@ -175,7 +184,12 @@ _LOGIN_PAGE = """<!doctype html>
 
 
 class _Handler(BaseHTTPRequestHandler):
-    app = None  # set by WorldWeb
+    web = None  # set by WorldWeb
+
+    @property
+    def app(self):  # (read every request: another project's app after a switch)
+        return self.web.app
+
     token = ""
     allowed_hosts: frozenset = frozenset()
     access_key: str | None = None

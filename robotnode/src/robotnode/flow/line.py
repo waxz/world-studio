@@ -45,6 +45,36 @@ from pathlib import Path
 import numpy as np
 
 HIDDEN_GROUP = 4  # geoms that collide but are not drawn (a roller conveyor's flat surface)
+DRUM_R = 0.05  # m: a conveyor's drive drum (the placeholder joint: Drives)
+
+
+class Drives:
+    """Each conveyor's drive as a joint (a placeholder): a hinge on a small drum under the conveyor's start, no
+    contacts, not drawn; every step its speed is the belt's (its motor's actual speed / DRUM_R), so the joint's angle
+    is the belt's travel (x DRUM_R). Nothing reads them yet but the line's state ("drives"); they are where a belt
+    becomes a robot's joint later (a drive's JointState, its command). Measured (long_line, 183 parcels): 8 drives +1%
+    a step, 200 drives +9%: MuJoCo's contacts are the cost, not the joints."""
+
+    def __init__(self, m, units: dict, names: list[str]):
+        import mujoco
+
+        self.rows = []  # (unit id, its belt motor, qpos adr, dof adr)
+        for uid in names:
+            u = units.get(uid)
+            j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{uid}/drive")
+            if u is None or j < 0 or "belt" not in u.motors:
+                continue
+            self.rows.append((uid, u.motors["belt"], int(m.jnt_qposadr[j]), int(m.jnt_dofadr[j])))
+
+    def apply(self, d) -> None:
+        """Before a physics step: each drum turning at its belt's speed."""
+        for _uid, motor, _q, v in self.rows:
+            d.qvel[v] = motor.actual / DRUM_R
+
+    def state(self, d) -> dict:
+        """{conveyor: {"q": rad, "dq": rad/s, "travel": m, "speed": m/s}}."""
+        return {uid: {"q": float(d.qpos[q]), "dq": float(d.qvel[v]), "travel": float(d.qpos[q]) * DRUM_R,
+                      "speed": float(d.qvel[v]) * DRUM_R} for uid, _m, q, v in self.rows}
 BODIES_HZ, STATE_HZ = 30.0, 4.0
 STATE_MAX = 1 << 16  # bytes: the state topic's messages (both ends; fastmq's largest): a long line's units and logs
 
@@ -114,6 +144,7 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
     parts: dict[str, list] = {}
     pools: dict[str, list] = {}
     moving = []
+    drives: list[str] = []
     for el in els:
         if el["type"] == "ground":
             spec.worldbody.add_geom(name="ground", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
@@ -150,6 +181,16 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
             if mov and sh.get("draw", True):
                 moving.append({"name": sh["name"], "element": el["id"], "type": sh["type"], "size": sh["size"],
                                "rgba": sh["rgba"]})
+        if el["kind"] in fl.CONVEYORS:  # its drive: a placeholder joint (Drives), under the conveyor's start
+            from robotnode.world import rpy_quat
+
+            pose = el.get("pose") or {}
+            drum = spec.worldbody.add_body(name=f"{el['id']}/drive", pos=[*np.asarray(pose.get("pos", [0, 0, 0]), float)[:2], 0.15],
+                                           quat=list(rpy_quat(np.radians(pose.get("rpy_deg", [0, 0, 0])))))
+            drum.add_joint(name=f"{el['id']}/drive", type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0, 1, 0])
+            drum.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[DRUM_R, 0.05, 0], mass=0.5, contype=0,
+                          conaffinity=0, group=HIDDEN_GROUP, quat=[0.7071068, 0.7071068, 0, 0])
+            drives.append(el["id"])
         if el["kind"] in fl.POOLED:  # its parcels, parked until spawned
             slots = []
             for k, ps in enumerate(fl.pool_specs(el)):
@@ -161,7 +202,7 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                               group=fl.PARCEL_GROUP, contype=0, conaffinity=0)
                 slots.append({"name": name, **ps})
             pools[el["id"]] = slots
-    return {"elements": els, "parts": parts, "pools": pools, "moving": moving}
+    return {"elements": els, "parts": parts, "pools": pools, "moving": moving, "drives": drives}
 
 
 def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = None):
@@ -186,6 +227,7 @@ def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = No
     flow = fl.Flow(m, d, els, {e: [(bid(n), sh) for n, sh in ps] for e, ps in parts.items()},
                    {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in pools.items()},
                    traction=str(opts.get("traction", "kinematic")), controllers=ctrls, controller_params=cparams)
+    flow.drives = Drives(m, flow.units, made.get("drives", []))  # (the conveyors' placeholder joints)
     mujoco.mj_forward(m, d)
     scene = {"parcels": [{"name": x["name"], "source": e, "size": [round(float(v), 3) for v in x["size"]],
                           "rgba": [round(float(v), 3) for v in x["rgba"]]}
@@ -335,6 +377,7 @@ class LineNode:
         flow, d, parts, clock = self.flow, self.d, self.parts, time.perf_counter
         t0 = clock()
         flow.before_step(self.dt)
+        flow.drives.apply(d)
         t1 = clock()
         self.mj.mj_step(self.m, d)
         t2 = clock()
@@ -388,6 +431,7 @@ class LineNode:
             for c in st.get("controllers", []):
                 c["log"] = c.get("log", [])[-20:]
             st.pop("controller", None)
+            st["drives"] = flow.drives.state(d)
             self.state_w.set_layout(meta={"node": self.name, "state": {**_plain({**st, "commands": self.commands,
                                                                                   "perf": self.perf.snapshot}),
                                                                         "scene": self._scene_msg}})

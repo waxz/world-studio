@@ -309,14 +309,17 @@ TELEOP_COMMANDS = ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_jo
 
 
 class WorldApp:
-    def __init__(self, cfg: Config, live=None, bus=None, log=print, host: str = "127.0.0.1", viser_port: int = 0,
-                 extras: list | tuple = (), project=None):
+    def __init__(self, cfg: Config | None, live=None, bus=None, log=print, host: str = "127.0.0.1",
+                 viser_port: int = 0, extras: list | tuple = (), project=None):
         """cfg, live: the first robot; extras: more, [(config, Live or None)]. project (robotnode/project.py): the
-        project they come from (its world already in their configs); None: the first config's world, saved there."""
+        project they come from (its world already in their configs); None: the first config's world, saved there.
+        cfg None (a project given): a project without robots (its world, its line: parcels and belts)."""
         from robotnode.project import from_configs
         from worldstudio.scene import Scene
 
-        pairs = [(cfg, live), *extras]
+        if cfg is None and project is None:
+            raise ValueError("a robot config or a project")
+        pairs = ([] if cfg is None else [(cfg, live)]) + list(extras)
         names = [c.robot.name for c, _ in pairs]
         dup = {n for n in names if names.count(n) > 1}
         if dup:
@@ -327,7 +330,7 @@ class WorldApp:
         self.bus, self.log = bus, log
         self.lock = threading.RLock()
         self.robots: dict[str, RobotView] = {c.robot.name: RobotView(c, lv) for c, lv in pairs}
-        self.selected = names[0]
+        self.selected = names[0] if names else None  # None: no robots (the robot tabs say so)
         self.scene = Scene(self.project.world, host="127.0.0.1", port=viser_port, log=log,
                            label=f"worldstudio: {self.project.name}")
         for rv in self.robots.values():
@@ -347,7 +350,7 @@ class WorldApp:
         self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
         self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
         self.line = None  # robotnode line (the conveyors moving parcels): its topics, when the project has a line
-        if self.project.line and (bus is not None or any(lv is not None for _, lv in pairs)):
+        if self.project.line and (bus is not None or any(lv is not None for _, lv in pairs) or not pairs):
             from worldstudio.line import LineClient
 
             self.line = LineClient(self.project.line, bus)
@@ -360,6 +363,7 @@ class WorldApp:
         self.layout = Layout(self)
         self.fieldbus = Fieldbus(self)
         self.selection: dict | None = None
+        self.studio = None  # the studio on a workspace (studio.py), when started on one
         self.dirty = False
         self.message = ""
         self._subs: list[queue.Queue] = []
@@ -383,6 +387,10 @@ class WorldApp:
     q_shown = property(lambda self: self.cur.q_pose)
     q_sliders = property(lambda self: self.cur.q_sliders)
     world = property(lambda self: self.project.world)
+
+    def _base(self) -> np.ndarray:
+        """Where new objects go near: the selected robot's base, else the world's origin."""
+        return np.asarray(self.cur.cfg.robot.base_pos, float) if self.selected else np.zeros(3)
 
     def _rv(self, robot: str | None) -> RobotView:
         name = robot or self.selected
@@ -440,8 +448,26 @@ class WorldApp:
                             "placed": bool((e := p.entry(rv.cfg)) and e.base_pos is not None)}
                            for n, rv in self.robots.items()]}
 
+    def _studio_state(self) -> dict | None:
+        return None if self.studio is None else self.studio.state()
+
+    def _no_robot_state(self) -> dict:
+        """The robot fields of the state for a project without robots (the robot tabs say there is none)."""
+        return {"robots": [], "selected": None, "robot": None, "config": {"dirty": self.dirty},
+                "mode": None, "preview": False, "offline": True, "has_link": False, "drive": False, "drive_note": "",
+                "report": None, "verifying": False, "target": {}, "plan_error": None}
+
     def state(self) -> dict:
         with self.lock:
+            if self.selected is None:
+                return {"project": self.project_state(), **self._no_robot_state(),
+                        "world": {"ground": self.world.ground, "objects": [object_dict(o) for o in self.world.objects],
+                                  "assets": self.assets_state(), "library": self.library_state(), "shapes": dict(SHAPES)},
+                        "selection": self.selection, "display": dict(self.scene.display), "message": self.message,
+                        "teleop": self.teleop.state(), "replay": self.replay_state(), "tasks": self.tasks.state(),
+                        "monitor": self.monitor.state(), "line": None if self.line is None else self.line.snapshot(),
+                        "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
+                        "fieldbus": self.fieldbus.state(), "studio": self._studio_state(), **self.live_state()}
             rv = self.cur
             card = rv.robot_state()
             return {
@@ -460,12 +486,15 @@ class WorldApp:
                 "replay": self.replay_state(), "tasks": self.tasks.state(), "monitor": self.monitor.state(),
                 "line": None if self.line is None else self.line.snapshot(),
                 "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
-                "fieldbus": self.fieldbus.state(),
+                "fieldbus": self.fieldbus.state(), "studio": self._studio_state(),
                 **self.live_state(),
             }
 
     def live_state(self) -> dict:
         with self.lock:
+            if self.selected is None:
+                return {"selected": None, "q_shown": [], "mode": None, "preview": False, "link": None, "clearance": {},
+                        "tip": None, "drive": False, "margin": 0.005, "robots_live": {}}
             rv = self.cur
             each = {n: x.live_state() for n, x in self.robots.items()}
             me = each[rv.name]
@@ -497,6 +526,7 @@ class WorldApp:
                 if t - last_live > 0.2:
                     last_live = t
                     self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
+                               "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
                                "tasks": self.tasks.state(), "monitor": self.monitor.event(),
                                "recordings": self.monitor.state()["robots"]})
@@ -577,6 +607,13 @@ class WorldApp:
     # ---- actions ----------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
         data = dict(data or {})
+        if name.startswith(("workspace_", "nodes_")):  # the studio's (studio.py): projects, their nodes
+            if self.studio is None:
+                raise RuntimeError("the studio was started on robot configs, not a workspace: no projects to open")
+            out = self.studio.action(name, data)
+            if name.startswith("nodes_") and name != "nodes_log":
+                self.changed()
+            return out
         if name == "robot_select":
             with self.lock:
                 self._select_robot(str(data["robot"]))
@@ -936,7 +973,7 @@ class WorldApp:
         if shape not in SHAPES:
             raise ValueError(f"shape: {', '.join(SHAPES)}")
         size = {"box": [0.2, 0.2, 0.2], "cylinder": [0.05, 0.3], "sphere": [0.08]}[shape]
-        base = np.asarray(self.cur.cfg.robot.base_pos, float)
+        base = self._base()
         pos = [float(base[0] + 0.5), float(base[1] + 0.4), size[-1] / 2 if shape != "sphere" else size[0]]
         name = self._new_name(shape)
         self._set_objects(self._objects() + [{"name": name, "shape": shape, "size": size, "pos": pos,
@@ -1073,7 +1110,7 @@ class WorldApp:
 
         if asset not in CATALOG and not Path(asset).suffix == ".urdf":
             raise ValueError(f"asset: a library name ({', '.join(CATALOG)}) or a URDF file")
-        base = np.asarray(self.cur.cfg.robot.base_pos, float)
+        base = self._base()
         name = name or self._new_name(asset if asset in CATALOG else Path(asset).stem)
         pos = [float(v) for v in pos] if pos is not None else [float(base[0] + 0.8), float(base[1]), 0.0]
         self._set_objects(self._objects(), assets=self._assets() + [{"name": name, "asset": asset, "pos": pos}])

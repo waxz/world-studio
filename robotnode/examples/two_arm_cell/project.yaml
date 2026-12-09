@@ -1,17 +1,19 @@
 # A project: the UR5e and the FANUC CRX-10iA in one cell (robotnode/project.py). Each robot keeps its own config
 # (URDF, link topics, runner, controller); the project says which robots there are, where they stand, and the world
 # they share (it replaces each config's own world:).
-#   python -m worldstudio examples/two_arm_cell.yaml                                   (the studio)
-#   python -m robotnode sim examples/ur5e_teleop.yaml --project examples/two_arm_cell.yaml   (a runner in this world)
-#   python -m robotnode line examples/two_arm_cell.yaml                                (its conveyors moving parcels)
-#   python -m robotnode cell examples/two_arm_cell.yaml                                (robots and line in one MuJoCo)
-#   worldstudio/run.sh project examples/two_arm_cell.yaml                              (all of it: cell: below)
+# A project folder (project.yaml, its fieldbus config and PLC programs beside it); the robots' configs are the
+# examples workspace's (..), shared with other projects.
+#   python -m worldstudio examples                                         (the studio on the workspace: open it there)
+#   python -m robotnode runner examples/ur5e_teleop.yaml --project examples/two_arm_cell   (a runner in this world)
+#   python -m robotnode line examples/two_arm_cell                         (its conveyors moving parcels)
+#   python -m robotnode cell examples/two_arm_cell                         (robots and line in one MuJoCo)
+#   worldstudio/run.sh project examples/two_arm_cell                       (the studio, it starts the project's nodes)
 project:
   name: two-arm cell
   description: the UR5e and the CRX-10iA side by side, each with its bench; a belt with a light curtain and a photo-eye, a roller conveyor into a wheel sorter
 robots:                     # robotnode configs, relative to this file (written by worldstudio)
-  - ur5e_teleop.yaml
-  - {config: crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}
+  - ../ur5e_teleop.yaml
+  - {config: ../crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}
 world:                      # the simulators build it, the studio shows it (written by worldstudio)
   ground: true
   objects:

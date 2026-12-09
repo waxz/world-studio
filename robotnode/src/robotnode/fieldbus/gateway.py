@@ -2,9 +2,9 @@
 line's whole channel), PLCs and other programs on the other (framed TCP, robotnode/fieldbus/tcp.py), one port per
 channel of a config file, each with its own input and output images.
 
-    python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --config cell_fieldbus.yaml
+    python -m robotnode.fieldbus.gateway examples/two_arm_cell --config cell_fieldbus.yaml
     (worldstudio/run.sh project starts it when the project's line has fieldbus:)
-    python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --write-config all.yaml
+    python -m robotnode.fieldbus.gateway examples/two_arm_cell --write-config all.yaml
                                                            (a config with one channel of the whole line, to cut down)
 
 Without --config: one channel, the whole line, on --port (the simulation's own layout).
