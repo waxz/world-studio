@@ -192,7 +192,19 @@ class Node:
                 "pid": None if self.proc is None else self.proc.pid, "started": self.started,
                 "command": " ".join(self.spec["argv"]), "last": self.lines[-1] if self.lines else "",
                 "auto": self.auto, "task": self.spec.get("task", False), "delay": self.spec["delay"],
-                "stats": self.stats if fresh else None}
+                "stats": self.stats if fresh else None, "rss_mb": _rss_mb(self.proc.pid) if running else None}
+
+
+def _rss_mb(pid: int) -> float | None:
+    """A process's resident memory in MB (Linux /proc; None elsewhere or when it is gone)."""
+    try:
+        with open(f"/proc/{pid}/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 class Nodes:

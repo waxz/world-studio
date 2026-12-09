@@ -1,94 +1,89 @@
-// World Studio: the Dashboard tab. The cell at a glance for whoever runs it: throughput, what is in flight, whether the
-// simulation keeps real time, how many nodes and robots are up, and what is wrong (alerts), from the live data the other
-// tabs use (S.live: line, tasks, nodes). It reads, it never acts; refreshed once a second while the tab is open.
+// World Studio: the Dashboard tab. Generic and compact: it knows tasks (anything a node does: a robot picks, a belt sends,
+// a controller moves), nodes (the processes), alerts and the simulation's pace, not what a project is about. Tiles: tasks
+// running, cycle time, errors, warnings, memory, real-time. Below: the tasks by kind, the nodes, what needs attention.
+// It reads the live data the other tabs use (S.live) and never acts; refreshed once a second while the tab is open.
 "use strict";
 
 const DB = { timer: null };
+const dbNum = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? "–" : Number(v).toFixed(d));
 
-function dbKpi(label, value, unit, tone, hint) {
+function dbData() {
+  const L = S.live || st() || {}, line = L.line && L.line.up ? L.line : null;
+  const nodes = (L.nodes && L.nodes.nodes) || (st() && st().studio && st().studio.nodes && st().studio.nodes.nodes) || [];
+  const robots = Object.entries((L.tasks && L.tasks.robots) || {});
+  const tasks = [];  // the recent tasks of every node (each node keeps a bounded table)
+  for (const [who, r] of robots) for (const t of r.tasks || []) tasks.push({ ...t, who });
+  const kinds = {};
+  for (const t of tasks) {
+    const k = (kinds[t.kind] = kinds[t.kind] || { kind: t.kind, runs: 0, running: 0, done: 0, failed: 0, dur: [], last: null });
+    k.runs++;
+    if (t.state === "running" || t.state === "pending") k.running++;
+    else if (t.state === "error") k.failed++;
+    else if (t.state === "done") {
+      k.done++;
+      if (typeof t.ended === "number" && typeof t.started === "number" && t.ended >= t.started) { k.dur.push(t.ended - t.started); k.last = t.ended - t.started; }
+    }
+  }
+  const kindRows = Object.values(kinds).sort((a, b) => b.runs - a.runs);
+  const durs = kindRows.flatMap((k) => k.dur);
+  const errors = [], warnings = [];
+  for (const n of nodes) {
+    if (n.error) errors.push(`node ${n.name}: ${n.error}`);
+    else if (n.auto && !n.running) warnings.push(`node ${n.name} is not running${n.code !== null && n.code !== undefined ? ` (ended ${n.code})` : ""}`);
+  }
+  for (const [who, r] of robots) for (const k of Object.keys(r.nodes || {})) if (!r.nodes[k].up) errors.push(`${who}: ${k} is down`);
+  for (const t of tasks) if (t.state === "error") errors.push(`task ${t.kind} (${t.who}): ${t.message || "failed"}`);
+  for (const c of (line && line.controllers) || []) if (c.error) errors.push(`program ${String(c.file).split("/").pop()}: ${c.error}`);
+  for (const w of (line && line.warnings) || []) warnings.push(typeof w === "string" ? w : w.text || JSON.stringify(w));
+  const p = (line && line.perf) || (robots[0] && robots[0][1].perf) || null;
+  if (p && p.budget >= 1) errors.push(`the simulation cannot keep real time (budget ${Math.round(p.budget * 100)}%)`);
+  else if (p && p.speed && p.actual < 0.95 * p.speed) warnings.push(`the simulation runs at ×${p.actual} of the ×${p.speed} asked`);
+  const mem = nodes.filter((n) => typeof n.rss_mb === "number");
+  return { nodes, kindRows, tasks, durs, errors, warnings, p, mem };
+}
+
+function dbTile(label, value, unit, tone, hint) {
   return h("div", { class: "kpi " + (tone || ""), title: hint || "" },
     h("div", { class: "kpi-label" }, label),
     h("div", { class: "kpi-value" }, value, unit ? h("span", { class: "kpi-unit" }, unit) : null));
 }
 
-function dbData() {
-  const L = S.live || st() || {}, line = L.line && L.line.up ? L.line : null;
-  const units = line ? Object.entries(line.units || {}) : [];
-  const chutes = units.filter(([, u]) => u.kind === "chute");
-  const sources = units.filter(([, u]) => u.kind === "source");
-  const belts = units.filter(([, u]) => ["belt", "roller", "wheel_sorter", "curve", "elevator", "diverter"].includes(u.kind) || "run" in u);
-  const nodes = (L.nodes && L.nodes.nodes) || (st() && st().studio && st().studio.nodes && st().studio.nodes.nodes) || [];
-  const robots = Object.entries((L.tasks && L.tasks.robots) || {});
-  const alerts = [];
-  for (const n of nodes) {
-    if (n.error) alerts.push(["bad", `node ${n.name}: ${n.error}`]);
-    else if (n.auto && !n.running) alerts.push(["mid", `node ${n.name} is not running${n.code !== null && n.code !== undefined ? ` (ended ${n.code})` : ""}`]);
-  }
-  for (const w of (line && line.warnings) || []) alerts.push(["mid", `line: ${typeof w === "string" ? w : w.text || JSON.stringify(w)}`]);
-  for (const c of (line && line.controllers) || []) if (c.error) alerts.push(["bad", `PLC program ${String(c.file).split("/").pop()}: ${c.error}`]);
-  for (const [name, u] of chutes) if (u.full) alerts.push(["mid", `chute ${name} is full (${u.count}/${u.capacity})`]);
-  for (const [name, u] of sources) if (u.blocked) alerts.push(["mid", `source ${name} is blocked`]);
-  for (const [name, r] of robots) {
-    const nd = r.nodes || {};
-    for (const k of Object.keys(nd)) if (!nd[k].up) alerts.push(["bad", `robot ${name}: ${k} is down`]);
-  }
-  const p = (line && line.perf) || (robots[0] && robots[0][1].perf) || null;
-  if (p && p.budget >= 1) alerts.push(["bad", `simulation cannot keep real time (budget ${Math.round(p.budget * 100)}%)`]);
-  else if (p && p.speed && p.actual < 0.95 * p.speed) alerts.push(["mid", `simulation runs at ×${p.actual} of the ×${p.speed} asked`]);
-  return { L, line, chutes, sources, belts, nodes, robots, alerts, p };
-}
-
 function renderDashboard() {
   const root = $("#db-root");
   if (!root) return;
-  const { line, chutes, sources, belts, nodes, robots, alerts, p } = dbData();
-  const nup = nodes.filter((n) => n.running).length;
-  const sorted = chutes.reduce((a, [, u]) => a + (u.count || 0), 0);
-  const perMin = chutes.reduce((a, [, u]) => a + ((u.stats && u.stats.per_min) || 0), 0);
-  const spawned = sources.reduce((a, [, u]) => a + (u.spawned || 0), 0);
-  const running = belts.filter(([, u]) => u.run).length;
-  const nBad = alerts.filter((a) => a[0] === "bad").length, nMid = alerts.length - nBad;
-  const rt = p ? (p.speed ? p.actual / p.speed : 1) : null;
+  const { nodes, kindRows, tasks, durs, errors, warnings, p, mem } = dbData();
+  const running = tasks.filter((t) => t.state === "running" || t.state === "pending").length;
+  const done = tasks.filter((t) => t.state === "done").length;
+  const avg = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null;
+  const last = kindRows.filter((k) => k.last !== null).map((k) => `${k.kind} ${k.last.toFixed(2)} s`).join(", ");
+  const memTotal = mem.reduce((a, n) => a + n.rss_mb, 0);
   const tiles = [
-    dbKpi("Throughput", line ? perMin.toFixed(1) : "–", line ? "parcels/min" : "", line && perMin > 0 ? "good" : "", "parcels reaching the chutes in the last minute, all chutes"),
-    dbKpi("Delivered", line ? String(sorted) : "–", line ? `of ${spawned} in` : "", "", "parcels counted by the chutes since the line started"),
-    dbKpi("In flight", line ? String(line.parcels) : "–", line ? "parcels" : "", "", "parcels on the line now"),
-    dbKpi("Simulation", p ? `×${p.actual.toFixed(2)}` : "–", p ? `budget ${Math.round(p.budget * 100)}%` : "", p ? (p.budget >= 1 ? "bad" : p.budget >= 0.7 ? "mid" : "good") : "", "real-time scale reached; the share of a step's time the work takes"),
-    dbKpi("Nodes", nodes.length ? `${nup}/${nodes.length}` : "–", "running", nodes.length ? (nodes.filter((n) => n.auto).every((n) => n.running) && nup ? "good" : nup ? "mid" : "bad") : "", "the project's processes; green when every one that autostarts runs"),
-    dbKpi("Alerts", String(alerts.length), nBad ? `${nBad} critical` : nMid ? "warnings" : "all clear", nBad ? "bad" : nMid ? "mid" : "good", "what needs attention, listed below"),
+    dbTile("Tasks", String(running), `running · ${done} done`, "", "tasks running or waiting, and the finished ones in the nodes' recent tables"),
+    dbTile("Cycle time", dbNum(avg, 2), avg === null ? "" : "s avg", "", "simulated seconds a task takes, start to end, averaged over the recent finished tasks" + (last ? `\nlast: ${last}` : "")),
+    dbTile("Errors", String(errors.length), "", errors.length ? "bad" : "good", "failed tasks, nodes with an error, a node down, a program error, a simulation that cannot keep real time"),
+    dbTile("Warnings", String(warnings.length), "", warnings.length ? "mid" : "good", "nodes that should run and do not, the line's warnings, a simulation behind its pace"),
+    dbTile("Memory", mem.length ? dbNum(memTotal, 0) : "–", mem.length ? "MB" : "", "", mem.map((n) => `${n.name}: ${n.rss_mb} MB`).join("\n") || "resident memory of the project's nodes (Linux)"),
+    dbTile("Real time", p ? `×${p.actual.toFixed(2)}` : "–", p ? `${Math.round(p.budget * 100)}% budget` : "", p ? (p.budget >= 1 ? "bad" : p.budget >= 0.7 ? "mid" : "") : "", "the simulation's speed reached (×1 is real time) and the share of a step's time its work takes"),
   ];
-  const sec = (title, ...kids) => h("section", { class: "card" }, h("div", { class: "card-title" }, title), ...kids);
-  const bar = (v, max, tone) => h("span", { class: "db-bar" }, h("i", { class: tone || "", style: `width:${Math.max(0, Math.min(1, max ? v / max : 0)) * 100}%` }));
-  const alertRows = alerts.length
-    ? alerts.map(([k, t]) => h("li", { class: "db-alert " + k }, h("span", { class: "db-dot" }), t))
-    : [h("li", { class: "db-alert good" }, h("span", { class: "db-dot" }), "No alerts: nodes, robots and the line are up and the simulation keeps real time.")];
-  const robotCards = robots.map(([name, r]) => {
-    const up = r.nodes && Object.values(r.nodes).every((x) => x.up);
-    const rp = r.perf;
-    return h("div", { class: "db-robot " + (up ? "up" : "down"), title: "click: open this robot in Explore", onclick: () => { selectRobot(name); openTab("explore"); } },
-      h("div", { class: "db-robot-head" }, h("span", { class: "db-dot" }), h("b", {}, name), h("span", { class: "hint" }, `${r.runner || "runner"} · ${r.controller || "controller"}`)),
-      h("div", { class: "db-robot-meta" }, up ? "up" : "down", rp ? ` · ${Math.round(rp.steps_s)} steps/s` : "",
-        r.tasks && r.tasks.length ? ` · ${r.tasks.length} task${r.tasks.length === 1 ? "" : "s"}` : " · idle"));
-  });
+  const sec = (title, ...kids) => h("section", { class: "card db-card" }, h("div", { class: "card-title" }, title), ...kids);
+  const th = (...t) => h("thead", {}, h("tr", {}, ...t.map((x) => h("th", {}, x))));
+  const alertRows = [...errors.map((t) => ["bad", t]), ...warnings.map((t) => ["mid", t])].slice(0, 8)
+    .map(([k, t]) => h("li", { class: "db-alert " + k }, h("span", { class: "db-dot" }), t));
   root.replaceChildren(
     h("div", { class: "kpi-grid" }, ...tiles),
-    sec("Alerts", h("ul", { class: "db-alerts" }, ...alertRows)),
-    robots.length ? sec(`Robots (${robots.length})`, h("div", { class: "db-robots" }, ...robotCards)) : null,
-    line ? sec("Chutes",
-      h("table", { class: "db-table" },
-        h("thead", {}, h("tr", {}, ...["Chute", "Count", "Per min", "Per hour", "Fill"].map((t) => h("th", {}, t)))),
-        h("tbody", {}, ...chutes.map(([name, u]) => h("tr", { class: u.full ? "full" : "" },
-          h("td", {}, name), h("td", { class: "num" }, String(u.count)), h("td", { class: "num" }, ((u.stats && u.stats.per_min) || 0).toFixed(1)),
-          h("td", { class: "num" }, String(Math.round((u.stats && u.stats.per_hour) || 0))),
-          h("td", {}, bar(u.inside || 0, u.capacity || 1, u.full ? "bad" : ""), h("span", { class: "hint" }, ` ${u.inside || 0}/${u.capacity || "–"}`))))))) : null,
-    line ? sec("Line", h("div", { class: "db-facts" },
-      h("span", {}, "sources ", h("b", {}, `${sources.filter(([, u]) => u.on).length}/${sources.length}`), " on"),
-      h("span", {}, "conveyors ", h("b", {}, `${running}/${belts.length}`), " running"),
-      h("span", {}, "sim time ", h("b", {}, `${line.time.toFixed(0)} s`)),
-      h("span", {}, "PLC programs ", h("b", {}, String((line.controllers || []).filter((c) => c.running).length))))) : null,
-    !line && !robots.length && !nodes.length ? h("div", { class: "hint" }, "Nothing running yet: press ▶ Run in the status bar to start the project's nodes.") : null);
+    alertRows.length ? sec(`Attention (${errors.length + warnings.length})`, h("ul", { class: "db-alerts" }, ...alertRows)) : null,
+    kindRows.length ? sec("Tasks by kind", h("table", { class: "db-table" }, th("Kind", "Runs", "Running", "Done", "Failed", "Avg s", "Last s"),
+      h("tbody", {}, ...kindRows.map((k) => h("tr", { class: k.failed ? "full" : "" }, h("td", {}, k.kind),
+        h("td", { class: "num" }, String(k.runs)), h("td", { class: "num" }, String(k.running)), h("td", { class: "num" }, String(k.done)),
+        h("td", { class: "num" }, String(k.failed)), h("td", { class: "num" }, dbNum(k.dur.length ? k.dur.reduce((a, b) => a + b, 0) / k.dur.length : null, 2)),
+        h("td", { class: "num" }, dbNum(k.last, 2))))))) : null,
+    nodes.length ? sec(`Nodes (${nodes.filter((n) => n.running).length}/${nodes.length})`, h("table", { class: "db-table" }, th("Node", "State", "MB"),
+      h("tbody", {}, ...nodes.map((n) => h("tr", { title: n.last || "" }, h("td", {}, n.name),
+        h("td", { class: n.error ? "st bad" : n.running ? "st good" : "st" }, h("span", { class: "db-dot" }), n.error ? "error" : n.running ? "running" : n.code !== null && n.code !== undefined ? `ended ${n.code}` : "stopped"),
+        h("td", { class: "num" }, dbNum(n.rss_mb, 0))))))) : null,
+    !nodes.length && !kindRows.length ? h("div", { class: "hint" }, "Nothing running yet: press ▶ Run in the status bar to start the project's nodes.") : null);
   const tc = $("#tab-db");
-  if (tc) { tc.textContent = nBad ? String(nBad) : nMid ? String(nMid) : ""; tc.className = "count " + (nBad ? "err" : "warn"); }
+  if (tc) { const n = errors.length || warnings.length; tc.textContent = n ? String(n) : ""; tc.className = "count " + (errors.length ? "err" : "warn"); }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

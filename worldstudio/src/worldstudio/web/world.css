@@ -218,3 +218,13 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 .db-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--surface-2); vertical-align: middle; overflow: hidden; }
 .db-bar > i { display: block; height: 100%; background: var(--brand); } .db-bar > i.bad { background: var(--err); }
 .db-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--muted); } .db-facts b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* compact dashboard */
+.db { padding: 8px 10px; }
+.kpi-grid { gap: 6px; margin-bottom: 8px; }
+.kpi { padding: 5px 8px; }
+.kpi-value { font-size: 18px; line-height: 1.2; }
+.db-card { padding: 8px 10px; margin-bottom: 8px; }
+.db-card .card-title { margin-bottom: 4px; font-size: 12.5px; }
+.db-table td, .db-table th { padding: 3px 6px; }
+.db-table td.st { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
+.db-table td.st.good .db-dot { background: var(--ok); } .db-table td.st.bad .db-dot { background: var(--err); }
