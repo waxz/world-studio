@@ -349,7 +349,8 @@ class Gateway:
                 last = time.monotonic()
                 n = ", ".join(f"{s.name} {len(srv.clients)}" for s, srv in zip(self.router.specs, self.servers))
                 self._say(f"clients: {n}; images to them {self.stats['images_in']}, "
-                          f"from them {self.stats['images_out']}, rejected {self.stats['rejected']}, "
+                          f"from them {self.stats['images_out']}, rejected {self.stats['rejected']} (bad size), "
+                          f"refused {self.stats['refused']} (no layout check, another writer), "
                           f"watchdog trips {self.stats['watchdog']}")
 
     def close(self) -> None:
