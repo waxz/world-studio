@@ -357,3 +357,28 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 :root[data-theme="dark"] .ly-cmd-name { color: var(--brand-hover); text-transform: uppercase; letter-spacing: .05em; }
 :root[data-theme="dark"] .tabs [aria-selected="true"] { box-shadow: 0 -2px 0 var(--brand) inset; }
 :root[data-theme="dark"] #viewer { background: #1f2329; }
+
+/* Layout, compact: panels with their titles beneath (a CAD ribbon), one-row status, folded extras */
+#tab-layout .card { padding: 8px 10px; margin-bottom: 8px; }
+#tab-layout .card-title { margin-bottom: 6px; }
+.ly-ribbon, :root[data-theme="dark"] .ly-ribbon { display: flex; flex-wrap: wrap; gap: 0; padding: 0; border: 1px solid var(--line); background: var(--surface); }
+.ly-panel { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.ly-panel:last-child { border-right: 0; }
+.ly-tiles { display: flex; }
+.ly-ribbon button, :root[data-theme="dark"] .ly-ribbon button { min-height: 50px; min-width: 52px; padding: 5px 4px 3px; flex: none; }
+.ly-ribbon .ico { width: 20px; height: 20px; }
+.ly-ptitle { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; text-align: center; color: var(--faint);
+  background: var(--surface-2); border-top: 1px solid var(--line); padding: 1px 4px; }
+.ly-opts { margin-top: 6px; gap: 6px; }
+.ly-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ly-osnaps { margin-top: 6px; } .ly-osnaps summary { cursor: pointer; user-select: none; }
+.ly-fold > summary { cursor: pointer; list-style: none; } .ly-fold > summary::-webkit-details-marker { display: none; }
+.ly-fold > summary::before { content: "▸ "; } .ly-fold[open] > summary::before { content: "▾ "; }
+.ly-fold[open] > summary { margin-bottom: 6px; }
+.ly-keys { font-size: 11.5px; line-height: 1.5; }
+.ly-ribbon button, :root[data-theme="dark"] .ly-ribbon button { min-width: 44px; padding: 5px 2px 3px; }
+.ly-ribbon button span { font-size: 10.5px; white-space: nowrap; }
+.ly-ribbon button kbd { font-size: 9px; top: 2px; right: 3px; }
+.ly-status > * { white-space: nowrap; } .ly-status button { padding: 0 6px; }
+.ly-opts { flex-wrap: nowrap; } .ly-opts .num { width: 52px; }
+.ly-opts .btn { padding: 0 8px; }
