@@ -32,7 +32,10 @@
 #   SIM_VENV   the runner's and controller's venv (setup makes it) default ~/.venv-robotnode
 #   ISAAC_PY   Isaac Sim's Python                                default ~/.venv-isaac/bin/python
 #   FASTMQ     fastmq with broadcast mode: its source; the build's python/ goes on PYTHONPATH
-#                                                                default ~/dev/fastmq-multi
+#                                                                default ~/dev/fastmq-multi, else ~/dev/fastmq
+#                                                                (a fastmq pip-installed into SIM_VENV needs no build)
+#   ACCESS_KEY the studio's sign-in key (--access-key): needed when the browser is not on this machine's own
+#                                                                loopback, e.g. a Windows browser on a WSL studio
 #   HOST, PORT the page                                          default 127.0.0.1, 8090 (the main studio's too: set PORT
 #                                                                to run both)
 #   STUDIO_LINK_NS  the topics' prefix                           default studio
@@ -44,8 +47,15 @@ STUDIO_PY="${STUDIO_PY:-$HOME/.venv-studio/bin/python}"
 SIM_VENV="${SIM_VENV:-$HOME/.venv-robotnode}"
 SIM_PY="$SIM_VENV/bin/python"
 ISAAC_PY="${ISAAC_PY:-$HOME/.venv-isaac/bin/python}"
+if [[ -z "${FASTMQ:-}" ]]; then
+  for d in "$HOME/dev/fastmq-multi" "$HOME/dev/fastmq"; do [[ -f "$d/CMakeLists.txt" ]] && { FASTMQ="$d"; break; }; done
+fi
 FASTMQ="${FASTMQ:-$HOME/dev/fastmq-multi}"
 FASTMQ_PY="$FASTMQ/build/python"
+# no build, but fastmq is installed in the sim venv (pip install -e fastmq): nothing to put on PYTHONPATH
+if [[ ! -d "$FASTMQ_PY/fastmq" && -x "$SIM_PY" ]] && "$SIM_PY" -c "import fastmq" 2>/dev/null; then FASTMQ_PY=""; fi
+KEYARG=()
+[[ -z "${ACCESS_KEY:-}" ]] || KEYARG=(--access-key "$ACCESS_KEY")
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8090}"
 DEFAULT_CONFIG="$REPO/robotnode/examples/robots/ur5e_reach.yaml"
@@ -61,17 +71,17 @@ EXTRA=("$@")
 
 need() { [[ -x "$1" ]] || die "$2"; }
 need_fastmq() {
-  [[ -d "$FASTMQ_PY/fastmq" ]] || die "no fastmq build in $FASTMQ_PY: run '$0 setup' (or set FASTMQ)"
+  [[ -z "$FASTMQ_PY" || -d "$FASTMQ_PY/fastmq" ]] || die "no fastmq build in $FASTMQ_PY: run '$0 setup' (or set FASTMQ)"
 }
 sim_env() {  # the runner and the controller
   need "$SIM_PY" "no sim venv at $SIM_VENV: run '$0 setup' (or set SIM_VENV)"
   need_fastmq
-  export PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src${FASTMQ_PY:+:$FASTMQ_PY}${PYTHONPATH:+:$PYTHONPATH}"
 }
 studio_env() {
   need "$STUDIO_PY" "no studio Python at $STUDIO_PY (set STUDIO_PY)"
   need_fastmq
-  export PYTHONPATH="$HERE/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH="$HERE/src${FASTMQ_PY:+:$FASTMQ_PY}${PYTHONPATH:+:$PYTHONPATH}"
 }
 
 wait_port() {  # the page is up: a real HTTP request (a bare TCP connect makes viser log "opening handshake failed")
@@ -106,7 +116,7 @@ case "$cmd" in
       uv venv --python 3.12 "$SIM_VENV"
     fi
     uv pip install --python "$SIM_PY" "mujoco>=4" pin coal pydantic pyyaml numpy trimesh pillow pycollada pytest pybind11
-    if [[ ! -d "$FASTMQ_PY/fastmq" ]]; then
+    if [[ -n "$FASTMQ_PY" && ! -d "$FASTMQ_PY/fastmq" ]] && ! "$SIM_PY" -c "import fastmq" 2>/dev/null; then
       [[ -f "$FASTMQ/CMakeLists.txt" ]] || die "no fastmq source at $FASTMQ (git worktree of fastmq, branch multi-consumer)"
       say "building fastmq in $FASTMQ/build"
       cmake -S "$FASTMQ" -B "$FASTMQ/build" -DCMAKE_BUILD_TYPE=Release -DFASTMQ_BUILD_PYTHON=ON \
@@ -126,16 +136,16 @@ case "$cmd" in
     if [[ ${#EXTRA[@]} -gt 0 && -d "${EXTRA[0]}" ]]; then  # a workspace or a project folder: its nodes run too
       TARGET="$(realpath "${EXTRA[0]}")"; EXTRA=("${EXTRA[@]:1}")
       export WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
-      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
+      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${KEYARG[@]}" "${EXTRA[@]}"
     fi
-    exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
+    exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${KEYARG[@]}" "${EXTRA[@]}"
     ;;
   new)  # a new project folder in a workspace, opened
     [[ ${#EXTRA[@]} -gt 0 ]] || die "new NAME [WORKSPACE]"
     NAME="${EXTRA[0]}"; WS="${EXTRA[1]:-$REPO/robotnode/examples}"
     studio_env
     export WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
-    exec "$STUDIO_PY" -m worldstudio "$(realpath "$WS")" --new "$NAME" --host "$HOST" --port "$PORT"
+    exec "$STUDIO_PY" -m worldstudio "$(realpath "$WS")" --new "$NAME" --host "$HOST" --port "$PORT" "${KEYARG[@]}"
     ;;
   runner|sim)
     sim_env
@@ -168,7 +178,7 @@ case "$cmd" in
     if [[ ${#EXTRA[@]} -gt 0 && -d "${EXTRA[0]}" ]]; then TARGET="$(realpath "${EXTRA[0]}")"; EXTRA=("${EXTRA[@]:1}"); fi
     need "$SIM_PY" "no sim venv at $SIM_VENV: run '$0 setup' (or set SIM_VENV)"
     ( studio_env; export PYTHONUNBUFFERED=1 WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
-      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${EXTRA[@]}" ) \
+      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${KEYARG[@]}" "${EXTRA[@]}" ) \
       > >(sed -u "s/^/[studio] /") 2>&1 &
     PIDS+=($!)
     wait_port
@@ -179,7 +189,7 @@ case "$cmd" in
   demo|drive)
     trap cleanup EXIT INT TERM
     ( studio_env; export PYTHONUNBUFFERED=1
-      exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}" ) \
+      exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${KEYARG[@]}" "${EXTRA[@]}" ) \
       > >(sed -u "s/^/[studio] /") 2>&1 &
     PIDS+=($!)
     wait_port
