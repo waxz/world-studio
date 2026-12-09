@@ -43,7 +43,7 @@ from robotnode.control.scurve import move_peaks, move_time_jerk, track_jerk
 from robotnode.control.task import sample
 
 PHASES = ["wait", "move", "hold", "approach", "settle", "replay", "done", "stopped", "pending"]
-COMMANDS = ("idle", "hold", "home", "teleop", "replay")  # RunStatus.command: the exclusive task running
+COMMANDS = ("idle", "hold", "home", "teleop", "replay", "forward")  # RunStatus.command: the exclusive task running
 PATHS = ("joint", "line")  # built in; controller.planners adds yours
 
 
@@ -134,6 +134,10 @@ class Teleop:
 
         self.target_r = reader if reader is not None else _reader(cfg.link.target, PoseTarget, bus)
         self.joint_r = joint_reader if joint_reader is not None else _reader(cfg.link.joint_target, JointTarget, bus)
+        from linkmsg import JointCommand
+
+        self.forward_r = _reader(cfg.link.forward, JointCommand, bus)  # a forward task's frames (control/forward.py)
+        self.forward = None
         self._order = _Order(cfg.link.link_names(cfg.robot.joints))
         self.q = self.v = self.a = None  # the joints commanded: angle, speed, acceleration
         self.t = None
@@ -278,6 +282,10 @@ class Teleop:
             if q.shape != (len(self.cfg.robot.joints),) or not np.all(np.isfinite(q)):
                 raise ValueError(f"home: q needs {len(self.cfg.robot.joints)} angles")
             home = np.clip(q, kin.lower, kin.upper)
+        if kind == "forward":  # its params checked before the task running is stopped
+            from robotnode.control.forward import Forward
+
+            forward = Forward(self.cfg, kin, self.forward_r, self._order, params, self.log)
         if kind == "replay" and req["id"] not in self.loaded:  # its waypoints first
             self._end_control("stopped", f"preempted by task {req['id']} (replay)")
             self.pending[req["id"]] = (req, time.monotonic())
@@ -303,6 +311,10 @@ class Teleop:
             self.board.update(req["id"], phase="wait", message="following targets")
         elif kind == "replay":
             self._start_replay(req)
+        elif kind == "forward":
+            self.forward = forward
+            self.goal = self.target = self.cart = None
+            self.board.update(req["id"], phase="wait", message=f"joint commands from {self.forward_r.topic}")
         self.log(f"[task] {req['id']} {kind}: started")
 
     def _end_control(self, state: str, message: str) -> None:
@@ -767,6 +779,8 @@ class Teleop:
         elif kind == "teleop":
             cmd, out = self._step_teleop(dt)
             out["command"] = COMMANDS.index("teleop")
+        elif kind == "forward":
+            cmd, out = self._step_forward(dt)
         else:  # hold, home, or no task: the joints to the goal (where the arm was, or home)
             if self.goal is None:
                 self._hold_here()
@@ -786,6 +800,22 @@ class Teleop:
             self.board.update(self.control["id"], phase=out["phase"], message=out["message"] or "following targets")
         self.board.publish(float(t))
         return cmd, out
+
+    def _step_forward(self, dt: float):
+        """A forward task's step: the frame through the guard (control/forward.py); the command kept as the arm's
+        (another task then starts from it)."""
+        q, dq, tau, kp, kd, phase = self.forward.step(self.q, dt)
+        h = max(dt, 1.0 / self.c.rate)
+        self.a = (dq - self.v) / h
+        self.q, self.v = q, dq
+        if not np.all(np.isfinite(tau)):
+            ff = self.kin(self.tip).inverse_dynamics(q, dq, np.zeros_like(q)) if self.c.feedforward else np.zeros_like(q)
+            tau = np.where(np.isfinite(tau), tau, ff)
+        fill = lambda a, d: np.where(np.isfinite(a), a, d) if d is not None else a  # noqa: E731
+        cmd = {"q": q.copy(), "dq": dq.copy(), "tau_ff": tau, "kp": fill(kp, self.c.kp), "kd": fill(kd, self.c.kd)}
+        msg = self.forward.message()
+        self.board.update(self.control["id"], phase=phase, message=msg)
+        return cmd, {"command": COMMANDS.index("forward"), "phase": phase, "state": "running", "message": msg}
 
     def _step_teleop(self, dt: float):
         if self._plugin_pending and self.target is not None and self.target["path"] in self.plugins:

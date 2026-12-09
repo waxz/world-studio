@@ -21,16 +21,21 @@ controller and the studio cannot tell it from a simulator, except that it runs i
         margin: 0.05                  # rad: near an end of the range, motion out tapers to 0
         overshoot: 0.05               # rad past the range: a soft stop (twice: a hard stop, every motor disabled)
         timeouts: 25                  # steps in a row a motor does not answer: a hard stop
+        motor_timeout: 0.5            # s: the motor's own watchdog (Damiao register TIMEOUT): it disables itself when
+                                      # commands stop this long (a SIGKILL, a crash, a cable); 0: off. Not under 0.2:
+                                      # writing it takes ~0.1 s a motor, when the motors get no command
 
 Each joint has a motorlab SafetyGuard (in the motor's own angles). A command goes through it every step; past its
 range, speed or torque it brakes (a soft stop); past twice the overshoot or hard_factor x max_velocity, or a motor not
 answering, every motor is disabled (a hard stop) and the runner goes on publishing the state, reading the motors, until
 it is restarted. At the start every motor is enabled and must say so, must be inside its joint's range, and is switched
 to impedance (MIT) mode holding where it is; on any failure every motor is disabled and the runner does not start.
-close() (the runner's end, Ctrl-C) disables every motor.
+close() disables every motor: the runner's end, an error, Ctrl-C, SIGTERM, SIGHUP, SIGQUIT (made a KeyboardInterrupt
+while the motors are on), the interpreter's exit (atexit). SIGKILL cannot be caught by any process: for it (and a
+crash, a frozen loop, a cable) each motor's own watchdog (motor_timeout) disables it when its commands stop.
 
-    python -m robotnode.runner.hardware CONFIG [--hold S]   connect, enable, print each joint against its range, (hold
-                                                            S seconds where it is,) disable: a bring-up check
+    python -m robotnode bringup CONFIG [--hold S]   connect, enable, print each joint against its range, (hold S seconds
+                                                    where it is,) disable: a bring-up check
 """
 
 from __future__ import annotations
@@ -43,7 +48,8 @@ from pathlib import Path
 import numpy as np
 
 KEYS = {"driver", "motorlab", "joints", "sign", "offset", "kp", "kd", "max_velocity", "max_torque", "range", "margin",
-        "overshoot", "timeouts"}
+        "overshoot", "timeouts", "motor_timeout"}
+STOP_SIGNALS = ("SIGTERM", "SIGHUP", "SIGQUIT")  # made a KeyboardInterrupt while the motors are on (SIGINT is one)
 DEFAULT_MOTORLAB = "~/dev/motor-driver/out/build/linux-release/python"
 
 
@@ -167,6 +173,10 @@ class HardwareRobot:
                                      [lim[j]["effort"] or 1.0 for j in self.names])
         margin, overshoot = float(hw.get("margin", 0.05)), float(hw.get("overshoot", 0.05))
         self.timeouts = max(1, int(hw.get("timeouts", 25)))
+        self.motor_timeout = float(hw.get("motor_timeout", 0.5))
+        if 0 < self.motor_timeout < 0.2:
+            raise ValueError("runner.hardware.motor_timeout: 0 (off) or 0.2 s and more (writing it takes ~0.1 s a motor, "
+                             "while no motor gets a command)")
         self.stopped: str | None = None  # a hard stop's reason: every motor disabled
         self._closed = False
         self._missed = np.zeros(n, int)
@@ -174,12 +184,36 @@ class HardwareRobot:
         self.fb: list = [None] * n
         self.target = None
         self._slow = [0, 0.0, None]  # steps, their time, the window's start: steps slower than dt are said
+        self._signals = {}
+        self._catch_signals()
+        import atexit
+
+        atexit.register(self.close)
         try:
             self._start(margin, overshoot)
         except BaseException:
-            self._disable_all()
+            self.close()
             raise
         self.t0 = drv.now()
+
+    def _catch_signals(self) -> None:
+        """SIGTERM, SIGHUP, SIGQUIT as Ctrl-C (a KeyboardInterrupt: the runner's loop ends, close() disables the
+        motors), while the motors are on. Only in the main thread (Python's signal handlers live there)."""
+        import signal
+        import threading
+
+        if threading.current_thread() is not threading.main_thread():
+            self.log("[hardware] not the main thread: SIGTERM and the like end the process without disabling the "
+                     "motors (their own watchdog, motor_timeout, still does)")
+            return
+
+        def stop(signum, _frame):
+            raise KeyboardInterrupt(signal.Signals(signum).name)
+
+        for name in STOP_SIGNALS:
+            sig = getattr(signal, name, None)
+            if sig is not None:
+                self._signals[sig] = signal.signal(sig, stop)
 
     # ---- frames: the joint's angle = sign x the motor's + offset ------------------------------------------------------
     def _joint(self, i: int, f) -> tuple[float, float, float]:
@@ -211,8 +245,44 @@ class HardwareRobot:
             self.guards.append(ml.SafetyGuard(ml.SafetyLimits(
                 position_min=a, position_max=b, margin=min(margin, 0.25 * (b - a)), overshoot=overshoot,
                 max_velocity=float(self.max_velocity[i]), max_torque=float(self.max_torque[i]))))
-        self.log(f"[hardware] {len(self.motor)} motors enabled, impedance mode, holding: "
+        self._watchdogs()
+        self.log(f"[hardware] {len(self.motor)} motors enabled, impedance mode, holding"
+                 + (f", their watchdog {self.motor_timeout:g} s" if self.motor_timeout > 0 and hasattr(drv, "set_timeout") else "")
+                 + ": "
                  + ", ".join(f"{j}={self.motor_names[i]} {self._joint(i, self.fb[i])[0]:+.3f}" for i, j in enumerate(self.names)))
+
+    def _hold_all(self) -> None:
+        """A hold command to every motor (where it is): their watchdogs' counters start again."""
+        ml = self.ml
+        for i, m in enumerate(self.motor):
+            f = self.drv.send(m, ml.Command(mode=ml.Mode.Impedance, position=float(self.fb[i].position),
+                                            kp=float(self.kp[i]), kd=float(self.kd[i])))
+            if not f.stale:
+                self.fb[i] = f
+
+    def _watchdogs(self) -> None:
+        """Each motor's own watchdog (motor_timeout), written once every motor holds: one motor at a time, every motor
+        held before and after each (the write takes ~0.1 s, when none gets a command, and a motor's watchdog counts
+        from its last command: one held long ago would trip as soon as it is set); each must still be enabled after."""
+        drv = self.drv
+        if self.motor_timeout <= 0:
+            self.log("[hardware] motor_timeout 0: no motor watchdog; a SIGKILL or a crash leaves the motors enabled, "
+                     "holding their last command")
+            return
+        if not hasattr(drv, "set_timeout"):
+            self.log(f"[hardware] the {type(drv).__name__} driver has no motor watchdog (set_timeout): a SIGKILL or a "
+                     "crash leaves the motors enabled, holding their last command")
+            return
+        for i, m in enumerate(self.motor):
+            self._hold_all()  # every motor commanded just now: the watchdog counts from a motor's last command
+            if not drv.set_timeout(m, self.motor_timeout):
+                raise RuntimeError(f"{self.names[i]}: motor {self.motor_names[i]} did not take its watchdog "
+                                   f"(motor_timeout {self.motor_timeout:g} s)")
+            self._hold_all()
+        off = [f"{self.names[i]} (state {f.error})" for i, f in enumerate(self.fb) if not f.enabled]
+        if off:
+            raise RuntimeError("disabled after its watchdog was written (the write itself, or longer than "
+                               f"motor_timeout without a command): {', '.join(off)}; a longer motor_timeout, or 0")
 
     # ---- the runner's calls ------------------------------------------------------------------------------------------
     def state(self):
@@ -266,7 +336,7 @@ class HardwareRobot:
                 self._soft[i] = not g.ok()
                 self.log(f"[hardware] {self.names[i]}: " + (f"soft stop ({g.reason()}): braking" if self._soft[i] else "ok again"))
             f = drv.send(m, safe)
-            if f.timed_out:
+            if f.stale:  # no reply: the last values stay
                 self._missed[i] += 1
                 if self._missed[i] >= self.timeouts:
                     self._stop(f"{self.names[i]}: motor {self.motor_names[i]} did not answer {self._missed[i]} steps in a row")
@@ -274,6 +344,12 @@ class HardwareRobot:
                 continue
             self._missed[i] = 0
             self.fb[i] = f
+            if f.rejected or not f.enabled:
+                self._stop(f"{self.names[i]}: motor {self.motor_names[i]} "
+                           + ("did not take the command (its mode)" if f.rejected
+                              else "disabled itself: its watchdog (no command for motor_timeout: the loop stalled?)"
+                              if f.timed_out else f"is not enabled (state {f.error})"))
+                return
 
     def _stop(self, why: str) -> None:
         self.stopped = why
@@ -288,10 +364,22 @@ class HardwareRobot:
                 self.log(f"[hardware] disabling motor {m}: {e}")
 
     def close(self) -> None:
-        if not self._closed:
-            self._closed = True
+        """Every motor disabled (once), the signals as they were. A second signal meanwhile is ignored: the disabling
+        is not cut short."""
+        if self._closed:
+            return
+        self._closed = True
+        import signal
+
+        for sig in self._signals:
+            signal.signal(sig, signal.SIG_IGN)
+        try:
             self._disable_all()
             self.log("[hardware] every motor disabled")
+        finally:
+            for sig, old in self._signals.items():
+                signal.signal(sig, old)
+            self._signals = {}
 
 
 def main(argv=None) -> int:
@@ -300,7 +388,7 @@ def main(argv=None) -> int:
 
     from robotnode.config import load
 
-    ap = argparse.ArgumentParser(prog="python -m robotnode.runner.hardware",
+    ap = argparse.ArgumentParser(prog="robotnode bringup",
                                  description="A bring-up check: connect, enable, each joint against its range, disable.")
     ap.add_argument("config")
     ap.add_argument("--hold", type=float, default=0.0, help="s to hold where it is (impedance, the hold gains)")

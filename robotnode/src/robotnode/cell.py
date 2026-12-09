@@ -6,7 +6,7 @@ other robots, the conveyors and the parcels; the parcels meet the robots; the wo
 
 Each robot in the cell serves its own topics as its runner would (state, commands, sensors, its runner's tasks:
 disturb), so its controller, its tasks and the studio do not change; the line serves the line's (robotnode line's).
-What the cell leaves out runs standalone: a robot in its own runner (`robotnode sim`, MuJoCo or Isaac), the line in
+What the cell leaves out runs standalone: a robot in its own runner (`robotnode runner`: MuJoCo, Isaac or the real motors), the line in
 `robotnode line`. The project says which (`--robots`, `--no-line` override it):
 
     cell:
@@ -17,7 +17,7 @@ What the cell leaves out runs standalone: a robot in its own runner (`robotnode 
       timestep: 0.002              # s (default: the first robot's runner.dt)
       speed: 1.0                   # 1: real time; 0: as fast as it goes
 
---plan prints what to start, a line each (worldstudio/run.sh reads it): "cell", "sim <mujoco|isaac> <config>", "line";
+--plan prints what to start, a line each (worldstudio/run.sh reads it): "cell", "runner <mujoco|isaac|hardware> <config>", "line";
 with the line's fieldbus: "gateway" (robotnode/fieldbus/gateway.py) and "plc <channel> <program>" (plc_mock.py) for
 each channel line.fieldbus.plc names.
 """
@@ -179,7 +179,7 @@ def main(argv=None) -> int:
         if p["cell"] or p["line_in_cell"]:
             print("cell")
         for n, kind in p["standalone"].items():
-            print(f"sim {kind} {p['configs'][n]}")
+            print(f"runner {kind} {p['configs'][n]}")
         if p["line_standalone"]:
             print("line")
         if p["fieldbus"]:

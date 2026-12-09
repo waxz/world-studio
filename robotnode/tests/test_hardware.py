@@ -56,7 +56,8 @@ def _loop(runner, seconds, each=None):
 
 
 def test_holds_follows_and_disables(fake):
-    """Enabled and holding at the start; a command on the link moves a joint there; close disables every motor."""
+    """Enabled and holding at the start, each motor's watchdog set; a command on the link moves a joint there; close
+    disables every motor."""
     from robotnode.runner import Runner, make_robot
 
     cfg, logs = _cfg(fake), []
@@ -64,6 +65,7 @@ def test_holds_follows_and_disables(fake):
     robot = make_robot(cfg, log=logs.append)
     try:
         assert all(m.enabled and m.mode == 1 for m in fake.motors.values())   # MIT mode
+        assert all(m.regs.get(9) == 10000 for m in fake.motors.values())       # 0.5 s in 50 us units
         runner = Runner(cfg, robot, bus=bus, log=logs.append)
         _loop(runner, 0.3)
         t, q, dq, tau = robot.state()
@@ -151,3 +153,91 @@ def test_cell_leaves_a_hardware_robot_standalone():
     project.cell = {"line": True}
     p = cell.plan(project)
     assert p["cell"] == [cfgs[0].robot.name] and p["standalone"] == {cfgs[1].robot.name: "hardware"}
+
+
+def test_a_stalled_loop_trips_the_motors_watchdog(fake):
+    """The loop stops commanding (a freeze): each motor disables itself after motor_timeout; the next step sees it and
+    stops hard, saying why."""
+    from robotnode.runner.hardware import HardwareRobot
+
+    logs = []
+    r = HardwareRobot(_cfg(fake, motor_timeout=0.3), log=logs.append)
+    try:
+        q = r.state()[1]
+        r.apply(q, np.zeros(6), np.zeros(6), r.kp, r.kd)
+        r.step()
+        time.sleep(0.5)
+        assert not any(m.enabled for m in fake.motors.values())
+        r.step()
+        assert r.stopped and "watchdog" in r.stopped
+    finally:
+        r.close()
+    with pytest.raises(ValueError, match="motor_timeout"):
+        HardwareRobot(_cfg(fake, motor_timeout=0.05), log=lambda *a: None)
+
+
+def _runner_process(fake, tmp_path):
+    """robotnode runner on the fake adapter, in a process of its own: (process, its output lines so far)."""
+    import os
+    import subprocess
+    import threading
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    d = yaml.safe_load(EXAMPLE.read_text())
+    d["robot"]["urdf"] = str((EXAMPLE.parent / d["robot"]["urdf"]).resolve())
+    if isinstance(d["runner"].get("actuator"), str):
+        d["runner"]["actuator"] = str((EXAMPLE.parent / d["runner"]["actuator"]).resolve())
+    d["runner"].update(kind="hardware", dt=0.004, hardware=_cfg(fake).runner.hardware)
+    (tmp_path / "hw.yaml").write_text(yaml.safe_dump(d))
+    env = dict(os.environ, STUDIO_LINK_NS=f"hwtest{os.getpid()}", PYTHONUNBUFFERED="1",
+               PYTHONPATH=os.pathsep.join([str(root / "robotnode/src"), str(root / "linkmsg/src"), *sys.path]))
+    p = subprocess.Popen([sys.executable, "-m", "robotnode", "runner", str(tmp_path / "hw.yaml")], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines = []
+    threading.Thread(target=lambda: lines.extend(iter(p.stdout.readline, "")), daemon=True).start()
+    end = time.monotonic() + 20
+    while not any("[runner]" in x and "hardware" in x for x in lines):
+        assert p.poll() is None and time.monotonic() < end, "".join(lines)
+        time.sleep(0.05)
+    time.sleep(0.5)
+    assert all(m.enabled for m in fake.motors.values())
+    return p, lines
+
+
+def _clean_link():
+    import os
+
+    for f in Path("/dev/shm").glob(f"*hwtest{os.getpid()}*"):
+        f.unlink()
+
+
+def test_sigterm_disables_every_motor(fake, tmp_path):
+    import signal
+
+    p, lines = _runner_process(fake, tmp_path)
+    try:
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(10) == 0
+        assert not any(m.enabled for m in fake.motors.values())
+        assert any("every motor disabled" in x for x in lines)
+    finally:
+        p.kill()
+        _clean_link()
+
+
+def test_sigkill_leaves_it_to_the_motors_watchdog(fake, tmp_path):
+    """SIGKILL cannot be caught: nothing disables the motors but their own watchdog, motor_timeout (0.5 s) later."""
+    p, lines = _runner_process(fake, tmp_path)
+    try:
+        p.kill()
+        p.wait(10)
+        t0 = time.monotonic()
+        while any(m.enabled for m in fake.motors.values()) and time.monotonic() - t0 < 2.0:
+            time.sleep(0.01)
+        assert not any(m.enabled for m in fake.motors.values())
+        assert time.monotonic() - t0 < 0.8
+        assert all(m.comm_lost for m in fake.motors.values())
+    finally:
+        _clean_link()

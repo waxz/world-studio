@@ -9,6 +9,8 @@ the request topic and serves the kinds it knows; each node publishes its task ta
     home      controller  yes        q (default controller.home, else robot.initial)    the joints there, then done
     teleop    controller  yes        frame, path             pose and joint targets followed, until stopped
     replay    controller  yes        settle, feedforward, kp, kd; the waypoints on link.task (TrajectoryPoint)
+    forward   controller  yes        timeout, max_speed, margin; joint commands of your own on link.forward
+                                     (JointCommand), checked and passed on (control/forward.py), until stopped
     record    controller  no         duration (s; none: until stopped)    RecordSample every control step
     disturb   runner      no         link, force [N], torque [N m] (world frame, at the link's centre of mass),
                                      duration (s; none: until stopped), ramp (s)
@@ -37,6 +39,7 @@ KINDS = {
     "home": {"node": "controller", "exclusive": True},
     "teleop": {"node": "controller", "exclusive": True},
     "replay": {"node": "controller", "exclusive": True},
+    "forward": {"node": "controller", "exclusive": True},
     "record": {"node": "controller", "exclusive": False},
     "disturb": {"node": "runner", "exclusive": False},
 }

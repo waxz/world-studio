@@ -82,7 +82,7 @@ def test_teleop_follows_targets_in_mujoco():
     bus = Bus()
     runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
     node = ControllerNode(cfg, bus=bus, log=quiet)
-    assert node.ctrl.commands == ["idle", "hold", "home", "teleop", "replay"]
+    assert node.ctrl.commands == ["idle", "hold", "home", "teleop", "replay", "forward"]
     runner.run(duration=0.2, poll=node.poll)
     assert node.ctrl.goal is None  # no target yet: waiting, holding
 

@@ -60,7 +60,7 @@ world: {ground: true, objects: [...]}                           # replaces each 
 ```
 
 `python -m worldstudio PROJECT` opens it; Save writes the robots' places and the world back into it. Each runner takes
-the project with `--project` (`python -m robotnode sim ur5e_teleop.yaml --project two_arm_cell.yaml`), so it simulates
+the project with `--project` (`python -m robotnode runner ur5e_teleop.yaml --project two_arm_cell.yaml`), so it simulates
 the same world. Configs given without a project are the robots of a project with no file, in the first config's world.
 
 Checked on w1 (2026-12-08):

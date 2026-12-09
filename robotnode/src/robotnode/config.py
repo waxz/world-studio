@@ -12,6 +12,8 @@
       status: ur5e_status
       target: ur5e_target                              # teleop: the end-effector's target pose (PoseTarget)
       joint_target: ur5e_joint_target                  # teleop: the joints' target (JointTarget: jogging a joint)
+      forward: ur5e_forward                            # a forward task: joint commands of your own (JointCommand),
+                                                       # checked and passed on to the runner (control/forward.py)
       task: ur5e_task                                  # replay tasks' waypoints (TrajectoryPoint)
       record: ur5e_record                              # what record and replay tasks collect (RecordSample)
       request: ur5e_request                            # tasks asked of the nodes (TaskRequest)
@@ -126,6 +128,7 @@ class LinkConfig:
     request: str = ""  # tasks asked of the nodes (TaskRequest; robotnode/tasks.py)
     tasks: str = ""  # the nodes' task tables: {tasks}_controller, {tasks}_runner (TaskStatus)
     sensors: str = ""  # the robot's sensors, from the runner (Signals)
+    forward: str = ""  # a forward task's joint commands, from your program (JointCommand; control/forward.py)
     joints: dict[str, str] = field(default_factory=dict)  # robot's -> the link's
     state_copies: list[str] = field(default_factory=list)  # the state again, for other readers (old fastmq: queues)
 
@@ -292,10 +295,12 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                       task=str(lk.get("task") or f"{name}_task"), record=str(lk.get("record") or f"{name}_record"),
                       request=str(lk.get("request") or f"{name}_request"), tasks=str(lk.get("tasks") or f"{name}_tasks"),
                       sensors=str(lk.get("sensors") or f"{name}_sensors"),
+                      forward=str(lk.get("forward") or f"{name}_forward"),
                       joints={str(a): str(b) for a, b in (lk.get("joints") or {}).items()},
                       state_copies=[str(t) for t in (lk.get("state_copies") or [])])
     taken = [link.state, link.command, link.status, link.target, link.joint_target, link.task, link.record,
-             link.request, f"{link.tasks}_controller", f"{link.tasks}_runner", link.sensors, *link.state_copies]
+             link.request, f"{link.tasks}_controller", f"{link.tasks}_runner", link.sensors, link.forward,
+             *link.state_copies]
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}

@@ -1,34 +1,84 @@
 # robotnode
 
-A robot as nodes on fastmq (`docs/architecture.md`, step 2). Three parts, one config file:
+A robot as nodes on fastmq (`docs/architecture.md`, step 2). Two nodes and their link, one config file:
 
 | part | what | needs |
 |---|---|---|
 | `link` | the data link on linkmsg: the robot side writes `JointState` and reads `JointCommand`; the controller side reads `JointState`, writes `JointCommand` and `RunStatus`. Joint names mapped (`link.joints`). fastmq, or an in-process `Bus` | numpy, linkmsg, fastmq |
-| `control` | Pinocchio kinematics and inverse kinematics, a quintic joint planner and a straight tool-line planner, the `reach` controller (the tool to each point, held, `cycles` times), the `teleop` controller (an end-effector follows a target pose) | pinocchio |
-| `runner` | what plays the robot: MuJoCo or Isaac Sim (the hardware later), its joints driven by the configured actuator. Applies the newest command, steps, publishes the state; holds where it is before the first command and when commands stop for `command_timeout` s; the Coal collision check | mujoco, pydantic, trimesh; pinocchio for the Coal check |
+| `controller` (`control/`) | the motion: tasks asked on the link turned into joint commands every control step. Pinocchio kinematics and inverse kinematics, path planning (joint and straight tool-line S-curves, your planners), motion control (feed-forward torque), replays and recording; the `reach` controller (the tool to each point). A `forward` task passes joint commands of your own on, through a guard (range, speed, stale stream) | pinocchio |
+| `runner` | the robot: MuJoCo, Isaac Sim, or the real motors (`hardware`, through motorlab), its joints driven by the configured actuator. Applies the newest command, steps, publishes the state; holds where it is before the first command and when commands stop for `command_timeout` s; the Coal collision check; on the motors a safety guard a joint and each motor's own watchdog | mujoco, pydantic, trimesh; pinocchio for the Coal check; motorlab for the motors |
+
+## The workflow: commands
+
+Two nodes, each a process, meet on the link (fastmq topics named in the config's `link:`). Clients ask them for motion.
+
+| command | what | runs |
+|---|---|---|
+| `runner CONFIG [--backend mujoco\|isaac\|hardware]` | **node**: the robot (a simulator or the real motors) | until Ctrl-C (or `--duration`) |
+| `controller CONFIG` | **node**: the motion (tasks to joint commands; `reach`: the points) | until Ctrl-C (`reach`: until done) |
+| `task CONFIG --kind K [--params JSON]`, `--csv FILE`, `--replay NAME`, `--stop ID` | **client**: ask for a task (hold, home, teleop, replay, record, disturb, forward), follow it | until it ends |
+| `target CONFIG X Y Z [R P Y]` | **client**: a teleop task, the end-effector's target (IK, planning) | a moment |
+| `stream CONFIG --csv FILE` | **client**: a forward task, your joint angles streamed in real time (no planning, the guard) | the CSV's time |
+| `selftest CONFIG` | **check**: runner and controller in one process, simulated (never the motors), as fast as it goes | until done |
+| `bringup CONFIG [--hold S]` | **check**: the real motors connected, enabled, against their ranges, disabled | seconds |
+| `cell PROJECT`, `line PROJECT` | a project's robots and line in one MuJoCo; the line alone | until Ctrl-C |
+
+The old names still work: `sim` (runner), `control` (controller), `local` (selftest), `--runner` (`--backend`).
+
+```bash
+python -m robotnode runner examples/ur5e_teleop.yaml                       # 1: the robot (MuJoCo)
+python -m robotnode controller examples/ur5e_teleop.yaml                   # 2: the motion
+python -m robotnode target examples/ur5e_teleop.yaml 0.45 0.2 0.35         # 3: the tool there (IK, a planned path)
+python -m robotnode stream examples/ur5e_teleop.yaml --csv joints.csv      #    or your own joint angles, checked
+python -m robotnode runner examples/ur5e_teleop.yaml --backend hardware    # the same controller on the real motors
+```
+
+### Your own joint commands: a forward task (`control/forward.py`)
+
+The controller's other tasks plan. A `forward` task does not: your program streams joint commands on `link.forward`
+(`JointCommand`: q, and dq, tau_ff, kp, kd where it has them) at its own rate, and every control step the controller
+passes the newest on to the runner after a guard:
+
+| check | what happens |
+|---|---|
+| refused | a frame with an angle that is not a number, or already older than `timeout` when it comes: dropped, counted |
+| range | an angle outside the joint's range (the URDF's, `margin` inside): clipped to it |
+| speed | a step larger than `max_speed` x dt: rate-limited (a jump becomes a ramp at `max_speed`); dq clipped too |
+| stale | no frame for `timeout` s: held where the last command left it (phase `wait`), until frames come again |
+| fill | no `tau_ff`: inverse dynamics at the command (`controller.feedforward`); no gains: the controller's |
+
+Params: `timeout` (s, default 0.1), `max_speed` (rad/s, a number or one a joint; default `controller.max_speed`),
+`margin` (rad). What the guard did is the task's message (the studio's Tasks tab, `task --stop`'s log). The runner
+keeps its own checks. From Python:
+
+```python
+from robotnode.link import JointStream
+s = JointStream(cfg, timeout=0.1)     # a forward task started; frames on link.forward
+s.send(q, dq)                         # at your rate (tau_ff=, kp=, kd= too)
+s.stop()                              # the arm to rest, held
+```
 
 ## Run the UR5e between two points
 
 ```bash
 # one process, MuJoCo + Pinocchio, as fast as it goes (a check): exit 0 when every point is within --tol (2 mm)
-python -m robotnode local examples/ur5e_reach.yaml
+python -m robotnode selftest examples/ur5e_reach.yaml
 
 # the same in Isaac Sim (PhysX), in Isaac's Python
-OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode local examples/ur5e_reach.yaml --runner isaac
+OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode selftest examples/ur5e_reach.yaml --backend isaac
 
-# two processes over fastmq, in real time (--runner isaac: the simulator in Isaac Sim)
-python -m robotnode sim examples/ur5e_reach.yaml        # the runner (MuJoCo)
-python -m robotnode control examples/ur5e_reach.yaml    # the controller (Pinocchio), exits when done
+# two processes over fastmq, in real time (--backend isaac: the simulator in Isaac Sim)
+python -m robotnode runner examples/ur5e_reach.yaml        # the runner (MuJoCo)
+python -m robotnode controller examples/ur5e_reach.yaml    # the controller (Pinocchio), exits when done
 ```
 
-On w1: `control` runs in `~/.venv-studio`; `sim` in `~/.venv-mujoco4` with `collision.check: none` (it has no
-Pinocchio), or in a venv with MuJoCo, Pinocchio and fastmq for the Coal check; `local` and the tests need MuJoCo and
+On w1: `controller` runs in `~/.venv-studio`; `runner` in `~/.venv-mujoco4` with `collision.check: none` (it has no
+Pinocchio), or in a venv with MuJoCo, Pinocchio and fastmq for the Coal check; `selftest` and the tests need MuJoCo and
 Pinocchio. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
 `{STUDIO_LINK_NS}_{name}` (default `studio_ur5e_state`, ...), so the studio can show the arm.
 
-`../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `sim`, `control`, `local`,
-`isaac`, `demo`, `test`).
+`../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `runner`, `controller`,
+`selftest`, `bringup`, `isaac`, `demo`, `test`).
 
 ## Tasks: `controller.kind: task`
 
@@ -91,13 +141,13 @@ joints follow a joint target on `link.joint_target` (`JointTarget`, from jogging
 wins. The senders: worldstudio's Teleop tab, or the terminal.
 
 ```bash
-python -m robotnode sim examples/ur5e_teleop.yaml                    # the runner
-python -m robotnode control examples/ur5e_teleop.yaml                # the teleop controller, until Ctrl-C
-python -m robotnode target examples/ur5e_teleop.yaml --target 0.45 0.2 0.35            # a position (m, base frame)
-python -m robotnode target examples/ur5e_teleop.yaml --target 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
-python -m robotnode target examples/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --frame J6_link --position-only
-python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
-python -m robotnode target examples/ur5e_teleop.yaml --target 0.49 0.13 0.49 3.93 0 -1.57 --path joint  # a planner
+python -m robotnode runner examples/ur5e_teleop.yaml                 # the runner
+python -m robotnode controller examples/ur5e_teleop.yaml             # the task controller, until Ctrl-C
+python -m robotnode target examples/ur5e_teleop.yaml 0.45 0.2 0.35            # a position (m, base frame)
+python -m robotnode target examples/ur5e_teleop.yaml 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
+python -m robotnode target examples/crx10ia_teleop.yaml 0.55 0.25 1.1 --frame J6_link --position-only
+python -m robotnode selftest examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
+python -m robotnode target examples/ur5e_teleop.yaml 0.49 0.13 0.49 3.93 0 -1.57 --path joint  # a planner
 ```
 
 - **The target:** a position and a unit quaternion in the robot's base frame. The metadata names the frame (any
@@ -398,7 +448,7 @@ cell:
   timestep: 0.002
 ```
 
-`--plan` prints what to start (`cell`, `sim <mujoco|isaac|hardware> <config>`, `line`); `worldstudio/run.sh project` starts
+`--plan` prints what to start (`cell`, `runner <mujoco|isaac|hardware> <config>`, `line`); `worldstudio/run.sh project` starts
 that, with a controller for every robot. Checked: both robots and the line in one model (157 bodies) run 2.5 times real
 time; the robots hold their poses while parcels go to the bins; the CRX's tool lowered over its roller conveyor holds a
 parcel back, and its arm rests on the conveyor's frame (the controller says done: it judges its own trajectory); the
@@ -451,7 +501,7 @@ robots:                     # configs, relative to this file
 world: {ground: true, objects: [...]}                           # replaces each config's own world:
 ```
 
-`--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode sim examples/ur5e_teleop.yaml
+`--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode runner examples/ur5e_teleop.yaml
 --project examples/two_arm_cell.yaml`. Each runner simulates its own robot in the shared world (the other robots are
 not in its simulation). worldstudio opens the project (`python -m worldstudio examples/two_arm_cell.yaml`), and
 `worldstudio/run.sh project` starts it all.
@@ -562,6 +612,7 @@ runner:
     margin: 0.05                # rad: near an end, motion out tapers to 0
     overshoot: 0.05             # rad past the range: a soft stop; twice: a hard stop
     timeouts: 25                # steps in a row a motor does not answer: a hard stop
+    motor_timeout: 0.5          # s: each motor's own watchdog (Damiao register TIMEOUT); 0: off; not under 0.2
 ```
 
 - **Start:** every motor is enabled and must answer as enabled. It must be inside its joint's range, and it is
@@ -569,20 +620,27 @@ runner:
 - **Each step:** the runner's command (its angle, speed, feed-forward torque and gains, in the joint's frame) goes to
   each motor through its motorlab SafetyGuard. Past the range, speed or torque the guard brakes (a soft stop, logged).
   A hard stop disables every motor; the runner goes on publishing the motors' state until it is restarted.
-- **The end:** the runner's end, Ctrl-C or SIGTERM (`run.sh` stopping it) disables every motor.
+- **The end:** every motor is disabled at the runner's end, on an error, Ctrl-C, SIGTERM (`run.sh` stopping it), SIGHUP
+  (the terminal closed), SIGQUIT and the interpreter's exit.
+- **SIGKILL, a crash, a frozen loop, a cable:** no process can catch SIGKILL, so the motors guard themselves: at the
+  start each motor's watchdog is set (`motor_timeout`, Damiao register TIMEOUT, motor-driver's `set_timeout`), and a
+  motor with no command for that long disables itself. The runner sees it (the feedback's `timed_out`) and stops hard.
+  Writing it takes ~0.1 s a motor, every motor held before and after each write. A driver without it (not Damiao) is
+  said at the start.
 - **Pace:** when the loop falls behind `dt` it says so every 2 s, with the motors' share of a step.
 - **Not here:** sensors and external forces (`disturb` tasks are refused), as for any runner without them.
 
 ```sh
-python -m robotnode.runner.hardware CONFIG [--hold 3]   # bring-up: connect, enable, each joint against its range
+python -m robotnode bringup CONFIG [--hold 3]          # connect, enable, each joint against its range
                                                         # (held 3 s where it is), disable
-python -m robotnode sim CONFIG --runner hardware        # the runner on the motors, on the link as any runner
+python -m robotnode runner CONFIG --backend hardware    # the runner on the motors, on the link as any runner
 ```
 
 `tests/test_hardware.py` runs it on motor-driver's fake Damiao adapter (a pseudo-terminal with rotors behind it),
 the real driver and its serial code: holding, following a command, `sign`/`offset`/`joints`, refusing a start outside
-the range, a hard stop disabling every motor, and the cell leaving a hardware robot standalone. Checked on the fake
-too: `robotnode sim` with six motors at about 250 Hz, every motor disabled after SIGTERM.
+the range, a hard stop disabling every motor, the cell leaving a hardware robot standalone, the watchdog set and a
+stalled loop tripping it, and `robotnode runner` in a process of its own: SIGTERM disables every motor (exit 0), SIGKILL
+leaves it to the motors' watchdog (all disabled within 0.8 s).
 
 ## Collisions: `runner.collision`
 

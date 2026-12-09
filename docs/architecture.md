@@ -137,7 +137,7 @@ Each step leaves everything working; each ends with tests and a check on ANYmal 
    fastmq or an in-process bus), **control** (Pinocchio kinematics, damped least-squares IK, a quintic joint planner
    and a straight tool-line planner, the `reach` controller) and the **runner** (MuJoCo now, the hardware later: it
    steps, applies the newest command as per-joint servos, publishes the state, holds when commands stop). One config
-   file for the three; `python -m robotnode sim|control|local CONFIG`. Check, the UR5e between two points 0.5 m apart,
+   file for the three; `python -m robotnode runner|controller|selftest CONFIG` (then sim|control|local). Check, the UR5e between two points 0.5 m apart,
    twice: in one process (MuJoCo + Pinocchio, faster than real time) and as two processes over fastmq in real time
    (the runner in the MuJoCo venv, the controller in the Pinocchio venv), every point within 0.01 mm and MuJoCo's own
    tool frame within 0.01 mm of the last one; the line path stays within 3 mm of the line. Done. Found on the way: a

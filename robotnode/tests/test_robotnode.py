@@ -281,7 +281,7 @@ def test_isaac_runner_reaches_both_points():
     src = str(Path(__file__).resolve().parents[1] / "src")
     env = {**os.environ, "OMNI_KIT_ACCEPT_EULA": "YES",
            "PYTHONPATH": os.pathsep.join([src, os.environ.get("PYTHONPATH", "")])}
-    r = subprocess.run([sys.executable, "-m", "robotnode", "local", str(EXAMPLE), "--runner", "isaac"], env=env,
+    r = subprocess.run([sys.executable, "-m", "robotnode", "selftest", str(EXAMPLE), "--backend", "isaac"], env=env,
                        capture_output=True, text=True, timeout=900, cwd=src)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
     m = re.search(r"\[local\] tool0 in isaac: ([0-9.]+) mm", r.stdout)

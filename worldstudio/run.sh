@@ -4,17 +4,21 @@
 #   worldstudio/run.sh setup                 the sim venv (MuJoCo, Pinocchio, Coal) and fastmq with broadcast mode
 #   worldstudio/run.sh verify  [CONFIG]      verify the model, the report in the terminal (exit 1 on an error)
 #   worldstudio/run.sh studio  [CONFIG] ...  the page, http://$HOST:$PORT (extra args: --verify, --no-link)
-#   worldstudio/run.sh sim     [CONFIG] ...  the runner (MuJoCo; --runner isaac for Isaac, see ISAAC_PY)
-#   worldstudio/run.sh control [CONFIG] ...  the controller (reach), exits when done
-#   worldstudio/run.sh demo    [CONFIG]      studio + sim + control; studio and sim stay up until Ctrl-C
-#   worldstudio/run.sh drive   [CONFIG]      studio + sim, no controller: drive the robot from the sliders
-#   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a sim and a task controller per robot of a project
+#   worldstudio/run.sh runner     [CONFIG] ...  robotnode runner: the robot (MuJoCo; --backend isaac|hardware)
+#   worldstudio/run.sh controller [CONFIG] ...  robotnode controller: the motion (reach: exits when done)
+#   worldstudio/run.sh bringup    [CONFIG] ...  robotnode bringup: the real motors checked (--hold S)
+#   worldstudio/run.sh demo    [CONFIG]      studio + runner + controller; studio and runner stay up until Ctrl-C
+#   worldstudio/run.sh drive   [CONFIG]      studio + runner, no controller: drive the robot from the sliders
+#   worldstudio/run.sh tasks   [PROJECT | CONFIG ...]  studio + a runner and a controller per robot of a project
 #                                            (default robotnode/examples/two_arm_cell.yaml: the UR5e and the FANUC
 #                                            CRX-10iA in one world), or of the configs given; tasks from the Tasks tab;
 #                                            a project's line: robotnode line too; a project's cell: robotnode cell
-#                                            and what it leaves out standalone (MuJoCo, Isaac) (project, teleop: the same)
-#   worldstudio/run.sh local   [CONFIG]      runner and controller in one process, as fast as it goes (a check)
+#                                            and what it leaves out standalone (MuJoCo, Isaac, the real motors)
+#                                            (project, teleop: the same)
+#   worldstudio/run.sh selftest [CONFIG]     robotnode selftest: runner and controller in one process, as fast as it
+#                                            goes, simulated (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
+#   (the old names: sim = runner, control = controller, local = selftest)
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
 #
 # CONFIG: a robotnode config; default robotnode/examples/ur5e_reach.yaml. Settings (environment):
@@ -115,22 +119,26 @@ case "$cmd" in
     studio_env
     exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
     ;;
-  sim)
+  runner|sim)
     sim_env
-    exec "$SIM_PY" -m robotnode sim "$CONFIG" "${EXTRA[@]}"
+    exec "$SIM_PY" -m robotnode runner "$CONFIG" "${EXTRA[@]}"
     ;;
-  control)
+  controller|control)
     sim_env
-    exec "$SIM_PY" -m robotnode control "$CONFIG" "${EXTRA[@]}"
+    exec "$SIM_PY" -m robotnode controller "$CONFIG" "${EXTRA[@]}"
     ;;
-  local)
+  selftest|local)
     sim_env
-    exec "$SIM_PY" -m robotnode local "$CONFIG" "${EXTRA[@]}"
+    exec "$SIM_PY" -m robotnode selftest "$CONFIG" "${EXTRA[@]}"
+    ;;
+  bringup)
+    sim_env
+    exec "$SIM_PY" -m robotnode bringup "$CONFIG" "${EXTRA[@]}"
     ;;
   isaac)
     need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
     export OMNI_KIT_ACCEPT_EULA=YES PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src${PYTHONPATH:+:$PYTHONPATH}"
-    exec "$ISAAC_PY" -m robotnode local "$CONFIG" --runner isaac "${EXTRA[@]}"
+    exec "$ISAAC_PY" -m robotnode selftest "$CONFIG" --backend isaac "${EXTRA[@]}"
     ;;
   tasks|teleop|project)
     trap cleanup EXIT INT TERM
@@ -159,7 +167,7 @@ case "$cmd" in
     if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).cell else 1)" "$PROJECT"); then
       mapfile -t PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan)  # the project's cell: what runs where
     else  # no cell: each robot in its own runner, the line in its own
-      for c in "${ROBOTS[@]}"; do PLAN+=("sim config $c"); done  # each in its config's runner.kind
+      for c in "${ROBOTS[@]}"; do PLAN+=("runner config $c"); done  # each in its config's runner.kind
       if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
         PLAN+=("line")
         mapfile -t -O "${#PLAN[@]}" PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan | grep -E "^(gateway|plc) ")
@@ -172,16 +180,16 @@ case "$cmd" in
           ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode cell "$PROJECT" ) > >(sed -u "s/^/[cell] /") 2>&1 &
           PIDS+=($!)
           say "the cell: its robots and line in one MuJoCo (robotnode cell)" ;;
-        sim)
+        runner)
           n="$(basename "$c" .yaml)"
           if [[ "$kind" == isaac ]]; then
             need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
             ( need_fastmq; export OMNI_KIT_ACCEPT_EULA=YES PYTHONUNBUFFERED=1 PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
-              exec "$ISAAC_PY" -m robotnode sim "$c" --runner isaac "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[isaac $n] /") 2>&1 &
+              exec "$ISAAC_PY" -m robotnode runner "$c" --backend isaac "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[isaac $n] /") 2>&1 &
           else  # MuJoCo, or the real robot (hardware: motorlab's motors, robotnode/runner/hardware.py)
-            RUNNER_ARGS=(); [[ "$kind" != config ]] && RUNNER_ARGS=(--runner "$kind")
-            tag="sim $n"; [[ "$kind" == hardware ]] && tag="hw $n"
-            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${RUNNER_ARGS[@]}" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[$tag] /") 2>&1 &
+            RUNNER_ARGS=(); [[ "$kind" != config ]] && RUNNER_ARGS=(--backend "$kind")
+            tag="runner $n"; [[ "$kind" == hardware ]] && tag="hw $n"
+            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode runner "$c" "${RUNNER_ARGS[@]}" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[$tag] /") 2>&1 &
           fi
           PIDS+=($!) ;;
         line)
@@ -202,7 +210,7 @@ case "$cmd" in
     sleep 3  # the runners publishing before the controllers start
     for c in "${ROBOTS[@]}"; do
       n="$(basename "$c" .yaml)"
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[control $n] /") 2>&1 &
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode controller "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[controller $n] /") 2>&1 &
       PIDS+=($!)
     done
     say "tasks: choose a robot (the bar under the title), start hold, home, teleop or replay; disturb or record alongside (Ctrl-C to stop)"
@@ -217,13 +225,13 @@ case "$cmd" in
     wait_port
     say "studio: http://$HOST:$PORT"
 
-    ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$CONFIG" ) > >(sed -u "s/^/[sim] /") 2>&1 &
+    ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode runner "$CONFIG" ) > >(sed -u "s/^/[runner] /") 2>&1 &
     PIDS+=($!)
     sleep 3  # the runner publishing before the controller starts
     if [[ "$cmd" == demo ]]; then
-      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode control "$CONFIG" ) 2>&1 | sed -u "s/^/[control] /" \
+      ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode controller "$CONFIG" ) 2>&1 | sed -u "s/^/[controller] /" \
         || say "the controller failed"
-      say "the controller is done; studio and sim stay up (Ctrl-C to stop)"
+      say "the controller is done; studio and runner stay up (Ctrl-C to stop)"
     else
       say "no controller: on the page, tick 'Drive the robot' and move the sliders (Ctrl-C to stop)"
     fi

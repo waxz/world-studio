@@ -201,3 +201,29 @@ class ControllerSide:
     @property
     def robot_connected(self) -> bool:
         return self.state_r.connected
+
+
+class JointStream:
+    """Joint commands of your own program, passed on by the controller (a forward task, control/forward.py): the task
+    started here (its params: timeout, max_speed, margin), each send() a JointCommand on link.forward, stop() ends it
+    (the arm to rest, held). client: a TaskClient already made (one writer a topic), else one is made."""
+
+    def __init__(self, cfg: Config, bus: Bus | None = None, client=None, start: bool = True, **params):
+        from robotnode.tasks import TaskClient
+
+        self.cfg = cfg
+        names = cfg.link.link_names(cfg.robot.joints)
+        self.w = _writer(cfg.link.forward, JointCommand, names, {"units": "rad"}, bus)
+        self.client = client if client is not None else TaskClient(cfg, bus)
+        self.tid = self.client.start("forward", **params) if start else None
+
+    def send(self, q, dq=None, tau_ff=None, kp=None, kd=None, t: float | None = None) -> bool:
+        """One command: q (rad, every joint), dq, tau_ff, kp, kd where you have them (else NaN: the controller fills)."""
+        import time
+
+        return self.w.write(t=time.time() if t is None else t, q=q, dq=dq, tau_ff=tau_ff, kp=kp, kd=kd)
+
+    def stop(self) -> None:
+        if self.tid is not None:
+            self.client.stop(self.tid)
+            self.tid = None
