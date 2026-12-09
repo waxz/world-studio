@@ -180,3 +180,14 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 .sk-item .hint { width: 30px; }
 .ly-dr details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-top: 4px; }
 .ly-dr .layers { max-height: 150px; overflow: auto; }
+
+/* status strip: groups with dividers, Run/Stop as the primary/destructive pair, readouts as tabular chips */
+.simbar { row-gap: 6px; background: linear-gradient(var(--surface), var(--surface-2)); }
+.simbar .simtime { font-weight: 600; letter-spacing: -.01em; }
+.studio-run { padding: 0 10px; margin: 0 2px; border-left: 1px solid var(--line-strong); border-right: 1px solid var(--line-strong); }
+.studio-run .btn.ghost { color: var(--text); }
+.sim-chips .pill { font-family: var(--mono); font-size: 11.5px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--r-sm); padding: 2px 7px; color: var(--text); }
+.viewbar, .toolbar { background: var(--surface); }
+.viewbar > .hint { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; font-weight: 600; color: var(--muted); }
+#q-rec::first-letter { color: var(--err); }

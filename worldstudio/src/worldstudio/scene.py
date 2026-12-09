@@ -21,6 +21,11 @@ UNIT_BOX = (np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z 
                       [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]], np.uint32))
 
 
+# the floor: a pale plane that takes the shadows, quiet grid lines (a section line every metre)
+FLOOR = dict(cell_color=(218, 223, 230), section_color=(168, 176, 188), plane_color=(244, 246, 249), plane_opacity=0.92,
+             shadow_opacity=0.28, fade_distance=60.0)
+
+
 def rgb(c) -> tuple[int, int, int]:
     c = list(c)[:3]
     return tuple(int(round(255 * min(max(float(v), 0.0), 1.0))) for v in c)
@@ -48,13 +53,18 @@ class Scene:
         with contextlib.redirect_stdout(io.StringIO()):  # viser's banner names its internal port: only the page's counts
             self.server = viser.ViserServer(host=host, port=port, label=label, verbose=False)
         self.port = self.server.get_port()
-        self.server.gui.configure_theme(show_share_button=False, brand_color=(37, 99, 235))
+        self.server.gui.configure_theme(show_share_button=False, brand_color=(37, 99, 235), show_logo=False)
         self.server.gui.main_panel.minimize()  # the controls live in the web page
         s = self.server.scene
         s.set_up_direction("+z")
+        # lighting that gives form and soft shadows (offline: no environment map): a sky/ground fill, a key light
+        s.configure_default_lights(enabled=True, cast_shadow=True)
+        s.add_light_hemisphere("/lights/fill", sky_color=(238, 244, 255), ground_color=(120, 126, 138), intensity=0.55)
+        s.add_light_directional("/lights/key", color=(255, 250, 240), intensity=1.1, cast_shadow=True,
+                                position=(4.0, -3.0, 6.0))
         self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True}
         self.ground = s.add_grid("/ground", width=6.0, height=6.0, cell_size=0.1, section_size=1.0,
-                                 visible=world.ground)
+                                 visible=world.ground, **FLOOR)
         self.robots: dict[str, dict] = {}  # name -> {"cfg", "kin", "urdf", "index", "q", "tip", "points", "plan"}
         self.objects: dict[str, object] = {}
         self.gizmo = None  # (name, handle) on the selected world object
@@ -99,7 +109,7 @@ class Scene:
         self.ground.remove()
         self.ground = self.server.scene.add_grid("/ground", width=w, height=h, cell_size=1.0 if big else 0.1,
                                                  section_size=10.0 if big else 1.0, position=(*((lo + hi) / 2), 0.0),
-                                                 visible=self.world.ground)
+                                                 visible=self.world.ground, **FLOOR)
 
     def frame_extent(self, extent) -> None:
         """The opening camera over a floor extent ((lo, hi) in x, y): from the side, above, all of it in view."""
@@ -316,6 +326,8 @@ class Scene:
         self.robots[name] = {"cfg": cfg, "kin": kin, "urdf": urdf, "base": base,
                              "index": [names.index(j) for j in cfg.robot.joints], "q": np.zeros(len(names)),
                              "tip": tip, "points": [], "plan": None}
+        s.add_label(f"{self.root(name)}/label", name, position=(0.0, 0.0, 1.1), anchor="bottom-center",
+                    font_screen_scale=1.2, depth_test=False)  # the robot's name over its base
         self.set_points(name)
         self.show_robot(name, cfg.robot.initial)
         self.frame_camera()
