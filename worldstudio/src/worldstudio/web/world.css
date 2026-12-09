@@ -277,3 +277,11 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .joint-ctl { border-radius: var(--r); box-shadow: var(--shadow-xs); }
 .joint-ctl .big { font-size: 18px; font-variant-numeric: tabular-nums; }
 .tree-tools { background: var(--surface); border-top: 1px solid var(--line); padding: 3px 12px; }
+
+/* tab review fixes: wide tables scroll inside their card instead of being cut; card titles wrap their hint under the
+   title; long section headings (Project) read as sentences, not shouted capitals */
+.tabpane .card { min-width: 0; overflow-x: auto; }
+.card-title { flex-wrap: wrap; row-gap: 2px; }
+.card-title .hint { flex: 1 1 auto; margin-left: 0; text-align: left; min-width: 0; }
+.section-title { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text); font-size: 12.5px; }
+.tabpane table.t { width: 100%; }
