@@ -159,7 +159,7 @@ case "$cmd" in
     if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).cell else 1)" "$PROJECT"); then
       mapfile -t PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan)  # the project's cell: what runs where
     else  # no cell: each robot in its own runner, the line in its own
-      for c in "${ROBOTS[@]}"; do PLAN+=("sim mujoco $c"); done
+      for c in "${ROBOTS[@]}"; do PLAN+=("sim config $c"); done  # each in its config's runner.kind
       if [[ -n "${PROJECT:-}" ]] && (studio_env; "$STUDIO_PY" -c "import sys, worldstudio; from robotnode.project import load_project; sys.exit(0 if load_project(sys.argv[1]).line else 1)" "$PROJECT"); then
         PLAN+=("line")
         mapfile -t -O "${#PLAN[@]}" PLAN < <(sim_env; "$SIM_PY" -m robotnode cell "$PROJECT" --plan | grep -E "^(gateway|plc) ")
@@ -178,8 +178,10 @@ case "$cmd" in
             need "$ISAAC_PY" "no Isaac Python at $ISAAC_PY (set ISAAC_PY)"
             ( need_fastmq; export OMNI_KIT_ACCEPT_EULA=YES PYTHONUNBUFFERED=1 PYTHONPATH="$REPO/robotnode/src:$REPO/linkmsg/src:$FASTMQ_PY${PYTHONPATH:+:$PYTHONPATH}"
               exec "$ISAAC_PY" -m robotnode sim "$c" --runner isaac "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[isaac $n] /") 2>&1 &
-          else
-            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[sim $n] /") 2>&1 &
+          else  # MuJoCo, or the real robot (hardware: motorlab's motors, robotnode/runner/hardware.py)
+            RUNNER_ARGS=(); [[ "$kind" != config ]] && RUNNER_ARGS=(--runner "$kind")
+            tag="sim $n"; [[ "$kind" == hardware ]] && tag="hw $n"
+            ( sim_env; export PYTHONUNBUFFERED=1; exec "$SIM_PY" -m robotnode sim "$c" "${RUNNER_ARGS[@]}" "${PROJECT_ARGS[@]}" ) > >(sed -u "s/^/[$tag] /") 2>&1 &
           fi
           PIDS+=($!) ;;
         line)

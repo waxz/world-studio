@@ -392,13 +392,13 @@ What the cell leaves out runs standalone: a robot in its own runner (MuJoCo, or 
 ```yaml
 cell:
   simulator: mujoco              # (Isaac: not yet, below)
-  robots: [ur5e, crx10ia]        # in the cell (default: every robot)
+  robots: [ur5e, crx10ia]        # in the cell (default: every robot but those on real motors, runner.kind hardware)
   line: true                     # the conveyors and parcels in it (default: when the project has a line)
-  standalone: {crx10ia: isaac}   # a robot left out: its simulator (default: its config's runner.kind)
+  standalone: {crx10ia: isaac}   # a robot left out: mujoco, isaac or hardware (default: its config's runner.kind)
   timestep: 0.002
 ```
 
-`--plan` prints what to start (`cell`, `sim <mujoco|isaac> <config>`, `line`); `worldstudio/run.sh project` starts
+`--plan` prints what to start (`cell`, `sim <mujoco|isaac|hardware> <config>`, `line`); `worldstudio/run.sh project` starts
 that, with a controller for every robot. Checked: both robots and the line in one model (157 bodies) run 2.5 times real
 time; the robots hold their poses while parcels go to the bins; the CRX's tool lowered over its roller conveyor holds a
 parcel back, and its arm rests on the conveyor's frame (the controller says done: it judges its own trajectory); the
@@ -537,6 +537,52 @@ stepped once), against Coal's collision test on the URDF's meshes:
 
 On w1 `~/.venv-isaac` has no fastmq: `sim` over fastmq needs it on PYTHONPATH (a copy of `~/.venv-studio`'s
 `fastmq/`, same Python 3.12); `local` does not need it.
+
+## The real robot: `runner.kind: hardware` (or `--runner hardware`)
+
+`runner/hardware.py` is the runner's backend on real motors, through motorlab (the motor-driver repo's Python
+bindings; Damiao motors on a USB2CAN adapter today). Everything else stays as it is: the link, the tasks, the
+collision check (Coal on the URDF, at the measured angles), the controllers and the studio. It runs in real time.
+
+```yaml
+runner:
+  kind: hardware
+  dt: 0.004                     # every motor commanded and answering each step (6 Damiao motors on one adapter: ~4 ms)
+  hardware:
+    driver: damiao_arm6.json    # motorlab's driver config (motor-driver/examples), or its keys inline
+    motorlab: ~/dev/motor-driver/out/build/linux-release/python   # if not importable ($MOTORLAB_PATH, that folder)
+    joints: {shoulder_pan_joint: J1, ...}   # each joint's motor by name (default: in order)
+    sign: [1, -1, 1, 1, 1, 1]   # the motor turns with (+1) or against (-1) the joint
+    offset: [0, 0, 0, 0, 0, 0]  # rad: the joint's angle when its motor reads 0
+    kp: 10                      # the gains when a command has none (holding): a number, a list or {joint: number}
+    kd: 0.5
+    max_velocity: 2.0           # rad/s, the guard's (default: the URDF's)
+    max_torque: 5.0             # N m, the guard's (default: the URDF's effort)
+    range: {wrist_3_joint: [-3.14, 3.14]}   # the guard's range (default: the URDF's limits; needed for a continuous joint)
+    margin: 0.05                # rad: near an end, motion out tapers to 0
+    overshoot: 0.05             # rad past the range: a soft stop; twice: a hard stop
+    timeouts: 25                # steps in a row a motor does not answer: a hard stop
+```
+
+- **Start:** every motor is enabled and must answer as enabled. It must be inside its joint's range, and it is
+  switched to impedance (MIT) mode holding where it is. On any failure every motor is disabled and nothing starts.
+- **Each step:** the runner's command (its angle, speed, feed-forward torque and gains, in the joint's frame) goes to
+  each motor through its motorlab SafetyGuard. Past the range, speed or torque the guard brakes (a soft stop, logged).
+  A hard stop disables every motor; the runner goes on publishing the motors' state until it is restarted.
+- **The end:** the runner's end, Ctrl-C or SIGTERM (`run.sh` stopping it) disables every motor.
+- **Pace:** when the loop falls behind `dt` it says so every 2 s, with the motors' share of a step.
+- **Not here:** sensors and external forces (`disturb` tasks are refused), as for any runner without them.
+
+```sh
+python -m robotnode.runner.hardware CONFIG [--hold 3]   # bring-up: connect, enable, each joint against its range
+                                                        # (held 3 s where it is), disable
+python -m robotnode sim CONFIG --runner hardware        # the runner on the motors, on the link as any runner
+```
+
+`tests/test_hardware.py` runs it on motor-driver's fake Damiao adapter (a pseudo-terminal with rotors behind it),
+the real driver and its serial code: holding, following a command, `sign`/`offset`/`joints`, refusing a start outside
+the range, a hard stop disabling every motor, and the cell leaving a hardware robot standalone. Checked on the fake
+too: `robotnode sim` with six motors at about 250 Hz, every motor disabled after SIGTERM.
 
 ## Collisions: `runner.collision`
 

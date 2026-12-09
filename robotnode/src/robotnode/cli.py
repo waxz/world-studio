@@ -72,7 +72,8 @@ def _main(argv, load) -> int:
     ap.add_argument("--duration", type=float, help="sim: s of the robot's time (default: the config's, else until Ctrl-C)")
     ap.add_argument("--speed", type=float, help="sim, local: override runner.speed (0: as fast as it goes; local's default)")
     ap.add_argument("--project", help="a project file (robotnode/project.py): its world and this robot's place in it")
-    ap.add_argument("--runner", choices=["mujoco", "isaac"], help="sim, local: override runner.kind")
+    ap.add_argument("--runner", choices=["mujoco", "isaac", "hardware"],
+                    help="sim, local: override runner.kind (hardware: the real robot, runner.hardware)")
     ap.add_argument("--tol", type=float, default=0.002, help="control, local: the largest tool error accepted, m")
     ap.add_argument("--json", help="control, local: write the points reached here")
     ap.add_argument("--target", type=float, nargs="+", metavar="V",
@@ -114,10 +115,22 @@ def _main(argv, load) -> int:
     if a.mode == "sim":
         from robotnode.runner import Runner, make_robot
 
-        runner = Runner(cfg, make_robot(cfg, log), log=log)
-        log(f"[sim] {cfg.robot.name} in {cfg.runner.kind}: state on {runner.side.state_w.topic}, commands from "
-            f"{runner.side.cmd_r.topic}, {cfg.runner.dt * 1e3:g} ms a step at {cfg.runner.speed:g}x")
-        runner.run(a.duration)
+        if cfg.runner.kind == "hardware":  # a stop (run.sh, kill) ends the loop as Ctrl-C does: the motors disabled
+            import signal
+
+            def _term(*_):
+                raise KeyboardInterrupt
+
+            signal.signal(signal.SIGTERM, _term)
+        robot = make_robot(cfg, log)
+        try:
+            runner = Runner(cfg, robot, log=log)
+            log(f"[sim] {cfg.robot.name} in {cfg.runner.kind}: state on {runner.side.state_w.topic}, commands from "
+                f"{runner.side.cmd_r.topic}, {cfg.runner.dt * 1e3:g} ms a step at {cfg.runner.speed:g}x")
+            runner.run(a.duration)
+        finally:
+            if cfg.runner.kind == "hardware":
+                robot.close()
         log(f"[sim] done: {runner.k} steps, {runner.commands} commands")
         return _exit(cfg, 0)
     from robotnode.control import ControllerNode

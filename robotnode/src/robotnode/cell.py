@@ -11,9 +11,9 @@ What the cell leaves out runs standalone: a robot in its own runner (`robotnode 
 
     cell:
       simulator: mujoco            # the cell's (Isaac: not yet; a robot can be standalone in Isaac)
-      robots: [ur5e, crx10ia]      # in the cell (default: every robot)
+      robots: [ur5e, crx10ia]      # in the cell (default: every robot but those on real motors, runner.kind hardware)
       line: true                   # the line's conveyors and parcels in the cell (default: when the project has one)
-      standalone: {crx10ia: isaac} # a robot left out: its simulator (default: its config's runner.kind)
+      standalone: {crx10ia: isaac} # a robot left out: mujoco, isaac or hardware (default: its config's runner.kind)
       timestep: 0.002              # s (default: the first robot's runner.dt)
       speed: 1.0                   # 1: real time; 0: as fast as it goes
 
@@ -39,7 +39,8 @@ def plan(project, robots: list[str] | None = None, line: bool | None = None) -> 
     if sim != "mujoco":
         raise ValueError(f"cell.simulator {sim}: the cell is MuJoCo for now (the line's flow is MuJoCo's); a robot can "
                          "run standalone in Isaac (cell.standalone: {name: isaac})")
-    names = list(cfgs) if robots is None and c.get("robots") is None else list(robots if robots is not None else c["robots"])
+    names = ([n for n, cfg in cfgs.items() if cfg.runner.kind != "hardware"] if robots is None and c.get("robots") is None
+             else list(robots if robots is not None else c["robots"]))
     bad = [n for n in names if n not in cfgs]
     if bad:
         raise ValueError(f"cell.robots: no robot {', '.join(bad)} in the project ({', '.join(cfgs)})")
@@ -49,8 +50,8 @@ def plan(project, robots: list[str] | None = None, line: bool | None = None) -> 
     for n, cfg in cfgs.items():
         if n not in names:
             kind = str((c.get("standalone") or {}).get(n, cfg.runner.kind))
-            if kind not in ("mujoco", "isaac"):
-                raise ValueError(f"cell.standalone.{n}: mujoco or isaac")
+            if kind not in ("mujoco", "isaac", "hardware"):
+                raise ValueError(f"cell.standalone.{n}: mujoco, isaac or hardware")
             alone[n] = kind
     fb = (project.line or {}).get("fieldbus") if has_line else None
     fb = fb if isinstance(fb, dict) else ({} if fb else None)

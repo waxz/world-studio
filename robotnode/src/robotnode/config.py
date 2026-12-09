@@ -21,7 +21,8 @@
                                                        # for a fastmq without broadcast mode (one reader a topic)
       joints: {}                                       # the robot's joint name -> the name on the link
     runner:
-      kind: mujoco                                     # mujoco | isaac (Isaac Sim's Python)
+      kind: mujoco                                     # mujoco | isaac (Isaac Sim's Python) | hardware (the motors:
+                                                       # runner.hardware, robotnode/runner/hardware.py)
       dt: 0.002                                        # s a step
       speed: 1.0                                       # 1: real time; 0: as fast as it goes
       publish_every: 2                                 # steps between states (250 Hz)
@@ -175,6 +176,7 @@ class RunnerConfig:
     collision: CollisionConfig = field(default_factory=CollisionConfig)
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
     joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
+    hardware: dict = field(default_factory=dict)  # kind hardware: the motors (robotnode/runner/hardware.py)
 
 
 @dataclass
@@ -249,6 +251,21 @@ class Config:
         return [c for s in self.sensors for c in s.channels()] + [c for w in world_sensors(self.world) for c in w["channels"]]
 
 
+def _hardware(hw, base: Path) -> dict:
+    """runner.hardware with its files' paths made absolute (the driver's config, motorlab's folder): relative to the
+    config file."""
+    if hw is None:
+        return {}
+    if not isinstance(hw, dict):
+        raise ValueError("runner.hardware: a mapping (robotnode/runner/hardware.py)")
+    hw = dict(hw)
+    if isinstance(hw.get("driver"), str):
+        hw["driver"] = str((base / Path(hw["driver"]).expanduser()).resolve())
+    if hw.get("motorlab"):
+        hw["motorlab"] = str((base / Path(str(hw["motorlab"])).expanduser()).resolve())
+    return hw
+
+
 def load(path: str | Path) -> Config:
     import yaml
 
@@ -306,7 +323,8 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
                           actuator=dict(act), actuator_folder=act_folder, collision=collision,
-                          isaac=dict(rn.get("isaac") or {}), joint_controller=str(rn.get("joint_controller") or ""))
+                          isaac=dict(rn.get("isaac") or {}), joint_controller=str(rn.get("joint_controller") or ""),
+                          hardware=_hardware(rn.get("hardware"), base))
     c = d.get("controller") or {}
     points = []
     for k, p in enumerate(c.get("points") or []):
