@@ -116,6 +116,7 @@ class Cell:
             self.line.scan_steps = max(1, round(float(opts.get("scan", 0.004)) / self.dt))
         mujoco.mj_forward(self.m, self.d)
         self.k = 0
+        self._robots_s = 0.0  # s the robots' runners took since the pace last took it
         log(f"[cell] {project.name}: {', '.join(p['cell']) or 'no robot'}"
             + (" and the line" if self.line else "") + f" in one MuJoCo ({self.dt * 1e3:g} ms a step, "
             f"{self.m.nbody} bodies)" + (f"; standalone: {', '.join(f'{n} ({k})' for n, k in p['standalone'].items())}"
@@ -124,25 +125,67 @@ class Cell:
     def step(self) -> None:
         """One step of everything: each robot's runner (its state out, its tasks, its command applied), the line's
         traction, MuJoCo's step; the line's scan every scan_steps."""
+        clock = time.perf_counter
+        c0 = clock()
         for r in self.runners.values():
             r.tick()  # (its robot's step() does nothing: the cell steps once for all)
+        c1 = clock()
+        self._robots_s += c1 - c0
         flow = self.line.flow if self.line else None
+        parts = self.line.parts if self.line else None
         if flow is not None:
             flow.before_step(self.dt)
+        c2 = clock()
         self.mj.mj_step(self.m, self.d)
+        c3 = clock()
+        if parts is not None:
+            parts["traction"] += c2 - c1
+            parts["physics"] += c3 - c2
         self.k += 1
         if flow is not None and self.k % self.line.scan_steps == 0:
             flow.after_steps()
             self.mj.mj_kinematics(self.m, self.d)
+            c4 = clock()
             self.line.after_scan()
+            parts["scan"] += c4 - c3
+            parts["publish"] += clock() - c4
 
-    def run(self, duration: float | None = None) -> None:
-        wall0, k0 = time.monotonic(), self.k
+    def run(self, duration: float | None = None, report=None) -> None:
+        """Steps until duration s (None: until Ctrl-C), paced at self.speed (a speed request on the line's topic
+        changes it: the pace starts again from there). The pace (robotnode/perf.py) goes out in the line's state and
+        every robot's task table; report(snapshot) every window (--bench)."""
+        from robotnode.perf import Perf
+
+        perf = self.line.perf if self.line is not None else Perf(self.dt, self.speed)
+        perf.dt, perf.speed = self.dt, self.speed
+        if self.line is not None:
+            self.line.on_speed = lambda s: setattr(self, "speed", s)
+        speed, wall0, k0, kend = None, 0.0, self.k, None if duration is None else self.k + round(duration / self.dt)
+        clock, busy, n = time.perf_counter, 0.0, 0
         try:
-            while duration is None or (self.k - k0) * self.dt < duration - 1e-12:
+            while kend is None or self.k < kend:
+                if self.speed != speed:
+                    speed, wall0, k0 = self.speed, time.monotonic(), self.k
+                    perf.speed = speed
+                c0 = clock()
                 self.step()
-                if self.speed > 0 and self.k % 4 == 0:
-                    wait = wall0 + (self.k - k0) * self.dt / self.speed - time.monotonic()
+                busy += clock() - c0
+                n += 1
+                if n >= 25:
+                    parts = {"robots": self._robots_s, **(self.line.take_parts() if self.line is not None else {})}
+                    self._robots_s = 0.0
+                    extra = {"contacts": int(self.d.ncon)}
+                    if self.line is not None:
+                        extra["parcels"] = sum(1 for x in self.line.flow.parcels if x["active"])
+                    snap = perf.add(float(self.d.time), n, busy, parts, **extra)
+                    busy, n = 0.0, 0
+                    if snap is not None:
+                        for r in self.runners.values():
+                            r.board.set_perf(snap)
+                        if report is not None:
+                            report(snap)
+                if speed > 0 and self.k % 4 == 0:
+                    wait = wall0 + (self.k - k0) * self.dt / speed - time.monotonic()
                     if wait > 0:
                         time.sleep(wait)
         except KeyboardInterrupt:
@@ -166,6 +209,7 @@ def main(argv=None) -> int:
     ap.add_argument("--speed", type=float, help="1: real time; 0: as fast as it goes")
     ap.add_argument("--duration", type=float, help="s of the cell's time (default: until Ctrl-C)")
     ap.add_argument("--plan", action="store_true", help="print what to start, a line each, and exit")
+    ap.add_argument("--bench", action="store_true", help="print the loop's pace every second (robotnode/perf.py)")
     ap.add_argument("--fieldbus-config", action="store_true", help="with --plan: print the line's fieldbus config file")
     a = ap.parse_args(argv)
     project = load_project(a.project)
@@ -191,7 +235,10 @@ def main(argv=None) -> int:
     if a.speed is not None:
         cell.speed = a.speed
     try:
-        cell.run(a.duration)
+        from robotnode.perf import line as perf_line
+
+        cell.run(a.duration, (lambda p: print(f"[bench] t {cell.d.time:6.1f} s: {perf_line(p)}", flush=True))
+                 if a.bench else None)
     finally:
         cell.close()
     return 0

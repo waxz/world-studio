@@ -14,6 +14,13 @@ import numpy as np
 from robotnode.config import Config
 
 
+PARKED_Z = -100.0  # m: a parcel not on the line, in the batch (out of sight)
+# a unit box (1 m a side, centred): the parcels' batched mesh, scaled to each parcel's size
+UNIT_BOX = (np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (-0.5, 0.5)], np.float32),
+            np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                      [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]], np.uint32))
+
+
 def rgb(c) -> tuple[int, int, int]:
     c = list(c)[:3]
     return tuple(int(round(255 * min(max(float(v), 0.0), 1.0))) for v in c)
@@ -154,11 +161,23 @@ class Scene:
         """The line's parcels (boxes, hidden until spawned) and moving parts, made once a scene."""
         for h in getattr(self, "line_nodes", {}).values():
             h.remove()
+        if getattr(self, "parcel_batch", None) is not None:
+            self.parcel_batch.remove()
         self.line_nodes = {}
         s = self.server.scene
-        for p in scene.get("parcels", []):
-            self.line_nodes[p["name"]] = s.add_box(f"/line/{p['name']}", dimensions=tuple(p["size"]),
-                                                   color=rgb(p["rgba"]), visible=False)
+        # the parcels: one batched box mesh (a unit cube scaled to each), its poses sent as two arrays a frame (a node
+        # each would be two messages a parcel a frame: hundreds of parcels)
+        parcels = scene.get("parcels", [])
+        self.parcel_index = {p["name"]: k for k, p in enumerate(parcels)}
+        self.parcel_batch = None
+        if parcels:
+            n = len(parcels)
+            self._parcel_pos = np.tile([0.0, 0.0, PARKED_Z], (n, 1))
+            self._parcel_wxyz = np.tile([1.0, 0.0, 0.0, 0.0], (n, 1))
+            self.parcel_batch = s.add_batched_meshes_simple(
+                "/line/parcels", UNIT_BOX[0], UNIT_BOX[1], batched_wxyzs=self._parcel_wxyz, batched_positions=self._parcel_pos,
+                batched_scales=np.array([p["size"] for p in parcels], float),
+                batched_colors=np.array([rgb(p["rgba"]) for p in parcels], np.uint8), lod="off")
         for p in scene.get("moving", []):
             sz = p["size"]
             path = f"/line/{p['name']}"
@@ -175,7 +194,15 @@ class Scene:
                 h.visible = name not in self.line_elements
 
     def set_line_bodies(self, bodies: dict) -> None:
+        idx, batch = getattr(self, "parcel_index", {}), getattr(self, "parcel_batch", None)
+        moved = False
         for name, (on, pos, wxyz) in bodies.items():
+            k = idx.get(name)
+            if k is not None:  # a parcel: into the batch's arrays (parked out of sight when it is not on the line)
+                self._parcel_pos[k] = pos if on else (0.0, 0.0, PARKED_Z)
+                self._parcel_wxyz[k] = wxyz if on else (1.0, 0.0, 0.0, 0.0)
+                moved = True
+                continue
             h = getattr(self, "line_nodes", {}).get(name)
             if h is None:
                 continue
@@ -183,6 +210,9 @@ class Scene:
                 h.position, h.wxyz = tuple(map(float, pos)), tuple(map(float, wxyz))
             if h.visible != bool(on):
                 h.visible = bool(on)
+        if moved and batch is not None:
+            batch.batched_positions = self._parcel_pos.copy()
+            batch.batched_wxyzs = self._parcel_wxyz.copy()
 
     def set_beam_states(self, values: dict) -> None:
         """Every sensor's beams: red where the sensor says blocked (link.sensors' values), green clear."""

@@ -160,7 +160,42 @@ function renderLinkbar() {
     return h("span", { class: `pill ${cls}`, title: `${label}: ${x[0]} - ${x[1]}` }, `${label} ${mm(x[2])}`);
   };
   $("#clear-pills").replaceChildren(...[pill2("self", c.self), pill2("world", c.world)].filter(Boolean));
+  renderSimStats();
 }
+
+// ---------- the simbar's pace: the line's (or the cell's) loop, else the robot's runner; the studio's own view ----------
+// robotnode/perf.py: speed (asked), actual (reached), steps_s, step_ms (of dt_ms), budget (step_ms / (dt / speed)),
+// max_speed, parts_ms
+function budgetClass(b) { return b === null || b === undefined ? "neutral" : b < 0.7 ? "good" : b < 1 ? "mid" : "bad"; }
+function renderSimStats() {
+  const L = S.live || st();
+  if (!L) return;
+  const line = L.line && L.line.up ? L.line.perf : null;
+  const sel = st() && st().selected, rt = L.tasks && L.tasks.robots && L.tasks.robots[sel];
+  const p = line || (rt && rt.perf) || null;
+  const which = line ? (line.parts_ms && "robots" in line.parts_ms ? "cell" : "line") : p ? `${sel}'s runner` : "";
+  $("#sim-which").textContent = which;
+  const seg = $("#sim-speed");
+  seg.classList.toggle("hidden", !line);
+  if (line) for (const b of seg.querySelectorAll("button")) b.classList.toggle("active", Number(b.dataset.speed) === line.speed);
+  const chips = [];
+  if (p) {
+    const parts = Object.entries(p.parts_ms || {}).map(([k, v]) => `${k} ${v.toFixed(3)} ms`).join(", ");
+    const asked = p.speed ? `×${p.speed}` : "as fast as it goes";
+    const behind = p.speed && p.actual < 0.95 * p.speed;
+    chips.push(h("span", { class: "pill " + (behind ? "bad" : "neutral"), title: `real-time scale: asked ${asked}, reached ×${p.actual} (simulated s a wall second)` }, `×${p.actual.toFixed(2)}`));
+    chips.push(h("span", { class: "pill neutral", title: "physics steps a wall second" }, `${Math.round(p.steps_s)} steps/s`));
+    chips.push(h("span", { class: "pill neutral", title: `a step's work (wall time) against its simulated dt${parts ? "; " + parts : ""}` }, `${p.step_ms.toFixed(2)} / ${p.dt_ms} ms`));
+    chips.push(h("span", { class: "pill " + budgetClass(p.budget), title: `the real-time budget used: a step's work against the time a step may take at ${asked}; it could run ×${p.max_speed}` }, `budget ${Math.round(100 * p.budget)}%`));
+    if (p.parcels !== undefined) chips.push(h("span", { class: "pill neutral", title: `parcels on the line; ${p.contacts} contacts` }, `${p.parcels} parcels`));
+  }
+  const v = L.view;
+  if (v) chips.push(h("span", { class: "pill " + budgetClass(v.budget), title: `the studio's own 3D view: its frames a second (30 asked) and a frame's work (the robots, the parcels drawn)` }, `view ${Math.round(v.fps)} fps · ${v.frame_ms.toFixed(1)} ms`));
+  $("#sim-chips").replaceChildren(...chips);
+}
+document.addEventListener("DOMContentLoaded", () => {
+  for (const b of document.querySelectorAll("#sim-speed button")) b.addEventListener("click", () => act("line_speed", { speed: Number(b.dataset.speed) }));
+});
 
 // ---------- Explore ----------
 function treeRows() {

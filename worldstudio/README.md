@@ -105,6 +105,12 @@ server-sent events, and the sign-in. `app.py` holds the state and the actions; `
   The chip clicked is the robot every tab shows: Explore's details, Kinematics, Link, Checks, Tasks and Monitor.
 - **Link bar** (the chosen robot's): the state topic's rate and time, the run's status (`RunStatus`); while a preview
   is on, *Move there* and *Clear* (below).
+  At its right, **the simulation's pace** (robotnode/perf.py): the line's (or the cell's) loop, else the chosen robot's
+  runner: the real-time scale reached (×, red when behind the one asked), steps a second, a step's work against its
+  dt (hover: its parts: traction, physics, scan, publish, robots), the **real-time budget** used (green under 70%,
+  amber under 100%, red over: it cannot keep up), the parcels on the line; a **speed selector** for the line or the
+  cell (¼, ½, 1×, 2×, 4×, max: as fast as it goes); and the studio's own 3D view (frames a second, a frame's work).
+  The parcels are one batched mesh in the 3D view (their poses sent as two arrays a frame), so hundreds stay cheap.
 - **3D view**: the assets drawn where the world places them; a sensor's beams green, red where a runner says blocked
   (each runner simulates its own robot: a beam is red when any robot crosses it).
 - **View bar**: Top, Front, Side, Iso, around the chosen robot or the whole *Cell*; the closest self pair and the

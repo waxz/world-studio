@@ -191,11 +191,23 @@ class Runner:
         Ctrl-C). Paced to the wall clock at runner.speed (0: as fast as it goes). poll(): called after every step
         (a controller in the same process)."""
         duration = self.cfg.runner.duration if duration is None else duration
+        from robotnode.perf import Perf
+
         speed, dt = self.cfg.runner.speed, self.robot.dt
         wall0, k0 = time.monotonic(), self.k
+        self.perf = Perf(dt, speed)  # the loop's pace: in the runner's task table (the studio's simbar)
+        clock, busy, n = time.perf_counter, 0.0, 0
         try:
             while duration is None or (self.k - k0) * dt < duration - 1e-12:
+                c0 = clock()
                 self.tick()
+                busy += clock() - c0
+                n += 1
+                if n >= 25:
+                    snap = self.perf.add(self.k * dt, n, busy)
+                    busy, n = 0.0, 0
+                    if snap is not None:
+                        self.board.set_perf(snap)
                 if poll is not None:
                     poll()
                 if stop is not None and stop():

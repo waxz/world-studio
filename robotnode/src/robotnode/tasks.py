@@ -85,6 +85,11 @@ class TaskBoard:
         self._dirty = True
         self._urgent = True
         self._sent = 0.0
+        self.perf: dict | None = None  # the node's loop's pace (robotnode/perf.py), when it has one: in the meta
+
+    def set_perf(self, perf: dict | None) -> None:
+        self.perf = perf
+        self._dirty = True
 
     def add(self, req: dict, t: float, state: str = "running", message: str = "") -> dict:
         k = KINDS.get(req["kind"], {})
@@ -132,7 +137,7 @@ class TaskBoard:
         if self._dirty:
             table = [{k: v for k, v in x.items() if k != "params"} | {"params": _small(x["params"])}
                      for x in self.tasks.values()]
-            self.w.set_layout(meta={"node": self.node, "tasks": table})
+            self.w.set_layout(meta={"node": self.node, "tasks": table, **({"perf": self.perf} if self.perf else {})})
             self._dirty = self._urgent = False
         self.w.write(t=float(t), running=len(self.running()))
         self._sent = now

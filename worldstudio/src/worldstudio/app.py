@@ -248,9 +248,9 @@ class RobotView:
             if self.cfg.world.objects or self.cfg.world.ground or self.cfg.world.assets:
                 if self.shapes is None:
                     self.shapes = WorldShapes(self.cfg, self.model)
-                w = sorted(self.shapes.distances(self.q_pose), key=lambda x: x[2])
-                if w:
-                    out["world"] = [w[0][0], w[0][1], _f(w[0][2])]
+                w = self.shapes.closest(self.q_pose)
+                if w is not None:
+                    out["world"] = [w[0], w[1], _f(w[2])]
         self.clearance = out
 
     def config_state(self) -> dict:
@@ -482,13 +482,21 @@ class WorldApp:
     def _run(self, fps: float = 30.0) -> None:
         failed = None
         last_live = 0.0
+        view = [0, 0.0, time.monotonic()]  # the studio's own frames: count, their time, the window's start
+        self.view_perf = None
         while not self._stop.is_set():
             t = time.monotonic()
             try:
                 self.step()
+                view[0] += 1
+                view[1] += time.monotonic() - t
+                if t - view[2] >= 1.0:  # the 3D view's frames: what the studio's own drawing costs
+                    self.view_perf = {"fps": round(view[0] / (t - view[2]), 1), "frame_ms": round(1e3 * view[1] / view[0], 2),
+                                      "budget": round(view[1] / view[0] * fps, 3)}
+                    view[:] = [0, 0.0, t]
                 if t - last_live > 0.2:
                     last_live = t
-                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(),
+                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "line": None if self.line is None else self.line.snapshot(),
                                "tasks": self.tasks.state(), "monitor": self.monitor.event(),
                                "recordings": self.monitor.state()["robots"]})
@@ -574,11 +582,16 @@ class WorldApp:
                 self._select_robot(str(data["robot"]))
             self.changed()
             return {}
-        if name in ("line_command", "line_reset"):  # robotnode line: the conveyors, sources, chutes
+        if name in ("line_command", "line_reset", "line_speed"):  # robotnode line: the conveyors, sources, chutes
             if self.line is None:
                 raise RuntimeError("no line: the project has no line: block (robotnode line)")
             if name == "line_reset":
                 self.line.send("reset", {})
+            elif name == "line_speed":
+                speed = float(data.get("speed", 1.0))
+                if not 0 <= speed <= 100:
+                    raise ValueError("speed: 0 (as fast as it goes) to 100")
+                self.line.send("speed", {"speed": speed})
             else:
                 self.line.send("command", dict(data.get("params") or {}))
             return {}

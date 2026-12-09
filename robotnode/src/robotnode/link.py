@@ -85,7 +85,8 @@ def _writer(name, mtype, names, meta=None, bus: Bus | None = None, **kw) -> Writ
         return Writer(name, mtype, names, meta, **kw)
     from linkmsg.topic import topic_name
 
-    return Writer(name, mtype, names, meta, pub=bus.publisher(topic_name(name)))
+    return Writer(name, mtype, names, meta, pub=bus.publisher(topic_name(name)),
+                  **({"max_size": kw["max_size"]} if "max_size" in kw else {}))  # (its size check, as fastmq's)
 
 
 def _reader(name, mtype, bus: Bus | None = None, **kw) -> Reader:

@@ -27,6 +27,7 @@ class TaskRobot:
         self.readers = {n: _reader(f"{cfg.link.tasks}_{n}", TaskStatus, bus) for n in NODES}
         self.tables: dict[str, dict] = {n: {} for n in NODES}
         self.seen: dict[str, float] = {n: 0.0 for n in NODES}  # wall time a node's table last came
+        self.perf: dict[str, dict | None] = {n: None for n in NODES}  # a node's loop's pace (robotnode/perf.py)
         self.sending: dict[int, dict] = {}  # replays whose waypoints are on their way
         self.requested: dict[int, dict] = {}  # asked for, not in a node's table yet: {kind, node, since, params}
         self.lock = threading.RLock()
@@ -45,6 +46,7 @@ class TaskRobot:
                 continue
             with self.lock:
                 self.tables[n] = {x["id"]: {**x, "node": n} for x in (f.layout.meta or {}).get("tasks", [])}
+                self.perf[n] = (f.layout.meta or {}).get("perf")
                 self.seen[n] = time.time()
 
     def start(self, kind: str, params: dict) -> int:
@@ -157,7 +159,8 @@ class Tasks:
     def state(self) -> dict:
         return {"selected": self.selected,
                 "robots": {n: {"tasks": r.table()[:40], "nodes": r.nodes(), "control": self.control(n),
-                               "controller": r.cfg.controller.kind, "runner": r.cfg.runner.kind}
+                               "controller": r.cfg.controller.kind, "runner": r.cfg.runner.kind,
+                               "perf": r.perf["runner"] if r.nodes()["runner"]["up"] else None}
                            for n, r in self.robots.items()}}
 
     def close(self) -> None:

@@ -39,13 +39,22 @@ def test_parcels_flow_and_are_sorted(line):
     assert u["curtain"]["edges"] >= 10 and u["eye_1"]["edges"] >= 10
     assert u["bin_side"]["count"] >= 2 and u["bin_crx"]["count"] >= 3  # the PLC steers every second one off
     assert u["sorter"]["notes"]["sorted"] >= 3
+    from robotnode.flow.line import body_names, expand_scene
+
     f = bodies.latest()
-    names = list(f.layout.names)
-    assert "parcels_in/parcel0.x" in names and any(n.startswith("sorter/wheel") for n in names)
+    names = body_names(f.layout.meta)  # channels <k>.x ...: k a body's index in these
+    assert f.layout.names[:2] == ["0.on", "0.x"] and names[0] == "parcels_in/parcel0"
+    assert any(n.startswith("sorter/wheel") for n in names) and len(names) * 7 < len(f.layout.names) + len(names)
     s = sensors.latest()
     assert {"eye_1.blocked", "eye_1.distance", "curtain.count", "curtain.b15"} <= set(s.layout.names)
     st = state.latest().layout.meta["state"]
-    assert st["scene"]["parcels"][0]["size"] and st["controllers"][0]["running"]
+    scene = expand_scene(st["scene"])  # (compact on the wire)
+    assert scene["parcels"][0]["name"] == "parcels_in/parcel0" and scene["parcels"][0]["size"]
+    assert [p["name"] for p in scene["parcels"]] == [p["name"] for p in node.scene["parcels"]]
+    assert st["controllers"][0]["running"]
+    p = st["perf"]  # the loop's pace (robotnode/perf.py)
+    assert p["speed"] == 0 and p["actual"] > 1 and p["steps_s"] > 0 and 0 < p["budget"] < 1
+    assert set(p["parts_ms"]) == {"traction", "physics", "scan", "publish"} and p["parcels"] >= 1
 
 
 def test_line_commands(line):
@@ -68,3 +77,57 @@ def test_line_commands(line):
     w.write(t=0.0, task=3, action=START)
     node.run(0.01)
     assert node.d.time < 0.1
+
+
+def test_speed_request_paces_the_line(line):
+    """kind "speed": the real-time scale; the line then keeps it (actual ~ asked) and says so in its pace."""
+    import time
+
+    from linkmsg import TaskRequest
+
+    from robotnode.link import _writer
+    from robotnode.tasks import START
+
+    node, bus = line
+    w = _writer("line_request", TaskRequest, [], {"kind": "speed", "params": {}}, bus)
+    w.set_layout(meta={"kind": "speed", "params": {"speed": 4.0}})
+    w.write(t=0.0, task=1, action=START)
+    node.run(0.02)  # the request taken
+    assert node.speed == 4.0 and node.perf.speed == 4.0
+    t0, s0 = time.monotonic(), node.d.time
+    node.run(6.0)
+    assert (node.d.time - s0) / (time.monotonic() - t0) == pytest.approx(4.0, rel=0.1)
+    assert node.perf.snapshot["speed"] == 4.0 and node.perf.snapshot["actual"] == pytest.approx(4.0, rel=0.1)
+    with pytest.raises(ValueError):
+        node.set_speed(-1)
+
+
+def test_perf_numbers():
+    from robotnode.perf import Perf, line
+
+    p = Perf(dt=0.004, speed=2.0, window=0.0)
+    assert p.add(0.0, 0, 0.0) is None  # the first call starts the window
+    snap = p.add(0.4, 100, 0.1, {"physics": 0.05})
+    assert snap["step_ms"] == pytest.approx(1.0) and snap["budget"] == pytest.approx(0.5)  # 1 ms of 2 (4 ms at x2)
+    assert snap["max_speed"] == pytest.approx(4.0) and snap["parts_ms"] == {"physics": pytest.approx(0.5)}
+    assert "budget 50%" in line(snap)
+
+
+def test_long_line_holds_hundreds_of_parcels():
+    """examples/long_line.yaml (the main studio's long_line): the loop fills; the compact wire formats stay under
+    fastmq's 64 KB with its 300 parcels."""
+    pytest.importorskip("mujoco")
+    from robotnode.flow.line import LineNode
+    from robotnode.link import Bus
+    from robotnode.project import load_project
+
+    node = LineNode(load_project(EXAMPLES / "long_line.yaml"), bus=Bus(), log=lambda *a: None)
+    node.speed = 0.0
+    try:
+        assert len(node.scene["parcels"]) == 300
+        node.run(40.0)
+        on = sum(1 for x in node.flow.parcels if x["active"])
+        assert on >= 100 and node.flow.state()["units"]["eye_lap"]["edges"] >= 3  # (the first reach it after ~38 s)
+        assert len(node.bodies_w.enc.layout_message()) < 40_000 and len(node.state_w.enc.layout_message()) < 40_000
+    finally:
+        node.close()

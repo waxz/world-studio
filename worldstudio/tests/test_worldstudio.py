@@ -791,7 +791,8 @@ def test_layout_tools_undo_and_the_line(tmp_path):
         app.step()
         assert app.line.up and app.state()["line"]["units"]["src"]["spawned"] >= 1
         on = [k for k, (o, _, _) in app.line.bodies.items() if o]
-        assert on and app.scene.line_nodes[on[0]].visible
+        k = app.scene.parcel_index[on[0]]  # the parcels: one batched mesh, a parcel off the line parked below
+        assert on and app.scene._parcel_pos[k][2] > -1 and app.scene.parcel_batch is not None
         app.action("line_command", {"params": {"element": "src", "on": False}})
         node.run(0.1)
         assert node.flow.units["src"].on is False
@@ -856,3 +857,37 @@ def test_fieldbus_tab(tmp_path):
         assert "plc" not in app.project.line["fieldbus"] and load_project(p).line["fieldbus"] == {"config": "cell_fieldbus.yaml"}
     finally:
         app.stop()
+
+
+def test_line_client_reads_the_compact_line():
+    """The studio's LineClient on robotnode line's topics (the in-process bus): the bodies' short channels back to
+    names and poses, the compact scene expanded, the line's pace in its snapshot; a speed request reaches the line."""
+    pytest.importorskip("mujoco")
+    from robotnode.flow.line import LineNode
+    from robotnode.link import Bus
+    from robotnode.project import load_project
+    from worldstudio.line import LineClient
+
+    bus = Bus()
+    node = LineNode(load_project(Path(__file__).resolve().parents[2] / "robotnode/examples/long_line.yaml"), bus=bus,
+                    log=lambda *a: None)
+    node.speed = 0.0
+    node.perf.window = 0.2  # (the pace measured over 0.2 s of wall time: the test is quick)
+    client = LineClient(node.opts, bus)
+    try:
+        node.run(5.0)
+        assert client.poll()
+        names = [p["name"] for p in node.scene["parcels"]]
+        assert set(client.bodies) >= set(names) and len(client.state["scene"]["parcels"]) == 300
+        on = [n for n in names if client.bodies[n][0]]
+        assert on, "parcels on the line"
+        k = names.index(on[0])
+        assert client.bodies[on[0]][1] == pytest.approx(list(node.d.xpos[node.parcel_ids[k]]), abs=0.2)
+        snap = client.snapshot()
+        assert snap["up"] and snap["perf"]["steps_s"] > 0 and snap["perf"]["parcels"] >= 1
+        client.send("speed", {"speed": 3.0})
+        node.run(0.02)
+        assert node.speed == 3.0
+    finally:
+        client.close()
+        node.close()

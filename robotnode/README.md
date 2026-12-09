@@ -348,7 +348,7 @@ UR5e, a roller conveyor into a wheel sorter beside the CRX.
 ## The line: conveyors moving parcels (`robotnode line`)
 
 ```bash
-python -m robotnode line examples/two_arm_cell.yaml [--speed 1] [--duration 60]
+python -m robotnode line examples/two_arm_cell.yaml [--speed 1] [--duration 60] [--bench]
 ```
 
 The project's conveyors carry parcels in MuJoCo, as the main studio's material flow does (robotnode/flow: its
@@ -371,11 +371,46 @@ On the link: `{name}_bodies` (Signals: each parcel's and moving part's pose, a p
 `{name}_sensors` (Signals, named as the robots' runners name the world's sensors: what parcels block), `{name}_state`
 (NodeState: the units' state, the programs' logs, the parcels' and moving parts' shapes), `{name}_request`
 (TaskRequest: kind `command` with flow.py's Flow.command fields, e.g. `{"element": "infeed", "speed": 0.3}`,
-`{"element": "sorter", "steer": -30}`, `{"clear": true}`; kind `reset`). worldstudio draws the parcels and has a
+`{"element": "sorter", "steer": -30}`, `{"clear": true}`; kind `reset`; kind `speed`: `{"speed": 2}`, the real-time
+scale, 0 as fast as it goes). The bodies' channels are `<k>.x` ... with the bodies' names in the layout's meta: short
+names keep the layout under fastmq's 64 KB to about 900 parcels (the state, with every parcel's shape, to about 500). worldstudio draws the parcels and has a
 Line tab. `examples/two_arm_cell.yaml`: parcels on the UR5e's belt past the light curtain and the photo-eye down a
 slide into a bin; on the CRX's side a roller conveyor into a wheel sorter that `cell_plc.py` steers every second
 parcel off to the right. Two minutes of it (headless): 40 of 42 parcels in the bin, 2 on the belt; 15 to the side bin
 and 15 to the end. About 5 times real time on w1 (`--speed 0`).
+
+### The pace: real-time scale, steps, budget (`robotnode/perf.py`)
+
+The line, the cell and every robot's runner measure their loop over each second of wall time: the real-time scale asked
+(`speed`) and reached (`actual`: simulated seconds a wall second), steps a second, a step's work (wall time, not the
+sleeping) and its parts, and the **real-time budget** used: a step's work against the time a step may take at the
+speed asked (`step_ms / (dt / speed)`; under 100% it keeps up). The line's (or the cell's) goes out in its state, a
+runner's in its task table; worldstudio shows them in the simbar (with a speed selector for the line or the cell) and
+its own 3D view's frames beside them. `--bench` (line, cell) prints them:
+
+```
+[bench] t 149.6 s: x4.35 (asked max), 1087 steps/s, 0.918 ms a step of 4, budget 23%, could run x4.36
+        [traction 0.051 physics 0.607 scan 0.097 publish 0.163] parcels 181 contacts 882
+```
+
+**`examples/long_line.yaml`** (the main studio's `long_line`: a 113 m loop of belts and curves at 2 m/s, one source
+of up to 300 parcels): the loop holds about 182 parcels in single file (a parcel every 0.6 m: the source waits for a
+clear area), so the 300 never all come out. On w1, 150 s each:
+
+| run | parcels | a step (4 ms) | budget | reached |
+|---|---|---|---|---|
+| `--speed 0` (as fast as it goes) | 182 | 0.92 ms | 23% | x4.4 real time |
+| `--speed 1` | 182 | 1.6 to 1.9 ms | 39 to 49% | x1.00 |
+| two sources (scratch variant), `--speed 0` | 220 | 1.10 ms | 28% | x3.6 |
+| two copies of the loop (scratch variant), `--speed 1` | 365 | 1.9 to 2.0 ms | 47 to 56% | x1.00 |
+
+MuJoCo's contacts are two thirds of a step (about 4.8 a parcel). In worldstudio with the line full: the view at
+30 fps, 7 to 9 ms a frame (the parcels one batched mesh; the robot's world clearance nearest-bound first: its 485 parts
+were 280 ms a frame before).
+
+Parts: `traction` (the conveyors carrying: flow.py before each step), `physics` (MuJoCo's step), `scan` (sources,
+sensors, programs), `publish` (the topics); in a cell also `robots` (their runners). A loop that sleeps to keep pace
+runs each step slower than one that does not (the CPU clocks down, caches go cold): measure at the speed you will use.
 
 ## A PLC over TCP: the fieldbus (`robotnode/fieldbus`)
 

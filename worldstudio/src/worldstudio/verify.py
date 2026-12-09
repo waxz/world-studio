@@ -280,25 +280,68 @@ class WorldShapes:
         # the links fixed to the base (on the universe joint) stand on the ground: not checked against it
         self.fixed = {k for k, g in enumerate(model.geom.geometryObjects) if g.parentJoint == 0} if m.njoints else set()
 
-    def distances(self, q) -> list[tuple[str, str, float]]:
-        """(link, object, distance m) for every pair, at the config's joint values q."""
+    def _spheres(self):
+        """Bounding spheres: the world's items' (centre, radius), once; the robot's geometries' local ones."""
+        if getattr(self, "_wc", None) is None:
+            wc, wr = [], []
+            for _name, shape, Tw in self.items:
+                shape.computeLocalAABB()
+                wc.append(Tw.transform(np.asarray(shape.aabb_center, float)))
+                wr.append(float(shape.aabb_radius))
+            self._wc, self._wr = np.array(wc, float).reshape(-1, 3), np.array(wr, float)
+            gc, gr = [], []
+            for g in self.model.geom.geometryObjects:
+                g.geometry.computeLocalAABB()
+                gc.append(np.asarray(g.geometry.aabb_center, float))
+                gr.append(float(g.geometry.aabb_radius))
+            self._gc, self._gr = np.array(gc, float).reshape(-1, 3), np.array(gr, float)
+        return self._wc, self._wr, self._gc, self._gr
+
+    def _pairs(self, q):
+        """The robot placed at q: [(lower bound on the distance, geometry k, its transform, item j)], nearest first.
+        The bound: the bounding spheres' gap (a pair's distance is never under it)."""
         coal, model = self.coal, self.model
-        pin = model.kin.pin
-        pin.updateGeometryPlacements(model.kin.model, model.kin.data, model.geom, model.gdata,
-                                     model.full_q(model_q(model, self.cfg, q)))
-        best: dict[tuple[str, str], float] = {}
-        req = coal.DistanceRequest()
-        for k, g in enumerate(model.geom.geometryObjects):
+        model.kin.pin.updateGeometryPlacements(model.kin.model, model.kin.data, model.geom, model.gdata,
+                                               model.full_q(model_q(model, self.cfg, q)))
+        wc, wr, gc, gr = self._spheres()
+        out = []
+        for k in range(len(model.geom.geometryObjects)):
             M = model.gdata.oMg[k]
+            c = M.rotation @ gc[k] + M.translation
+            lb = np.linalg.norm(wc - c, axis=1) - wr - gr[k]
             T = coal.Transform3s(M.rotation, M.translation)
-            for name, shape, Tw in self.items:
-                if name == "ground" and k in self.fixed:
-                    continue
-                res = coal.DistanceResult()
-                d = coal.distance(g.geometry, T, shape, Tw, req, res)
-                key = (self.links[k], name)
-                best[key] = min(best.get(key, np.inf), float(d))
+            out += [(float(lb[j]), k, T, j) for j in range(len(self.items))
+                    if not (self.items[j][0] == "ground" and k in self.fixed)]
+        out.sort(key=lambda x: x[0])
+        return out
+
+    def _distance(self, k: int, T, j: int) -> float:
+        name, shape, Tw = self.items[j]
+        return float(self.coal.distance(self.model.geom.geometryObjects[k].geometry, T, shape, Tw,
+                                        self.coal.DistanceRequest(), self.coal.DistanceResult()))
+
+    def distances(self, q, within: float | None = None) -> list[tuple[str, str, float]]:
+        """(link, object, distance m) for every pair, at the config's joint values q; within: only the pairs that may
+        be closer than that (the others' bounding spheres are farther apart: not computed)."""
+        best: dict[tuple[str, str], float] = {}
+        for lb, k, T, j in self._pairs(q):
+            if within is not None and lb > within:
+                break
+            key = (self.links[k], self.items[j][0])
+            best[key] = min(best.get(key, np.inf), self._distance(k, T, j))
         return [(a, b, d) for (a, b), d in best.items()]
+
+    def closest(self, q) -> tuple[str, str, float] | None:
+        """The closest (link, object, distance m) at q: exact, computed nearest bound first, stopping where the bound
+        passes the closest found (a long line's hundreds of parts: a few computed, not all)."""
+        best = None
+        for lb, k, T, j in self._pairs(q):
+            if best is not None and lb >= best[2]:
+                break
+            d = self._distance(k, T, j)
+            if best is None or d < best[2]:
+                best = (self.links[k], self.items[j][0], d)
+        return best
 
 
 def _world(rep: Report, cfg: Config, model, margin: float) -> None:
@@ -308,7 +351,8 @@ def _world(rep: Report, cfg: Config, model, margin: float) -> None:
     if model.geom is None:
         return
     shapes = WorldShapes(cfg, model)
-    close = sorted((x for x in shapes.distances(np.asarray(cfg.robot.initial, float)) if x[2] < margin), key=lambda x: x[2])
+    close = sorted((x for x in shapes.distances(np.asarray(cfg.robot.initial, float), within=margin) if x[2] < margin),
+                   key=lambda x: x[2])
     what = f"{len(cfg.world.objects)} objects" + (f", {len(cfg.world.assets)} assets" if cfg.world.assets else "") + (" and the ground" if cfg.world.ground else "")
     rep.add("error" if any(d <= 0 for *_, d in close) else "warn" if close else "ok", "world",
             ("at the initial pose: " + "; ".join(f"{a} - {b} {d * 1e3:.1f} mm" for a, b, d in close)) if close

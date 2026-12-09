@@ -52,6 +52,13 @@
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
       <span id="run-pill" class="pill neutral hidden"></span>
+      <span id="sim-stats" class="sim-stats" title="the simulation's pace (robotnode/perf.py)">
+        <span id="sim-which" class="hint"></span>
+        <span class="seg small hidden" id="sim-speed" title="the real-time scale asked of the line (or the cell): 1 real time; max: as fast as it goes">
+          <button data-speed="0.25">¼</button><button data-speed="0.5">½</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="0">max</button>
+        </span>
+        <span id="sim-chips" class="sim-chips"></span>
+      </span>
       <span id="preview-bar" class="preview-bar hidden" title="the sliders' and IK's pose, the orange see-through robot: the robot itself stays where it is">
         <span class="pill mid">preview</span>
         <button id="pv-go" class="btn small primary" title="a home task to the preview's joints">Move there</button>

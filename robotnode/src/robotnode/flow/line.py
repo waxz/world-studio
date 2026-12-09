@@ -20,14 +20,20 @@ props) and the ground. No robots: each robot's runner simulates its own robot in
         endian: LE               #   gateway's channels (python -m robotnode.fieldbus.gateway PROJECT)
 
 On the link (linkmsg on fastmq), with STUDIO_LINK_NS's prefix like every topic:
-    {name}_bodies    Signals: every parcel's and moving part's pose (<body>.x .y .z .qw .qx .qy .qz; a parcel's .on),
-                     about 30 times a second
+    {name}_bodies    Signals: every parcel's and moving part's pose, about 30 times a second: channels <k>.x .y .z
+                     .qw .qx .qy .qz (a parcel's <k>.on too), k the body's index: the parcels first (the meta's
+                     parcel_sources: each source and how many, <source>/parcel<j>), then the meta's moving parts (body_names
+                     turns it back into names): short names keep the layout under fastmq's 64 KB (about 900 parcels)
     {name}_sensors   Signals: the sensors, as the robots' runners name them (<id>.blocked, <id>.distance; <id>.count,
                      <id>.b00 ...): what blocks them here is the parcels; every scan
     {name}_state     NodeState: the units' state (motors, counts, sensors), the controllers' logs, the time; and the
                      scene: the parcels' and moving parts' shapes; about 4 times a second
     {name}_request   TaskRequest: commands (kind "command": flow.py's Flow.command, e.g. {"element": "belt_1",
-                     "speed": 0.3}, {"element": "sorter", "steer": 30}, {"clear": true}); kind "reset": back to the start
+                     "speed": 0.3}, {"element": "sorter", "steer": 30}, {"clear": true}); kind "reset": back to the start;
+                     kind "speed": {"speed": 1.0} the real-time scale (0: as fast as it goes)
+
+The state carries the loop's pace (robotnode/perf.py: perf): the real-time scale asked and reached, steps a second, a
+step's time and its parts (traction, physics, scan, publish), the real-time budget used; --bench prints it.
 """
 
 from __future__ import annotations
@@ -181,12 +187,48 @@ def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = No
                    {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in pools.items()},
                    traction=str(opts.get("traction", "kinematic")), controllers=ctrls, controller_params=cparams)
     mujoco.mj_forward(m, d)
-    scene = {"parcels": [{"name": x["name"], "source": e, "size": [float(v) for v in x["size"]], "rgba": list(x["rgba"])}
+    scene = {"parcels": [{"name": x["name"], "source": e, "size": [round(float(v), 3) for v in x["size"]],
+                          "rgba": [round(float(v), 3) for v in x["rgba"]]}
                          for e, slots in pools.items() for x in slots],
              "moving": moving, "elements": [e["id"] for e in els if e["type"] == "generator"],
              "warnings": list(flow.warnings) + [f"controller {Path(c['file']).name}: {c['error']}" for c in flow.ctrls
                                                  if c["error"]]}
     return flow, scene
+
+
+def compact_scene(scene: dict) -> dict:
+    """The scene as the state carries it: the parcels as arrays (each source and how many, then every parcel's size
+    and colour in that order; a parcel's name is <source>/parcel<k>): ~40 bytes a parcel, not ~110 (fastmq's 64 KB a
+    message: about 1500 parcels, not 500). expand_scene undoes it."""
+    sources: list[list] = []
+    for p in scene["parcels"]:
+        if sources and sources[-1][0] == p["source"]:
+            sources[-1][1] += 1
+        else:
+            sources.append([p["source"], 1])
+    return {**{k: v for k, v in scene.items() if k != "parcels"},
+            "parcel_sources": sources, "parcel_size": [p["size"] for p in scene["parcels"]],
+            "parcel_rgba": [[round(float(c), 3) for c in p["rgba"][:3]] for p in scene["parcels"]]}
+
+
+def body_names(meta: dict) -> list[str] | None:
+    """The bodies topic's body names, in its channels' order (None: a layout of full names)."""
+    if "parcel_sources" not in meta:
+        return meta.get("bodies")
+    return [f"{src}/parcel{j}" for src, n in meta["parcel_sources"] for j in range(int(n))] + list(meta.get("moving", []))
+
+
+def expand_scene(scene: dict | None) -> dict | None:
+    """compact_scene's scene back to {"parcels": [{name, source, size, rgba}], ...} (a full one as it is)."""
+    if not scene or "parcel_sources" not in scene:
+        return scene
+    parcels, k = [], 0
+    for src, n in scene["parcel_sources"]:
+        for j in range(int(n)):
+            parcels.append({"name": f"{src}/parcel{j}", "source": src, "size": scene["parcel_size"][k],
+                            "rgba": [*scene["parcel_rgba"][k], 1.0]})
+            k += 1
+    return {**{key: v for key, v in scene.items() if not key.startswith("parcel_")}, "parcels": parcels}
 
 
 def _plain(x):
@@ -226,24 +268,31 @@ class LineNode:
         self.dt = float(self.m.opt.timestep)
         self.scan_steps = max(1, round(float(self.opts.get("scan", 0.004)) / self.dt))
         self.speed = float(self.opts.get("speed", 1.0))
+        self._scene_msg = _plain(compact_scene(self.scene))  # (the same every state: made once)
         bid = lambda n: mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, n)  # noqa: E731
         self.parcel_ids = np.array([bid(p["name"]) for p in self.scene["parcels"]], int)
         self.moving_ids = np.array([bid(p["name"]) for p in self.scene["moving"]], int)
-        names = [f"{p['name']}.{c}" for p in self.scene["parcels"] for c in ("on", "x", "y", "z", "qw", "qx", "qy", "qz")]
-        names += [f"{p['name']}.{c}" for p in self.scene["moving"] for c in ("x", "y", "z", "qw", "qx", "qy", "qz")]
-        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names, {"units": "m, quaternion"}, bus,
-                                **({} if bus is not None else {"max_size": 1 << 16}))
+        npar = len(self.scene["parcels"])
+        names = [f"{k}.{c}" for k in range(npar) for c in ("on", "x", "y", "z", "qw", "qx", "qy", "qz")]
+        names += [f"{npar + k}.{c}" for k in range(len(self.scene["moving"])) for c in ("x", "y", "z", "qw", "qx", "qy", "qz")]
+        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names,
+                                {"units": "m, quaternion", "parcel_sources": self._scene_msg["parcel_sources"],
+                                 "moving": [p["name"] for p in self.scene["moving"]]}, bus, max_size=1 << 16)
         # the sensors, named as the robots' runners name them (robotnode/assets): the flow's units by element id
         self.sensors = [w for w in world_sensors(project.world) if w["name"] in self.flow.units]
         self.sensor_w = _writer(f"{self.name}_sensors", Signals, [c for w in self.sensors for c in w["channels"]],
                                 {"units": "0/1, m; beams"}, bus) if self.sensors else None
-        self.state_w = _writer(f"{self.name}_state", NodeState, [], {"node": self.name}, bus,
-                               **({} if bus is not None else {"max_size": STATE_MAX}))
+        self.state_w = _writer(f"{self.name}_state", NodeState, [], {"node": self.name}, bus, max_size=STATE_MAX)
         self.req_r = _reader(f"{self.name}_request", TaskRequest, bus)
         self._sensor_channels = sensor_channels
         self.k = 0
         self.t_bodies = self.t_state = -1.0
         self.commands = 0
+        from robotnode.perf import Perf
+
+        self.perf = Perf(self.dt, self.speed)  # the loop's pace (whoever runs it adds to it: run(), robotnode cell)
+        self.on_speed = None  # a speed request: what else to tell (robotnode cell: its own loop's pace)
+        self.parts = {"traction": 0.0, "physics": 0.0, "scan": 0.0, "publish": 0.0}  # s, since the loop took them
         log(f"[line] {project.name}: {len(self.flow.units)} units, {len(self.scene['parcels'])} parcels in the pools, "
             f"{len(self.flow.ctrls)} controllers; {self.dt * 1e3:g} ms a step, a scan every {self.scan_steps}; topics "
             f"{self.bodies_w.topic}, {self.state_w.topic}, {self.req_r.topic}")
@@ -267,20 +316,46 @@ class LineNode:
                 elif kind == "reset":
                     self.reset()
                     self.log("[line] reset")
+                elif kind == "speed":
+                    self.set_speed(float(params["speed"]))
             except Exception as e:  # noqa: BLE001  (a bad command: said, the line goes on)
                 self.log(f"[line] command {params}: {e}")
 
+    def set_speed(self, speed: float) -> None:
+        """The real-time scale: 1 real time, 0 as fast as it goes."""
+        if not (speed >= 0 and speed < 1e6):
+            raise ValueError("speed: 0 (as fast as it goes) or more")
+        self.speed = self.perf.speed = speed
+        if self.on_speed is not None:
+            self.on_speed(speed)
+        self.log(f"[line] speed x{speed:g}" if speed else "[line] speed: as fast as it goes")
+
     def step(self) -> None:
         """One physics step; a scan every scan_steps (the flow's sources, sensors, controllers), and what goes out."""
-        flow, d = self.flow, self.d
+        flow, d, parts, clock = self.flow, self.d, self.parts, time.perf_counter
+        t0 = clock()
         flow.before_step(self.dt)
+        t1 = clock()
         self.mj.mj_step(self.m, d)
+        t2 = clock()
+        parts["traction"] += t1 - t0
+        parts["physics"] += t2 - t1
         self.k += 1
         if self.k % self.scan_steps:
             return
         flow.after_steps()
         self.mj.mj_kinematics(self.m, d)
+        t3 = clock()
         self.after_scan()
+        parts["scan"] += t3 - t2
+        parts["publish"] += clock() - t3
+
+    def take_parts(self) -> dict:
+        """The parts' times since the last take (s), and zeroed."""
+        out = dict(self.parts)
+        for k in self.parts:
+            self.parts[k] = 0.0
+        return out
 
     def after_scan(self) -> None:
         """A scan's end (the flow's after_steps done): the requests taken, the sensors, bodies and state sent."""
@@ -313,17 +388,33 @@ class LineNode:
             for c in st.get("controllers", []):
                 c["log"] = c.get("log", [])[-20:]
             st.pop("controller", None)
-            self.state_w.set_layout(meta={"node": self.name, "state": _plain({**st, "scene": self.scene,
-                                                                               "commands": self.commands})})
+            self.state_w.set_layout(meta={"node": self.name, "state": {**_plain({**st, "commands": self.commands,
+                                                                                  "perf": self.perf.snapshot}),
+                                                                        "scene": self._scene_msg}})
             self.state_w.write(t=t)
 
-    def run(self, duration: float | None = None) -> None:
-        wall0, k0 = time.monotonic(), self.k
+    def run(self, duration: float | None = None, report=None) -> None:
+        """Steps until duration s of the line's time (None: until Ctrl-C), paced at self.speed (changed by a speed
+        request: the pace starts again from there). report(perf snapshot): called every perf window (--bench)."""
+        speed, wall0, k0, kend = None, 0.0, self.k, None if duration is None else self.k + round(duration / self.dt)
+        clock, busy, n = time.perf_counter, 0.0, 0
         try:
-            while duration is None or (self.k - k0) * self.dt < duration - 1e-12:
+            while kend is None or self.k < kend:
+                if self.speed != speed:  # (a speed request, or set): the pace from here
+                    speed, wall0, k0 = self.speed, time.monotonic(), self.k
+                    self.perf.speed = speed
+                t0 = clock()
                 self.step()
-                if self.speed > 0 and self.k % self.scan_steps == 0:
-                    wait = wall0 + (self.k - k0) * self.dt / self.speed - time.monotonic()
+                busy += clock() - t0
+                n += 1
+                if n >= 25:  # the pace measured in batches (a clock read a step is cheap; a dict a step is not)
+                    snap = self.perf.add(float(self.d.time), n, busy, self.take_parts(),
+                                         parcels=sum(1 for x in self.flow.parcels if x["active"]), contacts=int(self.d.ncon))
+                    busy, n = 0.0, 0
+                    if snap is not None and report is not None:
+                        report(snap)
+                if speed > 0 and self.k % self.scan_steps == 0:
+                    wait = wall0 + (self.k - k0) * self.dt / speed - time.monotonic()
                     if wait > 0:
                         time.sleep(wait)
         except KeyboardInterrupt:
@@ -345,13 +436,17 @@ def main(argv=None) -> int:
     ap.add_argument("project")
     ap.add_argument("--speed", type=float, help="1: real time; 0: as fast as it goes (default: the project's line:)")
     ap.add_argument("--duration", type=float, help="s of the line's time (default: until Ctrl-C)")
+    ap.add_argument("--bench", action="store_true", help="print the loop's pace every second (robotnode/perf.py)")
     a = ap.parse_args(argv)
     project = load_project(a.project)
     node = LineNode(project, log=lambda *x: print(*x, flush=True))
     if a.speed is not None:
         node.speed = a.speed
+    from robotnode.perf import line as perf_line
+
+    report = (lambda p: print(f"[bench] t {node.d.time:6.1f} s: {perf_line(p)}", flush=True)) if a.bench else None
     try:
-        node.run(a.duration)
+        node.run(a.duration, report)
     finally:
         st = node.flow.state()
         print(f"[line] {st['time']:.1f} s: {st['parcels']} parcels on the line", flush=True)

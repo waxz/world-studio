@@ -501,6 +501,10 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 .parcels-card .pc-title { font-weight: 700; }
 .parcels-card .pc-n { font-weight: 600; }
 #sim-speed { font-size: 12px; }
+.sim-stats { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; font-size: 12px; }
+.sim-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.sim-chips .pill { white-space: nowrap; }
+#sim-speed button.active { font-weight: 650; }
 #sim-actual { min-width: 74px; text-align: center; white-space: nowrap; }
 #sim-perf { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 textarea.notes { width: 100%; font-size: 12px; resize: vertical; min-height: var(--ctl-sm); }
