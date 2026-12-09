@@ -97,8 +97,12 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 .warn-text { color: var(--warn); }
 .row.robot.current .name { color: var(--brand-hover); }
 #tab-explore .row.robot { margin-top: 2px; }
-/* eight tabs in the panel's width */
-.tabs .tab { padding: 8px 7px; font-size: 12.5px; }
+/* every tab visible at the panel's width: a grid that wraps into rows (a scrolling strip hid Tasks, Line, Fieldbus and
+   Monitor); 32 px targets */
+.tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 0 2px; overflow: visible; padding: 2px 8px 0; }
+.tabs .tab { padding: 0 6px; min-height: 32px; font-size: 12.5px; text-align: center; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.tabs .tab.active { background: var(--brand-soft); }
+.tabs .count:empty { display: none; }
 /* the toolbar: path, record, plots */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 5px 12px; border-bottom: 1px solid var(--line); }
 .toolbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }

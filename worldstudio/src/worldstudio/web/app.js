@@ -753,7 +753,11 @@ function openTab(name) {
   if (S.tab === "tasks" && name !== "tasks" && typeof RP !== "undefined" && RP.robot) {
     act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
   }
-  $$(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
+  $$(".tab").forEach((x) => {
+    x.classList.toggle("active", x.dataset.tab === name);
+    x.setAttribute("aria-selected", x.dataset.tab === name ? "true" : "false");
+    x.tabIndex = x.dataset.tab === name ? 0 : -1;
+  });
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
@@ -766,7 +770,20 @@ function openTab(name) {
 
 // ---------- wiring ----------
 function wire() {
-  $$(".tab").forEach((t) => t.addEventListener("click", () => openTab(t.dataset.tab)));
+  $$(".tab").forEach((t) => {
+    t.setAttribute("role", "tab");
+    t.setAttribute("aria-controls", "tab-" + t.dataset.tab);
+    t.setAttribute("aria-selected", t.classList.contains("active") ? "true" : "false");
+    t.tabIndex = t.classList.contains("active") ? 0 : -1;
+    t.addEventListener("click", () => openTab(t.dataset.tab));
+  });
+  $$(".tabpane").forEach((p) => p.setAttribute("role", "tabpanel"));
+  document.querySelector(".tabs").addEventListener("keydown", (e) => {  // arrows, Home and End move between the visible tabs
+    const tabs = $$(".tab").filter((x) => x.offsetParent !== null), i = tabs.indexOf(document.activeElement);
+    if (i < 0 || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    const n = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    e.preventDefault(); tabs[n].focus(); openTab(tabs[n].dataset.tab);
+  });
   $$("#type-seg button").forEach((b) => b.addEventListener("click", () => {
     S.type = b.dataset.type;
     $$("#type-seg button").forEach((x) => x.classList.toggle("active", x === b));

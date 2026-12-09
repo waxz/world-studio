@@ -4,7 +4,7 @@
 :root {
   --bg: #f3f4f6; --panel: #ffffff; --surface: #f8fafc; --surface-2: #f1f3f6; --hover: #f1f5f9;
   --line: #e5e7eb; --line-strong: #d1d5db; --line-hover: #9ca3af;
-  --text: #111827; --muted: #5b6472; --faint: #9ca3af;
+  --text: #111827; --muted: #5b6472; --faint: #6b7280;
   --brand: #2563eb; --brand-hover: #1d4ed8; --brand-press: #1e40af; --brand-soft: #eff4ff; --brand-line: #bfd3fe;
   --ring: 0 0 0 3px rgba(37, 99, 235, .28);
   --sel: #fff7e0; --sel-line: #f59e0b;
