@@ -573,6 +573,7 @@ class WorldApp:
                     self.scene.set_line_bodies(self.line.bodies)
                 if self.line.sensor_values:
                     beams = True
+                self.scene.set_led_states((self.line.state or {}).get("units") or {})
             if beams:
                 self.scene.set_beam_states(self.sensor_values())
             self.teleop.step()

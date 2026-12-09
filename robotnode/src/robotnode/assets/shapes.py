@@ -478,6 +478,30 @@ def _equipment(kind: str, p: dict) -> list[dict]:
         return parts
     if kind == "control_panel":  # a post and a tilted face: lamps above, push buttons below (live: studio/app.py)
         lay = panel_layout(p)
+        if lay.get("style") == "tower":
+            h, top = float(p["height"]), lay["top"]
+            parts = [_cyl(0.09, 0.02, [0, 0, 0.01], q=(1, 0, 0, 0), rgba=DARK, name="foot"),
+                     _cyl(0.015, top, [0, 0, top / 2], q=(1, 0, 0, 0), rgba=LEG, name="post")]
+            for item in lay["leds"]:
+                dim = tuple(0.35 * c + 0.1 for c in PANEL_COLORS[item["color"]])  # off; lit: drawn live
+                parts.append(_cyl(0.035, TOWER_SEG * 0.95, item["pos"], q=(1, 0, 0, 0), rgba=dim, name=f"led_{item['name']}",
+                                  collide=False))
+            z = top + TOWER_SEG * max(1, len(lay["leds"]))
+            parts.append(_cyl(0.035, 0.012, [0, 0, z + 0.006], q=(1, 0, 0, 0), rgba=DARK, name="cap", collide=False))
+            return parts
+        if lay.get("style") == "estop":
+            h = float(p["height"])
+            parts = [_box([0.3, 0.3, 0.02], [0, 0, 0.01], LEG, name="foot"),
+                     _box([0.05, 0.05, h - 0.1], [0, 0, (h - 0.1) / 2], LEG, name="post"),
+                     _box([0.1, lay["face"][0], 0.16], lay["centre"], PANEL_COLORS["yellow"], name="housing")]
+            for item in lay["buttons"]:
+                parts.append(_cyl(0.034, 0.01, item["base"], q=X_AXIS, rgba=(0.1, 0.1, 0.1), name="collar", collide=False))
+                parts.append(_cyl(0.028, 0.03, item["pos"], q=X_AXIS, rgba=PANEL_COLORS[item["color"]],
+                                  name=f"button_{item['name']}", collide=False))
+            for item in lay["leds"]:
+                dim = tuple(0.35 * c + 0.1 for c in PANEL_COLORS[item["color"]])
+                parts.append(_cyl(0.014, 0.012, item["pos"], q=(1, 0, 0, 0), rgba=dim, name=f"led_{item['name']}", collide=False))
+            return parts
         h, q, (fw, fh) = p["height"], lay["quat"], lay["face"]
         parts = [_box([0.06, 0.06, h - 0.05], [0, 0, (h - 0.05) / 2], LEG, name="post"),
                  _box([0.3, 0.3, 0.02], [0, 0, 0.01], LEG, name="foot"),
@@ -500,29 +524,6 @@ def _equipment(kind: str, p: dict) -> list[dict]:
 def _passive(kind: str, p: dict) -> list[dict]:
     """Devices that only stand there (the origin on the floor, the front towards +x)."""
     col = lambda n: PANEL_COLORS.get(str(n).strip(), PANEL_COLORS["gray"])  # noqa: E731
-    if kind == "signal_tower":  # a stack light: a base, a post, one lens per colour, a buzzer on top
-        d, h = p["diameter"], p["height"]
-        colours = [c for c in str(p["colors"]).replace(",", " ").split() if c] or ["green"]
-        seg = 0.07
-        top = h - seg * len(colours) - (0.06 if p["buzzer"] else 0.0)
-        parts = [_cyl(0.09, 0.02, [0, 0, 0.01], q=(1, 0, 0, 0), rgba=DARK, name="foot"),
-                 _cyl(0.015, top, [0, 0, top / 2], q=(1, 0, 0, 0), rgba=LEG, name="post")]
-        for k, c in enumerate(colours):
-            parts.append(_cyl(d / 2, seg * 0.95, [0, 0, top + seg * (k + 0.5)], q=(1, 0, 0, 0), rgba=col(c), name=f"lens_{c}{k}",
-                              collide=False))
-        z = top + seg * len(colours)
-        parts.append(_cyl(d / 2, 0.012, [0, 0, z + 0.006], q=(1, 0, 0, 0), rgba=DARK, name="cap", collide=False))
-        if p["buzzer"]:
-            parts.append(_cyl(d / 2 * 0.8, 0.05, [0, 0, z + 0.037], q=(1, 0, 0, 0), rgba=(0.1, 0.1, 0.12), name="buzzer",
-                              collide=False))
-        return parts
-    if kind == "e_stop_station":  # a post with a yellow box and a red mushroom button on its face
-        h, r = p["height"], p["button_d"] / 2
-        return [_box([0.3, 0.3, 0.02], [0, 0, 0.01], LEG, name="foot"),
-                _box([0.05, 0.05, h - 0.1], [0, 0, (h - 0.1) / 2], LEG, name="post"),
-                _box([0.1, 0.12, 0.16], [0, 0, h - 0.02], PANEL_COLORS["yellow"], name="box"),
-                _cyl(r, 0.03, [0.06 + 0.015, 0, h - 0.02], q=X_AXIS, rgba=PANEL_COLORS["red"], name="button", collide=False),
-                _cyl(r * 1.35, 0.01, [0.055, 0, h - 0.02], q=X_AXIS, rgba=(0.1, 0.1, 0.1), name="collar", collide=False)]
     if kind == "cabinet":  # an electrical cabinet: a body, door seams and handles, a vent
         w, dp, h, n = p["width"], p["depth"], p["height"], max(1, int(p["doors"]))
         light = (0.80, 0.82, 0.84)
@@ -654,6 +655,7 @@ PANEL_COLORS = {"green": (0.13, 0.70, 0.30), "red": (0.86, 0.15, 0.15), "yellow"
                 "amber": (0.98, 0.60, 0.05), "blue": (0.15, 0.40, 0.90), "white": (0.93, 0.93, 0.93),
                 "black": (0.08, 0.08, 0.09), "gray": (0.55, 0.57, 0.60)}
 PANEL_DEPTH, PANEL_PITCH, PANEL_BUTTON_R, PANEL_LED_R = 0.06, 0.09, 0.022, 0.014
+TOWER_SEG = 0.07  # a stack light lens' height
 
 
 def panel_items(text: str, what: str = "button") -> list[tuple[str, str]]:
@@ -681,6 +683,28 @@ def panel_layout(p: dict) -> dict:
     """Where a control panel's lamps and buttons are, in its element's frame: a face tilted back by tilt_deg at
     `height`, facing +x (the operator stands at +x); lamps in rows on top, then buttons, `columns` to a row."""
     buttons, leds = panel_items(p["buttons"]), panel_items(p["leds"], "lamp")
+    style = str(p.get("style", "panel"))
+    if style == "tower":  # a stack light: the lamps one above the other on a post (the first at the bottom)
+        h = float(p["height"])
+        seg = TOWER_SEG
+        top = h - seg * max(1, len(leds))
+        out = {"buttons": [], "leds": [], "face": (0.1, h), "centre": [0.0, 0.0, h / 2], "quat": [1.0, 0.0, 0.0, 0.0],
+               "cap_quat": [1.0, 0.0, 0.0, 0.0], "normal": [1.0, 0.0, 0.0], "style": "tower", "top": top}
+        for k, (name, color) in enumerate(leds):
+            c = [0.0, 0.0, top + seg * (k + 0.5)]
+            out["leds"].append({"name": name, "color": color, "pos": c, "base": c})
+        return out
+    if style == "estop":  # a yellow box on a post, its buttons on the front (the first: a red mushroom)
+        h = float(p["height"])
+        out = {"buttons": [], "leds": [], "face": (0.1 + 0.08 * max(0, len(buttons) - 1), 0.16), "centre": [0.0, 0.0, h - 0.02],
+               "quat": [1.0, 0.0, 0.0, 0.0], "cap_quat": [float(v) for v in X_AXIS], "normal": [1.0, 0.0, 0.0], "style": "estop"}
+        for i, (name, color) in enumerate(buttons):
+            y = (i - (len(buttons) - 1) / 2) * 0.09
+            c = [0.075, y, h - 0.02]
+            out["buttons"].append({"name": name, "color": color, "pos": c, "base": [0.06, y, h - 0.02]})
+        for i, (name, color) in enumerate(leds):
+            out["leds"].append({"name": name, "color": color, "pos": [0.065, 0.0, h + 0.045], "base": [0.065, 0.0, h + 0.045]})
+        return out
     cols = max(1, int(p["columns"]))
     rows_l, rows_b = -(-len(leds) // cols), -(-len(buttons) // cols)
     wide = max(1, min(cols, max(len(buttons), len(leds), 1)))
@@ -739,16 +763,14 @@ EQUIPMENT_DEFAULTS = {
     # an operator's panel: push buttons (the PLC's inputs) and lamps (its outputs), "name:colour" each, any number;
     # press_time: s a click in the 3D view holds a button down
     "control_panel": {"buttons": "start:green, stop:red, reset:yellow", "leds": "running:green, fault:red",
-                      "columns": 4, "height": 1.1, "tilt_deg": 30.0, "press_time": 0.5},
+                      "columns": 4, "height": 1.1, "tilt_deg": 30.0, "press_time": 0.5, "style": "panel"},
     # passive devices (shape only): what a cell is made of beside conveyors and robots
-    "signal_tower": {"height": 1.3, "colors": "green, amber, red", "diameter": 0.07, "buzzer": 1.0},
-    "e_stop_station": {"height": 1.1, "button_d": 0.06},
     "cabinet": {"width": 0.8, "depth": 0.4, "height": 2.0, "doors": 2},
     "safety_fence": {"length": 2.0, "height": 2.0, "post": 0.06, "mesh": 0.35},
     "work_table": {"length": 1.2, "width": 0.8, "height": 0.75, "top": 0.04, "shelf": 1.0},
     "vision_camera": {"height": 1.8, "reach": 0.5, "tilt_deg": 90.0},
 }
-PASSIVE_KINDS = ("signal_tower", "e_stop_station", "cabinet", "safety_fence", "work_table", "vision_camera")
+PASSIVE_KINDS = ("cabinet", "safety_fence", "work_table", "vision_camera")
 # parameters that are words: a choice of values, or (None) free text such as another element's id
 _SIDES = ["none", "left", "right", "both"]  # an open side has no frame: parcels merge in or leave there
 GENERATOR_CHOICES = {"chute": {"mode": ["delete", "keep"], "stack": ["none", "pallet"], "open_side": list(CHUTE_SIDES)}, "wheel_sorter": {"open_side": _SIDES},
@@ -756,7 +778,7 @@ GENERATOR_CHOICES = {"chute": {"mode": ["delete", "keep"], "stack": ["none", "pa
                      "polygon_belt": {"outline": None, "frame_edges": None},
                      "laser_banner": {"mount": ["side", "top"], "beams": list(BANNER_BEAMS)},
                      "diverter": {"side": [1.0, -1.0]},  # +1 pushes to the left (+y), -1 to the right (robotnode)
-                     "control_panel": {"buttons": None, "leds": None}}
+                     "control_panel": {"buttons": None, "leds": None, "style": ["panel", "tower", "estop"]}}
 # how a conveyor carries (studio/workers/flow.py): the project's choice, or its own
 TRACTIONS = ["project", "kinematic", "friction"]
 for _k in ("belt", "roller", "curved_belt", "curved_roller", "polygon_belt", "diverter", "wheel_sorter", "elevator"):

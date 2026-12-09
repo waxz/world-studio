@@ -73,15 +73,15 @@ assets:
   urdf: control_panel/control_panel.urdf
   sensors: 0
 - name: e_stop_station
-  kind: e_stop_station
+  kind: control_panel
   category: device
-  description: 'an emergency-stop station: a yellow box with a red mushroom button on a post'
+  description: 'an emergency-stop station: a yellow box with a red mushroom button (PLC input estop)'
   urdf: e_stop_station/e_stop_station.urdf
   sensors: 0
 - name: signal_tower
-  kind: signal_tower
+  kind: control_panel
   category: device
-  description: 'a stack light: green, amber and red lenses and a buzzer on a post'
+  description: 'a stack light: green, amber and red lenses, each a PLC output (green, amber, red)'
   urdf: signal_tower/signal_tower.urdf
   sensors: 0
 - name: electrical_cabinet

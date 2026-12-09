@@ -162,6 +162,7 @@ class Scene:
         for h in getattr(self, "beam_nodes", {}).values():
             h.remove()
         self.asset_nodes, self.beam_nodes = {}, {}
+        self.led_nodes, self._led_sig = {}, None  # {asset: {lamp: (handle, dim rgb, lit rgb)}}
         self.beam_sensors = {w["name"]: w for w in world_sensors(self.world)}
         self._beam_sig = None
         for a, wa in zip(placed(self.world), self.world.assets):
@@ -183,6 +184,9 @@ class Scene:
                     hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
                 else:
                     hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
+                if p["name"].startswith("led_"):  # a panel's lamp: dim, lit where the PLC says
+                    c = tuple(min(255, max(0, int((v - 25.5) / 0.35))) for v in rgb(p["rgba"]))
+                    self.led_nodes.setdefault(a["name"], {})[p["name"][4:]] = (hs[-1], rgb(p["rgba"]), c)
                 if p.get("group"):  # a moving part (a pusher's plate, a carriage, a wheel): robotnode line moves it
                     groups.append(hs[-1])
                 if self.on_pick is not None:  # a click on it chooses the asset
@@ -251,6 +255,16 @@ class Scene:
         if moved and batch is not None:
             batch.batched_positions = self._parcel_pos.copy()
             batch.batched_wxyzs = self._parcel_wxyz.copy()
+
+    def set_led_states(self, units: dict) -> None:
+        """Every panel's, tower's lamps: bright where the unit says lit ({asset: {"leds": {lamp: bool}}})."""
+        lit = {a: dict((u or {}).get("leds") or {}) for a, u in units.items() if a in self.led_nodes}
+        if lit == self._led_sig:
+            return
+        self._led_sig = lit
+        for a, lamps in self.led_nodes.items():
+            for n, (h, dim, on) in lamps.items():
+                h.color = on if lit.get(a, {}).get(n) else dim
 
     def set_beam_states(self, values: dict) -> None:
         """Every sensor's beams: red where the sensor says blocked (link.sensors' values), green clear."""

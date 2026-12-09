@@ -99,3 +99,16 @@ def test_device_assets_generate_and_stand_on_the_floor():
         assert a["parts"], n
         lowest = min(p["pos"][2] - (p["size"][2] / 2 if p["type"] == "box" else 0) for p in a["parts"])
         assert lowest > -0.02, f"{n} sinks into the floor ({lowest})"
+
+
+def test_tower_and_estop_are_plc_panels():
+    from robotnode.assets.shapes import panel_layout, expand  # noqa: F401
+    from robotnode.assets.library import CATALOG
+
+    t, e = CATALOG["signal_tower"], CATALOG["e_stop_station"]
+    assert t["kind"] == e["kind"] == "control_panel"
+    from robotnode.assets.shapes import EQUIPMENT_DEFAULTS
+    pt = {**EQUIPMENT_DEFAULTS["control_panel"], **t["params"]}
+    pe = {**EQUIPMENT_DEFAULTS["control_panel"], **e["params"]}
+    assert [x["name"] for x in panel_layout(pt)["leds"]] == ["green", "amber", "red"]
+    assert [x["name"] for x in panel_layout(pe)["buttons"]] == ["estop"]

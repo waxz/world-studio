@@ -1,10 +1,10 @@
 # e_stop_station: written by python -m robotnode.assets build
 name: e_stop_station
-kind: e_stop_station
+kind: control_panel
 category: device
-description: 'an emergency-stop station: a yellow box with a red mushroom button on a post'
+description: 'an emergency-stop station: a yellow box with a red mushroom button (PLC input estop)'
 urdf: e_stop_station.urdf
-params: {height: 1.1, button_d: 0.06}
+params: {buttons: 'estop:red', leds: '', columns: 4.0, height: 1.1, tilt_deg: 30.0, press_time: 0.5, style: estop}
 parts: 5
 extent:
   min: [0.0, 0.0, 0.01]

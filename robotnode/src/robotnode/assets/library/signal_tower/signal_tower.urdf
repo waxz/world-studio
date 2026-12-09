@@ -1,16 +1,15 @@
 <?xml version="1.0"?>
-<!-- signal_tower: signal_tower from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
+<!-- signal_tower: control_panel from robotnode/assets (written by python -m robotnode.assets build); its numbers and sensors: asset.yaml -->
 <robot name="signal_tower">
   <link name="base_link">
     <inertial><origin xyz="0 0 0"/><mass value="100"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
     <visual name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><cylinder radius="0.09" length="0.02"/></geometry><material name="c0"><color rgba="0.3 0.32 0.36 1"/></material></visual>
     <collision name="foot0"><origin xyz="0 0 0.01" rpy="0 -0 0"/><geometry><cylinder radius="0.09" length="0.02"/></geometry></collision>
-    <visual name="post1"><origin xyz="0 0 0.515" rpy="0 -0 0"/><geometry><cylinder radius="0.015" length="1.03"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
-    <collision name="post1"><origin xyz="0 0 0.515" rpy="0 -0 0"/><geometry><cylinder radius="0.015" length="1.03"/></geometry></collision>
-    <visual name="lens_green02"><origin xyz="0 0 1.065" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c2"><color rgba="0.13 0.7 0.3 1"/></material></visual>
-    <visual name="lens_amber13"><origin xyz="0 0 1.135" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c3"><color rgba="0.98 0.6 0.05 1"/></material></visual>
-    <visual name="lens_red24"><origin xyz="0 0 1.205" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c4"><color rgba="0.86 0.15 0.15 1"/></material></visual>
-    <visual name="cap5"><origin xyz="0 0 1.246" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.012"/></geometry><material name="c5"><color rgba="0.3 0.32 0.36 1"/></material></visual>
-    <visual name="buzzer6"><origin xyz="0 0 1.277" rpy="0 -0 0"/><geometry><cylinder radius="0.028" length="0.05"/></geometry><material name="c6"><color rgba="0.1 0.1 0.12 1"/></material></visual>
+    <visual name="post1"><origin xyz="0 0 0.545" rpy="0 -0 0"/><geometry><cylinder radius="0.015" length="1.09"/></geometry><material name="c1"><color rgba="0.42 0.45 0.5 1"/></material></visual>
+    <collision name="post1"><origin xyz="0 0 0.545" rpy="0 -0 0"/><geometry><cylinder radius="0.015" length="1.09"/></geometry></collision>
+    <visual name="led_green2"><origin xyz="0 0 1.125" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c2"><color rgba="0.146 0.345 0.205 1"/></material></visual>
+    <visual name="led_amber3"><origin xyz="0 0 1.195" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c3"><color rgba="0.443 0.31 0.118 1"/></material></visual>
+    <visual name="led_red4"><origin xyz="0 0 1.265" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.0665"/></geometry><material name="c4"><color rgba="0.401 0.152 0.152 1"/></material></visual>
+    <visual name="cap5"><origin xyz="0 0 1.306" rpy="0 -0 0"/><geometry><cylinder radius="0.035" length="0.012"/></geometry><material name="c5"><color rgba="0.3 0.32 0.36 1"/></material></visual>
   </link>
 </robot>
