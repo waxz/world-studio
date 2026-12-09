@@ -87,7 +87,7 @@ def analyse(project, specs: list[tcp.ChannelSpec]) -> dict:
                     c = conversion(sf.type, f.type) if d == "inputs" else conversion(f.type, sf.type)
                     if c:
                         level, note = c
-                    if d == "outputs":
+                    if d == "outputs" and not sp.startswith("clock/"):  # a channel's clock: its own round trip
                         owners.setdefault(sp, []).append(s.name)
                 if level in ("error", "warn"):
                     issues.append((level, f"{s.name} {d} {f.path}", note))
@@ -103,7 +103,7 @@ def analyse(project, specs: list[tcp.ChannelSpec]) -> dict:
         if p not in owners and not p.startswith("clock/"):
             dev, name = p.split("/", 1)
             held.setdefault(dev, []).append(name)
-    if "clock/ack_ns" not in owners:
+    if not any(r["src"] == "clock/ack_ns" for c in chans for r in c["outputs"]["rows"]):
         issues.append(("info", "clock", "no channel writes clock/ack_ns: the simulator logs no round trip"))
     return {"line": line, "channels": chans, "issues": issues, "held": held}
 

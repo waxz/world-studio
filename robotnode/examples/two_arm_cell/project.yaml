@@ -41,6 +41,11 @@ line:                       # robotnode line: these conveyors moving parcels (ro
     config: cell_fieldbus.yaml
     plc: {plc: cell_plc_tcp.py}   # a channel's program for robotnode's PLC stand-in (plc_mock); leave a channel
                                   # out of it to connect your own PLC to its port
+nodes:                      # the studio's tasks (worldstudio/nodes.py): the planned ones start with the project unless
+  gateway: {autostart: true}            #   autostart: false; Run starts those, each row of the nodes' list its own ▶ ■
+  plc plc: {autostart: true}            # the infeed's PLC stand-in (cell_plc_tcp.py on channel plc)
+  belt demo: {run: robotnode.fieldbus.demo_client, args: [--channel, demo], autostart: false, delay: 2}
+                                        # a task of its own, by hand: a TCP client driving crx_feed (channel demo)
 cell:                       # robotnode cell: these in one MuJoCo, stepped together (robots meet parcels, conveyors, each other)
   robots: [ur5e, crx10ia]   # leave one out to run it standalone in its own runner,
   line: true                #   and false here: robotnode line runs the conveyors and parcels on their own

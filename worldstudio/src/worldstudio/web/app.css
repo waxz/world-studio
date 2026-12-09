@@ -546,7 +546,28 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 .sw-row.on { background: var(--brand-soft); }
 .sw-row .sw-name { font-weight: 600; }
 .sw-row .sw-meta, .sw-row .sw-rel { font-size: 12px; color: var(--muted); }
-.node-row { display: grid; grid-template-columns: 150px 90px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; font-size: 12px; }
+.node-row { display: grid; grid-template-columns: 150px 74px 52px 1fr auto auto; gap: 8px; align-items: center; padding: 4px 6px; font-size: 12px; }
+.tcp-pill { font-family: var(--mono); font-size: 11px; }
+.tcp-pill::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: #94a3b8; vertical-align: 0; }
+.tcp-pill.good::before { background: var(--ok); } .tcp-pill.warn::before { background: var(--warn); }
+.tcp-pill.bad::before { background: var(--err); } .tcp-pill.bad { color: var(--err); }
+.tcp-pill.wait::before { background: #cbd5e1; animation: tcp-blink 1s infinite; }
+@keyframes tcp-blink { 50% { opacity: .3; } }
+.gw-run { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
+.gw-run > span { display: inline-flex; gap: 5px; align-items: center; }
+.gw-scroll { overflow-x: auto; }
+.gw-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.gw-table th[title] { cursor: help; }
+.gw-table th { text-align: right; font-weight: 600; color: var(--muted); padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.gw-table td { text-align: right; padding: 3px 6px; font-family: var(--mono); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.gw-table th:first-child, .gw-table td:first-child { text-align: left; }
+.gw-table td.bad { color: var(--err); font-weight: 600; } .gw-table td.warn { color: var(--warn); }
+.gw-peers { font-size: 11px; color: var(--muted); padding: 2px 6px 6px; }
+.gw-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.gw-chart { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.gw-chart canvas { width: 100%; height: 70px; display: block; }
+.gw-chart .hint { font-size: 11px; }
+.gw-demo { margin-top: 8px; font-size: 12px; }
 .node-row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nodes-log { max-height: 320px; margin-top: 6px; white-space: pre-wrap; }
 body.no-robot .tab[data-tab="kin"], body.no-robot .tab[data-tab="link"], body.no-robot .tab[data-tab="checks"],

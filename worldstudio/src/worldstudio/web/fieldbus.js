@@ -105,6 +105,7 @@ function renderFieldbus() {   // from the state (every change): the head and the
     F.error ? h("div", { class: "issue error" }, h("b", {}, "config"), F.error) : null);
   if ((!FB.data || FB.project !== path) && !FB.loading && !FB.dirty) fbLoad();
   renderFieldbusLive();
+  fbGatewayRender();
 }
 
 function renderFieldbusEditor() {
@@ -282,6 +283,115 @@ async function fbReport() {
 async function fbGenerate(channel, generator) {
   const r = await act("fieldbus_generate", { channel, generator, namespace: FB.ns[channel] || "", model: FB.model, file: FB.file });
   if (r.ok) { fbDownload(r.name, r.text); toast("info", `${r.name}: ${r.text.split("\n").length} lines`); }
+}
+
+// ---------- the gateway: its node and its clients' (▶ ■), its performance (the [stats] lines, nodes.py) ----------
+const FBG = { hist: [], since: 0, timer: null, sig: "" };
+const GW_COLORS = ["#2563eb", "#ea580c", "#16a34a", "#9333ea", "#0891b2", "#b45309"];
+function fbGatewayNodes(N) {   // the gateway, then its clients the studio runs (PLC stand-ins, the project's tasks)
+  const all = (N && N.nodes) || [];
+  return { g: all.find((n) => n.name === "gateway"), clients: all.filter((n) => n.name.startsWith("plc ") || n.task) };
+}
+function fbGatewayRender(N) {
+  const box = $("#fb-gw-body");
+  if (!box) return;
+  N = N || (S.live && S.live.nodes) || (st() && st().studio && st().studio.nodes);
+  const { g, clients } = fbGatewayNodes(N);
+  $("#fb-gw").classList.toggle("hidden", !g && !clients.length);
+  if (!g) { box.replaceChildren(); return; }
+  const status = (n) => h("span", { class: "pill " + (n.running ? "good" : n.code !== null && n.code !== 0 ? "bad" : "neutral") },
+    n.running ? "running" : n.code !== null ? `ended ${n.code}` : n.auto ? "waiting" : "by hand");
+  const sig = [g, ...clients].map((n) => `${n.name}:${n.running}:${n.code}:${n.auto}`).join("|");
+  if (FBG.sig !== sig || !box.firstChild) {   // the controls: only when a state changes (the buttons stay clickable)
+    FBG.sig = sig;
+    const perf = (g.command.match(/--perf-log (\S+)/) || [])[1];
+    box.replaceChildren(
+      h("div", { class: "gw-run" }, h("span", {}, h("b", {}, "gateway"), status(g), nodeButton(g, true)),
+        ...clients.map((n) => h("span", { title: n.command }, h("b", {}, n.name), status(n), nodeButton(n, true),
+          h("span", { class: "hint" }, n.auto ? "autostarts" : "by hand")))),
+      h("div", { id: "fb-gw-table" }), h("div", { id: "fb-gw-demo", class: "gw-demo" }),
+      h("div", { class: "gw-charts" },
+        h("div", { class: "gw-chart" }, h("div", { class: "hint" }, "output images a second, per channel (3 min)"), h("canvas", { id: "fb-gw-c1" })),
+        h("div", { class: "gw-chart" }, h("div", { class: "hint" }, "round trip p95 (ms), per channel: an input image out → the output that answers it"), h("canvas", { id: "fb-gw-c2" }))),
+      perf ? h("div", { class: "hint", style: "margin-top:6px" }, "performance log (CSV, a row a channel a second): ", h("span", { class: "mono" }, perf)) : null);
+  }
+  const r = g.running ? g.stats : null, tbl = $("#fb-gw-table");
+  if (!r) {
+    tbl.replaceChildren(h("div", { class: "hint" }, g.running ? "starting: no performance line yet" : "not running: ▶ Start gateway (its port(s) open, the simulation's images to its clients)"));
+  } else {
+    const td = (v, cls = "") => h("td", { class: cls }, v === null || v === undefined ? "–" : String(v));
+    const rows = [];
+    for (const c of r.channels) {
+      const rt = c.rtt_ms;
+      rows.push(h("tr", {}, td(`${c.name} :${c.port}`), td(c.clients, c.clients ? "" : "warn"), td(c.writer ?? "–"),
+        td(c.in_hz), td(c.out_hz), td(rt.n ? `${rt.p50} / ${rt.p95} / ${rt.max}` : null, rt.p95 > 20 || rt.max > 50 ? "warn" : ""),
+        td(c.out_age_ms === null ? null : c.writer === null ? "–" : c.out_age_ms, c.writer !== null && c.out_age_ms > 200 ? "warn" : ""),
+        td(c.dropped, c.dropped ? "warn" : ""), td(c.refused, c.refused ? "warn" : ""), td(c.rejected, c.rejected ? "warn" : ""),
+        td(c.watchdog, c.watchdog ? "bad" : ""), td(c.left)));
+      if (c.peers.length) rows.push(h("tr", {}, h("td", { colspan: 11, class: "gw-peers" },
+        c.peers.map((p) => `client ${p.id} ${p.address}${p.writer ? " ★ writes" : ""}${p.checked ? "" : " (layout not checked)"} · sent ${p.sent} · received ${p.received}${p.dropped ? ` · dropped ${p.dropped}` : ""}`).join("   "))));
+    }
+    tbl.replaceChildren(h("div", { class: "hint" }, `the simulation: ${r.sim_hz} images/s${r.sim_t_s !== null ? ` · t ${r.sim_t_s.toFixed(1)} s` : ""}${r.layout ? "" : " · no layout from it yet (is the line running?)"} · up ${Math.round(r.uptime_s)} s`),
+      h("div", { class: "gw-scroll" }, h("table", { class: "gw-table" }, h("tr", {}, ...[["channel", "its name and port"], ["clients", "connected"], ["writer", "the client whose outputs it takes"],
+        ["in /s", "input images sent to the clients a second"], ["out /s", "output images taken a second"], ["round trip ms", "p50 / p95 / max: an input image sent → the output image that answers it"],
+        ["out age", "ms since the newest output image"], ["dropped", "frames a slow client did not get (a newer one replaced them)"], ["refused", "output images refused: no layout check, another writer"],
+        ["rejected", "output images of the wrong size"], ["watchdog", "trips: its writer silent past the watchdog (the outputs to the safe state)"], ["left", "its writer disconnected: the outputs to the safe state (as when a client stops)"]].map(([x, t]) => h("th", { title: t }, x))), ...rows)));
+  }
+  const demo = clients.filter((n) => n.running && n.stats && n.stats.phase);
+  $("#fb-gw-demo").replaceChildren(...demo.map((n) => {
+    const d = n.stats, belts = Object.entries(d.belts || {}).map(([k, v]) => `${k} ${v.running ? "run" : "stop"} ${(v.speed || 0) >= 0 ? "+" : ""}${(v.speed || 0).toFixed(2)} m/s`).join(" · ");
+    return h("div", {}, h("b", {}, n.name), ` phase `, h("b", {}, d.phase), ` · ${d.cycle_hz} cycles/s · ${d.images_hz} images/s`,
+      d.latency_ms !== null ? ` · set point → feedback ${d.latency_ms} ms` : "", belts ? ` · ${belts}` : "",
+      Object.keys(d.eyes || {}).length ? ` · ${Object.entries(d.eyes).map(([k, v]) => `${k} ${v}`).join(" · ")}` : "");
+  }));
+  fbGatewayPoll(g.running);
+}
+function fbGatewayPoll(on) {   // the history for the charts, while the tab shows and the gateway runs
+  if (!on || S.tab !== "fieldbus") { clearInterval(FBG.timer); FBG.timer = null; return; }
+  if (FBG.timer) return;
+  const pull = async () => {
+    if (S.tab !== "fieldbus") { clearInterval(FBG.timer); FBG.timer = null; return; }
+    const r = await fetch("/api/nodes_stats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "gateway", since: FBG.since }) }).then((x) => x.json()).catch(() => null);
+    if (!r || r.ok === false) return;
+    for (const x of r.history) FBG.hist.push(x);
+    if (r.history.length) FBG.since = r.history[r.history.length - 1][0];
+    const cut = Date.now() / 1000 - 180;
+    while (FBG.hist.length && FBG.hist[0][0] < cut) FBG.hist.shift();
+    fbGatewayCharts();
+  };
+  pull();
+  FBG.timer = setInterval(pull, 1000);
+}
+function fbGatewayCharts() {
+  const names = [...new Set(FBG.hist.flatMap(([, s]) => s.channels.map((c) => c.name)))];
+  const draw = (id, pick, unit) => {
+    const c = $(id);
+    if (!c) return;
+    const W = c.clientWidth || 300, H = c.clientHeight || 70, dpr = window.devicePixelRatio || 1;
+    c.width = W * dpr; c.height = H * dpr;
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const t1 = Date.now() / 1000, t0 = t1 - 180;
+    let ymax = 0;
+    for (const [, s] of FBG.hist) for (const ch of s.channels) { const v = pick(ch); if (v !== null && v > ymax) ymax = v; }
+    ymax = ymax > 0 ? ymax * 1.15 : 1;
+    g.strokeStyle = "#eef0f3"; g.lineWidth = 1;
+    for (let k = 1; k < 4; k++) { const y = H - (k / 4) * (H - 12); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.fillStyle = "#64748b"; g.font = "10px ui-sans-serif, system-ui"; g.fillText(`${ymax.toFixed(ymax < 10 ? 1 : 0)} ${unit}`, 4, 10);
+    names.forEach((name, k) => {
+      g.strokeStyle = GW_COLORS[k % GW_COLORS.length]; g.lineWidth = 2; g.beginPath();
+      let on = false;
+      for (const [t, s] of FBG.hist) {
+        const ch = s.channels.find((x) => x.name === name), v = ch ? pick(ch) : null;
+        if (v === null) { on = false; continue; }
+        const x = ((t - t0) / 180) * W, y = H - (v / ymax) * (H - 12);
+        on ? g.lineTo(x, y) : g.moveTo(x, y); on = true;
+      }
+      g.stroke();
+      g.fillStyle = GW_COLORS[k % GW_COLORS.length]; g.fillText(name, W - 60, 10 + 11 * k);
+    });
+  };
+  draw("#fb-gw-c1", (ch) => ch.out_hz, "/s");
+  draw("#fb-gw-c2", (ch) => ch.rtt_ms.p95, "ms");
 }
 
 function wireFieldbus() {

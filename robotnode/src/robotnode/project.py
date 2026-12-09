@@ -10,6 +10,12 @@
     world:                          # the world every robot is in (instead of each config's own world:)
       ground: true
       objects: [...]
+    nodes:                          # the studio's tasks for it (worldstudio/nodes.py): which start with the project
+      gateway: {autostart: true}    # a node the project plans (the cell, runners, line, gateway, plc stand-ins,
+      plc plc: {autostart: false}   #   controllers): started with it unless autostart: false; Run starts these
+      belt demo:                    # a task of your own: a module (-m) or a .py beside the project, by hand unless
+        run: robotnode.fieldbus.demo_client   # autostart: true; args, delay (s after the others), python (sim, isaac)
+        args: [--channel, demo]
 
 Each robot keeps its own config (its URDF, link topics, runner, controller); the project says which robots there are,
 where they stand and the one world they share. The runners take the project with `--project` (`python -m robotnode
@@ -41,6 +47,7 @@ class Project:
     line: dict = field(default_factory=dict)  # robotnode line's settings (robotnode/flow/line.py): its conveyors moving
     layout: dict = field(default_factory=dict)  # worldstudio's: the drawings (DXF) and the sketch on the floor
     cell: dict = field(default_factory=dict)  # robotnode cell's: which robots and whether the line share one simulator
+    nodes: dict = field(default_factory=dict)  # the studio's tasks: {name: {autostart, run, args, delay, python}}
 
     def configs(self) -> list[Config]:
         """The robots' configs, each with the project's world and placement. The world is one object, shared."""
@@ -89,9 +96,10 @@ def load_project(path: str | Path) -> Project:
 
     path = project_file(path).resolve()
     d = yaml.safe_load(path.read_text()) or {}
-    unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell"}
+    unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell", "nodes"}
     if unknown:
-        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout, cell)")
+        raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout, cell, "
+                         "nodes)")
     meta = d.get("project") or {}
     robots = []
     for k, r in enumerate(d.get("robots") or []):
@@ -108,7 +116,53 @@ def load_project(path: str | Path) -> Project:
         robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
     return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
                    str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}),
-                   dict(d.get("cell") or {}))
+                   dict(d.get("cell") or {}), nodes_of(d.get("nodes") or {}, path.name))
+
+
+NODE_KEYS = {"autostart", "run", "args", "delay", "python"}
+
+
+def nodes_of(d, where: str = "project") -> dict:
+    """The nodes: block checked: {name: {autostart: bool, run: str, args: [str], delay: s, python: sim | isaac}}."""
+    if not isinstance(d, dict):
+        raise ValueError(f"{where}: nodes: a mapping of node names")
+    out = {}
+    for name, v in d.items():
+        v = {"autostart": bool(v)} if isinstance(v, bool) else dict(v or {})
+        bad = set(v) - NODE_KEYS
+        if bad:
+            raise ValueError(f"{where}: nodes.{name}: unknown {', '.join(sorted(bad))} ({', '.join(sorted(NODE_KEYS))})")
+        if "args" in v and not isinstance(v["args"], list):
+            raise ValueError(f"{where}: nodes.{name}.args: a list")
+        if v.get("python", "sim") not in ("sim", "isaac"):
+            raise ValueError(f"{where}: nodes.{name}.python: sim or isaac")
+        out[str(name)] = v
+    return out
+
+
+def nodes_yaml(nodes: dict) -> str:
+    """The nodes: block as the studio writes it (one line a node)."""
+    import yaml
+
+    if not nodes:
+        return "nodes: {}\n"
+    lines = ["nodes:                      # the studio's tasks: autostart (with the project) or by hand; run: a task "
+             "of your own"]
+    for name, v in nodes.items():
+        body = yaml.safe_dump(v, default_flow_style=True, sort_keys=False, width=1000).strip()
+        key = yaml.safe_dump(name, default_style=None).strip().removesuffix("\n...").strip()
+        lines.append(f"  {key}: {body}")
+    return "\n".join(lines) + "\n"
+
+
+def save_nodes(project: Project) -> None:
+    """The project file's nodes: block written back (the rest of the file as it is)."""
+    import yaml
+
+    path = Path(project.path)
+    out = replace_block(path.read_text(), "nodes", nodes_yaml(project.nodes))
+    nodes_of(yaml.safe_load(out).get("nodes") or {}, path.name)  # reads back
+    path.write_text(out)
 
 
 def apply(cfg: Config, project: Project, entry: ProjectRobot | None = None) -> Config:

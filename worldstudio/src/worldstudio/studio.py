@@ -1,13 +1,16 @@
 """The studio on a workspace (workspace.py): the project open (a WorldApp), its nodes (nodes.py), and switching. Opening
 a project builds its app first (a project that does not load leaves the one open as it is), tells the page to reload
 (the event "reload"), puts the new app behind the page's server, stops the old one and its nodes, starts the new
-project's nodes (unless --no-run).
+project's nodes that autostart (unless --no-run: then none; each can still be started from the page).
 
     workspace_list                     -> {workspaces, projects (workspace.scan), current}
     workspace_open {path}              a project of the workspaces opened
     workspace_new {name, workspace?}   a new project folder (a ground), opened
-    nodes_start | nodes_stop           the open project's nodes
+    nodes_start {names?}               the open project's nodes: these, or the ones that autostart (Run)
+    nodes_stop {names?}                these, or all
+    nodes_auto {name, on}              whether it starts with the project (the project file's nodes: block)
     nodes_log {name}                   -> {lines}: a node's output (its last lines)
+    nodes_stats {name, since?}         -> {history: [[time, stats]]}: its performance lines (the gateway's)
 """
 
 from __future__ import annotations
@@ -52,6 +55,8 @@ class Studio:
         remember(Path(path), self.workspaces)
         if self.run_nodes:
             self.nodes.start(self.app.project)
+        else:
+            self.nodes.load(self.app.project)
         return self.app
 
     def open(self, path: str | Path) -> dict:
@@ -71,9 +76,11 @@ class Studio:
                 self.web.app = new
             old.stop()
             remember(p, self.workspaces)
-            started = self.nodes.start(new.project) if self.run_nodes else []
-            if not self.run_nodes:
-                self.nodes.stop()
+            if self.run_nodes:
+                started = self.nodes.start(new.project)
+            else:
+                self.nodes.load(new.project)
+                started = []
         self.log(f"[worldstudio] opened {new.project.name} ({p})")
         return {"path": str(p), "name": new.project.name, "nodes": started}
 
@@ -98,11 +105,17 @@ class Studio:
                 raise PermissionError(f"{w}: not a workspace")
             path = ws.new_project(w, str(data.get("name") or "project"))
             return self.open(path)
+        names = [str(x) for x in data["names"]] if data.get("names") is not None else None
         if name == "nodes_start":
-            return {"nodes": self.nodes.start(self.app.project)}
+            return {"nodes": self.nodes.start(self.app.project, names)}
         if name == "nodes_stop":
-            self.nodes.stop()
+            return {"nodes": self.nodes.stop(names)}
+        if name == "nodes_auto":
+            self.nodes.set_auto(str(data["name"]), bool(data["on"]))
             return {}
+        if name == "nodes_stats":
+            since = float(data.get("since") or 0)
+            return {"history": [x for x in self.nodes.history(str(data["name"])) if x[0] > since]}
         if name == "nodes_log":
             return {"lines": self.nodes.log_of(str(data["name"]))}
         raise ValueError(f"no studio action {name}")

@@ -26,11 +26,21 @@ that connects again asks HOLD and gets the stopped line.
 
 An output image is taken only from a client whose LAYOUT_CHECK on that connection matched, with the channel's node
 (a channel of a config), and from one client a channel: the first that writes, until it disconnects.
+
+Its performance, every second (Gateway.report): per channel the clients, the input images sent to them and the output
+images taken a second, the round trip (an input image sent -> the output image whose clock/ack_ns is that image's
+clock/t_ns: the client's cycle and the network, both ways), the age of the newest output image, frames a slow client
+did not get (dropped: a newer one replaced it), refused and rejected images, watchdog trips (its writer silent) and
+safe states on a disconnect (left: its writer gone, as a client that stops does); the simulation's images
+a second. --stats prints it as a line "[stats] {json}" (the studio reads it: the TCP indicator, the Fieldbus tab),
+--perf-log FILE appends it as CSV (a row a channel a second), and every 10 s a line for people.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
+import csv
 import json
 import sys
 import threading
@@ -50,6 +60,8 @@ class Router:
         owner: dict[str, str] = {}
         for s in specs:
             for dst in s.targets.values():
+                if dst.startswith("clock/"):  # each channel's clock is its own (its round trip); the first one's goes on
+                    continue
                 if dst in owner:
                     raise ValueError(f"the simulation's {dst} is an output of channels {owner[dst]} and {s.name}")
                 owner[dst] = s.name
@@ -77,6 +89,7 @@ class Router:
         so = {f.path: i for i, f in enumerate(self.sim_out.fields)}
         self._t_at = si.get("clock/t_ns")
         notes = []
+        clock_of = None  # the channel whose clock outputs go to the simulation (the first that has them)
         for c, s in enumerate(self.specs):
             if s.inputs is None:  # the whole line
                 self.layouts[c] = (self.sim_in, self.sim_out)
@@ -87,6 +100,10 @@ class Router:
                                                (s.outputs, s.targets, so, self._outs, "output")):
                 pairs[c] = []
                 for i, f in enumerate(lay.fields):
+                    if what == "output" and src.get(f.path, f.path).startswith("clock/"):
+                        clock_of = c if clock_of is None else clock_of
+                        if clock_of != c:
+                            continue  # another channel's clock: the gateway's round trip only
                     j = sim.get(src.get(f.path, f.path))
                     if j is None:
                         notes.append(f"channel {s.name}: its {what} {f.path} is the simulation's "
@@ -173,6 +190,14 @@ class Gateway:
         self._checked: list[set[int]] = [set() for _ in specs]  # the clients whose LAYOUT_CHECK matched
         self._refusals: dict[tuple[int, int], int] = {}  # (channel, client): its output images refused
         self._io_at: list[tuple[float, int | None]] = [(0.0, None)] * n  # its last image: wall clock, simulated ns
+        # the performance (report()): per channel, counted since the start; the window: since the last report
+        self.chan = [{"in": 0, "out": 0, "refused": 0, "rejected": 0, "watchdog": 0, "left": 0} for _ in specs]
+        self._sent_t = [collections.OrderedDict() for _ in specs]  # input image's clock t_ns -> when it was sent
+        self._rtt: list[list[float]] = [[] for _ in specs]  # ms, this window
+        self._out_wall = [0.0] * n  # when the newest output image came
+        self._win = {"t": time.monotonic(), "sim": 0, "chan": [dict(x) for x in self.chan]}
+        self._started = time.time()
+        self.last_report: dict | None = None
         self._sim_r = rl.Reader(rl.topic(line, "inputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY, raw=True)
         self._sim_w = rl.Writer(rl.topic(line, "outputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY)
         self.servers: list[tcp.TcpServer] = []
@@ -206,7 +231,7 @@ class Gateway:
         self._checked[c].discard(conn)
         self._refusals.pop((c, conn), None)
         if self._armed[c] and self._writer[c] == conn:
-            self._trip(c, f"its client {conn} disconnected")
+            self._trip(c, f"its client {conn} disconnected", left=True)
 
     # ---- the watchdog ----------------------------------------------------------------------------------------------
     def _watch(self) -> None:
@@ -223,7 +248,7 @@ class Gateway:
             if wall > spec.watchdog and sim > spec.watchdog:
                 self._trip(c, f"no output image for {wall:.2f} s ({sim:.2f} s simulated)")
 
-    def _trip(self, c: int, why: str) -> None:
+    def _trip(self, c: int, why: str, left: bool = False) -> None:
         spec = self.router.specs[c]
         with self._lock:
             if not self._armed[c]:
@@ -233,8 +258,9 @@ class Gateway:
             if img is not None:
                 self._sim_w.send_json(img)
         self.stats["watchdog"] += 1
+        self.chan[c]["left" if left else "watchdog"] += 1
         msg = f"watchdog: {why}: the channel's outputs to the safe state (stopped, pushers home, sources off)"
-        self._say(f"WARNING {spec.name}: {msg}")
+        self._say(f"{'' if left else 'WARNING '}{spec.name}: {msg}")
         if self.servers[c].clients:
             self.servers[c].send(msg.encode(), tcp.TEXT, 0)
 
@@ -258,6 +284,7 @@ class Gateway:
             refused = self._refuse(c, f)
             if refused:
                 self.stats["refused"] += 1
+                self.chan[c]["refused"] += 1
                 k = self._refusals[(c, f.conn)] = self._refusals.get((c, f.conn), 0) + 1
                 if k in (1, 10, 100) or k % 1000 == 0:  # told per connection, not every frame
                     self._say(f"{spec.name}: client {f.conn} (node {f.node}): output image refused: {refused}")
@@ -272,6 +299,7 @@ class Gateway:
                     self._io_at[c] = (time.monotonic(), self.router._t)
             if img is None:
                 self.stats["rejected"] += 1
+                self.chan[c]["rejected"] += 1
                 if self.stats["rejected"] in (1, 10, 100) or self.stats["rejected"] % 1000 == 0:
                     msg = ("no image from the simulation yet" if lay is None or not ready else
                            f"an output image of {len(f.payload)} bytes, the channel's has {lay[1].size}")
@@ -279,6 +307,13 @@ class Gateway:
                     srv.send_to(f.conn, msg.encode(), tcp.TEXT, latest=False)
                 return
             self.stats["images_out"] += 1
+            self.chan[c]["out"] += 1
+            now = time.monotonic()
+            self._out_wall[c] = now
+            if lay is not None and "clock/ack_ns" in lay[1]._by_path:  # the round trip: the image it answers
+                sent = self._sent_t[c].pop(lay[1].read(f.payload, "clock/ack_ns"), None)
+                if sent is not None:
+                    self._rtt[c].append((now - sent) * 1e3)
         elif f.type == tcp.LAYOUT_CHECK:
             (fi, si, fo, so), _ = tcp.read_check(f.payload, spec.endian)
             lay = self.router.layouts[c]
@@ -329,9 +364,16 @@ class Gateway:
         if image is not None and self.router.sim_in is not None and len(image) == self.router.sim_in.size:
             with self._lock:
                 imgs = self.router.inputs(image)
-            for srv, img in zip(self.servers, imgs):
+            now, t = time.monotonic(), self.router._t
+            for c, (srv, img) in enumerate(zip(self.servers, imgs)):
                 if img is not None and srv.clients:
                     srv.send(img, tcp.IO, 0)
+                    self.chan[c]["in"] += 1
+                    if t is not None:
+                        q = self._sent_t[c]
+                        q[t] = now
+                        while len(q) > 4096:
+                            q.popitem(last=False)
             self.stats["images_in"] += 1
         self._watch()
         return len(msgs)
@@ -342,19 +384,91 @@ class Gateway:
                                                              f"outputs {s.outputs.size} B ({s.outputs.fingerprint:08X})")
             self._say(f"{s.name}: listening on {s.host}:{port}, {lay}")
         self._say("waiting for the simulation (the inner controller robotnode/fieldbus/inner.py (in robotnode line))")
-        last = time.monotonic()
+        last, said = time.monotonic(), time.monotonic()
         while not self._stop:
             self.poll(0.1)
-            if self.verbose and time.monotonic() - last > 10.0:
+            if time.monotonic() - last >= 1.0:
                 last = time.monotonic()
-                n = ", ".join(f"{s.name} {len(srv.clients)}" for s, srv in zip(self.router.specs, self.servers))
-                self._say(f"clients: {n}; images to them {self.stats['images_in']}, "
-                          f"from them {self.stats['images_out']}, rejected {self.stats['rejected']} (bad size), "
-                          f"refused {self.stats['refused']} (no layout check, another writer), "
-                          f"watchdog trips {self.stats['watchdog']}")
+                r = self.report()
+                if self.stats_out:
+                    print("[stats] " + json.dumps(r, separators=(",", ":")), flush=True)
+                if self._perf is not None:
+                    self._perf_rows(r)
+                if self.verbose and time.monotonic() - said >= 10.0:
+                    said = time.monotonic()
+                    for ch in r["channels"]:
+                        rt = ch["rtt_ms"]
+                        self._say(f"perf {ch['name']}: {ch['clients']} client(s), writer {ch['writer']}, in "
+                                  f"{ch['in_hz']:.0f}/s, out {ch['out_hz']:.0f}/s, round trip "
+                                  + (f"{rt['p50']:.1f} / {rt['p95']:.1f} / {rt['max']:.1f} ms (p50/p95/max)" if rt['n'] else "-")
+                                  + f", dropped {ch['dropped']}, refused {ch['refused']}, rejected {ch['rejected']}, "
+                                  f"watchdog trips {ch['watchdog']}, safe on a disconnect {ch['left']}; the simulation "
+                                  f"{r['sim_hz']:.0f} images/s")
+
+    stats_out = False  # print report() as "[stats] {json}" every second
+    _perf = None  # (the file, its csv writer): --perf-log
+
+    def perf_log(self, path: Path) -> None:
+        """Append report() to a CSV file, a row a channel a second."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        new = not path.exists() or path.stat().st_size == 0
+        f = path.open("a", newline="")
+        w = csv.writer(f)
+        if new:
+            w.writerow(["time", "uptime_s", "sim_t_s", "sim_hz", "channel", "port", "clients", "writer", "in_hz",
+                        "out_hz", "rtt_p50_ms", "rtt_p95_ms", "rtt_max_ms", "rtt_n", "out_age_ms", "dropped", "refused",
+                        "rejected", "watchdog", "left"])
+        self._perf = (f, w)
+        self._say(f"performance log: {path}")
+
+    def _perf_rows(self, r: dict) -> None:
+        f, w = self._perf
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(r["time"]))
+        for ch in r["channels"]:
+            rt = ch["rtt_ms"]
+            w.writerow([stamp, r["uptime_s"], r["sim_t_s"], r["sim_hz"], ch["name"], ch["port"], ch["clients"],
+                        ch["writer"], ch["in_hz"], ch["out_hz"], rt["p50"], rt["p95"], rt["max"], rt["n"],
+                        ch["out_age_ms"], ch["dropped"], ch["refused"], ch["rejected"], ch["watchdog"], ch["left"]])
+        f.flush()
+
+    def report(self) -> dict:
+        """The performance since the last report (rates a second) and since the start (counts)."""
+        now = time.monotonic()
+        dt = max(now - self._win["t"], 1e-6)
+        sim = self.stats["images_in"]
+        out = {"time": round(time.time(), 3), "uptime_s": round(time.time() - self._started, 1),
+               "sim_t_s": None if self.router._t is None else round(self.router._t * 1e-9, 3),
+               "sim_hz": round((sim - self._win["sim"]) / dt, 1), "layout": self.router.sim_in is not None,
+               "channels": []}
+        for c, (spec, srv) in enumerate(zip(self.router.specs, self.servers)):
+            k, w = self.chan[c], self._win["chan"][c]
+            rtt, self._rtt[c] = sorted(self._rtt[c]), []
+            q = (lambda p: round(rtt[min(len(rtt) - 1, int(p * len(rtt)))], 2)) if rtt else (lambda p: None)
+            peers = []
+            for conn in srv.clients:
+                pr = srv.peer(conn)
+                if pr is not None:
+                    peers.append({"id": conn, "address": f"{pr.address[0]}:{pr.address[1]}" if pr.address else "?",
+                                  "sent": pr.sent, "received": pr.received, "dropped": pr.dropped,
+                                  "checked": conn in self._checked[c], "writer": conn == self._writer[c]})
+            writer = self._writer[c] if self._writer[c] in srv.clients else None
+            out["channels"].append({
+                "name": spec.name, "port": self.ports[c], "clients": len(peers), "writer": writer,
+                "armed": self._armed[c], "in_hz": round((k["in"] - w["in"]) / dt, 1),
+                "out_hz": round((k["out"] - w["out"]) / dt, 1),
+                "rtt_ms": {"p50": q(0.5), "p95": q(0.95), "max": round(rtt[-1], 2) if rtt else None, "n": len(rtt)},
+                "out_age_ms": round((now - self._out_wall[c]) * 1e3, 1) if self._out_wall[c] else None,
+                "dropped": sum(x["dropped"] for x in peers), "refused": k["refused"], "rejected": k["rejected"],
+                "watchdog": k["watchdog"], "left": k["left"], "peers": peers})
+        self._win = {"t": now, "sim": sim, "chan": [dict(x) for x in self.chan]}
+        self.last_report = out
+        return out
 
     def close(self) -> None:
         self._stop = True
+        if self._perf is not None:
+            self._perf[0].close()
+            self._perf = None
         for srv in self.servers:
             srv.close()
         self._sim_r.close()
@@ -379,6 +493,9 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=5001, help="without --config: the port")
     ap.add_argument("--write-config", metavar="FILE", help="write a config with one channel of the project's whole "
                                                            "line, and exit")
+    ap.add_argument("--stats", action="store_true", help="print the performance every second as '[stats] {json}' "
+                                                         "(the studio's TCP indicator)")
+    ap.add_argument("--perf-log", metavar="CSV", help="append the performance to this CSV file, a row a channel a second")
     a = ap.parse_args(argv)
     proj = _project_file(a.project)
 
@@ -415,12 +532,22 @@ def main(argv=None) -> int:
         busy = ", ".join(f"{s.name} {s.host}:{s.port}" for s in specs)
         print(f"[fieldbus] cannot listen ({busy}): {e}", file=sys.stderr, flush=True)
         return 2
+    g.stats_out = a.stats
+    if a.perf_log:
+        g.perf_log(beside(a.perf_log))
+    import signal
+
+    def _term(*_):  # stopped (the studio's ■): as Ctrl-C, the ports closed
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _term)
     try:
         g.run()
     except KeyboardInterrupt:
         pass
     finally:
         g.close()
+        print("[fieldbus] stopped", flush=True)
     return 0
 
 

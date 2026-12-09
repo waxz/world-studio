@@ -823,7 +823,8 @@ def test_fieldbus_tab(tmp_path):
     app = WorldApp(cfgs[0], None, bus=Bus(), log=lambda *a: None, extras=[(cfgs[1], None)], project=project)
     try:
         F = app.state()["fieldbus"]
-        (ch,) = F["channels"]
+        assert [c["name"] for c in F["channels"]] == ["plc", "demo"]
+        ch = F["channels"][0]
         assert ch["name"] == "plc" and ch["port"] == 5101 and ch["program"] == "cell_plc_tcp.py"
         rows = {f["path"]: f for f in ch["inputs"]["fields"]}
         assert rows["eye_1/blocked"]["address"] == "%IX0.0" and rows["eye_1/count"]["address"] == "%ID1"
@@ -915,8 +916,10 @@ def test_workspace_projects_and_switching(tmp_path):
     t = ws.resolve(w / "long_line")
     assert t.workspaces == [w.resolve()] and t.project == (w / "long_line/project.yaml").resolve()
     assert [s["name"] for s in plan(load_project(w / "long_line"))] == ["line"]
-    names = [s["name"] for s in plan(load_project(w / "two_arm_cell"))]
-    assert names == ["cell", "gateway", "plc plc", "controller ur5e", "controller crx10ia"]
+    p = {s["name"]: s for s in plan(load_project(w / "two_arm_cell"))}
+    assert list(p) == ["cell", "gateway", "plc plc", "controller ur5e", "controller crx10ia", "belt demo"]
+    assert [n for n, s in p.items() if not s["auto"]] == ["belt demo"] and p["belt demo"]["task"]
+    assert p["belt demo"]["argv"][:2] == ["-m", "robotnode.fieldbus.demo_client"] and "--stats" in p["gateway"]["argv"]
 
     class Web:  # the page's server: the studio puts the open project's app here
         app = None
@@ -1078,3 +1081,62 @@ def test_dxf_fast_paths_and_cache(tmp_path):
     # a block reference turned 90° and scaled 2: its line from (k*3, 10) up 2 m
     assert any(np.allclose(s, [3, 10, 3, 12]) or np.allclose(s, [3, 12, 3, 10]) for s in seg)
     assert seg[:, [0, 2]].max() <= 57 + 1.0 + 1e-6
+
+
+def test_nodes_autostart_tasks_and_stats(tmp_path):
+    """A project's nodes: block: a task of its own (by hand or autostart), started and stopped one by one, its
+    "[stats]" lines kept apart from its log, the autostart switch written back to the project file."""
+    import os
+    import sys as _sys
+    import time as _time
+
+    from robotnode.project import load_project
+    from worldstudio.nodes import Nodes, plan
+
+    (tmp_path / "ticker.py").write_text(
+        "import json, signal, sys, time\n"
+        "signal.signal(signal.SIGTERM, lambda *_: (print('bye', flush=True), sys.exit(0)))\n"
+        "print('ticking', flush=True)\n"
+        "for k in range(600):\n"
+        "    print('[stats] ' + json.dumps({'k': k}), flush=True)\n"
+        "    time.sleep(0.05)\n")
+    (tmp_path / "project.yaml").write_text(
+        "project: {name: tasks}\n"
+        "nodes:\n"
+        "  ticker: {run: ticker.py}\n"
+        "  early: {run: ticker.py, autostart: true}\n")
+    project = load_project(tmp_path)
+    p = {s["name"]: s for s in plan(project)}
+    assert not p["ticker"]["auto"] and p["early"]["auto"] and p["ticker"]["argv"][0] == str(tmp_path / "ticker.py")
+    os.environ.setdefault("WORLDSTUDIO_SIM_PY", _sys.executable)
+    nodes = Nodes(log=lambda *a: None)
+    try:
+        assert nodes.start(project) == ["early"]  # the ones that autostart
+        st = {n["name"]: n for n in nodes.state()["nodes"]}
+        assert st["early"]["running"] and not st["ticker"]["running"] and st["ticker"]["task"]
+        assert nodes.start(names=["ticker"]) == ["ticker"]
+        end = _time.time() + 10
+        while _time.time() < end and not (nodes.state()["nodes"][0]["stats"] and len(nodes.history("ticker")) > 3):
+            _time.sleep(0.1)
+        st = {n["name"]: n for n in nodes.state()["nodes"]}
+        assert st["ticker"]["running"] and st["ticker"]["stats"]["k"] >= 0
+        assert not any(ln.startswith("[stats]") for ln in nodes.log_of("ticker")) and "ticking" in nodes.log_of("ticker")
+        assert nodes.stop(["ticker"]) == ["ticker"]
+        st = {n["name"]: n for n in nodes.state()["nodes"]}
+        assert not st["ticker"]["running"] and st["early"]["running"] and st["ticker"]["stats"] is None
+        assert "bye" in nodes.log_of("ticker")  # stopped by SIGTERM: it could clean up
+        nodes.start(names=["ticker"])  # again
+        assert {n["name"]: n for n in nodes.state()["nodes"]}["ticker"]["running"]
+        nodes.set_auto("ticker", True)
+        assert load_project(tmp_path).nodes["ticker"] == {"run": "ticker.py", "autostart": True}
+        assert "project: {name: tasks}" in (tmp_path / "project.yaml").read_text()  # the rest as it was
+        with pytest.raises(ValueError, match="no node"):
+            nodes.start(names=["nope"])
+    finally:
+        nodes.stop()
+    assert not any(n["running"] for n in nodes.state()["nodes"])
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "project.yaml").write_text("project: {name: bad}\nnodes:\n  gateway: {autostart: false}\n")
+    with pytest.raises(ValueError, match="not a node of this project"):
+        plan(load_project(bad))

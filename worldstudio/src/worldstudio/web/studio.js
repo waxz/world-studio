@@ -1,7 +1,9 @@
 // World Studio: the workspace (worldstudio/studio.py, workspace.py, nodes.py). The project's name in the top bar
 // opens the switcher: the workspace's projects (search, open one, make a new one). Opening a project reloads the page
 // on it, and the studio starts its nodes (the cell or the runners, the line, the fieldbus, the controllers) and stops
-// the last project's. ▶ Run, ■ Stop and the nodes' count (click: each node, its output) in the top bar.
+// the last project's. ▶ Run (the nodes that autostart), ■ Stop (all) and the nodes' count (click: each node: ▶ or ■ on
+// its own, whether it autostarts (kept in the project's nodes:), its output) in the top bar; the TCP indicator (the
+// fieldbus gateway's performance: clients, images a second, the round trip; click: the Fieldbus tab).
 "use strict";
 
 const SW = { projects: [], current: null, workspaces: [] };
@@ -58,27 +60,74 @@ function renderNodes(N) {
   if (!N) return;
   const pill = $("#nodes-pill"), all = N.nodes.length, up = N.running;
   pill.textContent = all ? `nodes ${up}/${all}` : "no nodes";
-  pill.className = "btn small ghost " + (!all ? "" : up === all ? "ok" : up ? "warn" : "");
+  const autoUp = N.nodes.filter((n) => n.auto).every((n) => n.running);
+  pill.className = "btn small ghost " + (!all ? "" : autoUp && up ? "ok" : up ? "warn" : "");
   pill.title = N.nodes.map((n) => `${n.name}: ${n.running ? "running" : n.error || (n.code !== null ? `ended (${n.code})` : "not started")}`).join("\n")
     || "the project's nodes: none running";
   if (!$("#nodes-panel").classList.contains("hidden")) nodesList(N);
+  tcpIndicator(N);
+  if (typeof fbGatewayRender === "function" && S.tab === "fieldbus") fbGatewayRender(N);
+}
+
+// ---------- the TCP indicator: the gateway's [stats] ----------
+const TCP = { trips: null, tripAt: 0, refused: null, refusedAt: 0 };
+function tcpHealth(N) {   // {level: off | wait | good | warn | bad, text, title}
+  const g = N && N.nodes.find((n) => n.name === "gateway");
+  if (!g) return null;
+  if (!g.running) return { level: g.auto ? "bad" : "off", text: "TCP off", title: g.auto ? "the fieldbus gateway is not running (it autostarts: ▶ Run, or its ▶ in the nodes' list)" : "the fieldbus gateway is not running (started by hand)" };
+  const r = g.stats;
+  if (!r) return { level: "wait", text: "TCP …", title: "the gateway is starting (no performance line yet)" };
+  const chs = r.channels || [], now = Date.now();
+  const trips = chs.reduce((a, c) => a + c.watchdog, 0), refused = chs.reduce((a, c) => a + c.refused, 0);
+  if (TCP.trips !== null && trips > TCP.trips) TCP.tripAt = now;
+  if (TCP.refused !== null && refused > TCP.refused) TCP.refusedAt = now;
+  TCP.trips = trips; TCP.refused = refused;
+  const clients = chs.reduce((a, c) => a + c.clients, 0), writers = chs.filter((c) => c.writer !== null);
+  const p95 = Math.max(0, ...writers.map((c) => c.rtt_ms.p95 || 0)), out = writers.reduce((a, c) => a + c.out_hz, 0);
+  const dropped = chs.reduce((a, c) => a + c.dropped, 0);
+  let level = "good";
+  if (!r.layout || r.sim_hz < 1) level = "warn";
+  if (!clients) level = "warn";
+  if (now - TCP.refusedAt < 10000 || p95 > 20) level = "warn";
+  if (now - TCP.tripAt < 10000) level = "bad";
+  const text = !r.layout ? "TCP no sim" : clients ? `TCP ${clients} · ${Math.round(out)}/s · ${p95 ? p95.toFixed(1) + " ms" : "–"}` : "TCP 0 clients";
+  const title = [`fieldbus gateway: the simulation ${r.sim_hz}/s${r.layout ? "" : " (no layout from it yet: is the line running?)"}`,
+    ...chs.map((c) => `${c.name} :${c.port}  ${c.clients} client(s)${c.writer !== null ? `, writer ${c.writer}` : ""} · in ${c.in_hz}/s · out ${c.out_hz}/s · round trip p50 ${c.rtt_ms.p50 ?? "–"} / p95 ${c.rtt_ms.p95 ?? "–"} ms · dropped ${c.dropped} · refused ${c.refused} · watchdog ${c.watchdog} · left ${c.left ?? 0}`),
+    now - TCP.tripAt < 10000 ? "a watchdog trip in the last 10 s (a writer went silent)" : "", dropped ? `${dropped} frames dropped (a slow client)` : "", "click: the Fieldbus tab"].filter(Boolean).join("\n");
+  return { level, text, title };
+}
+function tcpIndicator(N) {
+  const pill = $("#tcp-pill"), hl = tcpHealth(N);
+  pill.classList.toggle("hidden", !hl);
+  if (!hl) return;
+  pill.textContent = hl.text; pill.title = hl.title;
+  pill.className = `btn small ghost tcp-pill ${hl.level}`;
 }
 
 function nodesList(N) {
   $("#nodes-head").textContent = N.project || "";
   const box = $("#nodes-list");
-  const sig = N.nodes.map((n) => `${n.name}:${n.running}:${n.code}:${n.error}`).join("|");
+  const sig = N.nodes.map((n) => `${n.name}:${n.running}:${n.code}:${n.error}:${n.auto}`).join("|");
   if (box.dataset.sig === sig) {  // the same nodes, the same states: only their last lines (the buttons stay clickable)
     N.nodes.forEach((n, k) => { const m = box.children[k] && box.children[k].querySelector(".mono"); if (m) m.textContent = n.last || n.command; });
     return;
   }
   box.dataset.sig = sig;
   box.replaceChildren(...(N.nodes.length ? N.nodes.map((n) => h("div", { class: "node-row" },
-    h("b", {}, n.name),
+    h("b", { title: n.task ? "a task of the project's own (its nodes:)" : "a node the project plans" }, n.name, n.task ? h("span", { class: "hint" }, " task") : null),
     h("span", { class: "pill " + (n.running ? "good" : n.error || (n.code !== null && n.code !== 0) ? "bad" : "neutral") },
-      n.running ? "running" : n.error ? "no python" : n.code !== null ? `ended ${n.code}` : "waiting"),
+      n.running ? "running" : n.error ? "no python" : n.code !== null ? `ended ${n.code}` : n.auto ? "waiting" : "by hand"),
+    h("label", { class: "chk hint", title: "starts with the project (and ▶ Run): kept in the project file's nodes:" },
+      h("input", { type: "checkbox", checked: n.auto, onchange: (ev) => act("nodes_auto", { name: n.name, on: ev.target.checked }) }), "auto"),
     h("span", { class: "mono hint", title: n.command }, n.last || n.command),
+    nodeButton(n),
     h("button", { class: "btn small ghost", onclick: () => nodesLog(n.name) }, "log"))) : [h("div", { class: "hint" }, "No nodes: ▶ Run starts the project's.")]));
+}
+function nodeButton(n, label = false) {   // ▶ or ■ for one node
+  if (n.error) return h("span", {});
+  return n.running
+    ? h("button", { class: "btn small ghost", title: `stop ${n.name}`, onclick: () => act("nodes_stop", { names: [n.name] }) }, label ? `■ Stop ${n.name}` : "■")
+    : h("button", { class: "btn small", title: `start ${n.name}`, onclick: () => act("nodes_start", { names: [n.name] }) }, label ? `▶ Start ${n.name}` : "▶");
 }
 
 async function nodesLog(name) {
@@ -100,8 +149,9 @@ function wireStudio() {
   $("#sw-new").addEventListener("keydown", (e) => { if (e.key === "Enter") swNew(); });
   $("#sw-create").addEventListener("click", swNew);
   $("#sw-close").addEventListener("click", () => $("#switcher").classList.add("hidden"));
-  $("#nodes-run").addEventListener("click", async () => { const r = await act("nodes_start"); if (r.ok) toast("info", `started: ${r.nodes.join(", ") || "nothing"}`); });
-  $("#nodes-stop").addEventListener("click", () => { if (confirm("Stop the project's nodes?")) act("nodes_stop"); });
+  $("#nodes-run").addEventListener("click", async () => { const r = await act("nodes_start"); if (r.ok) toast("info", `started: ${r.nodes.join(", ") || "nothing (the ones that autostart are running)"}`); });
+  $("#nodes-stop").addEventListener("click", () => { if (confirm("Stop all the project's nodes?")) act("nodes_stop"); });
+  $("#tcp-pill").addEventListener("click", () => openTab("fieldbus"));
   $("#nodes-pill").addEventListener("click", () => {
     const p = $("#nodes-panel");
     p.classList.toggle("hidden");

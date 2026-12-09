@@ -30,8 +30,31 @@ world and its line (parcels and belts); the robot tabs (Kinematics, Link, Checks
 
 The studio **runs the open project's nodes** (`nodes.py`, as run.sh did): the cell (`robotnode cell`) or each robot's
 runner (MuJoCo, Isaac, the real motors), the line, the fieldbus gateway and its PLC stand-ins, then a controller per
-robot; opening another project stops them and starts its own. The simulation bar: *nodes n/m* (click: each node, its
-state, its output), *▶ Run* (starts them again), *■ Stop*. `--no-run`: the studio starts none (start them yourself).
+robot, and the project's own tasks; opening another project stops them and starts its own, **the ones that
+autostart**. The simulation bar: *nodes n/m* (click: each node, its state, ▶ or ■ for it alone, *auto*: whether it
+starts with the project, its output), *▶ Run* (the ones that autostart), *■ Stop* (all), and the **TCP indicator**
+when the project has a fieldbus (below). `--no-run`: the studio starts none (each can still be started from the list).
+
+**Which start with the project**: the project file's `nodes:` (robotnode/project.py), written by the *auto* boxes too:
+
+```yaml
+nodes:
+  gateway: {autostart: true}            # a node the project plans: autostarts unless autostart: false
+  plc plc: {autostart: false}           #   (also delay: s, args: [...] added to its command, python: sim | isaac)
+  belt demo: {run: robotnode.fieldbus.demo_client, args: [--channel, demo], autostart: false}
+                                        # a task of its own: a module (-m) or a .py beside the project; by hand
+                                        # unless autostart: true (a fieldbus module or a .py gets the project first)
+```
+
+A node's output line `[stats] {json}` is its performance: kept apart from its log (the newest in the state, the last
+15 min for the charts: `nodes_stats`). The **TCP indicator** (the gateway's): *TCP off* (red when it should be
+running), *TCP 0 clients* or *no sim* (amber), *TCP n · out/s · round trip p95* (green; amber over 20 ms or with
+refused images; red for 10 s after a watchdog trip: a writer that went silent); its tooltip each channel's numbers;
+click: the Fieldbus tab, whose **Gateway** card starts and stops the gateway and its clients (PLC stand-ins, the
+project's tasks), shows each channel (clients, writer, images a second each way, round trip p50 / p95 / max, the
+newest output's age, dropped, refused, rejected, watchdog trips, safe states on a disconnect), each client, the demo's
+phase and feedback, charts of the last 3 minutes, and where the performance log is (`logs/gateway_perf.csv` beside
+the project, a row a channel a second).
 The nodes' Python: `WORLDSTUDIO_SIM_PY` (run.sh sets it to the sim venv's), Isaac's `ISAAC_PY`. Robot configs given
 directly (`python -m worldstudio CONFIG ...`) still open as before: no workspace, no switching, no nodes.
 

@@ -444,7 +444,25 @@ python -m robotnode.fieldbus.plc_mock --config examples/two_arm_cell/cell_fieldb
 python -m robotnode.fieldbus.plc_mock --config examples/two_arm_cell/cell_fieldbus.yaml --channel plc --print-layout   # offsets
 python -m robotnode.fieldbus.st_export examples/two_arm_cell/cell_fieldbus.yaml --channel plc -o plc_io.st --vectors plc_io_test.st
 python -m robotnode.fieldbus.report examples/two_arm_cell [--check]           # the I/O map (HTML), the findings
+python -m robotnode.fieldbus.demo_client examples/two_arm_cell --channel demo  # the belt demo: a TCP client (below)
+python -m robotnode.fieldbus.gateway examples/two_arm_cell --stats --perf-log logs/gateway_perf.csv   # its performance
 ```
+
+**Its performance** (`--stats`, `--perf-log CSV`; the studio passes both): every second, per channel, the clients, the
+input images sent and the output images taken a second, the round trip (an input image sent → the output image whose
+clock/ack_ns is that image's t_ns: the client's cycle and the network both ways; p50, p95, max), the age of the newest
+output image, frames a slow client missed (dropped: a newer one replaced them), refused images (no layout check,
+another writer), rejected ones (the wrong size), watchdog trips (the writer silent) and safe states on a disconnect
+(left); the simulation's images a second. `--stats` prints it as `[stats] {json}` (the studio's TCP indicator and
+Fieldbus tab), `--perf-log` appends a CSV row a channel a second, and every 10 s a line for people goes to the log.
+Each channel's clock outputs are its own (its round trip): the first channel's go on to the simulation.
+
+**The belt demo** (fieldbus/demo_client.py): a TCP client of a channel, as a PLC would be: the layout check, HOLD, then
+an output image 50 times a second with the clock copied back; the channel's conveyors through run, faster (twice),
+stop, reverse, stop (`--speed`, `--phase` s each, `--cycles`, `--hz`), its sources on while they run forward. Every
+second a line (each conveyor's feedback, the set point → feedback time, cycles and images a second) and `[stats]`.
+Stopped (SIGTERM, Ctrl-C) it stops the conveyors and sources, then disconnects. The two-arm cell's channel `demo`
+(port 5102) is for it: the CRX's feed conveyor, its source and eye; the project's task `belt demo` runs it (by hand).
 
 The wire (fieldbus/tcp.py, standard library only, for a client of your own): frames `12 34 56 78 | node | type |
 length | payload | 12 34 56 78`; IO (1) an image, LAYOUT_CHECK (7), TEXT (9), LAYOUT_JSON (12), HOLD (13: the

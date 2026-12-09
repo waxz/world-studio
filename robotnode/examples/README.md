@@ -16,10 +16,11 @@ examples/                    this workspace
     plugins/                 your own code: a planner (quintic_planner.py), a joint controller (pd_gravity.py)
   recordings/                what replay and record tasks keep (npz; not in git)
   two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
-    project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell
+    project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell, its nodes
     cell_plc.py              the line's PLC program (in the simulator: line.controllers)
-    cell_fieldbus.yaml       the fieldbus's channels (a PLC over TCP: line.fieldbus.config)
-    cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on that channel (line.fieldbus.plc)
+    cell_fieldbus.yaml       the fieldbus's channels (TCP: plc on 5101, demo on 5102; line.fieldbus.config)
+    cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on channel plc (line.fieldbus.plc)
+    logs/                    the gateway's performance log (gateway_perf.csv; not in git)
   long_line/                 a project without robots: parcels and belts
     project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels
 ```
@@ -36,7 +37,8 @@ python -m worldstudio robotnode/examples                      # (run.sh's: the l
 
 The project's name in the studio's top bar opens the switcher (this workspace's projects, *+ New*). The studio runs
 the open project's nodes (the cell or the runners, the line, the fieldbus, the controllers) and switches them with
-the project. Without the studio, each node by hand:
+the project: those that autostart (the project's `nodes:`); the others (two_arm_cell's *belt demo*, a TCP client that
+runs the CRX's feed conveyor over the fieldbus) from the nodes' list or the Fieldbus tab. Without the studio, each node by hand:
 
 ```bash
 python -m robotnode cell examples/two_arm_cell                # the robots and the line in one MuJoCo

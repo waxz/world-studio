@@ -25,7 +25,9 @@ def test_channel_layouts_and_st():
     assert {e.id for e in project.elements} >= {"infeed", "sorter", "eye_1", "curtain", "bin_out"}
     whole = channel_of_project(project)
     assert {d for d, _, _ in whole.inputs.devices} >= {"infeed", "eye_1", "curtain", "clock"}
-    (plc,) = tcp.channels(CONFIG)
+    chans = {c.name: c for c in tcp.channels(CONFIG)}
+    assert set(chans) == {"plc", "demo"} and chans["demo"].port == 5102  # demo: the belt demo's (demo_client.py)
+    plc = chans["plc"]
     assert plc.port == 5101 and plc.inputs.size == 25 and plc.outputs.size == 17
     assert plc.inputs.field("eye_1/blocked").bit == 0 and plc.outputs.field("infeed/speed").byte == 1
     assert not [i for i in analyse(project, [plc])["issues"] if i[0] == "error"]
@@ -62,14 +64,14 @@ def test_editor_model_round_trip(tmp_path):
     d = editor.load(load(p))
     assert d["file"] == "cell_fieldbus.yaml" and d["exists"] and d["error"] is None and d["wired"]
     assert {"eye_1", "infeed", "clock"} <= {x["id"] for x in d["devices"]} and "REAL" in d["types"]
-    (ch,) = d["model"]["channels"]
+    assert [c["name"] for c in d["model"]["channels"]] == ["plc", "demo"]
+    ch = d["model"]["channels"][0]
     assert ch["name"] == "plc" and ch["port"] == 5101 and ch["program"] == "cell_plc_tcp.py"
-    (old,) = tcp.channels(CONFIG)
-    (new,) = editor.specs_of_model(d["model"])
-    assert (new.inputs.fingerprint, new.outputs.fingerprint) == (old.inputs.fingerprint, old.outputs.fingerprint)
+    for old, new in zip(tcp.channels(CONFIG), editor.specs_of_model(d["model"]), strict=True):
+        assert (new.inputs.fingerprint, new.outputs.fingerprint) == (old.inputs.fingerprint, old.outputs.fingerprint)
     before = p.read_text()
     assert editor.save(load(p), d["model"], "cell_fieldbus.yaml")["wired"] is False and p.read_text() == before
-    d["model"]["channels"].append({"name": "eyes", "port": 5102, "node": 2, "watchdog": 0, "program": "eyes.py",
+    d["model"]["channels"].append({"name": "eyes", "port": 5109, "node": 2, "watchdog": 0, "program": "eyes.py",
                                    "inputs": [{"dev": "eye", "from": "eye_1", "fields": [
                                        {"type": "BIT", "name": "blocked", "count": None, "src": "blocked"}]}],
                                    "outputs": []})
@@ -79,7 +81,7 @@ def test_editor_model_round_trip(tmp_path):
     assert doc["line"]["fieldbus"] == {"config": "cell_fieldbus.yaml", "plc": {"plc": "cell_plc_tcp.py", "eyes": "eyes.py"}}
     assert doc["cell"] == yaml.safe_load(before)["cell"] and doc["line"]["controllers"] == ["cell_plc.py"]
     eyes = tcp.channel(tmp_path / "cell_fieldbus.yaml", "eyes")
-    assert eyes.port == 5102 and [f.path for f in eyes.inputs.fields] == ["eye/blocked"] and eyes.sources == {"eye/blocked": "eye_1/blocked"}
+    assert eyes.port == 5109 and [f.path for f in eyes.inputs.fields] == ["eye/blocked"] and eyes.sources == {"eye/blocked": "eye_1/blocked"}
     d["model"]["channels"][1]["port"] = 5101
     with pytest.raises(ValueError, match="port"):
         editor.specs_of_model(d["model"])
@@ -100,9 +102,9 @@ def test_the_whole_chain(tmp_path, monkeypatch):
     from robotnode.project import load_project
 
     monkeypatch.setenv("STUDIO_LINK_NS", f"fbtest{os.getpid()}")
-    port = _free_port()
+    port, port2 = _free_port(), _free_port()
     cfg = tmp_path / "fb.yaml"
-    cfg.write_text(CONFIG.read_text().replace("port: 5101", f"port: {port}"))
+    cfg.write_text(CONFIG.read_text().replace("port: 5101", f"port: {port}").replace("port: 5102", f"port: {port2}"))
     project = load_project(CELL)
     project.line["fieldbus"] = {"config": str(cfg)}
     node = LineNode(project, bus=Bus(), log=lambda *a: None)
@@ -114,10 +116,24 @@ def test_the_whole_chain(tmp_path, monkeypatch):
     plc = threading.Thread(target=lambda: stats.update(plc_mock.run(specs[0], "127.0.0.1", port, None,
                                                                     EXAMPLES / "two_arm_cell" / "cell_plc_tcp.py", 0.0, seconds=14.0,
                                                                     quiet=True)), daemon=True)
+    from robotnode.fieldbus.demo_client import Demo
+
+    demo = Demo(specs[1], speed=0.3, phase_s=1.5, hz=50.0, say=lambda *a: None)  # the belt demo on its own channel
+    dt = threading.Thread(target=demo.run, daemon=True)
     try:
         node.run(2.0)  # the gateway there first
         plc.start()
-        node.run(14.0)
+        dt.start()
+        node.run(5.0)
+        r = g.report()  # both channels written, each with its own clock (its round trip)
+        plc_ch, demo_ch = r["channels"]
+        assert plc_ch["writer"] is not None and demo_ch["writer"] is not None and r["layout"]
+        assert plc_ch["rtt_ms"]["n"] > 0 and demo_ch["rtt_ms"]["n"] > 0 and demo_ch["out_hz"] > 0
+        assert demo.k >= 1 and demo.latency_ms is not None
+        assert round(abs(node.flow.state()["units"]["crx_feed"]["set"]), 3) in (0.3, 0.6)  # the demo's set point reached the line
+        demo.stop = True
+        dt.join(3.0)
+        node.run(9.0)
         u = node.flow.state()["units"]
         log = " ".join(x["text"] for c in node.flow.state()["controllers"] for x in c.get("log", []))
         assert "a PLC's outputs arrived" in log
@@ -126,6 +142,14 @@ def test_the_whole_chain(tmp_path, monkeypatch):
         plc.join(5.0)
         node.run(2.0)  # the PLC gone: the watchdog stops what it commanded
         assert node.flow.state()["units"]["infeed"]["run"] is False and g.stats["watchdog"] >= 1
+        # the gateway stopped and started again while the line runs (the studio's ■ ▶): the line goes on with it
+        g.close()
+        node.run(1.0)
+        g = gw.Gateway(specs, project_speeds(load(CELL)), verbose=False, line="line")
+        threading.Thread(target=g.run, daemon=True).start()
+        node.run(2.0)
+        errors = [x["text"] for c in node.flow.state()["controllers"] for x in c.get("log", []) if "error" in x["text"]]
+        assert not errors and g.stats["images_in"] > 100
     finally:
         g.close()
         node.close()

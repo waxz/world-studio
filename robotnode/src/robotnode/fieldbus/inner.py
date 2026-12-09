@@ -57,14 +57,14 @@ def _channel(io, states):
 
 def _safe(io):
     """The gateway is gone: what the PLC last commanded, to the safe state."""
-    from robotnode.fieldbus.devices import KINDS, commands, safe
+    from robotnode.fieldbus.devices import commands, safe
 
     m = io.memory
-    last, kinds = m["last"], dict(m["kinds"])
-    new = {d: safe(KINDS[kinds[d]], b) if kinds.get(d) in KINDS else b for d, b in last.items()}
+    last, kinds = m["last"], dict(m["kinds"])  # device -> its Kind (the clock has none)
+    new = {d: safe(kinds[d], b) if d in kinds else b for d, b in last.items()}
     for d, b in new.items():
-        if d in kinds and kinds[d] in KINDS:
-            for c in commands(KINDS[kinds[d]], b, last[d]):
+        if d in kinds:
+            for c in commands(kinds[d], b, last[d]):
                 try:
                     io.command(d, **c)
                 except (KeyError, ValueError) as e:

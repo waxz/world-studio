@@ -77,8 +77,9 @@
       <span id="run-pill" class="pill neutral hidden"></span>
       <span id="studio-run" class="studio-run hidden">
           <button id="nodes-pill" class="btn small ghost" title="the project's nodes (the cell or runners, the line, the fieldbus, the controllers): click for each one's output"></button>
-          <button id="nodes-run" class="btn small" title="start the project's nodes (the ones running stopped first)">▶ Run</button>
-          <button id="nodes-stop" class="btn small ghost" title="stop the project's nodes">■ Stop</button>
+          <button id="tcp-pill" class="btn small ghost tcp-pill hidden"></button>
+          <button id="nodes-run" class="btn small" title="start the project's nodes that autostart (each one's ▶ in the nodes' list: the others)">▶ Run</button>
+          <button id="nodes-stop" class="btn small ghost" title="stop all the project's nodes">■ Stop</button>
       </span>
       <span id="sim-stats" class="sim-stats" title="the simulation's pace (robotnode/perf.py)">
         <span id="sim-which" class="hint"></span>
@@ -449,6 +450,10 @@
         <div class="row-actions" style="margin-top:6px">
           <button id="fb-write" class="btn small ghost" title="a config of every signal of the line, to cut down (beside the project)">Write the whole line's config</button>
         </div>
+      </div>
+      <div class="card" id="fb-gw">
+        <div class="card-title">Gateway <span class="hint">the TCP server (a port a channel) and its clients: start, stop, how it performs</span></div>
+        <div id="fb-gw-body"></div>
       </div>
       <div class="card" id="fb-edit"></div>
       <div class="card">

@@ -613,7 +613,7 @@ class WorldApp:
             if self.studio is None:
                 raise RuntimeError("the studio was started on robot configs, not a workspace: no projects to open")
             out = self.studio.action(name, data)
-            if name.startswith("nodes_") and name != "nodes_log":
+            if name.startswith("nodes_") and name not in ("nodes_log", "nodes_stats"):
                 self.changed()
             return out
         if name == "robot_select":
