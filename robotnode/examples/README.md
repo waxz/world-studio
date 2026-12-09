@@ -22,7 +22,10 @@ examples/                    this workspace
     cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on channel plc (line.fieldbus.plc)
     logs/                    the gateway's performance log (gateway_perf.csv; not in git)
   long_line/                 a project without robots: parcels and belts
-    project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels
+    project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels; its nodes
+    line_fieldbus.yaml       the fieldbus's channel loop (TCP 5201): every belt, the source, the lap eye, the chute
+    line_plc_tcp.py          the loop's PLC program (robotnode's PLC stand-in, the node "plc loop"): the belts run,
+                             the source feeds only while every belt moves, about 150 parcels kept on the loop
 ```
 
 The URDFs are the repository's (`../../examples/robots/...`, from a config in `robots/`: `../../../examples/robots/`).

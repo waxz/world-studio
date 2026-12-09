@@ -915,7 +915,7 @@ def test_workspace_projects_and_switching(tmp_path):
     assert found["two_arm_cell"]["robots"] == 2 and found["two_arm_cell"]["cell"] and found["long_line"]["robots"] == 0
     t = ws.resolve(w / "long_line")
     assert t.workspaces == [w.resolve()] and t.project == (w / "long_line/project.yaml").resolve()
-    assert [s["name"] for s in plan(load_project(w / "long_line"))] == ["line"]
+    assert [s["name"] for s in plan(load_project(w / "long_line"))] == ["line", "gateway", "plc loop"]
     p = {s["name"]: s for s in plan(load_project(w / "two_arm_cell"))}
     assert list(p) == ["cell", "gateway", "plc plc", "controller ur5e", "controller crx10ia", "belt demo"]
     assert [n for n, s in p.items() if not s["auto"]] == ["belt demo"] and p["belt demo"]["task"]

@@ -9,6 +9,9 @@ project:
     No robots: parcels and belts only (each belt's drive a placeholder joint: robotnode/flow/line.py Drives).
       python -m robotnode line examples/long_line                         the line, in real time (the studio shows it)
       python -m robotnode line examples/long_line --speed 0 --duration 120 --bench   the numbers, as fast as it goes
+    Its PLC is outside the simulator, over TCP (line_fieldbus.yaml: channel loop, port 5201): line_plc_tcp.py, run by
+    robotnode's PLC stand-in, runs every belt, feeds the source only while every belt moves, and keeps about 150
+    parcels on the loop. The studio runs the gateway and the PLC (nodes:); the Fieldbus tab shows them.
 world:
   ground: true
   assets:
@@ -30,3 +33,9 @@ line:
   traction: kinematic
   surface_friction: 0.001
   parcel_friction: 0.5
+  fieldbus:                  # a PLC outside it, over TCP (robotnode/fieldbus): the loop's
+    config: line_fieldbus.yaml
+    plc: {loop: line_plc_tcp.py}   # channel loop's program for robotnode's PLC stand-in (the node "plc loop")
+nodes:                       # the studio's tasks (worldstudio/nodes.py): which start with the project
+  gateway: {autostart: true}       # the TCP server (port 5201): the line's images to the PLC and back
+  plc loop: {autostart: true}      # the PLC stand-in running line_plc_tcp.py; autostart: false to connect your own PLC

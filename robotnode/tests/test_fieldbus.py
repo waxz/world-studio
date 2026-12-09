@@ -46,6 +46,24 @@ def _free_port() -> int:
     return port
 
 
+def test_long_line_fieldbus():
+    """The long line's channel (line_fieldbus.yaml): every belt, the source, the lap eye and the chute, no findings;
+    its PLC program loads (step, reset) and the project runs it on channel loop."""
+    from robotnode.fieldbus import load, plc_mock, tcp
+    from robotnode.fieldbus.report import analyse
+
+    ll = EXAMPLES / "long_line"
+    project = load(ll / "project.yaml")
+    (loop,) = tcp.channels(ll / "line_fieldbus.yaml")
+    assert loop.name == "loop" and loop.port == 5201
+    assert {d for d, _, _ in loop.outputs.devices} == {"south", "curve_se", "east", "curve_ne", "north", "curve_nw",
+                                                         "west", "curve_sw", "src_north", "clock"}
+    assert not [i for i in analyse(project, [loop])["issues"] if i[0] == "error"]
+    assert project.fieldbus() == {"config": "line_fieldbus.yaml", "plc": {"loop": "line_plc_tcp.py"}}
+    mod = plc_mock.load_program(ll / "line_plc_tcp.py")
+    assert callable(mod.step) and callable(mod.reset)
+
+
 def test_editor_model_round_trip(tmp_path):
     """The Fieldbus tab's model (robotnode/fieldbus/editor.py): the example's config reads as a model, writes back to the
     same channels, a channel added is saved with its program in the project's line: fieldbus:, the rest of the

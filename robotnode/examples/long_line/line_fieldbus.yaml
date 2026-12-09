@@ -1,0 +1,39 @@
+# The long line's fieldbus (robotnode/fieldbus/tcp.py: the format): one channel, the loop's PLC, on one TCP port of the
+# gateway. Its program for robotnode's PLC stand-in: line_plc_tcp.py (project.yaml line: fieldbus: plc:); leave it
+# out there (or untick its autostart) to connect a PLC of your own to the port instead.
+#   python -m robotnode.fieldbus.gateway examples/long_line                                     (the TCP port)
+#   python -m robotnode.fieldbus.plc_mock examples/long_line --config line_fieldbus.yaml --channel loop --program line_plc_tcp.py
+#   python -m robotnode.fieldbus.plc_mock examples/long_line --config line_fieldbus.yaml --channel loop --print-layout
+#   python -m robotnode.fieldbus.st_export examples/long_line/line_fieldbus.yaml --channel loop -o loop_io.st
+#   python -m robotnode.fieldbus.report examples/long_line --check                              (the I/O map, HTML)
+host: 127.0.0.1
+endian: LE
+channels:
+  loop:                                 # the loop's PLC (line_plc_tcp.py): every belt, the source, the lap eye, the chute
+    port: 5201
+    node: 1
+    watchdog: 0.5                       # s without an output image: the belts and the source stopped (the safe state)
+    inputs:
+      south: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      curve_se: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      east: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      curve_ne: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      north: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      curve_nw: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      west: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      curve_sw: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed]}
+      src_north: {type: Source, fields: [BIT on, BIT blocked, DWORD spawned, WORD active]}
+      eye_lap: {type: PhotoEye, fields: [BIT blocked, DWORD count]}
+      chute: {type: Chute, fields: [DWORD count]}
+      clock: {type: Clock, fields: [LWORD t_ns, DWORD scan]}
+    outputs:
+      south: {type: Conveyor, fields: [BIT run, REAL speed]}
+      curve_se: {type: Conveyor, fields: [BIT run, REAL speed]}
+      east: {type: Conveyor, fields: [BIT run, REAL speed]}
+      curve_ne: {type: Conveyor, fields: [BIT run, REAL speed]}
+      north: {type: Conveyor, fields: [BIT run, REAL speed]}
+      curve_nw: {type: Conveyor, fields: [BIT run, REAL speed]}
+      west: {type: Conveyor, fields: [BIT run, REAL speed]}
+      curve_sw: {type: Conveyor, fields: [BIT run, REAL speed]}
+      src_north: {type: Source, fields: [BIT on]}
+      clock: {type: Clock, fields: [LWORD ack_ns, DWORD scan]}   # the inputs' clock copied back: the round trip

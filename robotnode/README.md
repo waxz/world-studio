@@ -480,6 +480,12 @@ SerializeToBytes (System.BitAccess, System.Serialization, the channel's byte ord
 fingerprints, frame types); and AxUnit tests: the gateway's own bytes read as sample values, sample outputs
 serialized to exactly its bytes. Generated from the same config as the gateway's, so the two cannot drift apart.
 
+The long line's PLC (examples/long_line: line_fieldbus.yaml, channel loop on 5201, line_plc_tcp.py): every belt run
+at 2 m/s, the source fed only once every belt has moved for 2 s and stopped the moment one does not (an interlock), the
+loop kept at about 150 parcels (the source on below 140, off at 150; the loop holds about 180 before the source waits
+for room), a status line every 10 s. Checked in the studio: 250 images a second each way, the round trip about 1 ms,
+the fill cycling between 140 and 150, east stopped from the Line tab cutting the source until it runs again.
+
 The example: the infeed of the two-arm cell run by a PLC outside the simulator (cell_plc_tcp.py over TCP on 5101): it
 holds each parcel a second at eye_1 (a scan station). Checked: about 250 images a second each way, the layouts
 checked, the round trip 4 ms (one scan), the watchdog stopping the belt when the PLC disconnects.
