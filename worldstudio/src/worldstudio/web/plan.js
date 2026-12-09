@@ -21,6 +21,7 @@ const SK = { list: [], active: 0, base: null, dirty: false, syncing: false, time
 let CT = null;   // the tool in the browser: {mode, points, start, chain, angle, sel: Map, note}
 const SK_MODES = new Set(["line", "rect", "rect3", "circle", "arc", "trim", "extend", "erase", "point"]);
 
+const D = (dark, light) => (document.documentElement.dataset.theme === "light" ? light : dark);
 const plCanvas = () => $("#plan-canvas");
 const plW2S = (x, y) => [PL.W / 2 + (x - PL.cx) * PL.k, PL.H / 2 - (y - PL.cy) * PL.k];
 const plS2W = (sx, sy) => [PL.cx + (sx - PL.W / 2) / PL.k, PL.cy - (sy - PL.H / 2) / PL.k];
@@ -461,7 +462,7 @@ function planPaint() {
   plToolLayer(g);
 }
 function planPaintStatic(g, selName) {
-  g.fillStyle = "#14171b"; g.fillRect(0, 0, PL.W, PL.H);
+  g.fillStyle = D("#14171b", "#fbfbfc"); g.fillRect(0, 0, PL.W, PL.H);
   plGrid(g);
   for (const d of PL.parts.drawings || []) {
     const by = new Map();
@@ -479,16 +480,16 @@ function planPaintStatic(g, selName) {
   for (const a of PL.parts.assets || []) {
     const chosen = a.name === selName;
     g.globalAlpha = Math.abs((a.z || 0) - skZ()) < 0.5 ? 1 : 0.4;
-    g.fillStyle = chosen ? "rgba(63,160,240,0.22)" : "rgba(160,174,192,0.07)"; g.strokeStyle = chosen ? "#3fa0f0" : "#9fb0c4"; g.lineWidth = chosen ? 1.6 : 0.8;
+    g.fillStyle = chosen ? D("rgba(63,160,240,0.22)", "rgba(37,99,235,0.18)") : D("rgba(160,174,192,0.07)", "rgba(100,116,139,0.10)"); g.strokeStyle = chosen ? D("#3fa0f0", "#2563eb") : D("#9fb0c4", "#64748b"); g.lineWidth = chosen ? 1.6 : 0.8;
     for (const o of a.outlines) { g.beginPath(); o.forEach((p, i) => { const s = plW2S(p[0], p[1]); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.closePath(); g.fill(); g.stroke(); }
-    if (PL.k > 25 || chosen) { const s = plW2S(a.pos[0], a.pos[1]); plText(g, a.name + (a.z ? ` (z ${a.z.toFixed(2)})` : ""), s[0] + 4, s[1] - 4, chosen ? "#7cc0f8" : "#9aa6b6", 11); }
+    if (PL.k > 25 || chosen) { const s = plW2S(a.pos[0], a.pos[1]); plText(g, a.name + (a.z ? ` (z ${a.z.toFixed(2)})` : ""), s[0] + 4, s[1] - 4, chosen ? D("#7cc0f8", "#1d4ed8") : D("#9aa6b6", "#475569"), 11); }
     g.globalAlpha = 1;
   }
   for (const r of PL.robots || []) {
     const s = plW2S(r.pos[0], r.pos[1]), rad = Math.max(4, 0.25 * PL.k);
-    g.fillStyle = "rgba(124,58,237,0.15)"; g.strokeStyle = "#a78bfa"; g.lineWidth = 1.5;
+    g.fillStyle = "rgba(124,58,237,0.15)"; g.strokeStyle = D("#a78bfa", "#7c3aed"); g.lineWidth = 1.5;
     g.beginPath(); g.arc(s[0], s[1], rad, 0, 2 * Math.PI); g.fill(); g.stroke();
-    plText(g, r.name, s[0] + rad + 3, s[1] + 4, "#c4a5ff", 12);
+    plText(g, r.name, s[0] + rad + 3, s[1] + 4, D("#c4a5ff", "#6d28d9"), 12);
   }
 }
 function plGrid(g) {
@@ -501,7 +502,7 @@ function plGrid(g) {
     for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) { const s = plW2S(0, y)[1]; g.moveTo(0, s); g.lineTo(PL.W, s); }
     g.stroke();
   };
-  lines(minor, "#1d2127"); lines(major, "#2a3038");
+  lines(minor, D("#1d2127", "#eef0f3")); lines(major, D("#2a3038", "#dde1e7"));
   const o = plW2S(0, 0);
   g.lineWidth = 1.5;
   g.strokeStyle = "rgba(220,38,38,0.55)"; g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(o[0] + 40, o[1]); g.stroke();
@@ -511,7 +512,7 @@ function plSketch(g, x, k) {
   const active = k === SK.active;
   g.globalAlpha = active ? 1 : sameZ(x.z) ? 0.6 : 0.3;
   const sel = CT && CT.mode === "erase" ? CT.sel : null, hov = PL.hover;
-  const strokeOf = (kind, i) => (sel && sel.has(`${k}:${kind}:${i}`) ? ["#ff5a5a", 3] : hov && hov.sketch === k && hov.kind === kind && hov.index === i ? ["#7cc0f8", 3.5] : [active ? "#ffffff" : "#b8a56a", 1.6]);
+  const strokeOf = (kind, i) => (sel && sel.has(`${k}:${kind}:${i}`) ? ["#dc2626", 3] : hov && hov.sketch === k && hov.kind === kind && hov.index === i ? ["#2563eb", 3.5] : [active ? D("#ffffff", "#ea580c") : D("#b8a56a", "#a16207"), 2]);
   const path = (kind, i, e) => {
     const [col, w] = strokeOf(kind, i);
     g.strokeStyle = col; g.lineWidth = w; g.beginPath();
@@ -563,18 +564,18 @@ function plToolLayer(g) {
       g.stroke(); g.restore();
     };
     strokeSegs(pv.guides, "#64748b", 1, [6, 4]);
-    strokeSegs(pv.segs, "#7cc0f8", 1.6);
+    strokeSegs(pv.segs, D("#7cc0f8", "#2563eb"), 2);
     for (const [text, at, ang] of pv.labels) {
       const s = plW2S(at[0], at[1]);
       let a = -(ang || 0); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
-      g.save(); g.translate(s[0], s[1]); g.rotate(a); plText(g, text, 0, -6, "#7cc0f8", 12, "center"); g.restore();
+      g.save(); g.translate(s[0], s[1]); g.rotate(a); plText(g, text, 0, -6, D("#7cc0f8", "#1d4ed8"), 12, "center"); g.restore();
     }
     plMark(g, hit);
   }
   if (PL.mouse) {
     const picking = t && ["erase", "trim", "extend"].includes(t.mode);
     const [mx, my] = hit && t && !picking ? plW2S(hit.point[0], hit.point[1]) : PL.mouse;
-    g.strokeStyle = t ? "rgba(230,235,245,0.5)" : "rgba(230,235,245,0.28)"; g.lineWidth = 1; g.beginPath();
+    g.strokeStyle = t ? D("rgba(230,235,245,0.5)", "rgba(15,23,42,0.45)") : D("rgba(230,235,245,0.28)", "rgba(15,23,42,0.25)"); g.lineWidth = 1; g.beginPath();
     g.moveTo(0, my + 0.5); g.lineTo(PL.W, my + 0.5); g.moveTo(mx + 0.5, 0); g.lineTo(mx + 0.5, PL.H); g.stroke();
     if (!t || picking) g.strokeRect(PL.mouse[0] - 5, PL.mouse[1] - 5, 10, 10);   // the pickbox
   }
@@ -592,7 +593,7 @@ function plMark(g, hit) {
 }
 function plText(g, text, x, y, color, size = 11, align = "left") {
   g.font = `${size}px ui-sans-serif, system-ui, sans-serif`; g.textAlign = align; g.textBaseline = "alphabetic";
-  g.lineWidth = 3; g.strokeStyle = "rgba(20,23,27,0.9)"; g.strokeText(text, x, y);
+  g.lineWidth = 3; g.strokeStyle = D("rgba(20,23,27,0.9)", "rgba(255,255,255,0.9)"); g.strokeText(text, x, y);
   g.fillStyle = color; g.fillText(text, x, y);
 }
 function plDyn(sx, sy) {

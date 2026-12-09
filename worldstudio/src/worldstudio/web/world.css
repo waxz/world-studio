@@ -320,7 +320,7 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 
 /* AutoCAD-style skin: a dark graphite workspace, one blue accent, a flat ribbon of icon tiles with titled panels,
    a mono command line. Only tokens and the few surfaces that hard-code a colour. */
-:root {
+:root[data-theme="dark"] {
   --bg: #1f2329; --panel: #2b3038; --surface: #323840; --surface-2: #373e47; --hover: #3b4350;
   --line: #3f4753; --line-strong: #505a68; --line-hover: #7b8696;
   --text: #e6e9ee; --muted: #aab2bf; --faint: #8f98a6;
@@ -333,20 +333,27 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
   --shadow-xs: 0 1px 2px rgba(0,0,0,.35); --shadow-sm: 0 1px 3px rgba(0,0,0,.4); --shadow-lg: 0 12px 32px rgba(0,0,0,.5);
   --r: 3px; --r-sm: 2px; --r-lg: 4px; color-scheme: dark;
 }
-input, select, textarea, .text, .num { background: #1f2329; color: var(--text); border-color: var(--line-strong); }
-.card, .tabpane .card { background: var(--panel); }
-.ly-ribbon { gap: 0; border: 1px solid var(--line); background: var(--surface); padding: 0; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
-.ly-ribbon .ly-group { background: #262b32; border: 0; border-top: 1px solid var(--line); padding: 2px 8px; margin: 0;
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] .text,
+:root[data-theme="dark"] .num { background: #1f2329; color: var(--text); border-color: var(--line-strong); }
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .tabpane .card { background: var(--panel); }
+:root[data-theme="dark"] .ly-ribbon { gap: 0; border: 1px solid var(--line); background: var(--surface); padding: 0; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+:root[data-theme="dark"] .ly-ribbon .ly-group { background: #262b32; border: 0; border-top: 1px solid var(--line); padding: 2px 8px; margin: 0;
   font-size: 10.5px; letter-spacing: .06em; color: var(--faint); text-align: left; }
-.ly-ribbon .ly-group:first-child { border-top: 0; }
-.ly-ribbon button { border: 0; background: transparent; border-radius: 0; min-height: 58px; color: var(--text); box-shadow: none; }
-.ly-ribbon button:hover { background: var(--hover); color: var(--text); }
-.ly-ribbon button.active { background: var(--brand-soft); box-shadow: 0 -2px 0 var(--brand) inset; color: #fff; }
-.ly-ribbon .ico { stroke: #d8dee8; } .ly-ribbon button.active .ico { stroke: var(--brand-hover); }
-.ly-ribbon .ico .dot { fill: var(--brand-hover); }
-.ly-ribbon button span { font-size: 11px; }
-#ly-input, .ly-cmd-head { font-family: var(--mono); }
-#ly-input { background: #14171b; border-color: var(--brand-press); color: #e8f3ff; }
-.ly-cmd-name { color: var(--brand-hover); text-transform: uppercase; letter-spacing: .05em; }
-.tabs [aria-selected="true"] { box-shadow: 0 -2px 0 var(--brand) inset; }
-#viewer { background: #1f2329; }
+:root[data-theme="dark"] .ly-ribbon .ly-group:first-child { border-top: 0; }
+:root[data-theme="dark"] .ly-ribbon button { border: 0; background: transparent; border-radius: 0; min-height: 58px; color: var(--text); box-shadow: none; }
+:root[data-theme="dark"] .ly-ribbon button:hover { background: var(--hover); color: var(--text); }
+:root[data-theme="dark"] .ly-ribbon button.active { background: var(--brand-soft); box-shadow: 0 -2px 0 var(--brand) inset; color: #fff; }
+:root[data-theme="dark"] .ly-ribbon .ico { stroke: #d8dee8; }
+:root[data-theme="dark"] .ly-ribbon button.active .ico { stroke: var(--brand-hover); }
+:root[data-theme="dark"] .ly-ribbon .ico .dot { fill: var(--brand-hover); }
+:root[data-theme="dark"] .ly-ribbon button span { font-size: 11px; }
+:root[data-theme="dark"] #ly-input,
+:root[data-theme="dark"] .ly-cmd-head { font-family: var(--mono); }
+:root[data-theme="dark"] #ly-input { background: #14171b; border-color: var(--brand-press); color: #e8f3ff; }
+:root[data-theme="dark"] .ly-cmd-name { color: var(--brand-hover); text-transform: uppercase; letter-spacing: .05em; }
+:root[data-theme="dark"] .tabs [aria-selected="true"] { box-shadow: 0 -2px 0 var(--brand) inset; }
+:root[data-theme="dark"] #viewer { background: #1f2329; }

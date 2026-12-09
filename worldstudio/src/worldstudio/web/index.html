@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>document.documentElement.dataset.theme = localStorage.getItem("ws-theme") || "dark";</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>World Studio</title>
@@ -51,6 +52,7 @@
         <button id="btn-redo" class="btn small ghost" title="redo (Ctrl+Shift+Z)">↷</button>
         <button id="btn-save" class="btn small" title="write the robots' places and the world (Design) back into the project file">Save</button>
         <button id="btn-reload" class="btn small" title="re-read the project and the robots' configs">Reload</button>
+        <button id="btn-theme" class="btn small ghost" title="light or dark (AutoCAD-style dark by default)">◐</button>
         <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
       </div>
     </header>

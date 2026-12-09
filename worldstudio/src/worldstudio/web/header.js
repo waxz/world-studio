@@ -19,3 +19,13 @@ document.addEventListener("DOMContentLoaded", () => {
     tools.remove();
   }
 });
+
+document.addEventListener("DOMContentLoaded", () => {
+  const b = document.getElementById("btn-theme");
+  if (b) b.addEventListener("click", () => {
+    const t = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem("ws-theme", t);
+    if (typeof planDraw === "function") planDraw();
+  });
+});
