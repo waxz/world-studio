@@ -108,7 +108,8 @@
       <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
     </div>
     <nav class="tabs" role="tablist" aria-label="Studio tabs">
-      <button data-tab="explore" class="tab active" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
+      <button data-tab="dashboard" class="tab active" title="the cell at a glance: throughput, what is in flight, whether the simulation keeps real time, nodes, robots, alerts">Dashboard <span id="tab-db" class="count"></span></button>
+      <button data-tab="explore" class="tab" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
       <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
       <button data-tab="design" class="tab" title="the world: add, edit and move objects (boxes, cylinders, spheres), the ground">Design</button>
@@ -121,7 +122,8 @@
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
 
-    <section id="tab-explore" class="tabpane active">
+    <section id="tab-dashboard" class="tabpane active"><div id="db-root" class="db"></div></section>
+    <section id="tab-explore" class="tabpane">
       <div class="filters">
         <div class="filter-row">
           <div id="type-seg" class="seg">
@@ -512,6 +514,7 @@
 </div>
 <div id="toasts"></div>
 <script src="/static/app.js"></script>
+<script src="/static/dashboard.js"></script>
 <script src="/static/replay.js"></script>
 <script src="/static/tasks.js"></script>
 <script src="/static/monitor.js"></script>

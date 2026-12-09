@@ -2,7 +2,7 @@
 // The helpers (h, the token on every fetch, api, toasts, the splitter) are copied from robot_studio's studio/web/app.js.
 "use strict";
 
-const S = { state: null, live: null, tab: "explore", type: "all", search: "", collapsed: new Set(), dragging: false };
+const S = { state: null, live: null, tab: "dashboard", type: "all", search: "", collapsed: new Set(), dragging: false };
 // optional parts are written `cond ? part : null`: replaceChildren would show them as the text "null" (as the studio's)
 const _replaceChildren = Element.prototype.replaceChildren;
 Element.prototype.replaceChildren = function (...kids) {
@@ -760,6 +760,7 @@ function openTab(name) {
   });
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
+  if (name === "dashboard" && typeof renderDashboard === "function") renderDashboard();
   if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
