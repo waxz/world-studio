@@ -101,6 +101,78 @@ def _aci_rgb(aci: int) -> tuple:
     return (int(r), int(g), int(b))
 
 
+MAX_CURVE_PIECES = 96  # a circle in at most this many straight pieces (a big plan's circles: enough for a layout)
+
+
+def _curve(c, r: float, a0: float, a1: float, tol: float) -> np.ndarray:
+    """An arc (centre c, radius r, degrees a0 -> a1 counter-clockwise) as points, the chord within tol."""
+    sweep = (a1 - a0) % 360.0 or 360.0
+    step = 2 * math.degrees(math.acos(max(-1.0, min(1.0, 1 - tol / r)))) if r > tol else 90.0
+    n = int(min(max(math.ceil(sweep / max(step, 1e-3)), 2), MAX_CURVE_PIECES * sweep / 360 + 2))
+    a = np.radians(a0 + np.linspace(0.0, sweep, n + 1))
+    return np.stack([c[0] + r * np.cos(a), c[1] + r * np.sin(a)], 1)
+
+
+def _ocs(d) -> int:
+    """An entity's plane (its extrusion): 1 the drawing's (+z), -1 mirrored (-z: x flipped), 0 another (tilted)."""
+    ex = d.get("extrusion", None)
+    if ex is None or (abs(ex[0]) < 1e-6 and abs(ex[1]) < 1e-6 and ex[2] > 0):
+        return 1
+    return -1 if abs(ex[0]) < 1e-6 and abs(ex[1]) < 1e-6 else 0
+
+
+def _fast_points(e, t: str, tol: float):
+    """[point arrays] of the common flat entities, without ezdxf's path machinery; None: not one of them (or not
+    flat, or tilted: ezdxf's paths handle it)."""
+    if t == "LINE":  # (its points are the world's, whatever its extrusion)
+        a, b = e.dxf.start, e.dxf.end
+        return [np.array([[a[0], a[1]], [b[0], b[1]]], float)]
+    o = _ocs(e.dxf)
+    if o == 0:
+        return None  # an entity in another plane: ezdxf's paths transform it
+    if o == -1:  # seen from below: x flipped (AutoCAD's arbitrary axis for -z)
+        pts = _fast_points_ocs(e, t, tol)
+        return None if pts is None else [P * np.array([-1.0, 1.0]) for P in pts]
+    return _fast_points_ocs(e, t, tol)
+
+
+def _fast_points_ocs(e, t: str, tol: float):
+    if t == "CIRCLE":
+        c = e.dxf.center
+        return [_curve(c, float(e.dxf.radius), 0.0, 360.0, tol)]
+    if t == "ARC":
+        c = e.dxf.center
+        return [_curve(c, float(e.dxf.radius), float(e.dxf.start_angle), float(e.dxf.end_angle), tol)]
+    if t == "LWPOLYLINE":
+        pts = np.asarray(list(e.get_points("xyb")), float)
+        if not len(pts) or np.any(np.abs(pts[:, 2]) > 1e-12):
+            return None  # bulges (arcs in it): ezdxf's paths
+        P = pts[:, :2]
+        if e.closed and len(P) > 2:
+            P = np.vstack([P, P[:1]])
+        return [P]
+    return None
+
+
+def _placed(ins, geo):
+    """A block's pieces placed by its reference (base point, scale, rotation, position): None when the block needs
+    ezdxf's own expansion, or the reference is an array (MINSERT) or out of the plane (extruded)."""
+    if geo is None:
+        return None
+    d = ins.dxf
+    o = _ocs(d)
+    if o == 0 or d.get("row_count", 1) > 1 or d.get("column_count", 1) > 1:
+        return None
+    base = ins.block().block.dxf.base_point if ins.block() is not None else (0, 0, 0)
+    sx, sy = float(d.get("xscale", 1.0)), float(d.get("yscale", 1.0))
+    a = math.radians(float(d.get("rotation", 0.0)))
+    R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]) @ np.diag([sx, sy])
+    t = np.array([d.insert[0], d.insert[1]], float)
+    b = np.array([base[0], base[1]], float)
+    m = np.array([float(o), 1.0])  # a mirrored reference (-z): x flipped after its placement in its plane
+    return [(L, ((P - b) @ R.T + t) * m) for L, P in geo]
+
+
 def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str = "lower_left") -> Drawing:
     path = Path(path).expanduser().resolve()
     if not path.exists():
@@ -109,6 +181,11 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
     key = (str(path), st.st_mtime_ns, st.st_size, units, tuple(sorted(skip)), origin)
     if key in _CACHE:
         return _CACHE[key]
+    disk = _disk_path(path, key)
+    d = _disk_load(disk, path)
+    if d is not None:
+        _CACHE[key] = d
+        return d
     from ezdxf import path as ezpath
 
     doc = _open(path)
@@ -129,17 +206,65 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
         if t in SOLIDS_3D:
             counts[t] = counts.get(t, 0) + 1
             return
+        k = layer_ids.setdefault(layer, len(layer_ids))
+        pts = _fast_points(entity, t, tol)  # the common entities straight (ezdxf's paths: ~50 us an entity)
+        if pts is not None:
+            counts[t] = counts.get(t, 0) + 1
+            for P in pts:
+                if len(P) >= 2:
+                    segs.append(np.stack([P[:-1], P[1:]], axis=1))
+                    seg_layer.append(np.full(len(P) - 1, k))
+            return
         try:
             p = ezpath.make_path(entity)
         except (TypeError, ValueError):
             return
         counts[t] = counts.get(t, 0) + 1
-        k = layer_ids.setdefault(layer, len(layer_ids))
         for sub in p.sub_paths():
             pts = np.array([(v.x, v.y) for v in sub.flattening(tol)], float)
             if len(pts) >= 2:
                 segs.append(np.stack([pts[:-1], pts[1:]], axis=1))
                 seg_layer.append(np.full(len(pts) - 1, k))
+
+    blocks: dict[str, list | None] = {}  # a block's pieces in its own coordinates: [(layer or None, points)]
+
+    def block_geometry(name: str, depth: int):
+        """A block's pieces once (layer None: on layer 0, the reference's layer), nested blocks placed in it; None:
+        something in it needs ezdxf's own expansion (an array, an extruded or non-flat reference)."""
+        if name in blocks:
+            return blocks[name]
+        blocks[name] = None  # (a block in itself: ezdxf's way)
+        if depth > 8 or name not in doc.blocks:
+            return None
+        out = []
+        for e in doc.blocks[name]:
+            t = e.dxftype()
+            lay = e.dxf.get("layer", "0")
+            lay = None if lay == "0" else lay
+            if t == "INSERT":
+                sub = _placed(e, block_geometry(e.dxf.name, depth + 1))
+                if sub is None:
+                    return None
+                out += [(lay if L is None else L, P) for L, P in sub]
+                continue
+            if t == "DIMENSION" and "DIMENSION" not in skip:  # its own block (lines, arrows), where it stands
+                sub = block_geometry(e.dxf.get("geometry", ""), depth + 1)
+                if sub is None:
+                    return None
+                out += [(lay if L is None else L, P) for L, P in sub]
+                continue
+            if t in skip or t in SOLIDS_3D or t == "DIMENSION":
+                continue
+            pts = _fast_points(e, t, tol)
+            if pts is None:
+                try:
+                    pts = [np.array([(v.x, v.y) for v in sub.flattening(tol)], float) for sub in ezpath.make_path(e).sub_paths()]
+                except (TypeError, ValueError):
+                    continue
+            counts[t] = counts.get(t, 0) + 1
+            out += [(lay, P) for P in pts if len(P) >= 2]
+        blocks[name] = out
+        return out
 
     def walk(entities, parent_layer: str | None, depth: int) -> None:
         for e in entities:
@@ -153,13 +278,27 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
                     inserts.append({"block": e.dxf.name, "layer": layer, "pos": [ins.x, ins.y],
                                     "rot_deg": float(e.dxf.get("rotation", 0.0))})
                 if depth < 8:
-                    try:
-                        walk(e.virtual_entities(), layer, depth + 1)
+                    try:  # the block's pieces once, each reference placed by a matrix; else ezdxf's expansion
+                        geo = _placed(e, block_geometry(e.dxf.name, depth + 1))
+                        if geo is not None:
+                            for L, P in geo:
+                                k = layer_ids.setdefault(L or layer, len(layer_ids))
+                                segs.append(np.stack([P[:-1], P[1:]], axis=1))
+                                seg_layer.append(np.full(len(P) - 1, k))
+                        else:
+                            walk(e.virtual_entities(), layer, depth + 1)
                     except Exception as ex:  # a broken block definition: skip it, say so
                         warnings.append(f"block {e.dxf.name}: {ex}")
                 continue
-            if t == "DIMENSION" and "DIMENSION" not in skip:
-                walk(e.virtual_entities(), layer, depth + 1)  # the dimension's own block: lines, arrows
+            if t == "DIMENSION" and "DIMENSION" not in skip:  # the dimension's own block: lines, arrows
+                geo = block_geometry(e.dxf.get("geometry", ""), depth + 1) if depth < 8 else None
+                if geo is not None:
+                    for L, P in geo:
+                        k = layer_ids.setdefault(L or layer, len(layer_ids))
+                        segs.append(np.stack([P[:-1], P[1:]], axis=1))
+                        seg_layer.append(np.full(len(P) - 1, k))
+                else:
+                    walk(e.virtual_entities(), layer, depth + 1)
                 continue
             add(e, layer)
 
@@ -193,7 +332,48 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
     if len(_CACHE) > 8:
         _CACHE.clear()
     _CACHE[key] = d
+    _disk_save(disk, d)
     return d
+
+
+# ---- a drawing read once: kept beside it (.cache/: its pieces as numpy, the rest as JSON), as long as the file is
+# the same (its size, its time) and so are the units, the origin and what is skipped ----
+def _disk_path(path: Path, key: tuple) -> Path:
+    import hashlib
+
+    h = hashlib.sha1(repr(key[1:]).encode()).hexdigest()[:16]
+    return path.parent / ".cache" / f"{path.name}.{h}.npz"
+
+
+def _disk_load(f: Path, path: Path):
+    import json
+
+    if not f.exists():
+        return None
+    try:
+        z = np.load(f, allow_pickle=False)
+        m = json.loads(str(z["meta"]))
+        return Drawing(str(path), z["segments"], z["layer_of"], m["layers"], {k: tuple(v) for k, v in m["colors"].items()},
+                       m["scale"], m["units"], tuple(m["shift"]), tuple(m["size"]), m["inserts"], m["counts"], m["warnings"])
+    except Exception:  # noqa: BLE001  (a cache that does not read: read the drawing again)
+        return None
+
+
+def _disk_save(f: Path, d) -> None:
+    import json
+
+    try:
+        f.parent.mkdir(exist_ok=True)
+        meta = {"layers": d.layers, "colors": {k: list(v) for k, v in d.colors.items()}, "scale": d.scale, "units": d.units,
+                "shift": list(d.shift), "size": list(d.size), "inserts": d.inserts, "counts": d.counts, "warnings": d.warnings}
+        tmp = f.with_suffix(".tmp.npz")
+        np.savez_compressed(tmp, segments=d.segments, layer_of=d.layer_of, meta=np.array(json.dumps(meta)))
+        tmp.replace(f)
+        for old in f.parent.glob(f"{d.file and Path(d.file).name}.*.npz"):  # the older versions of this drawing
+            if old != f:
+                old.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def crop(d: Drawing, box, rebase: bool = True) -> Drawing:

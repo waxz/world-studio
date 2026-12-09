@@ -977,21 +977,21 @@ def test_layout_plan_editor_side(tmp_path):
         assert len(plan["assets"]) == 11 and plan["drawings"][0]["segments"] and plan["extent"][3] > 22.0
         south = next(a for a in plan["assets"] if a["name"] == "south")
         assert south["ends"] == [[0.0, 0.0], [40.0, 0.0]] and south["outlines"]
-        v0 = app.state()["layout"]["version"]
+        v0 = app.state()["layout"]["versions"]["sketches"]
         # a line chain from the plan: two segments, U takes one back, C closes a triangle
         app.action("layout_tool", {"mode": "line"})
         for x, y in ((0, -3), (4, -3), (4, -6)):
             app.action("layout_point", {"x": x, "y": y, "snap": "grid"})
         app.action("layout_undo_point", {})
-        assert app.layout.data["sketch"]["lines"] == [[0.0, -3.0, 4.0, -3.0]]
+        assert app.layout.sk["lines"] == [[0.0, -3.0, 4.0, -3.0]]
         app.action("layout_point", {"x": 4, "y": -6})
         app.action("layout_close", {})
-        assert len(app.layout.data["sketch"]["lines"]) == 3 and app.layout.data["sketch"]["lines"][-1][2:] == [0.0, -3.0]
-        assert app.state()["layout"]["version"] != v0  # the plan editor reads the plan again
+        assert len(app.layout.sk["lines"]) == 3 and app.layout.sk["lines"][-1][2:] == [0.0, -3.0]
+        assert app.state()["layout"]["versions"]["sketches"] != v0  # the plan editor reads the sketches again
         # a typed length towards the pointer
         app.action("layout_point", {"x": 10, "y": 10})
         app.action("layout_input", {"text": "2", "toward": [10, 15]})
-        assert app.layout.data["sketch"]["lines"][-1] == pytest.approx([10, 10, 10, 12])
+        assert app.layout.sk["lines"][-1] == pytest.approx([10, 10, 10, 12])
         # ortho and polar on the server's snap (a click in the 3D view)
         app.action("layout_snaps", {"ortho": True})
         assert app.layout.snap([13.0, 12.4], 0.05)["point"][1] == pytest.approx(12.0)
@@ -1006,5 +1006,75 @@ def test_layout_plan_editor_side(tmp_path):
         for v in ("top", "iso"):
             app.action("view", {"view": v, "robot": "*"})
         app.action("view", {"view": "front"})  # no robots: the plan's extent
+        # the sketches edited in the browser: sent all at once, against the version they were read at
+        plan = app.action("layout_plan", {"parts": ["sketches"]})
+        assert set(plan) >= {"sketches", "versions", "active"} and "drawings" not in plan and "assets" not in plan
+        base = plan["versions"]["sketches"]
+        two = [{**plan["sketches"][0]}, {"name": "mezzanine", "z": 3.5, "visible": True, "lines": [[0, 0, 5, 0], [5, 0, 5, 2]], "arcs": [[2, 2, 1, 0, 0]]}]
+        r = app.action("layout_sketches", {"sketches": two, "active": 1, "base": base})
+        assert r["active"] == 1 and r["versions"]["sketches"] != base and app.layout.z() == 3.5
+        st = app.state()["layout"]
+        assert [x["name"] for x in st["sketches"]] == ["sketch", "mezzanine"] and st["sketches"][1]["lines"] == 2
+        with pytest.raises(Exception, match="changed meanwhile"):  # an old base: refused, nothing lost
+            app.action("layout_sketches", {"sketches": two[:1], "active": 0, "base": base})
+        assert len(app.layout.data["sketches"]) == 2
+        # walls from the active sketch stand on its height; equipment placed goes there too
+        n = len(app.world.objects)
+        app.action("walls_from_sketch", {"height": 1.0})
+        walls = app.world.objects[n:]
+        assert len(walls) == 2 and all(w.pos[2] == pytest.approx(3.5 + 0.5) for w in walls)
+        app.action("layout_tool", {"mode": "place", "asset": "belt_conveyor"})
+        app.action("layout_point", {"x": 0, "y": 8})
+        app.action("layout_point", {"x": 3, "y": 8})
+        assert app.world.assets[-1].pos[2] == pytest.approx(3.5, abs=0.2)
+        app.action("layout_stop", {})
+        # one undo step for the whole set
+        app.action("undo", {})
+        app.action("undo", {})
+        app.action("undo", {})
+        assert len(app.layout.data["sketches"]) == 1
+        # bad sketches refused
+        with pytest.raises(Exception):
+            app.action("layout_sketches", {"sketches": [{"name": "a", "lines": [[0, 0, 1]]}], "active": 0})
     finally:
         app.stop()
+
+
+def test_layout_rect_corners():
+    from worldstudio.layout import rect_corners
+
+    c = np.array(rect_corners("rect", [[0, 0], [2, 1]], 0))
+    assert sorted(map(tuple, c.round(6))) == [(0, 0), (0, 1), (2, 0), (2, 1)]
+    c = np.array(rect_corners("rect", [[0, 0], [0, 2]], 45))  # turned: the corners on the 45° axes
+    assert np.allclose(c[0], [0, 0]) and np.allclose(c[2], [0, 2])
+    assert np.allclose(np.linalg.norm(c[1] - c[0]), np.linalg.norm(c[3] - c[2]))
+    c = np.array(rect_corners("rect3", [[0, 0], [3, 0], [1, 2]], 0))  # a side, then its width
+    assert np.allclose(c, [[0, 0], [3, 0], [3, 2], [0, 2]])
+
+
+def test_dxf_fast_paths_and_cache(tmp_path):
+    ezdxf = pytest.importorskip("ezdxf")
+    from worldstudio.cad import dxf
+
+    doc = ezdxf.new()
+    blk = doc.blocks.new("B")
+    blk.add_line((0, 0), (1, 0))
+    blk.add_circle((0, 0), 0.5)
+    m = doc.modelspace()
+    m.add_line((0, 0), (10, 0))
+    m.add_lwpolyline([(0, 0), (0, 5), (5, 5)])
+    m.add_arc((0, 0), 2, 0, 90)
+    for k in range(20):
+        m.add_blockref("B", (k * 3, 10), dxfattribs={"rotation": 90 * (k % 4), "xscale": 2, "yscale": 2})
+    f = tmp_path / "t.dxf"
+    doc.saveas(f)
+    a = dxf.read(f, units="m", origin="drawing")
+    dxf._CACHE.clear()
+    b = dxf.read(f, units="m", origin="drawing")  # from the cache on disk (drawings/.cache)
+    assert b is not a
+    sa, sb = np.asarray(a.segments), np.asarray(b.segments)
+    assert sa.shape == sb.shape and np.allclose(sa, sb)
+    seg = sa.reshape(-1, 4)
+    # a block reference turned 90° and scaled 2: its line from (k*3, 10) up 2 m
+    assert any(np.allclose(s, [3, 10, 3, 12]) or np.allclose(s, [3, 12, 3, 10]) for s in seg)
+    assert seg[:, [0, 2]].max() <= 57 + 1.0 + 1e-6

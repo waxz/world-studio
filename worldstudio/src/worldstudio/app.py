@@ -1053,8 +1053,10 @@ class WorldApp:
         if name == "tool":
             return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0),
                                     data.get("index"))}
-        if name == "plan":  # the plan editor's geometry (web/plan.js)
-            return L.plan()
+        if name == "plan":  # the plan editor's geometry (web/plan.js): {parts: [drawings, sketches, assets]}
+            return L.plan(parts=data.get("parts"))
+        if name == "sketches":  # the plan editor's sketches, all at once (edited in the browser)
+            return L.set_sketches(list(data.get("sketches") or []), int(data.get("active", 0)), data.get("base"))
         if name == "point":  # a point from the plan editor, snapped there
             return {"tool": L.point_at(float(data["x"]), float(data["y"]), str(data.get("snap", "plan")),
                                        float(data.get("radius", 0.05)))}
@@ -1102,7 +1104,7 @@ class WorldApp:
         if name == "drawing_remove":
             L.remove_drawing(int(data["index"]))
             return {}
-        if name == "sketch_clear":
+        if name == "sketch_clear":  # the active sketch
             L._sketch_set(lines=[], arcs=[])
             return {}
         raise ValueError(f"no layout action {name}")
@@ -1126,9 +1128,10 @@ class WorldApp:
         self._a_select("asset", a["name"])
         return {"name": a["name"]}
 
-    def _a_walls_from_sketch(self, height: float = 1.0, thickness: float = 0.1) -> dict:
-        """A wall (a box object) on every line of the sketch; one undo step."""
-        lines = self.project.layout.get("sketch", {}).get("lines") or []
+    def _a_walls_from_sketch(self, height: float = 1.0, thickness: float = 0.1, index: int | None = None) -> dict:
+        """A wall (a box object) on every line of a sketch (the active one), standing at its height; one undo step."""
+        sk = self.layout.sk if index is None else self.layout.data["sketches"][int(index)]
+        lines, z0 = sk.get("lines") or [], float(sk.get("z", 0.0))
         if not lines:
             raise ValueError("no sketch lines: draw them in the Layout tab")
         objs = self._objects()
@@ -1140,7 +1143,7 @@ class WorldApp:
             while any(o["name"] == name for o in objs):
                 name = f"{name}x"
             objs.append({"name": name, "shape": "box", "size": [L, float(thickness), float(height)],
-                         "pos": [(x0 + x1) / 2, (y0 + y1) / 2, float(height) / 2],
+                         "pos": [(x0 + x1) / 2, (y0 + y1) / 2, z0 + float(height) / 2],
                          "rpy": [0.0, 0.0, float(np.arctan2(y1 - y0, x1 - x0))], "color": [0.8, 0.8, 0.82]})
         added = len(objs) - len(self.world.objects)
         self._set_objects(objs)

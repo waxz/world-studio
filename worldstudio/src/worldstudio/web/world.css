@@ -162,3 +162,17 @@ table.t td .btn { min-height: 22px; padding: 0 8px; }
 .ly-dr .layers { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
 .ly-dr .layers label { display: inline-flex; align-items: center; gap: 4px; }
 .ly-dr .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+/* the sketch manager (plan.js renderSketches) */
+.sk-list { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.sk-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 6px; font-size: 12px; }
+.sk-row.active { background: #fff7ed; }
+.sk-row .sk-name { width: 110px; }
+.sk-row .sk-count { margin-left: auto; white-space: nowrap; }
+.sk-items { max-height: 240px; overflow: auto; margin: 2px 0 6px 22px; border-left: 2px solid var(--line); padding-left: 6px; }
+.sk-item { display: flex; align-items: center; gap: 3px; padding: 1px 0; }
+.sk-item:hover { background: #eff6ff; }
+.sk-item .num.tiny { width: 76px; padding-right: 2px; }
+.sk-item .hint { width: 30px; }
+.ly-dr details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.ly-dr .layers { max-height: 150px; overflow: auto; }

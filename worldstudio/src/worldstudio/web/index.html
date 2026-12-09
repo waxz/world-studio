@@ -175,10 +175,11 @@
         <div class="ly-osnaps"><span class="hint">object snaps</span><span id="ly-snaps" class="chips"></span></div>
       </div>
       <div class="card">
-        <div class="card-title">Draw <span id="ly-sk-count" class="hint"></span></div>
+        <div class="card-title">Draw <span class="hint">into the active sketch (below); drawn here in the page, kept a moment later</span></div>
         <div class="ly-ribbon" id="ly-sketch">
           <button data-m="line" title="a chain of lines (L)"><b>╱</b>Line<kbd>L</kbd></button>
-          <button data-m="rect" title="a rectangle from two corners (R)"><b>▭</b>Rect<kbd>R</kbd></button>
+          <button data-m="rect" title="a rectangle from two corners, turned by the angle below (R; a then the angle)"><b>▭</b>Rect<kbd>R</kbd></button>
+          <button data-m="rect3" title="a rectangle by 3 points: a corner, its first side's end, its width"><b>⟋</b>Rect 3 pts</button>
           <button data-m="circle" title="a circle: its centre, a point on it (C)"><b>◯</b>Circle<kbd>C</kbd></button>
           <button data-m="arc" title="an arc: its centre, its start, its end (A)"><b>◠</b>Arc<kbd>A</kbd></button>
           <button data-m="trim" title="cut a piece away at the crossings (T)"><b>✂</b>Trim<kbd>T</kbd></button>
@@ -187,9 +188,16 @@
           <button data-m="point" title="a point's coordinates, and the distance from the last (M)"><b>⌖</b>Measure<kbd>M</kbd></button>
         </div>
         <div class="row-actions" style="margin-top:6px">
-          <button id="ly-sk-clear" class="btn small ghost">Clear sketch</button>
-          <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the sketch">Walls from it</button>
+          <span class="hint">rect turned</span><input id="ly-rect-angle" class="num tiny" type="number" step="15" value="0"><span class="hint">°</span>
+          <button id="ly-sk-clear" class="btn small ghost" title="every line and arc of the active sketch">Clear</button>
+          <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the active sketch, at its height">Walls from it</button>
         </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Sketches <span id="ly-sk-sync" class="pill good"></span>
+          <button id="ly-sk-new" class="btn small" style="margin-left:auto" title="a sketch of its own: another floor, a mezzanine, equipment up high">+ New sketch</button></div>
+        <div class="hint">● the active one (drawn into; placed equipment goes at its height) · z its height · ☐ shown · ▸ its lines and arcs</div>
+        <div id="ly-sketches" class="sk-list"></div>
       </div>
       <div class="card">
         <div class="card-title">Place <span class="hint">the asset library by clicks</span></div>
@@ -504,6 +512,7 @@
 <script src="/static/monitor.js"></script>
 <script src="/static/line.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/cad.js"></script>
 <script src="/static/plan.js"></script>
 <script src="/static/layout.js"></script>
 <script src="/static/fieldbus.js"></script>

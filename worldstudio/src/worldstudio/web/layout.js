@@ -14,7 +14,7 @@ const LY_OSNAPS = ["endpoint", "midpoint", "center", "intersection", "nearest"];
 const LY_KEYS = { l: "line", r: "rect", c: "circle", a: "arc", t: "trim", x: "extend", e: "erase", m: "point", p: "place" };
 const LY = { wired: null };
 const lyState = () => st() && st().layout;
-const lyTool = () => lyState() && lyState().tool;
+const lyTool = () => curTool();
 const lyPost = (name, body) => fetch("/api/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   .then((r) => r.json()).catch(() => null);   // the pointer's traffic: no toasts
 
@@ -27,20 +27,7 @@ function renderLayout() {
     const cats = [...new Set(lib.map((x) => x.category))];
     sel.replaceChildren(...cats.map((c) => h("optgroup", { label: c }, ...lib.filter((x) => x.category === c).map((x) => h("option", { value: x.name, title: x.description }, x.name)))));
   }
-  $("#ly-sk-count").textContent = `${L.sketch.lines} lines, ${L.sketch.arcs} arcs`;
-  const t = L.tool;
-  $("#ly-toolbar").classList.toggle("hidden", !t);
-  if (t) {
-    const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE" : t.mode === "drawing" ? "PLACE DRAWING" : t.mode.toUpperCase();
-    $("#ly-mode").textContent = name;
-    $("#ly-hint").textContent = t.hint;
-    $("#ly-note").textContent = [t.note, t.last ? `last point ${t.last.point.map((v) => v.toFixed(3)).join(", ")} (${t.last.snap})` : ""].filter(Boolean).join(" · ");
-    $("#ly-close").classList.toggle("hidden", t.mode !== "line");
-    $("#ly-close").disabled = !(t.segments >= 2);
-    $("#ly-undo-pt").disabled = !(t.points.length || t.segments);
-  }
-  for (const b of $$("#ly-sketch button")) b.classList.toggle("active", !!t && t.mode === b.dataset.m);
-  $("#ly-place").classList.toggle("active", !!t && t.mode === "place");
+  renderLayoutTool();
   const flag = { on: L.on, grid: L.snaps.includes("grid"), ortho: L.ortho, polar: L.snaps.includes("polar"), align: L.snaps.includes("align") };
   for (const b of $$("#ly-status button")) b.classList.toggle("on", !!flag[b.dataset.s]);
   $("#ly-snaps").replaceChildren(...LY_OSNAPS.map((k) => h("span", { class: "chip" + (L.snaps.includes(k) ? " active" : "") + (L.on ? "" : " off"), title: `snap to ${k}s`,
@@ -51,12 +38,35 @@ function renderLayout() {
     $("#ly-drawings").dataset.sig = sig;
     $("#ly-drawings").replaceChildren(...(L.drawings.length ? L.drawings.map(lyDrawingCard) : [h("div", { class: "empty" }, "No drawing: Import DXF… above.")]));
   }
+  $("#btn-undo").disabled = !s.undo && !SK.undo.length;
+  $("#btn-redo").disabled = !s.redo && !SK.redo.length;
+  lyWireViewer();
+  renderSketches();
+  if (S.tab === "layout") planSync();
+}
+function renderLayoutTool() {   // the command bar: the browser's tool (a sketch's) or the server's (placing)
+  const t = curTool();
+  $("#ly-toolbar").classList.toggle("hidden", !t);
+  if (t) {
+    const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE"
+      : t.mode === "drawing" ? "PLACE DRAWING" : t.mode === "rect3" ? "RECT BY 3 POINTS" : t.mode === "rect" && t.angle ? `RECT ${t.angle}°` : t.mode.toUpperCase();
+    $("#ly-mode").textContent = name;
+    $("#ly-hint").textContent = t.hint;
+    $("#ly-note").textContent = [t.note, t.last ? `last point ${t.last.point.map((v) => v.toFixed(3)).join(", ")} (${t.last.snap})` : ""].filter(Boolean).join(" · ");
+    $("#ly-close").classList.toggle("hidden", t.mode !== "line");
+    $("#ly-close").disabled = !(t.segments >= 2);
+    $("#ly-undo-pt").disabled = !(t.points.length || t.segments);
+    const n = t.sel ? t.sel.size : 0;
+    $("#ly-finish").textContent = t.mode === "erase" ? `Erase ${n} ⏎` : "Done ⏎";
+    $("#ly-finish").classList.toggle("danger", t.mode === "erase");
+    $("#ly-finish").disabled = t.mode === "erase" && !n;
+  }
+  for (const b of $$("#ly-sketch button")) b.classList.toggle("active", !!t && t.mode === b.dataset.m);
+  $("#ly-place").classList.toggle("active", !!t && t.mode === "place");
   const tc = $("#tab-ly");
   tc.textContent = t ? "✎" : ""; tc.className = "count" + (t ? " warn" : "");
-  $("#btn-undo").disabled = !s.undo;
-  $("#btn-redo").disabled = !s.redo;
-  lyWireViewer();
-  if (typeof planSync === "function" && S.tab === "layout") planSync();
+  const s = st();
+  if (s) { $("#btn-undo").disabled = !s.undo && !SK.undo.length; $("#btn-redo").disabled = !s.redo && !SK.redo.length; }
 }
 
 function lyDrawingCard(d) {
@@ -72,20 +82,39 @@ function lyDrawingCard(d) {
       h("button", { class: "btn small", title: "click in the 3D view where its anchor goes (it snaps)", onclick: () => lyStart("drawing", { index: d.index }) }, "⌖ Pick position"),
       h("span", { class: "hint" }, "at"),
       ...[0, 1].map((i) => h("input", { class: "num tiny", type: "number", step: "0.1", value: d.pos[i], onchange: (ev) => { const p = [...d.pos]; p[i] = +ev.target.value; set({ pos: p }); } })),
-      h("span", { class: "hint" }, "m ·"), h("input", { class: "num tiny", type: "number", step: "15", value: d.yaw_deg, onchange: (ev) => set({ yaw_deg: +ev.target.value }) }), h("span", { class: "hint" }, "°")),
-    d.layers ? h("div", { class: "layers" }, ...d.layers.map((l) => h("label", { title: `${l.count} lines` },
+      h("span", { class: "hint" }, "m ·"), h("input", { class: "num tiny", type: "number", step: "15", value: d.yaw_deg, onchange: (ev) => set({ yaw_deg: +ev.target.value }) }), h("span", { class: "hint" }, "° · z"),
+      h("input", { class: "num tiny", type: "number", step: "0.1", value: d.z || 0, title: "its height (m): the floor it is the plan of", onchange: (ev) => set({ z: +ev.target.value || 0 }) }), h("span", { class: "hint" }, "m")),
+    d.layers ? h("details", { open: LY.layersOpen && LY.layersOpen.has(d.file), ontoggle: (ev) => { LY.layersOpen = LY.layersOpen || new Set(); ev.target.open ? LY.layersOpen.add(d.file) : LY.layersOpen.delete(d.file); } },
+      h("summary", {}, `layers (${d.layers.length}, ${d.layers.filter((l) => l.hidden).length} hidden)`),
+      h("div", { class: "layers" }, ...d.layers.map((l) => h("label", { title: `${l.count} lines` },
       h("input", { type: "checkbox", checked: !l.hidden, onchange: (ev) => {
         const hid = new Set(d.hidden_layers || []); ev.target.checked ? hid.delete(l.name) : hid.add(l.name);
         set({ hidden_layers: [...hid] }); } }),
-      h("span", { class: "sw", style: `background:rgb(${l.color.join(",")})` }), l.name))) : null);
+      h("span", { class: "sw", style: `background:rgb(${l.color.join(",")})` }), l.name)))) : null);
 }
 
 // ---------- the tools ----------
-const lyStart = (mode, extra = {}) => act("layout_tool", { mode, ...extra }).then((r) => { if (r.ok) { $("#ly-input").value = ""; lyFocusInput(); } return r; });
+async function lyStart(mode, extra = {}) {   // a sketch's tool: in the browser (the 2D plan shown); placing: the server's
+  $("#ly-input").value = "";
+  if (SK_MODES.has(mode)) {
+    LY.last = mode; ctStart(mode);
+    if (S.tab === "layout" && !PL.on) { PL.on = true; planShow(); }
+    lyFocusInput(); return { ok: true };
+  }
+  if (CT) ctStop();
+  LY.last = null;
+  const r = await act("layout_tool", { mode, ...extra });
+  if (r.ok) lyFocusInput();
+  return r;
+}
+function lyRepeat() { if (LY.last) lyStart(LY.last); else act("layout_repeat"); }
+function lyUndo(redo = false) {   // the sketches' own steps first (made here); then the server's
+  if (skUndo(redo)) { renderLayout(); return; }
+  act(redo ? "redo" : "undo");
+}
 const lyStartKey = (mode) => mode === "place" ? lyStart("place", { asset: $("#ly-asset").value, yaw_deg: +$("#ly-yaw").value || 0 }) : lyStart(mode);
 const lySnaps = (body) => act("layout_snaps", body);
 function lyFocusInput() { if (S.tab === "layout") $("#ly-input").focus(); }
-async function lyEsc() { if (lyTool()) await act("layout_cancel"); }
 function lyToggle(which) {
   const L = lyState();
   if (!L) return;
@@ -101,25 +130,29 @@ function lyKeys(ev) {
   const inCmd = ev.target && ev.target.id === "ly-input", t = lyTool(), onLayout = S.tab === "layout";
   const fkeys = { F3: "on", F8: "ortho", F9: "grid", F10: "polar", F11: "align" };
   if (fkeys[ev.key] && (t || onLayout)) { ev.preventDefault(); lyToggle(fkeys[ev.key]); return; }
-  if (ev.key === "Escape" && t) { ev.preventDefault(); lyEsc(); return; }
+  if (ev.key === "Escape" && t) { ev.preventDefault(); toolEsc(); return; }
   const mod = ev.ctrlKey || ev.metaKey || ev.altKey;
   if (typing && !inCmd) return;
   if (inCmd) {
     if (ev.key === "Enter" || (ev.key === " " && !ev.target.value.trim())) {
       ev.preventDefault();
       const text = ev.target.value.trim();
-      if (!text) { t ? act("layout_finish") : act("layout_repeat"); return; }
-      act("layout_input", { text, toward: typeof plCursor === "function" ? plCursor() : null }).then((r) => { if (r.ok) ev.target.value = ""; });
+      if (!text) { toolEnter(); return; }
+      if (!t) { ev.target.value = ""; return; }
+      if (CT) { if (ctInput(text)) ev.target.value = ""; return; }
+      act("layout_input", { text, toward: plCursor() }).then((r) => { if (r.ok) ev.target.value = ""; });
       return;
     }
-    if (!ev.target.value && !mod && t && (ev.key === "u" || ev.key === "U")) { ev.preventDefault(); act("layout_undo_point"); return; }
-    if (!ev.target.value && !mod && t && t.mode === "line" && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); act("layout_close"); return; }
+    if (!ev.target.value && !mod && t && (ev.key === "u" || ev.key === "U")) { ev.preventDefault(); toolUndoPoint(); return; }
+    if (!ev.target.value && !mod && t && t.mode === "line" && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); toolClose(); return; }
+    if (!ev.target.value && !mod && t && t.mode === "erase" && ev.key === "Delete") { ev.preventDefault(); ctEraseChosen(); return; }
+    if (!ev.target.value && (ev.ctrlKey || ev.metaKey) && (ev.key === "z" || ev.key === "Z")) { ev.preventDefault(); lyUndo(ev.shiftKey); return; }
     return;
   }
   if (mod) {
     const k = ev.key.toLowerCase(), sel = st().selection;
-    if (k === "z") { ev.preventDefault(); act(ev.shiftKey ? "redo" : "undo"); }
-    else if (k === "y") { ev.preventDefault(); act("redo"); }
+    if (k === "z") { ev.preventDefault(); lyUndo(ev.shiftKey); }
+    else if (k === "y") { ev.preventDefault(); lyUndo(true); }
     else if (k === "d" && sel) {
       ev.preventDefault();
       if (sel.kind === "asset") act("asset_duplicate", { name: sel.name });
@@ -127,6 +160,7 @@ function lyKeys(ev) {
     }
     return;
   }
+  if ((ev.key === "Delete" || ev.key === "Backspace") && t && t.mode === "erase") { ev.preventDefault(); ctEraseChosen(); return; }
   if ((ev.key === "Delete" || ev.key === "Backspace") && st().selection && !t) {
     const sel = st().selection;
     if (sel.kind === "asset") { ev.preventDefault(); act("asset_remove", { name: sel.name }); }
@@ -134,10 +168,10 @@ function lyKeys(ev) {
     return;
   }
   if (!onLayout && !t) return;
-  if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); t ? act("layout_finish") : act("layout_repeat"); return; }
-  if (t && (ev.key === "u" || ev.key === "U")) { ev.preventDefault(); act("layout_undo_point"); return; }
-  if (t && t.mode === "line" && (ev.key === "c" || ev.key === "C") && t.segments >= 2) { ev.preventDefault(); act("layout_close"); return; }
-  if (t && /^[0-9@.,<\-]$/.test(ev.key)) {   // CAD's dynamic input: typing goes to the command line
+  if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toolEnter(); return; }
+  if (t && (ev.key === "u" || ev.key === "U")) { ev.preventDefault(); toolUndoPoint(); return; }
+  if (t && t.mode === "line" && (ev.key === "c" || ev.key === "C") && t.segments >= 2) { ev.preventDefault(); toolClose(); return; }
+  if (t && (/^[0-9@.,<\-]$/.test(ev.key) || (t.local && t.mode === "rect" && ev.key === "a" && !t.points.length))) {   // CAD's dynamic input: typing goes to the command line
     ev.preventDefault();
     if (S.tab !== "layout") openTab("layout");
     const inp = $("#ly-input");
@@ -198,6 +232,7 @@ function lyCropRender() {
     el.setAttribute("viewBox", `${LS.center[0] - w / 2} ${LS.center[1] - hh / 2} ${w} ${hh}`);
     slider.value = Math.log2(LS.zoom);
     zoomLabel.textContent = `${LS.zoom < 10 ? LS.zoom.toFixed(1) : Math.round(LS.zoom)}×`;
+    markSize();
   };
   const zoomTo = (box) => {
     const [x0, x1] = [Math.min(box[0], box[2]), Math.max(box[0], box[2])], [y0, y1] = [Math.min(box[1], box[3]), Math.max(box[1], box[3])];
@@ -223,7 +258,11 @@ function lyCropRender() {
   }
   const shade = svgEl("path", { fill: "rgba(15,23,42,0.28)", "fill-rule": "evenodd" });
   const rect = svgEl("rect", { fill: "rgba(37,99,235,0.06)", stroke: "#2563eb", "stroke-width": 2, "stroke-dasharray": "6 4", "vector-effect": "non-scaling-stroke" });
-  const anchorMark = svgEl("circle", { r: 0.006 * Math.max(W, H), fill: "#16a34a" });
+  const anchorMark = svgEl("circle", { r: 0.006 * Math.max(W, H), fill: "#16a34a", stroke: "#fff", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" });
+  const markSize = () => {   // 5 px, whatever the zoom
+    const px = el.getBoundingClientRect().width || 800;
+    anchorMark.setAttribute("r", (5 * view[2]) / (LS.zoom * px));
+  };
   el.append(shade, rect, anchorMark);
   const draw = () => {
     const c = LS.crop;
@@ -300,13 +339,17 @@ function wireLayout() {
   $("#ly-place").addEventListener("click", () => lyStartKey("place"));
   $("#ly-along").addEventListener("click", () => lyStart("along", { asset: $("#ly-asset").value }));
   $$("#ly-sketch button").forEach((b) => b.addEventListener("click", () => lyStart(b.dataset.m)));
+  $("#ly-rect-angle").addEventListener("change", (ev) => { if (CT && CT.mode === "rect") { CT.angle = +ev.target.value || 0; renderLayoutTool(); planDraw(); } });
   $$("#ly-status button").forEach((b) => b.addEventListener("click", () => lyToggle(b.dataset.s)));
-  $("#ly-walls").addEventListener("click", () => act("walls_from_sketch", {}).then((r) => { if (r.ok) toast("info", `${r.walls} walls`); }));
-  $("#ly-sk-clear").addEventListener("click", () => { if (confirm("Clear the sketch (every line and arc)? Undo brings it back.")) act("layout_sketch_clear"); });
-  $("#ly-stop").addEventListener("click", () => act("layout_stop"));
-  $("#ly-finish").addEventListener("click", () => act("layout_finish"));
-  $("#ly-undo-pt").addEventListener("click", () => act("layout_undo_point"));
-  $("#ly-close").addEventListener("click", () => act("layout_close"));
+  $("#ly-walls").addEventListener("click", () => act("walls_from_sketch", { index: SK.active }).then((r) => { if (r.ok) toast("info", `${r.walls} walls`); }));
+  $("#ly-sk-clear").addEventListener("click", () => {
+    const x = skActive();
+    if (x && confirm(`Clear the sketch ${x.name} (${x.lines.length} lines, ${x.arcs.length} arcs)? Ctrl+Z brings them back.`)) skCommit(() => { x.lines = []; x.arcs = []; });
+  });
+  $("#ly-stop").addEventListener("click", () => (CT ? ctStop() : act("layout_stop")));
+  $("#ly-finish").addEventListener("click", toolEnter);
+  $("#ly-undo-pt").addEventListener("click", toolUndoPoint);
+  $("#ly-close").addEventListener("click", toolClose);
   $("#ly-grid").addEventListener("change", (ev) => lySnaps({ grid: +ev.target.value }));
   $("#ly-file").addEventListener("change", async (ev) => {
     const f = ev.target.files[0];
@@ -318,8 +361,8 @@ function wireLayout() {
     ev.target.value = "";
     if (res.ok) lyCropOpen(res.index, true);   // first: crop it and place it
   });
-  $("#btn-undo").addEventListener("click", () => act("undo"));
-  $("#btn-redo").addEventListener("click", () => act("redo"));
+  $("#btn-undo").addEventListener("click", () => lyUndo());
+  $("#btn-redo").addEventListener("click", () => lyUndo(true));
   window.addEventListener("keydown", lyKeys, true);
   $("#viser").addEventListener("load", () => { LY.wired = null; setTimeout(lyWireViewer, 500); });
   setInterval(lyWireViewer, 2000);   // (viser's page loads after ours; wire it when it is there)

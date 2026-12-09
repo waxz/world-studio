@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-SKETCH_MODES = ("line", "rect", "circle", "arc", "trim", "extend", "erase")
+SKETCH_MODES = ("line", "rect", "rect3", "circle", "arc", "trim", "extend", "erase")
 OBJECT_SNAPS = ("endpoint", "midpoint", "center", "intersection", "nearest")
 SNAPS = (*OBJECT_SNAPS, "grid", "align", "polar")
 LINEAR = ("belt", "roller", "diverter", "wheel_sorter")
@@ -122,6 +122,29 @@ def _hull(P: np.ndarray) -> np.ndarray:
     return np.array(lo[:-1] + hi[:-1])
 
 
+def rect_corners(mode: str, pts, angle_deg: float = 0.0):
+    """A rectangle's corners in order: `rect` from two opposite corners, its sides turned angle_deg (0: along x, y);
+    `rect3` from a corner, its first side's end (its direction and length) and a point setting its width."""
+    p = [np.asarray(x, float) for x in pts]
+    if mode == "rect":
+        a = math.radians(angle_deg)
+        u, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
+        d = p[1] - p[0]
+        w, h = float(d @ u), float(d @ n)
+        if abs(w) < 1e-6 or abs(h) < 1e-6:
+            return None
+        return [p[0].tolist(), (p[0] + w * u).tolist(), (p[0] + w * u + h * n).tolist(), (p[0] + h * n).tolist()]
+    e = p[1] - p[0]
+    L = float(np.linalg.norm(e))
+    if L < 1e-6:
+        return None
+    n = np.array([-e[1], e[0]]) / L
+    h = float((p[2] - p[0]) @ n)
+    if abs(h) < 1e-6:
+        return None
+    return [p[0].tolist(), p[1].tolist(), (p[1] + h * n).tolist(), (p[0] + h * n).tolist()]
+
+
 def _arc_points(cx, cy, r, a0, a1, step_deg: float = 4.0) -> np.ndarray:
     sweep = (a1 - a0) % 360 or 360.0
     n = max(2, int(math.ceil(sweep / step_deg)) + 1)
@@ -134,7 +157,12 @@ class Layout:
         self.app = app
         self.data = app.project.layout  # the project's layout: (the same dict, saved with the project)
         self.data.setdefault("drawings", [])
-        self.data.setdefault("sketch", {"lines": [], "arcs": []})
+        old = self.data.pop("sketch", None)  # (one sketch, earlier: the first of the sketches now)
+        if not self.data.get("sketches"):
+            self.data["sketches"] = [{"name": "sketch", "z": 0.0, "visible": True,
+                                      "lines": list((old or {}).get("lines") or []), "arcs": list((old or {}).get("arcs") or [])}]
+        self.active = 0  # the sketch drawn into (its height: where placed equipment goes)
+        self._info: dict[int, tuple] = {}  # a drawing's summary, kept (its settings, the summary)
         self.drawings: dict[int, object] = {}  # index -> dxf.Drawing (cropped), or the error reading it
         self.tool = None
         self.last_tool = None  # (mode, asset, yaw): Enter with no tool starts it again (CAD's repeat)
@@ -143,9 +171,57 @@ class Layout:
         self.ortho = False  # F8
         self.grid = 0.05
         self._click_on = False
-        self.version = 0  # the plan's geometry: changes when a drawing, the sketch or the equipment does
+        self.versions = {"drawings": 0, "sketches": 0}  # the plan's parts (the equipment: its own signature)
         self.read_drawings()
         self.draw()
+
+    # ---- the sketches ----
+    @property
+    def sk(self) -> dict:
+        """The active sketch."""
+        self.active = min(max(self.active, 0), len(self.data["sketches"]) - 1)
+        return self.data["sketches"][self.active]
+
+    def z(self) -> float:
+        """The active sketch's height (m): its drawing, and the equipment placed on it."""
+        return float(self.sk.get("z", 0.0))
+
+    def sketch_lines_arcs(self, visible_only: bool = True):
+        """Every visible sketch's lines and arcs, together (what snaps and "along" use)."""
+        lines, arcs = [], []
+        for x in self.data["sketches"]:
+            if x.get("visible", True) or not visible_only:
+                lines += [list(v) for v in x["lines"]]
+                arcs += [list(v) for v in x["arcs"]]
+        return lines, arcs
+
+    def set_sketches(self, sketches: list, active: int = 0, base: int | None = None) -> dict:
+        """The plan editor's sketches, all at once (it edits them in the browser and sends them when an edit is
+        done): one undo step, the 3D view drawn again. base: the sketches' version the page started from; another
+        page's change since then refuses this one (the page reads them again)."""
+        if base is not None and int(base) != self.versions["sketches"]:
+            raise ValueError("the sketches changed meanwhile (another page, an undo): read again, edit again")
+        clean = []
+        names = set()
+        for k, x in enumerate(sketches or []):
+            n = str(x.get("name") or f"sketch_{k + 1}").strip()
+            if n in names:
+                raise ValueError(f"two sketches named {n}")
+            names.add(n)
+            lines = [[round(float(v), 6) for v in ln] for ln in x.get("lines") or []]
+            arcs = [[round(float(v), 6) for v in a] for a in x.get("arcs") or []]
+            if any(len(ln) != 4 for ln in lines) or any(len(a) != 5 or a[2] <= 0 for a in arcs):
+                raise ValueError(f"sketch {n}: lines [x0, y0, x1, y1], arcs [cx, cy, r > 0, a0, a1]")
+            clean.append({"name": n, "z": float(x.get("z", 0.0)), "visible": bool(x.get("visible", True)),
+                          "lines": lines, "arcs": arcs})
+        if not clean:
+            clean = [{"name": "sketch", "z": 0.0, "visible": True, "lines": [], "arcs": []}]
+        self.app._snapshot()
+        self.data["sketches"] = clean
+        self.active = min(max(int(active), 0), len(clean) - 1)
+        self.app.dirty = True
+        self.draw_sketches()
+        return {"versions": self.plan_versions(), "active": self.active}
 
     # ---- the drawings ----
     def base(self) -> Path:
@@ -159,6 +235,7 @@ class Layout:
         from worldstudio.cad import dxf
 
         self.drawings = {}
+        self._info = {}
         for k, dr in enumerate(self.data["drawings"]):
             try:
                 d = dxf.read(self._file(dr), dr.get("units", "auto"), origin=dr.get("origin", "lower_left"))
@@ -209,7 +286,7 @@ class Layout:
         return {"index": len(self.data["drawings"]) - 1}
 
     def update_drawing(self, index: int, fields: dict) -> None:
-        bad = set(fields) - {"pos", "yaw_deg", "units", "origin", "hidden_layers", "crop"}
+        bad = set(fields) - {"pos", "yaw_deg", "units", "origin", "hidden_layers", "crop", "z"}
         if bad:
             raise ValueError(f"a drawing: no {', '.join(sorted(bad))}")
         if fields.get("crop") is not None:
@@ -224,14 +301,14 @@ class Layout:
         if reread:
             self.read_drawings()
         self.app.dirty = True
-        self.draw()
+        self.draw_drawings()
 
     def remove_drawing(self, index: int) -> None:
         self.app._snapshot()
         self.data["drawings"].pop(int(index))
         self.read_drawings()
         self.app.dirty = True
-        self.draw()
+        self.draw_drawings()
 
     def preview(self, index: int, units: str | None = None, limit: int = 40000) -> dict:
         """The whole drawing, uncropped, for its crop and placement dialog: its line pieces in metres as read (at most
@@ -264,7 +341,10 @@ class Layout:
             if isinstance(d, Exception) or d is None:
                 out.append({**dr, "index": k, "error": str(d)})
                 continue
-            s = dxf.summary(d, dr.get("hidden_layers", []))
+            key = repr(sorted(dr.items()))
+            if self._info.get(k, (None,))[0] != key:
+                self._info[k] = (key, dxf.summary(d, dr.get("hidden_layers", [])))
+            s = self._info[k][1]
             out.append({**dr, "index": k, "units_found": s["units"], "size": s["size"], "segments": s["segments"],
                         "layers": [{k2: x[k2] for k2 in ("name", "count", "color", "hidden")} for x in s["layers"]],
                         "blocks": [{"name": b["name"], "count": b["count"]} for b in s["blocks"]][:50],
@@ -274,10 +354,10 @@ class Layout:
     def extent(self) -> tuple[np.ndarray, np.ndarray] | None:
         """The floor plan's extent (the drawings, the sketch, the assets): (lo, hi) in x, y, or None (nothing)."""
         pts = [self.drawing_segments(k).reshape(-1, 2) for k in range(len(self.data["drawings"]))]
-        sk = self.data["sketch"]
-        if sk["lines"]:
-            pts.append(np.asarray(sk["lines"], float).reshape(-1, 2))
-        for cx, cy, r, *_ in sk["arcs"]:
+        lines, arcs = self.sketch_lines_arcs(visible_only=False)
+        if lines:
+            pts.append(np.asarray(lines, float).reshape(-1, 2))
+        for cx, cy, r, *_ in arcs:
             pts.append(np.array([[cx - r, cy - r], [cx + r, cy + r]]))
         for a in self.app.world.assets:
             ends, centre = self._asset_ends(a)
@@ -289,14 +369,15 @@ class Layout:
         return P.min(axis=0), P.max(axis=0)
 
     # ---- the plan editor's (web/plan.js): the floor plan as geometry; its points, snapped there ----
-    def plan(self, limit: int = 60000) -> dict:
+    def plan(self, limit: int = 60000, parts=None) -> dict:
         """Everything the plan editor draws and snaps to, in the world (m): the drawings' visible lines (their layers'
         colours; the longest `limit` of a huge plan), the sketch, each asset's footprint (its parts' outlines on the
         floor) with its snap points (a conveyor's ends, a curve's centre), the robots' bases, the extent."""
         from robotnode.assets import placed
 
+        parts = set(parts or ("drawings", "sketches", "assets"))
         drawings = []
-        for k, dr in enumerate(self.data["drawings"]):
+        for k, dr in enumerate(self.data["drawings"] if "drawings" in parts else []):
             d = self.drawings.get(k)
             if d is None or isinstance(d, Exception):
                 continue
@@ -312,22 +393,33 @@ class Layout:
                 R, t = self._T(dr)
                 ins = (np.array([i["pos"] for i in d.inserts], float) @ R.T + t).round(4).tolist()
             drawings.append({"index": k, "segments": np.round(w.reshape(-1, 4), 4).tolist(), "layer": lay.tolist(),
-                             "colors": cols, "inserts": ins})
+                             "colors": cols, "inserts": ins, "z": float(dr.get("z", 0.0))})
         assets = []
-        for a, pa in zip(self.app.world.assets, placed(self.app.world)):
+        for a, pa in zip(*((self.app.world.assets, placed(self.app.world)) if "assets" in parts else ((), ()))):
             outlines = []
             for part in pa["parts"]:
                 hull = _footprint(part)
                 if hull is not None:
                     outlines.append(np.round(hull, 4).tolist())
             ends, centre = self._asset_ends(a)
-            assets.append({"name": a.name, "asset": a.asset, "pos": [float(v) for v in a.pos[:2]],
+            assets.append({"name": a.name, "asset": a.asset, "pos": [float(v) for v in a.pos[:2]], "z": float(a.pos[2]),
                            "yaw": float(a.rpy[2]), "outlines": outlines, "ends": ends, "centre": centre})
         robots = [{"name": n, "pos": [float(v) for v in np.asarray(rv.cfg.robot.base_pos, float)[:2]]}
                   for n, rv in self.app.robots.items()]
         e = self.extent()
-        return {"version": f"{self.version}-{self._assets_sig()}", "drawings": drawings, "sketch": self.data["sketch"], "assets": assets,
-                "robots": robots, "extent": None if e is None else [*e[0].tolist(), *e[1].tolist()]}
+        out = {"versions": self.plan_versions(), "robots": robots, "extent": None if e is None else [*e[0].tolist(), *e[1].tolist()],
+               "active": self.active}
+        if "drawings" in parts:
+            out["drawings"] = drawings
+        if "sketches" in parts:
+            out["sketches"] = self.data["sketches"]
+        if "assets" in parts:
+            out["assets"] = assets
+        return out
+
+    def plan_versions(self) -> dict:
+        """The plan's parts' versions: the page reads again only the parts that changed."""
+        return {"drawings": self.versions["drawings"], "sketches": self.versions["sketches"], "assets": self._assets_sig()}
 
     def point_at(self, x: float, y: float, snap: str = "plan", radius: float = 0.05) -> dict:
         """A point from the plan editor, snapped there (its snap's name, the pick radius in m for trim, erase, along)."""
@@ -344,14 +436,21 @@ class Layout:
         size = float(np.max(e[1] - e[0])) if e is not None else 4.0
         return float(np.clip(size / 250.0, 0.02, 0.4))
 
+    MAX_3D = 60000  # a drawing's lines in the 3D view (the longest: a huge plan's shape; the plan editor has more)
+
     def draw(self) -> None:
-        self.version += 1
+        self.draw_drawings()
+        self.draw_sketches()
+
+    def draw_drawings(self) -> None:
+        """The drawings in the 3D view, each at its height (z), in its layers' colours."""
+        self.versions["drawings"] += 1
         s = self.app.scene.server.scene
         if hasattr(self.app.scene, "fit_ground"):
             self.app.scene.fit_ground(self.extent())
-        for h in getattr(self, "_nodes", []):
+        for h in getattr(self, "_drawing_nodes", []):
             h.remove()
-        self._nodes = []
+        self._drawing_nodes = []
         for k, dr in enumerate(self.data["drawings"]):
             d = self.drawings.get(k)
             if d is None or isinstance(d, Exception):
@@ -361,38 +460,53 @@ class Layout:
                 continue
             R, t = self._T(dr)
             w = (np.asarray(segs, float).reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
-            pts = np.concatenate([w, np.full((len(w), 2, 1), Z_DRAWING)], axis=2).astype(np.float32)
-            cols = np.array([d.colors[d.layers[i]] for i in lay], np.uint8)
-            cols = np.where(cols.sum(axis=1, keepdims=True) > 600, 90, cols).astype(np.uint8)  # white on white: grey
+            lay = np.asarray(lay)
+            if len(w) > self.MAX_3D:
+                keep = np.argsort(-np.linalg.norm(w[:, 1] - w[:, 0], axis=1))[:self.MAX_3D]
+                w, lay = w[keep], lay[keep]
+            z = float(dr.get("z", 0.0)) + Z_DRAWING
+            pts = np.concatenate([w, np.full((len(w), 2, 1), z)], axis=2).astype(np.float32)
+            pal = np.array([d.colors[n] for n in d.layers], np.uint8).reshape(-1, 3)
+            cols = pal[lay]
+            cols = np.where(cols.astype(int).sum(axis=1, keepdims=True) > 600, 90, cols).astype(np.uint8)  # white on white: grey
             cols = np.repeat(cols[:, None, :], 2, axis=1)
-            self._nodes.append(s.add_line_segments(f"/layout/drawing{k}", pts, colors=cols, thickness=1.5,
-                                                   thickness_units="screen"))
-        sk = self.data["sketch"]
-        lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
-        segs = [[[x0, y0], [x1, y1]] for x0, y0, x1, y1 in lines]
-        for a in arcs:
-            P = _arc_points(*a)
-            segs += [[P[i].tolist(), P[i + 1].tolist()] for i in range(len(P) - 1)]
-        if segs:
-            pts = np.array([[[*a, Z_SKETCH], [*b, Z_SKETCH]] for a, b in segs], np.float32)
-            self._nodes.append(s.add_line_segments("/layout/sketch", pts, colors=SKETCH_COLOR, thickness=2.5,
-                                                   thickness_units="screen"))
-            # its points, as CAD shows a drawing's grips: the lines' and arcs' ends (squares), the arcs' centres (+)
-            r = self._scale() * 0.5
+            self._drawing_nodes.append(s.add_line_segments(f"/layout/drawing{k}", pts, colors=cols, thickness=1.5,
+                                                           thickness_units="screen"))
+
+    def draw_sketches(self) -> None:
+        """The visible sketches in the 3D view, each at its height, with its grips (the ends, the arcs' centres)."""
+        self.versions["sketches"] += 1
+        s = self.app.scene.server.scene
+        for h in getattr(self, "_sketch_nodes", []):
+            h.remove()
+        self._sketch_nodes = []
+        r = self._scale() * 0.5
+        for k, x in enumerate(self.data["sketches"]):
+            if not x.get("visible", True):
+                continue
+            z = float(x.get("z", 0.0)) + Z_SKETCH
+            lines, arcs = [list(v) for v in x["lines"]], [list(a) for a in x["arcs"]]
+            segs = [[[x0, y0], [x1, y1]] for x0, y0, x1, y1 in lines]
+            for a in arcs:
+                P = _arc_points(*a)
+                segs += [[P[i].tolist(), P[i + 1].tolist()] for i in range(len(P) - 1)]
+            if not segs:
+                continue
+            pts = np.array([[[*a, z], [*b, z]] for a, b in segs], np.float32)
+            color = SKETCH_COLOR if k == self.active else (161, 98, 7)
+            self._sketch_nodes.append(s.add_line_segments(f"/layout/sketch{k}", pts, colors=color, thickness=2.5,
+                                                          thickness_units="screen"))
             ends = [(x0, y0) for x0, y0, *_ in lines] + [(x1, y1) for *_, x1, y1 in lines]
             for cx, cy, rad, a0, a1 in arcs:
                 if (a1 - a0) % 360 > 1e-6:
                     ends += [(cx + rad * math.cos(math.radians(a)), cy + rad * math.sin(math.radians(a))) for a in (a0, a1)]
-            marks = []
             sq = snap_glyph("endpoint", r)
-            for x, y in {(round(x, 6), round(y, 6)) for x, y in ends}:
-                marks.append(sq + np.array([x, y, Z_SKETCH], np.float32))
-            for cx, cy, *_ in arcs:
-                marks.append(np.array([[[cx - r, cy, Z_SKETCH], [cx + r, cy, Z_SKETCH]],
-                                       [[cx, cy - r, Z_SKETCH], [cx, cy + r, Z_SKETCH]]], np.float32))
+            marks = [sq + np.array([px, py, z], np.float32) for px, py in {(round(a, 6), round(b, 6)) for a, b in ends}]
+            marks += [np.array([[[cx - r, cy, z], [cx + r, cy, z]], [[cx, cy - r, z], [cx, cy + r, z]]], np.float32)
+                      for cx, cy, *_ in arcs]
             if marks:
-                self._nodes.append(s.add_line_segments("/layout/sketch_points", np.concatenate(marks),
-                                                       colors=(124, 45, 18), thickness=1.5, thickness_units="screen"))
+                self._sketch_nodes.append(s.add_line_segments(f"/layout/sketch{k}_points", np.concatenate(marks),
+                                                              colors=(124, 45, 18), thickness=1.5, thickness_units="screen"))
         self._draw_tool()
 
     def _draw_tool(self) -> None:
@@ -408,7 +522,7 @@ class Layout:
         for k, p in enumerate(t["points"]):
             self._tool_nodes.append(s.add_line_segments(
                 f"/layout/tool/p{k}", snap_glyph("endpoint", 0.5 * r), colors=TOOL_COLOR, thickness=2.0,
-                thickness_units="screen", position=(p[0], p[1], Z_TOOL)))
+                thickness_units="screen", position=(p[0], p[1], self.z() + Z_TOOL)))
 
     # ---- snapping ----
     def _targets(self):
@@ -425,8 +539,7 @@ class Layout:
                 R, t = self._T(dr)
                 pts.append(np.array([i["pos"] for i in d.inserts], float) @ R.T + t)
                 kinds.append("block")
-        sk = self.data["sketch"]
-        lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
+        lines, arcs = self.sketch_lines_arcs()
         if lines:
             L = np.array(lines, float)
             pts += [L[:, :2], L[:, 2:], (L[:, :2] + L[:, 2:]) / 2]
@@ -664,7 +777,7 @@ class Layout:
             return
         if t["mode"] == "line" and t["chain"]:
             k = t["chain"].pop()
-            lines = [list(x) for x in self.data["sketch"]["lines"]]
+            lines = [list(x) for x in self.sk["lines"]]
             if 0 <= k < len(lines):
                 x0, y0, *_ = lines.pop(k)
                 self._sketch_set(lines=lines)
@@ -702,7 +815,9 @@ class Layout:
             return f"{what}: where it goes (turned {t['yaw_deg']:g}°)"
         hints = {"along": [f"{what}: click a line or an arc of the sketch or a drawing"],
                  "line": ["line: its first point", "line: the next point · U undo · C close · Enter or Esc: done"],
-                 "rect": ["rectangle: a corner", "rectangle: the opposite corner (or @width,height)"],
+                 "rect": [f"rectangle (turned {t['yaw_deg']:g}°): a corner", "rectangle: the opposite corner (or @width,height)"],
+                 "rect3": ["rectangle by 3 points: a corner", "rectangle: its first side's end (its direction, its length)",
+                           "rectangle: its width (a point, or type it)"],
                  "circle": ["circle: its centre", "circle: a point on it (or type the radius)"],
                  "arc": ["arc: its centre", "arc: where it starts (or type the radius)", "arc: where it ends (the shorter way)"],
                  "trim": ["trim: click the piece to cut away"], "extend": ["extend: click near the end of a line"],
@@ -743,6 +858,9 @@ class Layout:
                     raise ValueError("a bare number needs a last point")
                 if len(t["points"]) == 1 and (t["mode"] in ("circle", "arc") or t["kind"] in CURVED):
                     q = last + [v, 0.0]  # a radius
+                elif t["mode"] == "rect3" and len(t["points"]) == 2:  # the width, to the left of the first side
+                    e = last - np.array(t["points"][0], float)
+                    q = last + v * np.array([-e[1], e[0]]) / max(float(np.linalg.norm(e)), 1e-12)
                 else:  # a length: towards the pointer (CAD's direct distance), else along the last direction
                     if toward is not None and np.linalg.norm(np.subtract(toward, last)) > 1e-9:
                         d = np.subtract(toward, last)
@@ -755,15 +873,17 @@ class Layout:
         self.point({"point": [float(q[0]), float(q[1])], "snap": "typed", "raw": [float(q[0]), float(q[1])], "radius": 0.05})
         return self.state_tool()
 
-    def _sketch_set(self, lines=None, arcs=None) -> None:
+    def _sketch_set(self, lines=None, arcs=None, index: int | None = None) -> None:
+        """A sketch's lines or arcs (the active one's by default) set: one undo step, its 3D drawing again."""
         clean = lambda xs: [[round(float(v), 6) for v in x] for x in xs]  # noqa: E731
+        x = self.sk if index is None else self.data["sketches"][int(index)]
         self.app._snapshot()
         if lines is not None:
-            self.data["sketch"]["lines"] = clean(lines)
+            x["lines"] = clean(lines)
         if arcs is not None:
-            self.data["sketch"]["arcs"] = clean(arcs)
+            x["arcs"] = clean(arcs)
         self.app.dirty = True
-        self.draw()
+        self.draw_sketches()
 
     def point(self, hit: dict) -> None:
         """A point for the tool (a click, snapped; or typed)."""
@@ -775,7 +895,7 @@ class Layout:
         pts = t["points"]
         pts.append(hit["point"])
         mode = t["mode"]
-        sk = self.data["sketch"]
+        sk = self.sk
         lines, arcs = [list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]]
         if mode == "point":
             t["note"] = f"{hit['point'][0]:.4f}, {hit['point'][1]:.4f} m ({hit['snap']})"
@@ -798,10 +918,10 @@ class Layout:
                     self._sketch_set(lines=lines + [[x0, y0, x1, y1]])
                     t["chain"].append(len(lines))
                 t["points"] = [pts[-1]]
-        elif mode == "rect" and len(pts) == 2:
-            (x0, y0), (x1, y1) = pts
-            c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
-            self._sketch_set(lines=lines + [[*c[i], *c[(i + 1) % 4]] for i in range(4)])
+        elif mode in ("rect", "rect3") and len(pts) == (2 if mode == "rect" else 3):
+            c = rect_corners(mode, pts, t["yaw_deg"])
+            if c is not None:
+                self._sketch_set(lines=lines + [[*c[i], *c[(i + 1) % 4]] for i in range(4)])
             t["points"] = []
         elif mode == "circle" and len(pts) == 2:
             r = float(np.linalg.norm(np.subtract(pts[1], pts[0])))
@@ -845,7 +965,7 @@ class Layout:
 
         t, app = self.tool, self.app
         name = app._new_name(t["asset"] if t["asset"] in CATALOG else Path(t["asset"]).stem)
-        entry = {"name": name, "asset": t["asset"], "pos": [round(float(pos[0]), 6), round(float(pos[1]), 6), 0.0]}
+        entry = {"name": name, "asset": t["asset"], "pos": [round(float(pos[0]), 6), round(float(pos[1]), 6), round(self.z(), 6)]}
         if abs(yaw) > 1e-9:
             entry["rpy"] = [0.0, 0.0, round(float(yaw), 6)]
         if params:
@@ -924,9 +1044,10 @@ class Layout:
         from worldstudio.cad.sketch import nearest
 
         t = self.tool
-        sk = self.data["sketch"]
+        L, A = self.sketch_lines_arcs()
+        sk = {"lines": L, "arcs": A}
         r = max(hit.get("radius", 0.05), 0.08)
-        n = nearest([list(x) for x in sk["lines"]], [list(a) for a in sk["arcs"]], hit["raw"], r)
+        n = nearest(L, A, hit["raw"], r)
         if n and n[0] == "arc" and t["kind"] in CURVED:
             cx, cy, rad, a0, a1 = sk["arcs"][n[1]]
             sweep = (a1 - a0) % 360 or 360.0
@@ -959,11 +1080,13 @@ class Layout:
         self._add({"length": math.hypot(x1 - x0, y1 - y0)}, [x0, y0], math.atan2(y1 - y0, x1 - x0))
 
     def state(self) -> dict:
-        return {"drawings": self.drawing_info(), "sketch": {"lines": len(self.data["sketch"]["lines"]),
-                                                            "arcs": len(self.data["sketch"]["arcs"])},
+        return {"drawings": self.drawing_info(), "sketch": {"lines": len(self.sk["lines"]), "arcs": len(self.sk["arcs"])},
+                "sketches": [{"name": x["name"], "z": float(x.get("z", 0.0)), "visible": bool(x.get("visible", True)),
+                              "lines": len(x["lines"]), "arcs": len(x["arcs"])} for x in self.data["sketches"]],
+                "active": self.active,
                 "tool": self.state_tool(), "snaps": list(self.snaps), "grid": self.grid, "on": self.on,
                 "ortho": self.ortho, "repeat": None if self.last_tool is None else self.last_tool[0],
-                "version": f"{self.version}-{self._assets_sig()}"}
+                "versions": self.plan_versions()}
 
     def _assets_sig(self) -> int:
         """Changes when the equipment does (the plan editor then reads the plan again)."""

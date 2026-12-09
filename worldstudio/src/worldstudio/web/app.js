@@ -45,7 +45,10 @@ async function api(path, body) {
   if (j && j.ok === false) toast("error", j.error || "failed");
   return j;
 }
-const act = (name, body = {}) => api("/api/" + name, body);
+const act = async (name, body = {}) => {   // the sketches edited in the browser (plan.js) go first: the server acts on them
+  if (typeof skFlush === "function" && name !== "layout_plan") await skFlush();
+  return api("/api/" + name, body);
+};
 
 function toast(kind, text) {
   const t = h("div", { class: `toast ${kind}`, onclick: () => t.remove() }, text);

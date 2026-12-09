@@ -160,7 +160,7 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 | tab | |
 |---|---|
 | Explore | every robot's URDF tree (links, joints, each joint's value; the other robots folded at first) and the world's objects and assets, a filter and a search over all of them; the details of the one selected (a link's mass and inertia, a joint's limits and its slider, an object, an asset with its sensors' values live); with nothing selected, the chosen robot's sliders (the preview), *Move the robot there*, *Clear the preview*, *Initial pose*, *From the robot* |
-| Layout | the floor plan, drawn and edited like CAD in a **2D plan** over the 3D view (*2D plan* / *3D* at its top; below). **Drawings**: *Import DXF…* (saved beside the project, drawings/), then **crop and place** (the whole drawing; drag a rectangle to keep part of it; its units; where its anchor, the crop's lower-left corner, goes and its turn; *Pick position*: a click in the plan), its layers shown or not. A **sketch** (line chains, rectangles, circles, arcs; trim, extend, erase; *Walls from it*), **placing** the asset library (a straight conveyor's start and end, a curve's centre, start and end, *Along a line*, a sensor or a source across a conveyor, the rest where clicked), *Measure* |
+| Layout | the floor plan, drawn and edited like CAD in a **2D plan** over the 3D view (*2D plan* / *3D* at its top; below). **Drawings**: *Import DXF…* (saved beside the project, drawings/), then **crop and place** (the whole drawing; drag a rectangle to keep part of it; its units; where its anchor, the crop's lower-left corner, goes and its turn; *Pick position*: a click in the plan), its layers shown or not, its height (a drawing is read once: its lines kept in drawings/.cache). **Sketches**, each with a height, drawn in the page (line chains, rectangles turned or by 3 points, circles, arcs; trim, extend, erase with a selection; *Walls from it*), **placing** the asset library (a straight conveyor's start and end, a curve's centre, start and end, *Along a line*, a sensor or a source across a conveyor, the rest where clicked), *Measure* |
 | Line | robotnode line (below): running or not, time, parcels on the line; sources on or off, *Clear parcels*, *Reset*; each conveyor's speed and run, a diverter's push, a sorter's steer, an elevator's level; sources (on, interval), chutes (count, *Empty*), sensors (blocked, how many seen); the PLC programs, their state and log |
 | Fieldbus | the line on a PLC's fieldbus (robotnode/fieldbus), edited here (robotnode/fieldbus/editor.py): *+ Channel*, a channel's name, TCP port, node, watchdog and the program run by robotnode's PLC stand-in (empty: a PLC of your own connects); the line's devices with a checkbox per signal (inputs: the PLC reads, outputs: it writes; an output another channel writes is greyed), each chosen signal's type and name on the channel, a device's name on it; checked as you go (sizes, layout fingerprints, each field's offset and IEC address %IX0.0 / %QD1, the findings); *Save* writes the config beside the project and its `line: fieldbus:` (config, a program per channel) to match (restart the simulation for the gateway and the PLC to read it); *Download &lt;channel&gt;.st* (SIMATIC AX structured text, or AxUnit tests; a namespace of your own) and the *I/O map* of what is in the editor, saved or not; *Write the whole line's config*; the line's side live: the gateway connected, the PLC's outputs arriving, the round trip |
 | Project | the project (file, robots, world, Save, Reload); a card per robot (its config, URDF, mass, joints, base, runner, controller, topics, its config's text); the world's objects; what to show in 3D; the project file's text |
@@ -265,21 +265,44 @@ robots' sensors (MuJoCo and Isaac, checked against each other) and the world's b
 over the 3D view on every tab; recordings sliced, zoomed, exported; the line in a node of its own, so a PLC beside it
 sees the same topics a real line would give.
 
-Not here yet (the main studio has them): rectangles at an angle, polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
+Not here yet (the main studio has them): polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
 already push and block each other), and a project browser. The fieldbus (framed TCP to a PLC, its channel editor, the
 I/O map, SIMATIC AX structured text) is here.
 
 ## The plan editor (the Layout tab), next to AutoCAD
 
 The Layout tab's 2D plan (`web/plan.js`) draws the floor plan top-down on a canvas and does what CAD does as the
-pointer moves, in the browser: the crosshair, the snap and its mark, tracking guides, the tool's rubber band with its
-dimensions, a box by the pointer with the coordinates (dynamic input). The server (`layout.py`) keeps the tools' steps
-and the project; each click sends the snapped point. (The 3D view reports clicks only: it still takes them, without
-the live preview; it shows the result.)
+pointer moves: the crosshair, the snap and its mark, tracking guides, the tool's rubber band with its dimensions, a box
+by the pointer with the coordinates (dynamic input).
+
+**The sketches are edited in the page.** Drawing, trimming, erasing, undo and redo of the sketches happen in the
+browser (`web/cad.js`: the sketch geometry, the same as `cad/sketch.py`), so a line is there as the click lands. A
+moment after an edit (0.8 s), and before anything that needs them on the server (Save, placing along a line, walls,
+another project, leaving the tab), the page sends all the sketches at once (`layout_sketches`: one undo step on the
+server; refused if the sketches changed elsewhere since they were read, and then read again). The sync state shows
+beside *Sketches* (*not sent yet*, *syncing…*, *saved to the project*); closing the page with edits not sent asks
+first. Ctrl+Z undoes the page's own sketch steps first, then the server's. Placing equipment and a drawing's position
+stay the server's tools (each click sends the snapped point; the 3D view takes them too, without the live preview).
+The plan reads from the server only the part that changed (drawings, sketches, equipment: `layout_plan {parts}`),
+draws the drawings and the equipment once per view (a bitmap) and the sketches and the tool on top, and hides the 3D
+view while it is shown.
+
+**Sketches and heights.** A project has any number of sketches (`layout.sketches`: name, `z`, shown or not, lines,
+arcs). The *Sketches* card chooses the active one (drawn into; the height that placed equipment and *Walls from it*
+take), renames it, sets its height, hides it, removes it (asked first), and opens its lines and arcs as a table of
+numbers to edit (hovering a row lights it in the plan). A drawing has a height too (its card's *z*). Sketches and
+drawings at another height than the active sketch are drawn faded. A two-floor building: a sketch and a drawing at
+z 0, another pair at z 4.
+
+**Erase** picks: a click toggles a line or an arc (red), a window adds what it holds (left to right: inside;
+right to left: crossing, dashed green); Enter, Delete or *Erase N* asks before it erases; Esc lets them go.
 
 | AutoCAD | here |
 |---|---|
 | LINE, RECTANG, CIRCLE, ARC, TRIM, EXTEND, ERASE, DIST | Line **L**, Rect **R**, Circle **C**, Arc **A** (centre, start, end), Trim **T**, Extend **X**, Erase **E**, Measure **M**; Place **P** (the asset library) |
+| RECTANG's Rotation option; a rectangle by 3 points | *rect turned* (degrees; or type `a30` before the first corner), *Rect 3 pts* (a corner, its first side's end, its width: a point or a typed number) |
+| ERASE's selection: pick, window, crossing | the same, then a confirmation |
+| layers of the drawing (by height: levels) | sketches, each with a height, shown or not, the active one drawn into |
 | Enter / Space ends a command, repeats the last | the same |
 | Esc cancels | Esc: the piece in progress, a second Esc the tool |
 | LINE's Undo and Close options | **U** takes the last segment back, **C** closes the chain to its first point |
@@ -290,7 +313,7 @@ the live preview; it shows the result.)
 | object snap tracking, polar tracking (15°) | aligned x / y with a point (orange guides), polar angles in 15° steps |
 | grips (the ends, an arc's centre) | drawn on the sketch (squares, +) |
 | wheel zoom at the cursor, middle-button pan, double-click wheel: zoom extents | the same (right drag pans too; Home, *Fit*) |
-| XREF / attached DXF, layers on and off, clip | drawings: layers shown or not, crop (*Crop & place*), position, turn |
+| XREF / attached DXF, layers on and off, clip | drawings: layers shown or not (the list folded), crop (*Crop & place*), position, turn, height |
 | not here | grip editing (drag a grip), MOVE / COPY / ROTATE of the sketch, OFFSET, FILLET, text, hatches, dimension objects |
 
 ## Known
