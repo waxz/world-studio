@@ -26,11 +26,11 @@ Two nodes, each a process, meet on the link (fastmq topics named in the config's
 The old names still work: `sim` (runner), `control` (controller), `local` (selftest), `--runner` (`--backend`).
 
 ```bash
-python -m robotnode runner examples/ur5e_teleop.yaml                       # 1: the robot (MuJoCo)
-python -m robotnode controller examples/ur5e_teleop.yaml                   # 2: the motion
-python -m robotnode target examples/ur5e_teleop.yaml 0.45 0.2 0.35         # 3: the tool there (IK, a planned path)
-python -m robotnode stream examples/ur5e_teleop.yaml --csv joints.csv      #    or your own joint angles, checked
-python -m robotnode runner examples/ur5e_teleop.yaml --backend hardware    # the same controller on the real motors
+python -m robotnode runner examples/robots/ur5e_teleop.yaml                       # 1: the robot (MuJoCo)
+python -m robotnode controller examples/robots/ur5e_teleop.yaml                   # 2: the motion
+python -m robotnode target examples/robots/ur5e_teleop.yaml 0.45 0.2 0.35         # 3: the tool there (IK, a planned path)
+python -m robotnode stream examples/robots/ur5e_teleop.yaml --csv joints.csv      #    or your own joint angles, checked
+python -m robotnode runner examples/robots/ur5e_teleop.yaml --backend hardware    # the same controller on the real motors
 ```
 
 ### Your own joint commands: a forward task (`control/forward.py`)
@@ -62,14 +62,14 @@ s.stop()                              # the arm to rest, held
 
 ```bash
 # one process, MuJoCo + Pinocchio, as fast as it goes (a check): exit 0 when every point is within --tol (2 mm)
-python -m robotnode selftest examples/ur5e_reach.yaml
+python -m robotnode selftest examples/robots/ur5e_reach.yaml
 
 # the same in Isaac Sim (PhysX), in Isaac's Python
-OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode selftest examples/ur5e_reach.yaml --backend isaac
+OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode selftest examples/robots/ur5e_reach.yaml --backend isaac
 
 # two processes over fastmq, in real time (--backend isaac: the simulator in Isaac Sim)
-python -m robotnode runner examples/ur5e_reach.yaml        # the runner (MuJoCo)
-python -m robotnode controller examples/ur5e_reach.yaml    # the controller (Pinocchio), exits when done
+python -m robotnode runner examples/robots/ur5e_reach.yaml        # the runner (MuJoCo)
+python -m robotnode controller examples/robots/ur5e_reach.yaml    # the controller (Pinocchio), exits when done
 ```
 
 On w1: `controller` runs in `~/.venv-studio`; `runner` in `~/.venv-mujoco4` with `collision.check: none` (it has no
@@ -107,11 +107,11 @@ one. Each node serves its kinds and publishes its task table (`TaskStatus` on `{
   (the older configs) starts a teleop task at once.
 
 ```bash
-python -m robotnode task examples/ur5e_teleop.yaml --kind home
-python -m robotnode task examples/ur5e_teleop.yaml --kind disturb --params '{"link": "wrist_3_link", "force": [0, 0, -30], "duration": 1.5}'
-python -m robotnode task examples/ur5e_teleop.yaml --kind record --params '{"duration": 5}'
-python -m robotnode task examples/ur5e_teleop.yaml --csv traj.csv --deg     # a replay
-python -m robotnode task examples/ur5e_teleop.yaml --stop 123456
+python -m robotnode task examples/robots/ur5e_teleop.yaml --kind home
+python -m robotnode task examples/robots/ur5e_teleop.yaml --kind disturb --params '{"link": "wrist_3_link", "force": [0, 0, -30], "duration": 1.5}'
+python -m robotnode task examples/robots/ur5e_teleop.yaml --kind record --params '{"duration": 5}'
+python -m robotnode task examples/robots/ur5e_teleop.yaml --csv traj.csv --deg     # a replay
+python -m robotnode task examples/robots/ur5e_teleop.yaml --stop 123456
 ```
 
 In Python, `TaskClient(cfg).start(kind, **params)`, `start_replay(t, q, ...)` and `stop(id)`; in one process,
@@ -141,13 +141,13 @@ joints follow a joint target on `link.joint_target` (`JointTarget`, from jogging
 wins. The senders: worldstudio's Teleop tab, or the terminal.
 
 ```bash
-python -m robotnode runner examples/ur5e_teleop.yaml                 # the runner
-python -m robotnode controller examples/ur5e_teleop.yaml             # the task controller, until Ctrl-C
-python -m robotnode target examples/ur5e_teleop.yaml 0.45 0.2 0.35            # a position (m, base frame)
-python -m robotnode target examples/ur5e_teleop.yaml 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
-python -m robotnode target examples/crx10ia_teleop.yaml 0.55 0.25 1.1 --frame J6_link --position-only
-python -m robotnode selftest examples/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
-python -m robotnode target examples/ur5e_teleop.yaml 0.49 0.13 0.49 3.93 0 -1.57 --path joint  # a planner
+python -m robotnode runner examples/robots/ur5e_teleop.yaml                 # the runner
+python -m robotnode controller examples/robots/ur5e_teleop.yaml             # the task controller, until Ctrl-C
+python -m robotnode target examples/robots/ur5e_teleop.yaml 0.45 0.2 0.35            # a position (m, base frame)
+python -m robotnode target examples/robots/ur5e_teleop.yaml 0.4 -0.2 0.3 3.1416 0 1.5708   # and rpy (rad)
+python -m robotnode target examples/robots/crx10ia_teleop.yaml 0.55 0.25 1.1 --frame J6_link --position-only
+python -m robotnode selftest examples/robots/ur5e_teleop.yaml --target 0.45 0.2 0.35 --duration 4   # one process: a check
+python -m robotnode target examples/robots/ur5e_teleop.yaml 0.49 0.13 0.49 3.93 0 -1.57 --path joint  # a planner
 ```
 
 - **The target:** a position and a unit quaternion in the robot's base frame. The metadata names the frame (any
@@ -206,7 +206,7 @@ Checked in MuJoCo:
 - the CRX-10iA to a position with `ee_link` (0.007 mm) and with `J6_link` (0.001 mm);
 - an unreachable target refused.
 
-`examples/crx10ia_teleop.yaml`:
+`examples/robots/crx10ia_teleop.yaml`:
 - **Mass:** 38.03 kg compiled; FANUC gives about 40 kg.
 - **Base:** its URDF lifts `base_link` 0.75 m on a pedestal joint with no pedestal shape, so `base_pos` z is −0.75
   to put the base on the ground. Its targets are in the URDF root's frame.
@@ -215,7 +215,7 @@ Checked in MuJoCo:
 ## Your own code: planners and joint controllers
 
 Both are named in the config by `file.py:Class` (from the config's folder) or `module:Class`; `plugins.py` has the
-interfaces, `examples/plugins/` one of each, used by the tests.
+interfaces, `examples/robots/plugins/` one of each, used by the tests.
 
 ```yaml
 controller:
@@ -256,7 +256,7 @@ one message a waypoint, the header in the layout: the initial state, the settle 
   if waypoints were lost; the senders resend until loaded.
 
 ```bash
-python -m robotnode task examples/ur5e_teleop.yaml --csv traj.csv --deg   # header: t, then the joints' names
+python -m robotnode task examples/robots/ur5e_teleop.yaml --csv traj.csv --deg   # header: t, then the joints' names
 ```
 
 **Torque:** every runner's state carries each joint's torque: in MuJoCo the drive's force (implicit) or the applied
@@ -527,7 +527,7 @@ replays:
       wrist_3_joint: {kind: chirp, amp: 0.4, f0: 0.2, f1: 1.5}
 ```
 
-`python -m robotnode task examples/ur5e_teleop.yaml --replay wave_wrists` runs it (the same waypoints every time);
+`python -m robotnode task examples/robots/ur5e_teleop.yaml --replay wave_wrists` runs it (the same waypoints every time);
 worldstudio's Replay editor loads, edits and saves them. A design can name a CSV file beside the config instead
 (`csv: wave.csv`, `degrees: true`). The design and its name go with the request and are kept with the recording.
 
@@ -535,22 +535,23 @@ worldstudio's Replay editor loads, edits and saves them. A design can name a CSV
 
 A project is a folder with a `project.yaml` (`project.py`; its other files beside it: a fieldbus config, PLC
 programs); a folder of projects is a workspace (worldstudio opens one and switches between its projects). The project
-file names the robots (each a robotnode config, anywhere: the examples share theirs, `../ur5e_teleop.yaml`), where each
+file names the robots (each a robotnode config, anywhere: the examples share theirs, `../robots/ur5e_teleop.yaml`), where each
 stands, the world they share, the line (parcels and belts) and the cell. A project may have no robots: its line alone
 (`examples/long_line`), or nothing yet (a new one). The commands take the folder or the file.
 
 ```yaml
 project: {name: two-arm cell}
 robots:                     # configs, relative to this file
-  - ../ur5e_teleop.yaml
-  - {config: ../crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place (else its config's robot.base_pos)
+  - ../robots/ur5e_teleop.yaml
+  - {config: ../robots/crx10ia_teleop.yaml, base_pos: [0, 1.4, -0.75]}   # its place (else its config's robot.base_pos)
 world: {ground: true, objects: [...]}                              # replaces each config's own world:
 ```
 
-`examples/` is a workspace: `two_arm_cell/` (two robots, a line, a cell, a fieldbus) and `long_line/` (no robots: a
-113 m loop of belts and hundreds of parcels), with the robots' configs (`ur5e_*.yaml`, `crx10ia_*.yaml`) at its top.
+`examples/` is a workspace ([its README](examples/README.md)): `two_arm_cell/` (two robots, a line, a cell, a
+fieldbus) and `long_line/` (no robots: a 113 m loop of belts and hundreds of parcels); the robots' configs, their
+drives and plugins in `robots/` (shared; not a project), the recordings in `recordings/`.
 
-`--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode runner examples/ur5e_teleop.yaml
+`--project PROJECT` puts a robot's runner and controller in it: `python -m robotnode runner examples/robots/ur5e_teleop.yaml
 --project examples/two_arm_cell`. Each runner simulates its own robot in the shared world (the other robots are
 not in its simulation). worldstudio opens the project (`python -m worldstudio examples/two_arm_cell`), and
 `worldstudio/run.sh project` starts it all.
@@ -572,7 +573,7 @@ worldbody (`world_contacts()` reports the robot touching them), Isaac as UsdGeom
 
 ## The actuator: `runner.actuator`
 
-A file (`examples/ur5e_actuator.yaml`) or the same keys inline: `ActuatorSpec` (`actuator.py`), Isaac Lab's models, so one
+A file (`examples/robots/ur5e_actuator.yaml`) or the same keys inline: `ActuatorSpec` (`actuator.py`), Isaac Lab's models, so one
 file serves every simulator runner (MuJoCo now, Isaac later) and PACE's identified models load as they are
 (`from_file`).
 
@@ -592,7 +593,7 @@ An explicit PD needs the drives' armature: its damping is stable only while kd d
 has I = 0.0003 kg m^2 (kd dt / I = 39 at 2 ms): the torque chatters between +-28 N m and the tool sits 4 to 9 mm off;
 with armature 0.05 it reaches within 0.004 mm. The runner warns when a joint is over 1.
 
-## Isaac Sim: `runner.kind: isaac` (or `--runner isaac`)
+## Isaac Sim: `runner.kind: isaac` (or `--backend isaac`)
 
 `runner/isaac.py` steps PhysX one tick at a time, with the same calls as the MuJoCo runner and the same config. The
 robot is built as dryrun's Isaac backend builds it: the URDF converted to USD (NVIDIA's urdf-usd-converter, cached in

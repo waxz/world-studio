@@ -3,7 +3,9 @@
 #
 #   worldstudio/run.sh setup                 the sim venv (MuJoCo, Pinocchio, Coal) and fastmq with broadcast mode
 #   worldstudio/run.sh verify  [CONFIG]      verify the model, the report in the terminal (exit 1 on an error)
-#   worldstudio/run.sh studio  [CONFIG] ...  the page, http://$HOST:$PORT (extra args: --verify, --no-link)
+#   worldstudio/run.sh studio  [CONFIG | WORKSPACE | PROJECT_DIR] ...  the page, http://$HOST:$PORT; a folder: the
+#                                            studio on a workspace, running the open project's nodes (--no-run:
+#                                            not; extra args: --verify, --no-link, --new NAME)
 #   worldstudio/run.sh runner     [CONFIG] ...  robotnode runner: the robot (MuJoCo; --backend isaac|hardware)
 #   worldstudio/run.sh controller [CONFIG] ...  robotnode controller: the motion (reach: exits when done)
 #   worldstudio/run.sh bringup    [CONFIG] ...  robotnode bringup: the real motors checked (--hold S)
@@ -18,9 +20,14 @@
 #                                            goes, simulated (a check)
 #   worldstudio/run.sh isaac   [CONFIG]      the same in Isaac Sim
 #   (the old names: sim = runner, control = controller, local = selftest)
+#   worldstudio/run.sh new NAME [WORKSPACE]  a new project folder (a ground) in the workspace (default
+#                                            robotnode/examples), opened in the studio
 #   worldstudio/run.sh test                  worldstudio, robotnode and linkmsg tests
 #
-# CONFIG: a robotnode config; default robotnode/examples/ur5e_reach.yaml. Settings (environment):
+# WORKSPACE: a folder of projects (worldstudio/workspace.py); PROJECT_DIR: a project, a folder with project.yaml
+# (robotnode/project.py); the robots' configs a workspace's projects share: its robots/ (robotnode/examples/README.md).
+# CONFIG: a robotnode config (one robot, no project); default robotnode/examples/robots/ur5e_reach.yaml.
+# Settings (environment):
 #   STUDIO_PY  the page's Python (viser, pinocchio, coal)        default ~/.venv-studio/bin/python
 #   SIM_VENV   the runner's and controller's venv (setup makes it) default ~/.venv-robotnode
 #   ISAAC_PY   Isaac Sim's Python                                default ~/.venv-isaac/bin/python
@@ -41,7 +48,7 @@ FASTMQ="${FASTMQ:-$HOME/dev/fastmq-multi}"
 FASTMQ_PY="$FASTMQ/build/python"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8090}"
-DEFAULT_CONFIG="$REPO/robotnode/examples/ur5e_reach.yaml"
+DEFAULT_CONFIG="$REPO/robotnode/examples/robots/ur5e_reach.yaml"
 
 say() { echo "[run.sh] $*" >&2; }
 die() { say "$*"; exit 1; }
@@ -116,7 +123,19 @@ case "$cmd" in
     ;;
   studio)
     studio_env
+    if [[ ${#EXTRA[@]} -gt 0 && -d "${EXTRA[0]}" ]]; then  # a workspace or a project folder: its nodes run too
+      TARGET="$(realpath "${EXTRA[0]}")"; EXTRA=("${EXTRA[@]:1}")
+      export WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
+      exec "$STUDIO_PY" -m worldstudio "$TARGET" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
+    fi
     exec "$STUDIO_PY" -m worldstudio "$CONFIG" --host "$HOST" --port "$PORT" "${EXTRA[@]}"
+    ;;
+  new)  # a new project folder in a workspace, opened
+    [[ ${#EXTRA[@]} -gt 0 ]] || die "new NAME [WORKSPACE]"
+    NAME="${EXTRA[0]}"; WS="${EXTRA[1]:-$REPO/robotnode/examples}"
+    studio_env
+    export WORLDSTUDIO_SIM_PY="$SIM_PY" FASTMQ_PY="$FASTMQ_PY" ISAAC_PY="$ISAAC_PY"
+    exec "$STUDIO_PY" -m worldstudio "$(realpath "$WS")" --new "$NAME" --host "$HOST" --port "$PORT"
     ;;
   runner|sim)
     sim_env

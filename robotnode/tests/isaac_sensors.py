@@ -9,7 +9,7 @@ from robotnode.config import load
 from robotnode.assets import asset_from_dict
 from robotnode.runner import make_robot
 from pathlib import Path
-cfg = load(Path(__file__).resolve().parents[1] / "examples" / "ur5e_teleop.yaml"); cfg.runner.kind = kind
+cfg = load(Path(__file__).resolve().parents[1] / "examples" / "robots" / "ur5e_teleop.yaml"); cfg.runner.kind = kind
 cfg.world.assets = [asset_from_dict({"name": "eye", "asset": "ir_sensor", "pos": [0.49, 0.13, 0], "params": {"beam_height": 0.55}}, 0, None),
                     asset_from_dict({"name": "curtain", "asset": "laser_banner", "pos": [0.0, 0.9, 0]}, 1, None),
                     asset_from_dict({"name": "belt", "asset": "belt_conveyor", "pos": [-0.5, 0.9, 0], "params": {"length": 1.0}}, 2, None)]

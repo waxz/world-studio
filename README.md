@@ -13,6 +13,23 @@ uv venv --python 3.12 ~/.venv-studio && uv pip install --python ~/.venv-studio/b
 ~/.venv-studio/bin/studio serve examples          # then open http://127.0.0.1:8090
 ```
 
+## robotnode and worldstudio (the robot as nodes)
+
+Beside the studio above, this repository has a stack where a robot is a set of processes on a data link (fastmq):
+
+| part | what |
+|---|---|
+| [`linkmsg/`](linkmsg) | the link's messages: joint state and commands, targets, tasks, signals |
+| [`robotnode/`](robotnode/README.md) | the nodes: `runner` (the robot: MuJoCo, Isaac Sim or real motors), `controller` (IK, path planning, motion control, tasks), `line` (conveyors moving parcels), `cell` (robots and line in one simulator), the fieldbus (a PLC over TCP) |
+| [`worldstudio/`](worldstudio/README.md) | the web page: a workspace of projects, the open project's nodes run and shown, its world and line edited |
+| [`robotnode/examples/`](robotnode/examples/README.md) | a workspace: `two_arm_cell/` (two robots, a line, a fieldbus), `long_line/` (parcels and belts), the robots' configs in `robots/` |
+
+```bash
+worldstudio/run.sh setup                                   # once: the sim venv and fastmq
+worldstudio/run.sh project                                 # the studio on robotnode/examples, http://127.0.0.1:8090
+worldstudio/run.sh project robotnode/examples/long_line    # the long line (no robots: parcels and belts)
+```
+
 ## What it does
 
 ### Explore a robot

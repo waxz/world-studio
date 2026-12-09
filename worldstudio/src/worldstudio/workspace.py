@@ -1,7 +1,7 @@
 """Workspaces: folders that hold projects, each a folder with a project.yaml (robotnode/project.py), as robot_studio's
 studio/workspace.py. The studio is started on a workspace and switches between its projects in the page; opening and
 making projects stays inside the workspaces. A robot's config can sit anywhere (a project names it by path, e.g. the
-workspace's ../ur5e_teleop.yaml, shared by several projects).
+workspace's ../robots/ur5e_teleop.yaml, shared by several projects).
 
     scan([Path("robotnode/examples")])   -> [{"name", "path", "rel", "workspace", "robots", "line", "assets", ...}]
     resolve("robotnode/examples/two_arm_cell")  -> Target(workspaces=[.../examples], project=.../project.yaml)

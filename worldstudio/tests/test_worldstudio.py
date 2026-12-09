@@ -14,7 +14,7 @@ import worldstudio  # noqa: E402,F401  (the sibling packages on the path)
 from robotnode.config import load  # noqa: E402
 from robotnode.link import Bus, ControllerSide, RobotSide  # noqa: E402
 
-EXAMPLE = Path(worldstudio.__file__).resolve().parents[3] / "robotnode" / "examples" / "ur5e_reach.yaml"
+EXAMPLE = Path(worldstudio.__file__).resolve().parents[3] / "robotnode" / "examples" / "robots" / "ur5e_reach.yaml"
 
 
 def _cfg():
@@ -576,10 +576,10 @@ def test_project_robots_world_and_save(tmp_path):
     from robotnode.project import load_project
     from worldstudio.app import WorldApp
 
-    ex = EXAMPLE.parent
+    ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     f = tmp_path / "cell.yaml"
     f.write_text("# a test cell\nproject: {name: test cell}\n"
-                 f"robots:\n  - {ex / 'ur5e_teleop.yaml'}\n  - {{config: {ex / 'crx10ia_teleop.yaml'}, base_pos: [0, 1.4, -0.75]}}\n"
+                 f"robots:\n  - {ex / 'robots' / 'ur5e_teleop.yaml'}\n  - {{config: {ex / 'robots' / 'crx10ia_teleop.yaml'}, base_pos: [0, 1.4, -0.75]}}\n"
                  "world:\n  ground: true\n  objects:\n    - {name: box, shape: box, size: [0.2, 0.2, 0.2], pos: [0.6, 0, 0.1]}\n")
     project = load_project(f)
     ur, crx = project.configs()
@@ -631,12 +631,12 @@ def test_replay_designs_and_recorded_signals(tmp_path):
     from worldstudio.app import WorldApp
     from worldstudio.live import Live
 
-    ex = EXAMPLE.parent
+    ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     f = tmp_path / "ur5e.yaml"
-    f.write_text((ex / "ur5e_teleop.yaml").read_text()
-                 .replace("../../examples/robots", str(ex.parents[1] / "examples" / "robots"))
-                 .replace("ur5e_actuator.yaml", str(ex / "ur5e_actuator.yaml"))
-                 .replace("plugins/quintic_planner.py", str(ex / "plugins" / "quintic_planner.py")))
+    f.write_text((ex / "robots" / "ur5e_teleop.yaml").read_text()
+                 .replace("../../../examples/robots", str(ex.parents[1] / "examples" / "robots"))
+                 .replace("ur5e_actuator.yaml", str(ex / "robots" / "ur5e_actuator.yaml"))
+                 .replace("plugins/quintic_planner.py", str(ex / "robots" / "plugins" / "quintic_planner.py")))
     cfg = load(str(f))
     cfg.controller.record_dir, cfg.runner.speed = "", 0.0
     bus = Bus()
@@ -678,10 +678,10 @@ def test_assets_placed_edited_saved(tmp_path):
     from robotnode.project import load_project
     from worldstudio.app import WorldApp
 
-    ex = EXAMPLE.parent
+    ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     f = tmp_path / "cell.yaml"
     f.write_text("# my cell\nproject: {name: c}\n"
-                 f"robots:\n  - {ex / 'ur5e_teleop.yaml'}\n"
+                 f"robots:\n  - {ex / 'robots' / 'ur5e_teleop.yaml'}\n"
                  "world:\n  ground: true\n  assets:\n    - {name: eye, asset: ir_sensor, pos: [1, 0, 0]}\n")
     project = load_project(f)
     (ur,) = project.configs()
@@ -728,9 +728,9 @@ def test_layout_tools_undo_and_the_line(tmp_path):
     from robotnode.project import load_project
     from worldstudio.app import WorldApp
 
-    ex = EXAMPLE.parent
+    ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     f = tmp_path / "p.yaml"
-    f.write_text(f"project: {{name: t}}\nrobots:\n  - {ex / 'ur5e_teleop.yaml'}\nworld:\n  ground: true\n"
+    f.write_text(f"project: {{name: t}}\nrobots:\n  - {ex / 'robots' / 'ur5e_teleop.yaml'}\nworld:\n  ground: true\n"
                  "  assets:\n    - {name: src, asset: parcel_source, pos: [1, 1, 0]}\n"
                  "line: {name: ln}\n")
     project = load_project(f)
@@ -740,7 +740,7 @@ def test_layout_tools_undo_and_the_line(tmp_path):
     app = WorldApp(ur, None, bus=bus, log=lambda *a: None, project=project)
     pt = lambda x, y: {"point": [x, y], "snap": "test", "raw": [x, y], "radius": 0.05}  # noqa: E731
     try:
-        dxf = EXAMPLE.parents[2] / "examples" / "factory_layout" / "plan.dxf"
+        dxf = EXAMPLE.parents[3] / "examples" / "factory_layout" / "plan.dxf"
         app.action("layout_upload", {"name": "plan.dxf", "data": base64.b64encode(dxf.read_bytes()).decode()})
         d = app.state()["layout"]["drawings"][0]
         assert d["segments"] == 141 and d["size"] == pytest.approx([24.0, 14.0], abs=0.1) and (tmp_path / "drawings" / "plan.dxf").exists()
@@ -810,12 +810,12 @@ def test_fieldbus_tab(tmp_path):
     from robotnode.project import load_project
     from worldstudio.app import WorldApp
 
-    ex = EXAMPLE.parent
+    ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     for f in ("project.yaml", "cell_fieldbus.yaml", "cell_plc.py", "cell_plc_tcp.py"):
         shutil.copy(ex / "two_arm_cell" / f, tmp_path / f)
     p = tmp_path / "project.yaml"
-    p.write_text(p.read_text().replace("  - ../ur5e_teleop.yaml", f"  - {ex / 'ur5e_teleop.yaml'}")
-                 .replace("config: ../crx10ia_teleop.yaml", f"config: {ex / 'crx10ia_teleop.yaml'}"))
+    p.write_text(p.read_text().replace("  - ../robots/ur5e_teleop.yaml", f"  - {ex / 'robots' / 'ur5e_teleop.yaml'}")
+                 .replace("config: ../robots/crx10ia_teleop.yaml", f"config: {ex / 'robots' / 'crx10ia_teleop.yaml'}"))
     project = load_project(p)
     cfgs = project.configs()
     for c in cfgs:

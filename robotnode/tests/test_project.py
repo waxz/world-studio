@@ -15,7 +15,7 @@ CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
 def test_the_example_project():
     from robotnode.project import is_project, load_project
 
-    assert is_project(CELL) and not is_project(EXAMPLES / "ur5e_teleop.yaml")
+    assert is_project(CELL) and not is_project(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     p = load_project(CELL)
     cfgs = p.configs()
     assert [c.robot.name for c in cfgs] == ["ur5e", "crx10ia"] and p.name == "two-arm cell"
@@ -30,7 +30,7 @@ def test_errors(tmp_path):
     f = tmp_path / "p.yaml"
     f.write_text("robots: []\n")
     assert load_project(f).robots == []  # an empty project (a new one: a world, nothing in it yet)
-    f.write_text(f"robots:\n  - {EXAMPLES / 'ur5e_teleop.yaml'}\n  - {EXAMPLES / 'ur5e_reach.yaml'}\n")
+    f.write_text(f"robots:\n  - {EXAMPLES / 'robots' / 'ur5e_teleop.yaml'}\n  - {EXAMPLES / 'robots' / 'ur5e_reach.yaml'}\n")
     with pytest.raises(ValueError, match="two robots named ur5e"):
         load_project(f).configs()
     f.write_text("robots: [{config: a.yaml, base: [0, 0, 0]}]\n")
@@ -42,8 +42,8 @@ def test_written_back_keeping_the_rest(tmp_path):
     from robotnode.project import load_project, save_project
 
     f = tmp_path / "cell.yaml"
-    f.write_text("# my cell, my comments\n" + CELL.read_text().replace("../crx10ia_teleop.yaml", str(EXAMPLES / "crx10ia_teleop.yaml"))
-                 .replace("- ../ur5e_teleop.yaml", f"- {EXAMPLES / 'ur5e_teleop.yaml'}"))
+    f.write_text("# my cell, my comments\n" + CELL.read_text().replace("../robots/crx10ia_teleop.yaml", str(EXAMPLES / "robots" / "crx10ia_teleop.yaml"))
+                 .replace("- ../robots/ur5e_teleop.yaml", f"- {EXAMPLES / 'robots' / 'ur5e_teleop.yaml'}"))
     p = load_project(f)
     p.robots[0].base_pos = [0.1, -0.2, 0.0]
     p.world.objects = p.world.objects[:1]
@@ -62,7 +62,7 @@ def test_runner_in_the_project_world():
     from robotnode.project import apply, load_project
     from robotnode.runner import make_robot
 
-    cfg = load(EXAMPLES / "crx10ia_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "crx10ia_teleop.yaml")
     assert not cfg.world.objects
     apply(cfg, load_project(CELL))
     assert cfg.robot.base_pos == [0.0, 1.4, -0.75] and len(cfg.world.objects) == 3

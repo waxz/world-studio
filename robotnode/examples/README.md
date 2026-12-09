@@ -1,0 +1,70 @@
+# The examples workspace
+
+A **workspace** is a folder of projects; worldstudio opens one and switches between its projects in the page. A
+**project** is a folder with a `project.yaml` (robotnode/project.py) and the files it uses beside it. The robots'
+configs live in `robots/`, shared: a project names them by path.
+
+```
+examples/                    this workspace
+  README.md
+  robots/                    the robots' configs (robotnode/config.py), shared by the projects; not a project
+    ur5e_reach.yaml          the UR5e, a reach controller (the tool between two points)
+    ur5e_teleop.yaml         the UR5e, the task controller (hold, home, teleop, replay, forward)
+    crx10ia_teleop.yaml      the FANUC CRX-10iA, the task controller
+    ur5e_actuator.yaml       their drives (runner.actuator)
+    crx10ia_actuator.yaml
+    plugins/                 your own code: a planner (quintic_planner.py), a joint controller (pd_gravity.py)
+  recordings/                what replay and record tasks keep (npz; not in git)
+  two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
+    project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell
+    cell_plc.py              the line's PLC program (in the simulator: line.controllers)
+    cell_fieldbus.yaml       the fieldbus's channels (a PLC over TCP: line.fieldbus.config)
+    cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on that channel (line.fieldbus.plc)
+  long_line/                 a project without robots: parcels and belts
+    project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels
+```
+
+The URDFs are the repository's (`../../examples/robots/...`, from a config in `robots/`: `../../../examples/robots/`).
+
+## Open it
+
+```bash
+worldstudio/run.sh project                                    # the studio on this workspace, two_arm_cell open
+worldstudio/run.sh project robotnode/examples/long_line       # the long line open
+python -m worldstudio robotnode/examples                      # (run.sh's: the last project opened here)
+```
+
+The project's name in the studio's top bar opens the switcher (this workspace's projects, *+ New*). The studio runs
+the open project's nodes (the cell or the runners, the line, the fieldbus, the controllers) and switches them with
+the project. Without the studio, each node by hand:
+
+```bash
+python -m robotnode cell examples/two_arm_cell                # the robots and the line in one MuJoCo
+python -m robotnode controller examples/robots/ur5e_teleop.yaml --project examples/two_arm_cell
+python -m robotnode line examples/long_line --bench           # the line alone, its pace printed
+python -m robotnode selftest examples/robots/ur5e_reach.yaml  # a robot alone, a check (no project)
+```
+
+## Add a project
+
+*+ New* in the switcher (or `python -m worldstudio robotnode/examples --new "my cell"`) makes `my_cell/project.yaml`
+with a ground. Then, in the page or in the file:
+
+```yaml
+project: {name: my cell, description: ...}
+robots:                                  # robots' configs, relative to this file
+  - ../robots/ur5e_teleop.yaml
+  - {config: ../robots/crx10ia_teleop.yaml, base_pos: [0, 1.4, 0]}
+world:
+  ground: true
+  objects: [...]                         # boxes, cylinders, spheres (Design)
+  assets: [...]                          # the asset library: conveyors, sources, chutes, sensors (Layout)
+line: {name: line, timestep: 0.004}      # the conveyors moving parcels (robotnode line)
+cell: {robots: [ur5e], line: true}       # robots and line in one simulator (robotnode cell)
+```
+
+## Add a robot
+
+A config in `robots/` (copy `ur5e_teleop.yaml`): its URDF, its joints, its tool frame, its drives, its controller;
+then name it in a project's `robots:`. A robot on real motors: `runner.kind: hardware` and `runner.hardware:` (the
+robotnode README: the real robot); the studio then runs it standalone, out of the cell.

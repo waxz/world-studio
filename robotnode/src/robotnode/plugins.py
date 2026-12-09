@@ -10,7 +10,7 @@ in the config by a path to a Python file (or a module) and a class:
 A path is taken from the config file's folder; "package.module:Class" imports an installed module. The file is loaded
 again when the process starts, so a change is picked up by restarting the controller or the runner.
 
-The interfaces (examples/plugins/ has one of each, the tests use them):
+The interfaces (examples/robots/plugins/ has one of each, the tests use them):
 
   planner    __init__(cfg, kin)          cfg: robotnode's Config; kin(frame) -> Kinematics (Pinocchio: tip_pose,
                                          jacobian, ik, inverse_dynamics; joints in the config's order)

@@ -26,10 +26,10 @@ Checks:
 --project PROJECT.yaml (robotnode/project.py): the robot in the project's world, at the project's place for it.
 The old names still work: sim (runner), control (controller), local (selftest).
 
-    python -m robotnode runner examples/ur5e_teleop.yaml           # terminal 1: the robot (MuJoCo)
-    python -m robotnode controller examples/ur5e_teleop.yaml       # terminal 2: the motion
-    python -m robotnode target examples/ur5e_teleop.yaml 0.4 0.1 0.4   # terminal 3: move the tool
-    python -m robotnode stream examples/ur5e_teleop.yaml --csv joints.csv  # or: your own joint commands
+    python -m robotnode runner examples/robots/ur5e_teleop.yaml           # terminal 1: the robot (MuJoCo)
+    python -m robotnode controller examples/robots/ur5e_teleop.yaml       # terminal 2: the motion
+    python -m robotnode target examples/robots/ur5e_teleop.yaml 0.4 0.1 0.4   # terminal 3: move the tool
+    python -m robotnode stream examples/robots/ur5e_teleop.yaml --csv joints.csv  # or: your own joint commands
 """
 
 from __future__ import annotations

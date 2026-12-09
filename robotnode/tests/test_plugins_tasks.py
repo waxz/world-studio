@@ -30,22 +30,22 @@ def _sim(cfg, controller=True):
 def test_plugin_loader(tmp_path):
     from robotnode.plugins import load as load_plugin
 
-    cls = load_plugin(QUINTIC, EXAMPLES)
+    cls = load_plugin(QUINTIC, EXAMPLES / "robots")
     assert cls.__name__ == "QuinticPlanner"
     with pytest.raises(FileNotFoundError):
         load_plugin("nope.py:X", tmp_path)
     with pytest.raises(ValueError):
-        load_plugin(QUINTIC.replace("QuinticPlanner", "Nope"), EXAMPLES)
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+        load_plugin(QUINTIC.replace("QuinticPlanner", "Nope"), EXAMPLES / "robots")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.planners = {"joint": QUINTIC}
     from robotnode.config import from_dict  # noqa: F401  (the config refuses a built-in name: checked below)
 
     import yaml
 
-    d = yaml.safe_load((EXAMPLES / "ur5e_teleop.yaml").read_text())
+    d = yaml.safe_load((EXAMPLES / "robots" / "ur5e_teleop.yaml").read_text())
     d["controller"]["planners"] = {"line": QUINTIC}
-    p = EXAMPLES / "_tmp_bad.yaml"
+    p = EXAMPLES / "robots" / "_tmp_bad.yaml"  # (beside the config: its relative paths)
     try:
         p.write_text(yaml.safe_dump(d))
         with pytest.raises(ValueError, match="built-in"):
@@ -59,7 +59,7 @@ def test_planner_plugin_in_mujoco():
     pytest.importorskip("mujoco")
     from robotnode.control.kinematics import rpy_matrix
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.planners = {"quintic": QUINTIC}
     _, runner, node = _sim(cfg)
@@ -82,7 +82,7 @@ def test_joint_controller_plugin_in_mujoco():
     """The PD + gravity example as the runner's torque law: the arm holds, then follows a teleop target; the torque it
     reports is the one it applied (within the effort limits)."""
     pytest.importorskip("mujoco")
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.runner.joint_controller = PD_GRAVITY
     # a torque law runs explicitly, each step: stable while kd dt / I < 2, so the joints need their drives' armature
@@ -108,7 +108,7 @@ def test_torque_reported_is_the_joints():
     pytest.importorskip("mujoco")
     from robotnode.control.kinematics import Kinematics
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     _, runner, node = _sim(cfg)
     goal = np.asarray(cfg.robot.initial, float) + [0, 0.4, -0.5, 0.3, 0, 0]
@@ -154,7 +154,7 @@ def test_replay_task_in_mujoco(tmp_path):
     from robotnode.link import _reader
     from robotnode.tasks import TaskClient
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     cfg.controller.record_dir = str(tmp_path)
     bus, runner, node = _sim(cfg)
@@ -193,7 +193,7 @@ def test_tasks_exclusive_concurrent_and_stopped():
     pytest.importorskip("mujoco")
     from robotnode.tasks import TaskClient
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "task"  # no teleop task from the start
     bus, runner, node = _sim(cfg)
     board = _board(bus, cfg)
@@ -252,7 +252,7 @@ def test_disturb_task_in_mujoco():
     pytest.importorskip("mujoco")
     from robotnode.tasks import TaskClient
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"  # a teleop task from the start (these tests send targets)
     bus, runner, node = _sim(cfg)
     board = _board(bus, cfg, "runner")

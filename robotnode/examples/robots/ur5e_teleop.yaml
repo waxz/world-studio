@@ -1,14 +1,14 @@
 # The UR5e's tasks: the task controller holds the arm until asked (worldstudio's Tasks tab, or
 # `python -m robotnode task`): hold, home, teleop (an end-effector, default tool0, to the target poses on
 # link.target), replay, record; the runner applies disturbances. The arm in MuJoCo.
-#   python -m robotnode sim examples/ur5e_teleop.yaml       (the runner)
-#   python -m robotnode control examples/ur5e_teleop.yaml   (the task controller, until Ctrl-C)
-#   python -m robotnode task examples/ur5e_teleop.yaml --kind home                 (a task, followed)
-#   python -m robotnode target examples/ur5e_teleop.yaml --target 0.45 0.2 0.35   (a target from the terminal)
-#   python -m robotnode local examples/ur5e_teleop.yaml --target 0.45 0.2 0.35    (one process, a check)
+#   python -m robotnode runner examples/robots/ur5e_teleop.yaml       (the runner)
+#   python -m robotnode controller examples/robots/ur5e_teleop.yaml   (the task controller, until Ctrl-C)
+#   python -m robotnode task examples/robots/ur5e_teleop.yaml --kind home                 (a task, followed)
+#   python -m robotnode target examples/robots/ur5e_teleop.yaml --target 0.45 0.2 0.35   (a target from the terminal)
+#   python -m robotnode selftest examples/robots/ur5e_teleop.yaml --target 0.45 0.2 0.35    (one process, a check)
 robot:
   name: ur5e
-  urdf: ../../examples/robots/ur5e/ur5e.urdf
+  urdf: ../../../examples/robots/ur5e/ur5e.urdf
   joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
   tip: tool0
   initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]   # tool at (0.49, 0.13, 0.49), pointing down
@@ -48,7 +48,7 @@ controller:
   max_ang_jerk: 15.0        # rad/s^3
   planners:                 # your own planners (robotnode/plugins.py), chosen like joint and line
     quintic: plugins/quintic_planner.py:QuinticPlanner
-  record_dir: recordings    # replay tasks: each recording also saved here (npz)
+  record_dir: ../recordings    # replay tasks: each recording also saved here (npz)
 sensors:                    # the runner simulates them (MuJoCo) and sends them on link.sensors; a record task keeps them
   - {name: wrist_ft, kind: force_torque, link: flange}     # what the flange (and the tool on it) puts on the wrist
   - {name: tool_imu, kind: imu, link: tool0}

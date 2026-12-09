@@ -57,8 +57,8 @@ def test_editor_model_round_trip(tmp_path):
     for f in ("project.yaml", "cell_fieldbus.yaml", "cell_plc_tcp.py"):
         shutil.copy(EXAMPLES / "two_arm_cell" / f, tmp_path / f)
     p = tmp_path / "project.yaml"
-    p.write_text(p.read_text().replace("  - ../ur5e_teleop.yaml", f"  - {EXAMPLES / 'ur5e_teleop.yaml'}")
-                 .replace("config: ../crx10ia_teleop.yaml", f"config: {EXAMPLES / 'crx10ia_teleop.yaml'}"))
+    p.write_text(p.read_text().replace("  - ../robots/ur5e_teleop.yaml", f"  - {EXAMPLES / 'robots' / 'ur5e_teleop.yaml'}")
+                 .replace("config: ../robots/crx10ia_teleop.yaml", f"config: {EXAMPLES / 'robots' / 'crx10ia_teleop.yaml'}"))
     d = editor.load(load(p))
     assert d["file"] == "cell_fieldbus.yaml" and d["exists"] and d["error"] is None and d["wired"]
     assert {"eye_1", "infeed", "clock"} <= {x["id"] for x in d["devices"]} and "REAL" in d["types"]

@@ -43,7 +43,7 @@ def test_world_assets_and_beams_in_mujoco():
     from robotnode.project import apply, load_project
     from robotnode.runner import make_robot
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     apply(cfg, load_project(EXAMPLES / "two_arm_cell"))
     names = cfg.sensor_channels()
     assert {"infeed", "curtain", "eye_1"} <= {a.name for a in cfg.world.assets} and "curtain.b15" in names

@@ -1,12 +1,12 @@
 # Teleoperation of the FANUC CRX-10iA (38.0 kg in the URDF; FANUC gives about 40 kg), beside the UR5e: worldstudio's
 # Teleop tab chooses between them. The URDF's root (world) is 0.75 m below base_link (a pedestal joint, no pedestal
 # shape): base_pos z -0.75 puts the base on the ground. Targets are in the URDF root's frame.
-#   python -m robotnode local examples/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --position-only
-#   python -m robotnode sim examples/crx10ia_teleop.yaml
-#   python -m robotnode control examples/crx10ia_teleop.yaml
+#   python -m robotnode selftest examples/robots/crx10ia_teleop.yaml --target 0.55 0.25 1.1 --position-only
+#   python -m robotnode runner examples/robots/crx10ia_teleop.yaml
+#   python -m robotnode controller examples/robots/crx10ia_teleop.yaml
 robot:
   name: crx10ia
-  urdf: ../../examples/robots/fanuc_crx10ia/crx10ia.urdf
+  urdf: ../../../examples/robots/fanuc_crx10ia/crx10ia.urdf
   joints: [J1, J2, J3, J4, J5, J6]
   tip: ee_link              # the flange; its x axis is the tool's approach
   initial: [0.0, 0.0, 0.0, 0.0, -1.5708, 0.0]   # tool at (0.54, -0.15, 1.375) in the root frame, approach down

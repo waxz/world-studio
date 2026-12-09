@@ -10,7 +10,7 @@ from robotnode.config import from_dict, load
 from robotnode.control.planner import JointMove, duration, quintic
 from robotnode.link import Bus, ControllerSide, RobotSide
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ur5e_reach.yaml"
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "robots" / "ur5e_reach.yaml"
 
 
 def _cfg(**controller):

@@ -14,7 +14,7 @@ from robotnode.config import load
 from robotnode.link import Bus, ControllerSide
 
 REPO = Path("~/dev/motor-driver").expanduser()
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ur5e_reach.yaml"
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "robots" / "ur5e_reach.yaml"
 
 
 @pytest.fixture

@@ -35,12 +35,16 @@ state, its output), *▶ Run* (starts them again), *■ Stop*. `--no-run`: the s
 The nodes' Python: `WORLDSTUDIO_SIM_PY` (run.sh sets it to the sim venv's), Isaac's `ISAAC_PY`. Robot configs given
 directly (`python -m worldstudio CONFIG ...`) still open as before: no workspace, no switching, no nodes.
 
+The example workspace, `robotnode/examples` ([its README](../robotnode/examples/README.md)): a project folder each
+(`two_arm_cell/`, `long_line/`), the robots' configs they share in `robots/`. `run.sh new NAME` makes a project in it
+(or *+ New* in the switcher).
+
 | command | what |
 |---|---|
 | `setup` | the sim venv at `$SIM_VENV` (mujoco, pin, coal, pydantic, pytest, pybind11); fastmq built in `$FASTMQ/build` when it has no build |
 | `verify [CONFIG]` | the report (below) |
 | `studio [CONFIG] [--verify] [--no-link]` | the page alone |
-| `sim [CONFIG] [--runner isaac]` | the runner alone |
+| `sim [CONFIG] [--backend isaac]` | the runner alone |
 | `control [CONFIG]` | the controller alone; it exits when done |
 | `demo [CONFIG]` | the page, then the runner, then the controller; the page and the runner stay up after the controller exits |
 | `drive [CONFIG]` | the page and the runner |
@@ -50,7 +54,7 @@ directly (`python -m worldstudio CONFIG ...`) still open as before: no workspace
 | `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
 
 `demo` and `drive` prefix each program's output (`[studio]`, `[sim]`, `[control]`); Ctrl-C stops them all. CONFIG is a
-robotnode config, `robotnode/examples/ur5e_reach.yaml` by default. The settings are environment variables:
+robotnode config, `robotnode/examples/robots/ur5e_reach.yaml` by default. The settings are environment variables:
 
 | variable | default | |
 |---|---|---|

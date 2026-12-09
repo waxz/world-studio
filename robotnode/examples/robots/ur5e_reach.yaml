@@ -1,10 +1,10 @@
 # The UR5e's tool between two points, 0.5 m apart: the reach controller (IK + a quintic plan) on the link, the arm in
-# MuJoCo.  python -m robotnode local examples/ur5e_reach.yaml     (one process)
-#        python -m robotnode sim examples/ur5e_reach.yaml        (the runner, one process)
-#        python -m robotnode control examples/ur5e_reach.yaml    (the controller, another)
+# MuJoCo.  python -m robotnode selftest examples/robots/ur5e_reach.yaml     (one process)
+#        python -m robotnode runner examples/robots/ur5e_reach.yaml        (the runner, one process)
+#        python -m robotnode controller examples/robots/ur5e_reach.yaml    (the controller, another)
 robot:
   name: ur5e
-  urdf: ../../examples/robots/ur5e/ur5e.urdf
+  urdf: ../../../examples/robots/ur5e/ur5e.urdf
   joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
   tip: tool0
   initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]   # tool at (0.49, 0.13, 0.49), pointing down

@@ -22,7 +22,7 @@ def test_record_channels_and_sensors():
     from robotnode.runner import Runner, make_robot
     from robotnode.tasks import TaskClient
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.record_dir, cfg.runner.speed = "", 0.0
     assert [s.name for s in cfg.sensors] == ["wrist_ft", "tool_imu"] and len(cfg.sensor_channels()) == 12
     quiet = lambda *a: None  # noqa: E731
@@ -56,9 +56,9 @@ def test_replay_design_kept_in_the_config(tmp_path):
     from robotnode.replay import design_from, generate, save_design
 
     f = tmp_path / "ur5e.yaml"
-    text = (EXAMPLES / "ur5e_teleop.yaml").read_text()
+    text = (EXAMPLES / "robots" / "ur5e_teleop.yaml").read_text()
     text = text.replace("../../examples/robots", str(EXAMPLES.parents[1] / "examples" / "robots"))
-    text = text.replace("ur5e_actuator.yaml", str(EXAMPLES / "ur5e_actuator.yaml"))
+    text = text.replace("ur5e_actuator.yaml", str(EXAMPLES / "robots" / "ur5e_actuator.yaml"))
     f.write_text(text)
     cfg = load(f)
     t0, q0, _ = generate(design_from(cfg, "wave_wrists"), list(cfg.robot.joints))

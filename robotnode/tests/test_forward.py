@@ -19,7 +19,7 @@ def cell():
     from robotnode.link import Bus
     from robotnode.runner import Runner, make_robot
 
-    cfg = load(EXAMPLES / "ur5e_teleop.yaml")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.runner.speed = 0.0
     cfg.controller.max_speed = 1.0
     cfg.world.objects = []
