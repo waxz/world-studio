@@ -70,7 +70,7 @@
       <div id="nodes-list" class="switcher-list"></div>
       <pre id="nodes-log" class="fb-file mono hidden"></pre>
     </div>
-    <div class="robotbar" id="robotbar" title="the robot every tab shows: click to choose"></div>
+    <div class="robotrow" id="robotrow"><div class="robotbar" id="robotbar" title="the robot every tab shows: click to choose"></div></div>
     <div class="simbar" id="linkbar">
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
@@ -79,7 +79,7 @@
           <button id="nodes-pill" class="btn small ghost" title="the project's nodes (the cell or runners, the line, the fieldbus, the controllers): click for each one's output"></button>
           <button id="tcp-pill" class="btn small ghost tcp-pill hidden"></button>
           <button id="nodes-run" class="btn small primary" title="start the project's nodes that autostart (each one's ▶ in the nodes' list: the others)">▶ Run</button>
-          <button id="nodes-stop" class="btn small danger" title="stop all the project's nodes">■ Stop</button>
+          <button id="nodes-stop" class="btn small danger" title="stop all the project's nodes">■ Stop all</button>
       </span>
       <span id="sim-stats" class="sim-stats" title="the simulation's pace (robotnode/perf.py)">
         <span id="sim-which" class="hint"></span>
@@ -102,7 +102,7 @@
     </div>
     <div class="toolbar">
       <label class="switch mini" title="the end-effector's path in 3D, as measured (the robot chosen)"><input type="checkbox" id="tp-trail" checked><span></span>path</label>
-      <button id="tp-clear" class="btn small ghost" title="clear the path">Clear path</button>
+      <button id="tp-clear" class="btn small ghost" title="clear the path">✕</button>
       <span class="sep"></span>
       <button id="q-rec" class="btn small" title="a record task on the robot chosen: what Monitor's Record says to keep">● Rec</button>
       <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
@@ -122,7 +122,7 @@
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
 
-    <section id="tab-dashboard" class="tabpane active"><div id="db-root" class="db"></div></section>
+    <section id="tab-dashboard" class="tabpane active"><div class="db"><section class="card db-card" id="db-sim"><div class="card-title">Simulation <span class="hint">pace, steps, budget; the line's or the cell's speed</span></div></section><div id="db-root"></div></div></section>
     <section id="tab-explore" class="tabpane">
       <div class="filters">
         <div class="filter-row">
@@ -310,7 +310,7 @@
           <span class="quick">
             <button class="btn small" id="tk-q-hold" title="a hold task: the arm to rest, held">Hold</button>
             <button class="btn small" id="tk-q-home" title="a home task to the config's home pose">Home</button>
-            <button class="btn small danger" id="tk-q-stop" title="stop the control task">■ Stop</button>
+            <button class="btn small danger" id="tk-q-stop" title="stop the control task (the arm is held)">■ Task</button>
           </span></div>
         <div class="hint" style="margin:-4px 0 6px">one at a time: a new one stops the one running; with none, the arm holds</div>
         <div class="row-actions">
@@ -515,6 +515,7 @@
 <div id="toasts"></div>
 <script src="/static/app.js"></script>
 <script src="/static/dashboard.js"></script>
+<script src="/static/header.js"></script>
 <script src="/static/replay.js"></script>
 <script src="/static/tasks.js"></script>
 <script src="/static/monitor.js"></script>

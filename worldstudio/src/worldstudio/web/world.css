@@ -285,3 +285,19 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .card-title .hint { flex: 1 1 auto; margin-left: 0; text-align: left; min-width: 0; }
 .section-title { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text); font-size: 12.5px; }
 .tabpane table.t { width: 100%; }
+
+/* ---- slim header: project row, robots + quick control, run state, one view row ---- */
+.robotrow { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.robotrow .robotbar { flex: 1; border-bottom: 0; min-width: 0; }
+.robotrow .quick { display: inline-flex; gap: 4px; padding-right: 12px; flex: none; }
+.robotrow .quick .btn { min-height: var(--ctl-sm); }
+.simbar { padding: 4px 12px; flex-wrap: wrap; gap: 4px 8px; }
+.simbar .studio-run { margin-left: auto; border-right: 0; padding-right: 0; }
+.simbar #run-pill { white-space: nowrap; }
+.viewbar { flex-wrap: wrap; gap: 6px 8px; padding: 5px 12px; }
+.viewbar #clear-pills { margin-left: auto; font-size: 12px; }
+.viewbar .switch.mini { padding-right: 2px; }
+.viewbar #tp-clear { padding: 0 6px; }
+#db-sim .sim-stats { margin-left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+#db-sim .sim-chips { flex-wrap: wrap; }
+.db > .db-card:first-child { margin-bottom: 8px; }
