@@ -1,15 +1,18 @@
-// World Studio: Monitor's Devices card. Every unit of the line (a sensor, a conveyor, a chute, a source, a panel) shows
-// its live value as Explore's device cards do; a plot (the last minutes of its main number) is drawn only when its
-// switch is on, so a quiet sensor costs nothing and a watched one has a history.
+// World Studio: Monitor's Devices card. What Explore lists, live: each robot's joints and sensors, each line's
+// equipment, conveyors, sensors and devices, grouped the same way (a robot, a line) with the same type filter. A row
+// shows its value as it comes; a plot (the last minutes) is drawn only when its switch is on. A light curtain shows
+// its beams, one cell a beam, and plots as a raster (beams against time) or as one wave (the beams blocked).
 "use strict";
 
-const DM = { on: new Set(), hist: {}, sig: "" };
+const DM = { on: new Set(), hist: {}, sig: "", filter: "all", closed: new Set(), mode: {}, els: {}, cur: null };
 const DM_SPAN = 180;   // seconds of history a plot keeps
+const DM_TYPES = [["all", "All"], ["robot", "Robots"], ["equipment", "Equipment"], ["conveyor", "Conveyors"], ["sensor", "Sensors"], ["device", "Devices"]];
 
-// the one number a device is watched by: [label, value] or null (nothing to plot)
+// the one number a line unit is watched by: [label, value] or null (nothing to plot)
 function dmMain(u) {
   switch (u.kind) {
-    case "ir_sensor": case "laser_banner": return ["blocked", u.blocked ? 1 : 0];
+    case "ir_sensor": return ["blocked", u.blocked ? 1 : 0];
+    case "laser_banner": return ["beams blocked", (u.beams || []).filter(Boolean).length];
     case "chute": return ["count", u.count];
     case "source": return ["on the line", u.active];
     case "wheel_sorter": return ["steer °", (u.steer || [0])[0]];
@@ -20,64 +23,141 @@ function dmMain(u) {
   }
 }
 
-function dmLive(L) {
-  L = L || (S.live && S.live.line) || (st() && st().line);
-  if (!L || !L.units) return;
-  const t = L.time;
-  if (t !== null && t !== undefined) {
-    for (const id of DM.on) {
-      const u = L.units[id], m = u && dmMain(u);
-      if (!m) continue;
-      const h_ = DM.hist[id] || (DM.hist[id] = []);
-      if (!h_.length || t > h_[h_.length - 1][0]) h_.push([t, m[1]]);
-      while (h_.length && t - h_[0][0] > DM_SPAN) h_.shift();
-      if (h_.length > 4000) h_.splice(0, h_.length - 4000);
+// every row there is now: {id, group, type, name, sub, text(), num() -> [label, value, beams?], beams()}
+function dmRows() {
+  const s = st();
+  if (!s) return [];
+  const rows = [], L = (S.live && S.live.line) || s.line;
+  for (const r of s.robots || []) {
+    const joints = (robotCard(r.name) || r).joints || [];
+    const q = () => { const lv = rLive(r.name); return lv && (lv.robot_q || lv.q); };
+    joints.forEach((j, k) => rows.push({
+      id: `rj:${r.name}/${j.name}`, group: `Robot ${r.name}`, type: "robot", name: j.name, sub: isRev(j) ? "revolute" : "prismatic", plottable: true,
+      text: () => jfmt(j, q() ? q()[k] : null),
+      num: () => (q() && q()[k] !== undefined ? [isRev(j) ? "°" : "mm", isRev(j) ? q()[k] * DEG : q()[k] * 1000] : null) }));
+    const lv = rLive(r.name);
+    const own = new Set((s.world.assets || []).map((x) => x.name));   // the world's devices are the line's rows, not the robot's
+    for (const ch of Object.keys((lv && lv.sensors) || {}).filter((c) => !own.has(c.split(".")[0]))) rows.push({
+      id: `rs:${r.name}/${ch}`, group: `Robot ${r.name}`, type: "sensor", name: ch, sub: "sensor", plottable: true,
+      text: () => { const v = (rLive(r.name) || {}).sensors; return v && v[ch] !== undefined ? Number(v[ch]).toFixed(3) : "–"; },
+      num: () => { const v = (rLive(r.name) || {}).sensors; return v && v[ch] !== undefined ? [ch, Number(v[ch])] : null; } });
+  }
+  if (L && L.units) {
+    const byName = new Map((s.world.assets || []).map((a) => [a.name, a]));
+    for (const ln of assetLines(s.world.assets || [])) for (const a of ln.assets) {
+      const u = L.units[a.name];
+      if (!u) continue;
+      rows.push({ id: `u:${a.name}`, group: ln.name, type: typeof assetType === "function" ? assetType(byName.get(a.name)) : "equipment", name: a.name, sub: u.kind.replace(/_/g, " "),
+        plottable: !!dmMain(u),
+        text: () => { const x = dvUnit(a.name); return x && typeof lnValue === "function" ? lnValue(x) : ""; },
+        num: () => { const x = dvUnit(a.name), m = x && dmMain(x); return m ? [m[0], m[1], x.kind === "laser_banner" ? (x.beams || []).slice() : null] : null; },
+        beams: () => { const x = dvUnit(a.name); return x && x.kind === "laser_banner" ? x.beams || [] : null; } });
     }
   }
+  return rows;
+}
+
+function dmSample(t, only) {   // one sample of every watched row (of the robots', or the line's)
+  for (const r of DM.cur || []) {
+    if (!DM.on.has(r.id) || (only === "r") !== r.id.startsWith("r")) continue;
+    const m = r.num();
+    if (!m) continue;
+    const h_ = DM.hist[r.id] || (DM.hist[r.id] = []);
+    if (!h_.length || t > h_[h_.length - 1][0]) h_.push([t, m[1], m[2] || null]);
+    while (h_.length && t - h_[0][0] > DM_SPAN) h_.shift();
+    if (h_.length > 4000) h_.splice(0, h_.length - 4000);
+  }
+}
+
+function dmLive(L) {
+  L = L || (S.live && S.live.line) || (st() && st().line);
+  if (L && L.time !== null && L.time !== undefined) dmSample(L.time, "u");
+  if (S.tab === "monitor") dmRender();
+}
+function dmRobots() {   // the robots' live event (their own clock: the page's)
+  if (!DM.cur || ![...DM.on].some((id) => id.startsWith("r"))) return;
+  dmSample(performance.now() / 1000, "r");
   if (S.tab === "monitor") dmRender();
 }
 
 function dmRender() {
-  const box = $("#dm-list"), L = (S.live && S.live.line) || (st() && st().line);
+  const box = $("#dm-list");
   if (!box) return;
-  if (!L || !L.units) { box.replaceChildren(h("div", { class: "empty" }, "No line running: its devices show here.")); DM.sig = ""; return; }
-  const ids = Object.keys(L.units).filter((id) => L.units[id].kind !== "clock");
-  const sig = ids.map((id) => id + L.units[id].kind).join();
+  const all = dmRows();
+  DM.cur = all;
+  const fl = $("#dm-filter");
+  if (fl && !fl.firstChild) fl.replaceChildren(...DM_TYPES.map(([k, label]) => h("button", { "data-t": k, onclick: () => { DM.filter = k; dmRender(); } }, label)));
+  if (fl) for (const b of fl.children) b.classList.toggle("active", b.dataset.t === DM.filter);
+  const rows = all.filter((r) => DM.filter === "all" || r.type === DM.filter);
+  const sig = DM.filter + "|" + [...DM.closed].join() + "|" + rows.map((r) => r.id + (DM.on.has(r.id) ? "+" : "") + (DM.mode[r.id] || "")).join();
   if (DM.sig !== sig) {
     DM.sig = sig;
-    box.replaceChildren(...ids.map((id) => {
-      const u = L.units[id], m = dmMain(u);
-      return h("div", { class: "dm-row", "data-dm": id },
-        h("span", { class: "nm", title: id }, id, h("small", {}, u.kind.replace(/_/g, " "))),
-        h("span", { class: "val mono", "data-dmval": id }, ""),
-        m ? h("label", { class: "switch mini", title: `plot ${m[0]}` }, h("input", { type: "checkbox", checked: DM.on.has(id) ? true : null,
-          onchange: (ev) => { if (ev.target.checked) DM.on.add(id); else DM.on.delete(id); dmRender(); } }), h("span"), "plot") : h("span", { class: "hint" }, "live only"),
-        h("canvas", { class: "dm-plot hidden", "data-dmplot": id, width: 460, height: 70 }));
-    }));
+    DM.els = {};
+    const groups = [...new Set(rows.map((r) => r.group))];
+    box.replaceChildren(...(rows.length ? groups.flatMap((g) => {
+      const list = rows.filter((r) => r.group === g), closed = DM.closed.has(g);
+      return [h("div", { class: "grp-head dm-grp" + (closed ? " closed" : ""), onclick: () => { if (DM.closed.has(g)) DM.closed.delete(g); else DM.closed.add(g); dmRender(); } },
+        h("span", {}, (closed ? "▸ " : "▾ ") + g), h("span", { class: "count-badge" }, String(list.length))),
+      ...(closed ? [] : list.map((r) => dmRow(r)))];
+    }) : [h("div", { class: "empty" }, "Nothing here: no robot or line is running.")]));
   }
-  for (const id of ids) {
-    const u = L.units[id], row = box.querySelector(`[data-dm="${CSS.escape(id)}"]`);
-    if (!row) continue;
-    const val = row.querySelector("[data-dmval]");
-    val.textContent = typeof lnValue === "function" ? lnValue(u) : "";
-    const cv = row.querySelector("canvas"), on = DM.on.has(id);
-    cv.classList.toggle("hidden", !on);
-    if (on) dmDraw(cv, DM.hist[id] || [], (dmMain(u) || ["", 0])[0]);
+  for (const r of rows) {
+    const e = DM.els[r.id];
+    if (!e) continue;
+    e.val.textContent = r.text();
+    if (e.strip) { const bs = r.beams ? r.beams() : null; if (bs) e.strip.forEach((c, i) => c.classList.toggle("blk", !!bs[i])); }
+    if (e.cv && DM.on.has(r.id)) dmDraw(e.cv, DM.hist[r.id] || [], r, DM.mode[r.id] || "beams");
   }
 }
 
-function dmDraw(cv, pts, label) {
+function dmRow(r) {
+  const watched = DM.on.has(r.id), bs = r.beams ? r.beams() : null, banner = !!bs, mode = DM.mode[r.id] || "beams";
+  const e = DM.els[r.id] = {};
+  const el = h("div", { class: "dm-row" },
+    h("span", { class: "nm", title: r.name }, h("span", { class: `cat-dot cat-${r.type}` }), r.name, h("small", {}, r.sub)),
+    (e.val = h("span", { class: "val mono" }, "")),
+    r.plottable ? h("label", { class: "switch mini", title: "plot it" }, h("input", { type: "checkbox", checked: watched ? true : null,
+      onchange: (ev) => { if (ev.target.checked) DM.on.add(r.id); else DM.on.delete(r.id); dmRender(); } }), h("span"), "plot") : h("span", { class: "hint" }, "live only"));
+  if (banner) {
+    e.strip = bs.map((b, i) => h("i", { class: "bm" + (b ? " blk" : ""), title: `beam ${i + 1}` }));
+    el.append(h("div", { class: "beam-strip", title: `${bs.length} beams: a lit cell is a beam a parcel blocks` }, ...e.strip));
+  }
+  if (watched) {
+    if (banner) el.append(h("span", { class: "seg small dm-mode" }, ...[["beams", `${bs.length} beams`], ["wave", "one wave"]].map(([k, label]) =>
+      h("button", { class: mode === k ? "active" : "", onclick: () => { DM.mode[r.id] = k; dmRender(); } }, label))));
+    e.cv = h("canvas", { class: "dm-plot", width: 460, height: banner && mode === "beams" ? 96 : 70 });
+    el.append(e.cv);
+  }
+  return el;
+}
+
+function dmDraw(cv, pts, r, mode) {
   const g = cv.getContext("2d"), W = cv.width, H = cv.height, css = getComputedStyle(document.documentElement);
+  const col = (n, d) => css.getPropertyValue(n).trim() || d;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = css.getPropertyValue("--panel").trim() || "#222"; g.fillRect(0, 0, W, H);
-  if (pts.length < 2) { g.fillStyle = css.getPropertyValue("--muted").trim() || "#888"; g.font = "11px sans-serif"; g.fillText("collecting…", 8, 16); return; }
-  const t1 = pts[pts.length - 1][0], t0 = Math.max(pts[0][0], t1 - DM_SPAN);
+  g.fillStyle = col("--panel", "#222"); g.fillRect(0, 0, W, H);
+  g.font = "11px sans-serif";
+  if (pts.length < 2) { g.fillStyle = col("--muted", "#888"); g.fillText("collecting…", 8, 16); return; }
+  const t1 = pts[pts.length - 1][0], t0 = Math.max(pts[0][0], t1 - DM_SPAN), pad = 6, X = (t) => pad + (t - t0) / (t1 - t0 || 1) * (W - 2 * pad);
+  const label = (r.num() || [""])[0];
+  if (mode === "beams" && pts[pts.length - 1][2]) {   // the raster: a row a beam, a column a moment, lit while blocked
+    const n = pts[pts.length - 1][2].length, rh = (H - 2 * pad) / n;
+    g.fillStyle = col("--brand", "#3fa0f0");
+    for (let i = 0; i < pts.length; i++) {
+      const b = pts[i][2];
+      if (!b) continue;
+      const x0 = X(pts[i][0]), x1 = i + 1 < pts.length ? X(pts[i + 1][0]) : W - pad;
+      for (let k = 0; k < n; k++) if (b[k]) g.fillRect(x0, pad + k * rh, Math.max(1, x1 - x0), Math.max(1, rh - 1));
+    }
+    g.fillStyle = col("--muted", "#888"); g.fillText(`${n} beams (top to bottom), last ${Math.round(t1 - t0)} s`, 8, H - 2);
+    return;
+  }
   let lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
   if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
-  const pad = 6, X = (t) => pad + (t - t0) / (t1 - t0 || 1) * (W - 2 * pad), Y = (v) => H - pad - (v - lo) / (hi - lo) * (H - 2 * pad);
-  g.strokeStyle = css.getPropertyValue("--brand").trim() || "#3fa0f0"; g.lineWidth = 1.5; g.beginPath();
+  const Y = (v) => H - pad - (v - lo) / (hi - lo) * (H - 2 * pad);
+  g.strokeStyle = col("--brand", "#3fa0f0"); g.lineWidth = 1.5; g.beginPath();
   pts.forEach((p, i) => { const x = X(p[0]), y = Y(p[1]); if (i) { g.lineTo(x, Y(pts[i - 1][1])); g.lineTo(x, y); } else g.moveTo(x, y); });
   g.stroke();
-  g.fillStyle = css.getPropertyValue("--muted").trim() || "#888"; g.font = "11px sans-serif";
+  g.fillStyle = col("--muted", "#888");
   g.fillText(`${label}: ${pts[pts.length - 1][1].toFixed(2)}   (${lo.toFixed(2)} … ${hi.toFixed(2)}, last ${Math.round(t1 - t0)} s)`, 8, 13);
 }

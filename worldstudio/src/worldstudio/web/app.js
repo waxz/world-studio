@@ -787,6 +787,7 @@ function onEvent(ev) {
     renderLinkbar();
     updateRobotDots();
     updateLiveValues();
+    if (typeof dmRobots === "function") dmRobots();
     updateSensorLive();
     if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
     if (S.tab === "diag") { renderKin(); renderLink(); }
