@@ -217,10 +217,8 @@
           <span class="hint">then crop it and place it</span></div>
         <div id="ly-drawings"></div>
       </details>
-      <details class="card ly-keys ly-fold hint"><summary><b>Keys</b></summary> (in the panel or the 3D view): L R C A T X E M P a tool · Enter or Space: done (no tool: the last one again) ·
-        Esc: the piece, then the tool · U undo a point · C close a line chain · type a number: the command line
-        (a length towards the pointer, a radius) · F3 snaps · F8 ortho · F9 grid · F10 polar · F11 tracking ·
-        Ctrl+Z / Ctrl+Shift+Z undo, redo · Delete the selected asset
+      <details class="card ly-keys ly-fold hint"><summary><b>Keys</b> <span class="hint">in the panel or the 3D view</span></summary>
+        <table class="keytable"><tr class="kt-head"><th colspan="2">Tools</th></tr><tr><td><kbd>L R C A T X E M P</kbd></td><td>line, rect, circle, arc, trim, extend, erase, measure, place</td></tr><tr><td><kbd>Enter · Space</kbd></td><td>done (no tool: the last tool again)</td></tr><tr><td><kbd>Esc</kbd></td><td>the piece, then the tool</td></tr><tr><td><kbd>U</kbd></td><td>undo a point</td></tr><tr><td><kbd>C</kbd></td><td>close a line chain</td></tr><tr class="kt-head"><th colspan="2">Typing</th></tr><tr><td><kbd>a number</kbd></td><td>the command line: a length towards the pointer, a radius</td></tr><tr><td><kbd>x,y · @dx,dy · l&lt;a</kbd></td><td>a point, relative, or length at an angle</td></tr><tr class="kt-head"><th colspan="2">Snaps</th></tr><tr><td><kbd>F3</kbd></td><td>snaps</td></tr><tr><td><kbd>F8</kbd></td><td>ortho</td></tr><tr><td><kbd>F9</kbd></td><td>grid</td></tr><tr><td><kbd>F10</kbd></td><td>polar</td></tr><tr><td><kbd>F11</kbd></td><td>tracking</td></tr><tr class="kt-head"><th colspan="2">Placing</th></tr><tr><td><kbd>← →</kbd></td><td>turn the part 15° (before it is placed)</td></tr><tr><td><kbd>Enter</kbd></td><td>place it</td></tr><tr class="kt-head"><th colspan="2">Edit</th></tr><tr><td><kbd>Ctrl+Z · Ctrl+Shift+Z</kbd></td><td>undo · redo</td></tr><tr><td><kbd>Delete</kbd></td><td>remove the selected asset</td></tr></table>
       </details>
     </section>
 
@@ -233,17 +231,17 @@
           <button class="btn small" data-add="sphere">+ Sphere</button>
           <label class="switch mini" style="margin-left:auto"><input type="checkbox" id="ground"><span></span>ground</label>
         </div>
-        <div id="objects"></div>
+        <div id="objects" class="sel-line"></div>
       </div>
       <div id="obj-form" class="card"></div>
       <div class="card">
-        <div class="card-title" title="the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything">Assets <span id="as-count" class="pill"></span><input id="as-filter" class="text tiny-filter hidden" type="search" placeholder="filter…" style="margin-left:auto;width:120px"></div>
+        <div class="card-title" title="the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything">Assets <span id="as-count" class="pill"></span></div>
         <div class="row-actions">
           <select id="as-lib" title="the library"></select>
           <button id="as-add" class="btn small primary">+ Add</button>
           <span id="as-desc" class="hint"></span>
         </div>
-        <div id="assets"></div>
+        <div id="assets" class="sel-line"></div>
       </div>
       <div id="asset-form" class="card hidden"></div>
       <div class="card">

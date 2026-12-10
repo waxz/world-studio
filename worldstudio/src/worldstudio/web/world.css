@@ -459,3 +459,13 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .ly-lib { margin-top: 6px; }
 .ly-lib .sk-libname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-theme="dark"] .sk-row.active { background: var(--brand-soft); }
+
+/* the Keys card: a table */
+.keytable { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+.keytable th { text-align: left; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #8b94a3); padding: 8px 0 3px; border-bottom: 1px solid var(--border, #3f4753); font-weight: 600; }
+.keytable td { padding: 3px 6px 3px 0; vertical-align: top; color: var(--text, #e6e9ee); line-height: 1.4; }
+.keytable td:first-child { white-space: nowrap; width: 1%; }
+.keytable td kbd { font-size: 11px; }
+.sel-line { margin: 2px 0 4px; }
+.pl-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; padding: 4px 0; }
+.pl-btns { display: flex; gap: 6px; margin-left: auto; }

@@ -509,6 +509,17 @@ function renderSensorCard() {
 }
 
 // ---------- Design ----------
+// Design edits what Explore (the tree) and the 3D view select: one line here says what that is
+function pickLine(kind, count, name, empty) {
+  const nm = kind === "asset" ? "assets" : "objects";
+  return [h("div", { class: "pl-row" },
+    name ? h("span", { class: "pl-sel" }, h("b", {}, name), h("span", { class: "hint" }, ` selected · edit it below`))
+      : h("span", { class: "hint" }, count ? `${count} ${nm}. ${empty}` : empty),
+    count ? h("span", { class: "pl-btns" },
+      name ? h("button", { class: "btn small ghost", onclick: () => select(null) }, "Clear") : null,
+      h("button", { class: "btn small", title: `the ${nm} are listed under their line in Explore`, onclick: () => { openTab("explore"); } }, "Choose in Explore")) : null)];
+}
+
 function renderAssets() {
   const s = st(), sel = s.selection, lib = s.world.library || [];
   const box = $("#as-lib");
@@ -520,22 +531,9 @@ function renderAssets() {
   const pick = lib.find((x) => x.name === box.value);
   $("#as-desc").textContent = pick ? pick.description : "";
   const assets = s.world.assets || [];
-  const flt = $("#as-filter"), q = flt.value.trim().toLowerCase();
-  flt.classList.toggle("hidden", assets.length < 8);
   $("#as-count").textContent = assets.length ? String(assets.length) : "";
-  const catOf = (a) => (lib.find((x) => x.name === a.asset) || {}).category || (a.kind === "conveyor" ? "conveyor" : "other");
-  const shown = assets.filter((a) => !q || `${a.name} ${a.asset} ${catOf(a)}`.toLowerCase().includes(q));
-  const row = (a) => h("div", {
-    class: "el-row" + (sel && sel.kind === "asset" && sel.name === a.name ? " selected" : ""),
-    title: `${a.asset}${a.sensors.length ? " · sensor" : ""}`,
-    onclick: () => select(sel && sel.kind === "asset" && sel.name === a.name ? null : { kind: "asset", name: a.name }),
-  }, h("span", { class: `cat-dot cat-${catOf(a)}` }), h("span", { class: "name" }, a.name), h("span", { class: "hint" }, a.asset),
-    h("span", { class: "meta" }, vec(a.pos, 2)));
-  const cats = [...new Set(shown.map(catOf))];
-  $("#assets").replaceChildren(...(assets.length ? (shown.length ? cats.flatMap((c) => [
-    h("div", { class: "grp-head" }, c, h("span", {}, String(shown.filter((a) => catOf(a) === c).length))),
-    ...shown.filter((a) => catOf(a) === c).map(row)]) : [h("div", { class: "empty" }, "No asset matches.")])
-    : [h("div", { class: "empty" }, "No assets: pick one of the library and Add.")]));
+  $("#assets").replaceChildren(...pickLine("asset", assets.length, sel && sel.kind === "asset" ? sel.name : null,
+    assets.length ? "Choose an asset in Explore (the tree) or click it in the 3D view or the plan." : "No assets: pick one of the library and Add."));
   const a = sel && sel.kind === "asset" ? assets.find((x) => x.name === sel.name) : null;
   const form = $("#asset-form");
   form.classList.toggle("hidden", !a);
@@ -574,12 +572,8 @@ function renderDesign() {
   renderAssets();
   $("#ground").checked = s.world.ground;
   const objs = s.world.objects;
-  $("#objects").replaceChildren(...(objs.length ? objs.map((o) => h("div", {
-    class: "el-row" + (sel && sel.kind === "object" && sel.name === o.name ? " selected" : ""),
-    onclick: () => select(sel && sel.kind === "object" && sel.name === o.name ? null : { kind: "object", name: o.name }),
-  }, h("span", { class: "swatch", style: `background:${hex(o.color)}` }), h("span", { class: "name" }, o.name),
-    h("span", { class: "hint" }, o.shape + (o.collision ? "" : " · no collision")), h("span", { class: "meta" }, vec(o.pos, 2)))) :
-    [h("div", { class: "empty" }, "No objects: add a box, a cylinder or a sphere.")]));
+  $("#objects").replaceChildren(...pickLine("object", objs.length, sel && sel.kind === "object" ? sel.name : null,
+    objs.length ? "Choose an object in Explore (the tree) or click it in the 3D view." : "No objects: add a box, a cylinder or a sphere."));
   const o = sel && sel.kind === "object" ? objs.find((x) => x.name === sel.name) : null;
   const form = $("#obj-form");
   form.classList.toggle("hidden", !o);
@@ -893,7 +887,6 @@ function wire() {
     act("view", { view: "iso", robot: S.viewOn === "*" ? "*" : null });
   }));
   $("#as-lib").addEventListener("change", () => renderAssets());
-  $("#as-filter").addEventListener("input", () => renderAssets());
   $("#as-add").addEventListener("click", () => act("asset_add", { asset: $("#as-lib").value }));
   $("#btn-verify-all").addEventListener("click", () => robotsAll().forEach((r) => act("verify", { robot: r.name })));
   $("#btn-save").addEventListener("click", () => act("save"));
