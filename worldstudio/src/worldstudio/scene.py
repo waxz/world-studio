@@ -230,6 +230,8 @@ class Scene:
             else:
                 h = s.add_icosphere(path, radius=float(sz[0]), color=rgb(p["rgba"]))
             self.line_nodes[p["name"]] = h
+            if self.on_pick is not None and p.get("element"):  # the part the line moves (a belt's top, a plate): a click chooses its asset
+                h.on_click(lambda _e, _n=p["element"]: self.on_pick("asset", _n))
         self.line_elements = {p["element"] for p in scene.get("moving", [])}
         for name, hs in getattr(self, "group_nodes", {}).items():  # the static copies of what moves: hidden
             for h in hs:
