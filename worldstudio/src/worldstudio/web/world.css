@@ -604,3 +604,7 @@ body.no-robot #tab-monitor > :not(:first-child) { display: none; }   /* a line: 
   .btn.small, .seg button { min-height: 36px; }
   #splitter, [role="separator"] { min-width: 12px; }
 }
+
+.dm-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dm-time .btn { white-space: nowrap; }
+.dm-time input[type=range] { flex: 1 1 60px; min-width: 60px; accent-color: var(--brand); }
