@@ -451,3 +451,11 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .ag-tile.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 600; }
 .ly-inline { display: inline-flex; align-items: center; gap: 6px; }
 .ly-inline.hidden { display: none; }
+
+/* Layout: the measure's result, big; the sketch library */
+.ly-result { font-size: 26px; font-weight: 700; line-height: 1.2; color: var(--brand); font-family: var(--mono, ui-monospace, monospace); margin: 6px 0 0; padding: 4px 8px; background: var(--brand-soft); border-left: 3px solid var(--brand); border-radius: 2px; }
+.ly-result.hidden { display: none; }
+.ly-result::after { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--muted); font-family: inherit; }
+.ly-lib { margin-top: 6px; }
+.ly-lib .sk-libname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme="dark"] .sk-row.active { background: var(--brand-soft); }

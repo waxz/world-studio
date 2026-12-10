@@ -1051,8 +1051,50 @@ class WorldApp:
         return {}
 
     # Layout (layout.py): drawings, the sketch, placing the library's assets by clicks
+    def _sketch_lib_dir(self) -> Path:
+        """The sketch library: a sketches/ folder of the workspace (shared by its projects), else beside the project."""
+        studio = getattr(self, "studio", None)
+        base = studio.workspaces[0] if studio is not None and getattr(studio, "workspaces", None) else Path(self.project.path or ".").parent
+        return Path(base) / "sketches"
+
+    def _sketch_lib(self, name: str, data: dict) -> dict:
+        import json
+
+        d = self._sketch_lib_dir()
+        safe = lambda n: re.sub(r"[^\w\-. ]", "_", str(n)).strip().strip(".") or "sketch"  # noqa: E731
+        if name == "list":
+            items = []
+            for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+                try:
+                    x = json.loads(f.read_text(encoding="utf-8"))
+                    items.append({"name": f.stem, "lines": len(x.get("lines", [])), "arcs": len(x.get("arcs", [])), "z": x.get("z", 0.0)})
+                except (OSError, ValueError):
+                    continue
+            return {"items": items, "dir": str(d)}
+        if name == "get":
+            x = json.loads((d / f"{safe(data['name'])}.json").read_text(encoding="utf-8"))
+            return {"sketch": x}
+        if name == "save":
+            sk = data["sketch"]
+            out = {"name": safe(data["name"]), "z": float(sk.get("z", 0.0)),
+                   "lines": [[float(v) for v in ln] for ln in sk.get("lines", [])],
+                   "arcs": [[float(v) for v in a] for a in sk.get("arcs", [])]}
+            if not out["lines"] and not out["arcs"]:
+                raise ValueError("the sketch is empty: nothing to keep")
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{out['name']}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+            return {"name": out["name"]}
+        if name == "delete":
+            f = d / f"{safe(data['name'])}.json"
+            if f.is_file():
+                f.unlink()
+            return {}
+        raise ValueError(f"no sketch library action {name}")
+
     def _layout_action(self, name: str, data: dict) -> dict:
         L = self.layout
+        if name.startswith("lib_"):
+            return self._sketch_lib(name[4:], data)
         if name == "tool":
             return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0),
                                     data.get("index"))}

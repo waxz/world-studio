@@ -274,12 +274,14 @@ function ctPoint(hit) {   // a point for the browser's tool
     CT.total = (CT.total || 0) + seg;
     CT.note = `${q[0].toFixed(4)}, ${q[1].toFixed(4)} m (${hit.snap})` + (prev ? ` · segment ${seg.toFixed(4)} m < ${(((Math.atan2(q[1] - prev[1], q[0] - prev[0]) * 180 / Math.PI) % 360 + 360) % 360).toFixed(2)}° · path ${CT.total.toFixed(4)} m` : "");
     CT.points = [q];
+    if (prev) CT.result = { value: `${CT.total.toFixed(3)} m`, label: `path length (last segment ${seg.toFixed(3)} m)` };
   } else if (m === "angle") {
     pts.push(q);
     if (pts.length === 3) {
       const [a, b, c] = pts, u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]];
       const ang = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) * 180 / Math.PI;
       CT.note = `angle ${ang.toFixed(3)}° (${(360 - ang).toFixed(3)}° the other way) · arms ${Math.hypot(...u).toFixed(4)} m and ${Math.hypot(...v).toFixed(4)} m`;
+      CT.result = { value: `${ang.toFixed(2)}°`, label: `angle (${(360 - ang).toFixed(2)}° the other way)` };
       CT.points = [];
     }
   } else if (m === "length") {
@@ -292,6 +294,7 @@ function ctPoint(hit) {   // a point for the browser's tool
       tot += it.kind === "line" ? Math.hypot(e[2] - e[0], e[3] - e[1]) : e[2] * (CAD.isCircle(e) ? 2 * Math.PI : (((e[4] - e[3]) % 360 + 360) % 360) * Math.PI / 180);
     }
     CT.note = CT.sel.size ? `${CT.sel.size} chosen · total length ${tot.toFixed(4)} m` : "nothing chosen";
+    CT.result = CT.sel.size ? { value: `${tot.toFixed(3)} m`, label: `total length of ${CT.sel.size} chosen` } : null;
   } else if (m === "line") {
     if (!CT.start) CT.start = q;
     if (pts.length) {
@@ -385,8 +388,8 @@ function ctInput(text) {   // the command line for the browser's tools
 // the keys' actions, for both kinds of tools (layout.js calls them)
 function toolEsc() {
   if (CT) {
-    if ((CT.mode === "erase" || CT.mode === "length") && CT.sel.size) { CT.sel = new Map(); CT.note = ""; renderLayoutTool(); planDraw(); return; }
-    if (CT.points.length) { CT.points = []; CT.chain = []; CT.start = null; CT.total = 0; CT.note = "cancelled"; renderLayoutTool(); planDraw(); return; }
+    if ((CT.mode === "erase" || CT.mode === "length") && CT.sel.size) { CT.sel = new Map(); CT.note = ""; CT.result = null; renderLayoutTool(); planDraw(); return; }
+    if (CT.points.length) { CT.points = []; CT.chain = []; CT.start = null; CT.total = 0; CT.result = null; CT.note = "cancelled"; renderLayoutTool(); planDraw(); return; }
     ctStop(); return;
   }
   if (serverTool()) act("layout_cancel");

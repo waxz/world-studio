@@ -932,6 +932,7 @@ function wire() {
   const cfg = await api("/api/config");
   $("#viser").src = cfg.viser_path;   // the 3D view, through this page's own port
   $("#btn-logout").classList.toggle("hidden", !cfg.signed_in);
+  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r));   // the other scripts (loaded after this one) are there
   await loadState();
   const es = new EventSource("/api/events");
   es.onmessage = (m) => onEvent(JSON.parse(m.data));

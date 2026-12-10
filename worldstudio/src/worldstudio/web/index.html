@@ -185,6 +185,7 @@
           <button id="ly-close" class="btn small ghost" title="close the line chain back to its first point (C)">Close C</button>
           <button id="ly-stop" class="btn small danger" title="Esc: the piece in progress, then the tool">Cancel Esc</button>
         </div>
+        <div id="ly-result" class="ly-result hidden"></div>
         <div id="ly-note" class="hint ly-note"></div>
       </div>
       <div class="card">
@@ -204,6 +205,10 @@
           <button id="ly-sk-new" class="btn small" style="margin-left:auto" title="a sketch of its own: another floor, a mezzanine, equipment up high. ● the active one (drawn into; placed equipment goes at its height) · z its height · ☐ shown · ▸ its lines and arcs">+ New sketch</button></div>
         
         <div id="ly-sketches" class="sk-list"></div>
+        <details class="ly-lib" id="ly-lib-box"><summary class="hint">Library <span id="ly-lib-count" class="count"></span> &middot; keep a sketch to reuse it in any project of the workspace</summary>
+          <div class="row-actions"><button id="ly-lib-save" class="btn small" title="keep the active sketch in the library under its name">Save active sketch</button><span id="ly-lib-dir" class="hint mono"></span></div>
+          <div id="ly-lib" class="sk-list"></div>
+        </details>
       </div>
       <details class="card ly-fold">
         <summary class="card-title">Drawings <span class="hint">DXF floor plans</span></summary>

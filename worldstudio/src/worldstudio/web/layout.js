@@ -29,7 +29,7 @@ function renderLayout() {
     const cats = [...new Set(lib.map((x) => x.category))];
     grid.replaceChildren(...cats.flatMap((c) => [h("div", { class: "ag-cat" }, h("span", { class: `cat-dot cat-${c}` }), c),
       ...lib.filter((x) => x.category === c).map((x) => h("button", { class: "ag-tile", "data-asset": x.name, title: `${x.name}: ${x.description}`,
-        onclick: () => { sel.value = x.name; lyAssetChosen(); } }, x.name.replace(/_/g, " ")))]));
+        onclick: () => { sel.value = x.name; lyAssetChosen(); lyStartKey("place"); } }, x.name.replace(/_/g, " ")))]));
   }
   lyAssetChosen();
   renderLayoutTool();
@@ -65,6 +65,9 @@ function renderLayoutTool() {   // the command bar: the browser's tool (a sketch
       : t.mode === "drawing" ? "PLACE DRAWING" : t.mode === "rect3" ? "RECT BY 3 POINTS" : t.mode === "rect" && t.angle ? `RECT ${t.angle}°` : t.mode.toUpperCase();
     $("#ly-mode").textContent = name;
     $("#ly-hint").textContent = t.hint;
+    const res = $("#ly-result"), r = CT && CT.result;
+    res.classList.toggle("hidden", !r);
+    if (r) { res.textContent = r.value; res.title = r.label; res.dataset.label = r.label; }
     $("#ly-note").textContent = [t.note, t.last ? `last point ${t.last.point.map((v) => v.toFixed(3)).join(", ")} (${t.last.snap})` : ""].filter(Boolean).join(" · ");
     $("#ly-rect-opts").classList.toggle("hidden", t.mode !== "rect");
     $("#ly-close").classList.toggle("hidden", t.mode !== "line");
@@ -120,6 +123,36 @@ async function lyStart(mode, extra = {}) {   // a sketch's tool: in the browser 
   const r = await act("layout_tool", { mode, ...extra });
   if (r.ok) lyFocusInput();
   return r;
+}
+// the sketch library: kept in the workspace's sketches/ (every project of it)
+async function lyLibLoad() {
+  const r = await act("layout_lib_list");
+  if (!r.ok) return;
+  $("#ly-lib-count").textContent = r.items.length ? String(r.items.length) : "";
+  $("#ly-lib-dir").textContent = r.dir;
+  $("#ly-lib").replaceChildren(...(r.items.length ? r.items.map((x) => h("div", { class: "sk-row" },
+    h("span", { class: "sk-libname", title: `${x.name} (z ${x.z})` }, x.name), h("span", { class: "hint sk-count" }, `${x.lines} lines · ${x.arcs} arcs`),
+    h("button", { class: "btn small", title: "add it to this project as a new sketch (where it was drawn)", onclick: () => lyLibInsert(x.name) }, "Insert"),
+    h("button", { class: "btn small ghost", title: "remove it from the library", onclick: async () => { if (confirm(`Remove ${x.name} from the library?`)) { await act("layout_lib_delete", { name: x.name }); lyLibLoad(); } } }, "✕")))
+    : [h("div", { class: "hint" }, "Empty: draw a sketch, then Save active sketch.")]));
+}
+async function lyLibSave() {
+  const x = skActive();
+  if (!x || (!x.lines.length && !x.arcs.length)) { toast("error", "the active sketch is empty"); return; }
+  const name = prompt("Keep the sketch in the library as:", x.name);
+  if (!name) return;
+  const r = await act("layout_lib_save", { name, sketch: x });
+  if (r.ok) { toast("info", `kept: ${r.name}`); lyLibLoad(); }
+}
+async function lyLibInsert(name) {
+  const r = await act("layout_lib_get", { name });
+  if (!r.ok) return;
+  const x = r.sketch;
+  let n = x.name, k = 2;
+  while (SK.list.some((o) => o.name === n)) n = `${x.name}_${k++}`;
+  skCommit(() => { SK.list.push({ name: n, z: x.z || 0, visible: true, lines: x.lines, arcs: x.arcs }); SK.active = SK.list.length - 1; });
+  if (typeof planFit === "function") planFit();
+  toast("info", `inserted: ${n}`);
 }
 function lyRepeat() { if (LY.last) lyStart(LY.last); else act("layout_repeat"); }
 function lyUndo(redo = false) {   // the sketches' own steps first (made here); then the server's
@@ -351,6 +384,8 @@ function lyCropRender() {
 
 function wireLayout() {
   $("#ly-place").addEventListener("click", () => lyStartKey("place"));
+  $("#ly-lib-save").addEventListener("click", lyLibSave);
+  $("#ly-lib-box").addEventListener("toggle", (ev) => { if (ev.target.open) lyLibLoad(); });
   $("#ly-along").addEventListener("click", () => lyStart("along", { asset: $("#ly-asset").value }));
   $$("#ly-sketch button").forEach((b) => b.addEventListener("click", () => lyStart(b.dataset.m)));
   $("#ly-rect-chips").replaceChildren(...[0, 15, 30, 45, 90].map((a) => h("span", { class: "chip", onclick: () => { $("#ly-rect-angle").value = a; $("#ly-rect-angle").dispatchEvent(new Event("change")); } }, `${a}°`)));
