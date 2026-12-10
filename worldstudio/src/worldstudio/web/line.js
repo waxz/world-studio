@@ -44,7 +44,15 @@ function renderLineLive() {
   $("#ln-status").replaceChildren(
     h("span", { class: "pill " + (L.up ? "good" : "neutral") }, L.up ? "running" : "not running: python -m robotnode line PROJECT"),
     L.time !== null && L.time !== undefined ? h("span", { class: "hint" }, `t ${num1(L.time, 1)} s · ${L.parcels} parcels on the line · ${L.commands} commands`) : null);
-  $("#ln-warn").replaceChildren(...(L.warnings || []).map((w) => h("div", { class: "issue warning" }, h("b", {}, "line"), w)));
+  const stale = typeof lineStale === "function" ? lineStale() : [];
+  const sig2 = (L.warnings || []).join("|") + "#" + stale.join();
+  if ($("#ln-warn").dataset.sig !== sig2) {
+    $("#ln-warn").dataset.sig = sig2;
+    $("#ln-warn").replaceChildren(...(L.warnings || []).map((w) => h("div", { class: "issue warning" }, h("b", {}, "line"), w)),
+      ...(stale.length ? [h("div", { class: "issue warning" }, h("b", {}, "not in the line yet"),
+        `${stale.join(", ")}: in the world, but the running line started without ${stale.length > 1 ? "them" : "it"} (no beams, no counts, no states). `,
+        h("button", { class: "btn small primary", onclick: restartLine }, "Save and restart the line"))] : []));
+  }
   const sig = (L.controllers || []).map((c) => c.file + c.running + c.error + (c.log || []).length + (c.log || []).slice(-1).map((x) => x.text).join("")).join();
   if ($("#ln-ctrl").dataset.sig !== sig) {
     $("#ln-ctrl").dataset.sig = sig;
@@ -56,9 +64,15 @@ function renderLineLive() {
   }
 }
 
+let lnStaleSeen = new Set(), lnStaleInit = false;   // (the first look only learns what is already missing)
 function lineLive(L) {
   if (!st()) return;
   st().line = L;
+  if (typeof lineStale === "function") {   // an asset added to a running line: said once, where it was placed
+    const stale = lineStale(), fresh = stale.filter((n) => !lnStaleSeen.has(n));
+    if (lnStaleInit && fresh.length && S.tab === "layout") toast("info", `${fresh.join(", ")} added: the running line has ${fresh.length > 1 ? "them" : "it"} only after Save and restart the line (Explore, the line card)`);
+    lnStaleSeen = new Set(stale); lnStaleInit = true;
+  }
   if (typeof updateDevices === "function") queueMicrotask(updateDevices);
   renderLineLive();
   if (typeof dmLive === "function") dmLive(L);

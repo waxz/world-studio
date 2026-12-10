@@ -9,14 +9,37 @@ const dvItems = (text) => String(text || "").replace(/;/g, ",").split(",").map((
 const dvUnit = (id) => ((S.live && S.live.line) || (st() && st().line) || {}).units?.[id];
 const dvCmd = (params) => act("line_command", { params });
 
+// The node that runs the line is the project's: "cell" (robots and line together) or "line" (a line alone), whatever the project calls it
+function lineNodeName() {
+  const nodes = (st() && st().studio && st().studio.nodes && st().studio.nodes.nodes) || [];
+  const names = nodes.map((n) => n.name);
+  return ["cell", "line"].find((n) => names.includes(n)) || (nodes.find((n) => /cell|line/i.test(n.name) && !n.task) || {}).name || null;
+}
+async function restartLine() {   // the project written, the line's node stopped and started again: it reads the project's assets afresh
+  const node = lineNodeName();
+  if (!node) { toast("error", "no node of this project runs the line (nodes: cell or line)"); return; }
+  const saved = await act("save");
+  if (saved && saved.ok === false) return;
+  await act("nodes_stop", { names: [node] });
+  const r = await act("nodes_start", { names: [node] });
+  if (r && r.ok !== false) toast("info", `${node} restarted: the line has the new assets`);
+}
+// the world's assets a line has a unit for (conveyors, sources, chutes, sensors, panels) that the running line does not have yet
+const LINE_KINDS = new Set(["belt", "roller", "curved_belt", "curved_roller", "diverter", "wheel_sorter", "elevator", "source", "chute",
+  "ir_sensor", "laser_banner", "control_panel", "pusher", "stack_light"]);
+function lineStale() {
+  const L = (S.live && S.live.line) || (st() && st().line);
+  if (!L || !L.up || !st() || !st().world) return [];
+  return st().world.assets.filter((a) => LINE_KINDS.has(a.kind) && !(L.units || {})[a.name]).map((a) => a.name);
+}
+
 function buildDevice(a, params) {
   const id = a.name, u0 = dvUnit(id), L = (S.live && S.live.line) || (st() && st().line);
   const box = h("div", { class: "dev-card", "data-dev": id });
   if (!L || !L.up) return h("div", { class: "hint dev-off", "data-devoff": id }, "The line is not running: start the cell's nodes (Run) for live states and manual triggers.");
   const stale = !u0 && a.kind === "control_panel";  // a panel the line has not got yet: its buttons and lamps shown, off
   const u = u0 || (stale ? { kind: "control_panel", buttons: {}, leds: {}, presses: {} } : null);
-  const apply = () => h("button", { class: "btn small primary", title: "write the project file, then restart the cell node so the line has this asset", onclick: async () => {
-    await act("save"); await act("nodes_stop", { names: ["cell"] }); await act("nodes_start", { names: ["cell"] }); } }, "Save and restart the line");
+  const apply = () => h("button", { class: "btn small primary", title: "write the project file, then restart the node that runs the line so it has this asset", onclick: restartLine }, "Save and restart the line");
   if (!u) return h("div", { class: "dev-off", "data-devoff": id }, h("div", { class: "hint" }, "The running line does not have this asset yet: save the project and restart the cell's nodes."), h("div", { class: "sel-actions" }, apply()));
   if (stale) box.append(h("div", { class: "dev-off", "data-devoff": id }, h("div", { class: "hint" }, "Added since the line started: its buttons work once the line has it."), h("div", { class: "sel-actions" }, apply())));
   const row = (label, ...c) => h("div", { class: "dev-row" }, h("span", { class: "k" }, label), h("span", { class: "dv-ctl" }, ...c));
