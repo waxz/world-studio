@@ -338,6 +338,7 @@ class WorldApp:
         self.viser_port = self.scene.port
         self.scene.on_gizmo = self._dragged_object
         self.scene.on_pick = self._picked
+        self.scene.on_pick_robot = self._picked_robot
         self.scene.rebuild_world()  # (built before: now with the clicks that choose)
         self.scene.on_target = self._dragged_target
         from worldstudio.monitor import Monitor, Recordings
@@ -1116,6 +1117,23 @@ class WorldApp:
             return
         with self.lock:
             self._a_select(kind, name)
+        self.changed()
+
+    def _picked_robot(self, robot: str, path: str) -> None:
+        """A robot clicked in the 3D view: the link under the click (the scene node's path names it), else the robot."""
+        if getattr(self, "layout", None) is not None and self.layout.tool is not None:
+            return
+        rv = self.robots.get(robot)
+        if rv is None:
+            return
+        parts = path.split("/")
+        links = [p for p in reversed(parts) if p in rv.tree["links"]][:1]  # the deepest link on the path: the one hit
+        with self.lock:
+            if links:
+                self._a_select("link", links[0], robot)
+            else:
+                self._select_robot(robot)
+                self.selection = None
         self.changed()
 
     def _a_asset_duplicate(self, name: str) -> dict:

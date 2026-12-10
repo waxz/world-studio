@@ -804,6 +804,17 @@ async function loadState() {
   }
 }
 
+// Esc: nothing chosen (not while typing, nor while a Layout tool takes Esc for itself)
+function escClears(ev) {
+  if (ev.key !== "Escape" || ev.defaultPrevented) return;
+  const t = ev.target, tag = (t && t.tagName) || "";
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
+  if (document.querySelector("#ly-toolbar:not(.hidden)")) return;
+  if (st() && st().selection) select(null);
+}
+document.addEventListener("keydown", escClears);
+$("#viser").addEventListener("load", () => { try { $("#viser").contentDocument.addEventListener("keydown", escClears); } catch (e) { /* another origin */ } });
+
 let stateTimer = null;
 function onEvent(ev) {
   if (ev.type === "state") {  // something changed: read it once (several close together are one read)

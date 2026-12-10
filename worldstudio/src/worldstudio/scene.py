@@ -73,6 +73,7 @@ class Scene:
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
         self.on_target = None  # f(robot name, pos, wxyz) when the IK target is dragged
         self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
+        self.on_pick_robot = None  # f(robot, node path) when a robot is clicked in the 3D view
         self.on_pick = None  # f(kind, name) when an asset (or object) is clicked in the 3D view
         self.teleop_targets: dict[str, object] = {}
         self.trails: dict[str, object] = {}
@@ -336,6 +337,8 @@ class Scene:
                          load_collision_meshes=True)
         urdf.show_visual = self.display["visual"]
         urdf.show_collision = self.display["collision"]
+        for m in getattr(urdf, "_meshes", []):  # a click on the robot chooses the link it hit
+            m.on_click(lambda _e, _r=name, _p=m.name: self.on_pick_robot(_r, _p) if self.on_pick_robot else None)
         names = list(urdf.get_actuated_joint_names())
         tip = s.add_frame(f"{self.root(name)}/tip", axes_length=0.08, axes_radius=0.004,
                           visible=kin is not None and self.display["tip"])
