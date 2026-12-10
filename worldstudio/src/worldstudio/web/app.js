@@ -182,10 +182,20 @@ function renderEstop() {
   b.title = on ? "the latch is set: nothing moves a robot until it is reset" : "stop every drive and every running task, and latch";
   b.setAttribute("aria-pressed", on ? "true" : "false");
 }
-function wireEstop() { $("#estop").addEventListener("click", () => act($("#estop").classList.contains("latched") ? "estop_reset" : "estop", {})); }
+function renderLineRestart() {   // the line's restart, always at hand; lit when the running line is not the world's
+  const b = $("#line-restart");
+  if (!b) return;
+  const node = typeof lineNodeName === "function" ? lineNodeName() : null, stale = typeof lineStale === "function" ? lineStale() : [];
+  b.classList.toggle("hidden", !node);
+  b.classList.toggle("primary", stale.length > 0);
+  b.title = stale.length ? `the running line is not the world's (${stale.join(", ")}): save, stop and start ${node}` : `save the project, then stop and start ${node}: it reads the world afresh`;
+}
+function wireEstop() { $("#line-restart").addEventListener("click", () => restartLine());
+  $("#estop").addEventListener("click", () => act($("#estop").classList.contains("latched") ? "estop_reset" : "estop", {})); }
 
 function renderLinkbar() {
   renderEstop();
+  renderLineRestart();
   const L = S.live || st();
   const link = L.link;
   const dot = $("#link-dot"), txt = $("#link-text"), pill = $("#run-pill");
