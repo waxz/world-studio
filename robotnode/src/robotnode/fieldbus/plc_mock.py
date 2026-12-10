@@ -96,7 +96,7 @@ def run(chan: tcp.ChannelSpec | None, host: str, port: int, node: int | None, pr
         has_t = "clock/t_ns" in {f.path for f in ins.fields}
         acks = ("clock/ack_ns" in out_paths, "clock/scan" in out_paths)
         plc = Plc(ins, outs)
-        connects, last_t, latest, asked, hold_asked = 0, None, None, 0.0, 0.0
+        connects, last_t, latest, asked, hold_asked, fault_said = 0, None, None, 0.0, 0.0, -10.0
         next_cycle = time.monotonic()
         while end is None or time.monotonic() < end:
             now = time.monotonic()
@@ -146,7 +146,14 @@ def run(chan: tcp.ChannelSpec | None, host: str, port: int, node: int | None, pr
                     cli.send(b"", tcp.HOLD, node, latest=False)
                 continue
             if mod is not None:
-                mod.step(plc)
+                try:
+                    mod.step(plc)
+                except Exception as e:  # a program fault stops its scan, not the PLC (a real PLC goes to a fault state)
+                    stats["faults"] = stats.get("faults", 0) + 1
+                    if time.monotonic() - fault_said > 5.0:
+                        fault_said = time.monotonic()
+                        say(f"program fault in step(): {type(e).__name__}: {e} (the scan is skipped; {stats['faults']} so far)")
+                    continue
             if acks[0]:
                 plc.outputs["clock"]["ack_ns"] = t_ns
             if acks[1] and has_t:

@@ -363,12 +363,16 @@ function renderDetails() {
   if (sel.kind === "asset") {
     const a = (s.world.assets || []).find((x) => x.name === sel.name);
     if (!a) return d.replaceChildren(poseCard());
-    return d.replaceChildren(
+    d.replaceChildren(
       h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "asset"), h("span", { class: "d-title" }, a.name), h("span", { class: "hint" }, `${a.asset} · ${a.category}`)),
       kv(["kind", a.kind], ["position", vec(a.pos, 3) + " m"], ["rpy", vec(a.rpy.map((x) => x * DEG), 1) + "°"], ["parts", a.parts],
         ["changed", Object.keys(a.params).length ? Object.entries(a.params).map(([k, v]) => `${k} ${v}`).join(", ") : "the library's numbers"]),
       ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
+      h("div", { class: "section-title" }, "live"),
+      buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }),
       h("div", { class: "sel-actions" }, h("button", { class: "btn small primary", onclick: () => openTab("design") }, "Edit in Design")));
+    updateDevices();
+    return;
   }
   if (sel.kind === "object") {
     const o = s.world.objects.find((x) => x.name === sel.name);

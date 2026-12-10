@@ -111,6 +111,7 @@ function renderLineLive() {
 function lineLive(L) {
   if (!st()) return;
   st().line = L;
+  if (typeof updateDevices === "function") queueMicrotask(updateDevices);
   if (S.tab === "line") renderLine(); else if (L) { const tc = $("#tab-ln"); tc.textContent = L.up ? "●" : ""; tc.className = "count" + (L.up ? " ok" : ""); }
 }
 

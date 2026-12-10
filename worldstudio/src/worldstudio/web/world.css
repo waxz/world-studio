@@ -393,3 +393,18 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 #assets .el-row .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #assets { max-height: 320px; overflow-y: auto; }
 #tab-design .card { padding: 8px 10px; margin-bottom: 8px; }
+
+/* the live device card */
+.dev-card { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.dev-row { display: flex; align-items: center; gap: 8px; } .dev-row .k { width: 76px; color: var(--muted); flex: none; }
+.dv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dv-btn, .dv-led { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-sm); padding: 0 10px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--text); border-radius: var(--r); cursor: pointer; font: inherit; }
+.dv-btn:hover, .dv-led:hover { border-color: var(--brand); }
+.dv-btn i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,.18) inset; }
+.dv-btn small { color: var(--faint); font: 11px var(--mono); }
+.dv-btn.down { background: var(--brand-soft); border-color: var(--brand); box-shadow: 0 2px 0 var(--brand) inset; transform: translateY(1px); }
+.dv-led i { width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--c) 28%, #222); border: 1px solid rgba(0,0,0,.35); }
+.dv-led.lit i { background: var(--c); box-shadow: 0 0 8px 2px var(--c); }
+.dv-led.lit { border-color: var(--c); }
+.dev-off { padding: 4px 0; }
