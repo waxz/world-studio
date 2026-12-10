@@ -597,3 +597,10 @@ body.no-robot #view-on { display: none; }   /* "around the robot": there is none
 :root[data-theme="dark"] { --series-meas: #5aaeff; --series-cmd: #ff9a5c; }
 #splitter:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; background: var(--brand-soft); }
 body.no-robot #tab-monitor > :not(:first-child) { display: none; }   /* a line: Devices only; the robot's record and recordings need a robot */
+
+/* touch screens: tabs and small buttons are big enough to hit */
+@media (pointer: coarse) {
+  .tab { min-height: 44px; padding: 10px 14px; }
+  .btn.small, .seg button { min-height: 36px; }
+  #splitter, [role="separator"] { min-width: 12px; }
+}
