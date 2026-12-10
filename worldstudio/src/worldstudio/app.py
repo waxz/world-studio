@@ -894,7 +894,7 @@ class WorldApp:
         out = []
         for a, pa in zip(self.world.assets, placed(self.world)):
             out.append({"name": a.name, "asset": a.asset, "kind": pa["kind"], "category": pa["category"],
-                        "pos": _v(a.pos), "rpy": _v(a.rpy), "params": dict(a.params), "parts": len(pa["parts"]),
+                        "pos": _v(a.pos), "rpy": _v(a.rpy), "params": dict(a.params), "group": a.group, "parts": len(pa["parts"]),
                         "sensors": [{"name": w["name"], "kind": w["kind"], "beams": len(w["beams"]),
                                      "channels": w["channels"]} for w in sensors
                                     if w["name"] == a.name or w["name"].startswith(a.name + "_")]})
@@ -1168,7 +1168,7 @@ class WorldApp:
         a = next((a for a in assets if a["name"] == name), None)
         if a is None:
             raise ValueError(f"no asset {name}")
-        bad = set(fields) - {"name", "pos", "rpy", "params"}
+        bad = set(fields) - {"name", "pos", "rpy", "params", "group"}
         if bad:
             raise ValueError(f"unknown {', '.join(sorted(bad))}")
         if "params" in fields:  # only the numbers that differ from the library's stay
@@ -1183,6 +1183,8 @@ class WorldApp:
         a.update(fields)
         if not a.get("params"):
             a.pop("params", None)
+        if not a.get("group"):
+            a.pop("group", None)
         self._set_objects(self._objects(), assets=assets)
         if self.selection and self.selection.get("kind") == "asset" and self.selection["name"] == name:
             self.selection = {"kind": "asset", "name": a["name"]}

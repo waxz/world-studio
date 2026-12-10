@@ -37,6 +37,7 @@ class WorldAsset:
     rpy: np.ndarray
     params: dict = field(default_factory=dict)
     base: Path | None = None  # where a relative URDF path starts (the config's folder)
+    group: str = ""  # the automation line (or cell) it belongs to; the studio's Explore groups by it
 
 
 def _rot(quat) -> np.ndarray:
@@ -116,15 +117,15 @@ def asset_from_dict(d: dict, k: int, base: Path | None) -> WorldAsset:
     from robotnode.config import _vec
 
     where = f"world.assets[{k}]"
-    bad = set(d) - {"name", "asset", "pos", "rpy", "params"}
+    bad = set(d) - {"name", "asset", "pos", "rpy", "params", "group"}
     if bad or not d.get("asset"):
-        raise ValueError(f"{where}: asset (a library name or a URDF file), and name, pos, rpy (rad), params")
+        raise ValueError(f"{where}: asset (a library name or a URDF file), and name, pos, rpy (rad), params, group")
     params = d.get("params") or {}
     if not isinstance(params, dict):
         raise ValueError(f"{where}.params: the asset's numbers by name")
     return WorldAsset(str(d.get("name") or f"{Path(str(d['asset'])).stem}_{k}"), str(d["asset"]),
                       _vec(d.get("pos"), 3, f"{where}.pos", 0.0), _vec(d.get("rpy"), 3, f"{where}.rpy", 0.0),
-                      dict(params), base)
+                      dict(params), base, str(d.get("group") or ""))
 
 
 def asset_dict(a: WorldAsset) -> dict:
@@ -134,4 +135,6 @@ def asset_dict(a: WorldAsset) -> dict:
         out["rpy"] = [round(float(v), 6) for v in a.rpy]
     if a.params:
         out["params"] = dict(a.params)
+    if a.group:
+        out["group"] = a.group
     return out

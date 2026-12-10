@@ -2,7 +2,7 @@
 // The helpers (h, the token on every fetch, api, toasts, the splitter) are copied from robot_studio's studio/web/app.js.
 "use strict";
 
-const S = { state: null, live: null, tab: "dashboard", type: "all", search: "", collapsed: new Set(), dragging: false };
+const S = { state: null, live: null, tab: "dashboard", type: "all", rtype: "all", group: "line", search: "", collapsed: new Set(), dragging: false };
 // optional parts are written `cond ? part : null`: replaceChildren would show them as the text "null" (as the studio's)
 const _replaceChildren = Element.prototype.replaceChildren;
 Element.prototype.replaceChildren = function (...kids) {
@@ -216,14 +216,14 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ---------- Explore ----------
-function treeRows() {
-  const s = st(), rows = [];
+function treeRows() {  // the robots' rows: a robot, its links, its joints
+  const rows = [];
   for (const R of robotsAll()) {
     const byParent = {};
     for (const j of R.urdf_joints) (byParent[j.parent] = byParent[j.parent] || []).push(j);
     const moving = new Set(R.joints.map((j) => j.name));
     const open = !S.collapsed.has("robot:" + R.name);
-    rows.push({ kind: "robot", name: R.name, robot: R.name, depth: 0, meta: `${fmt(R.mass, 2)} kg · ${R.joints.length} joints`, has: true, open });
+    rows.push({ kind: "robot", name: R.name, robot: R.name, depth: 1, meta: `${fmt(R.mass, 2)} kg · ${R.joints.length} joints`, has: true, open });
     if (!open) continue;
     const visit = (link, depth) => {
       const L = R.links.find((l) => l.name === link);
@@ -235,12 +235,29 @@ function treeRows() {
         visit(j.child, depth + (j.type === "fixed" ? 1 : 2));
       }
     };
-    if (R.root) visit(R.root, 1);
+    if (R.root) visit(R.root, 2);
   }
-  rows.push({ kind: "world", name: "World", depth: 0, meta: `${s.world.objects.length} objects${s.world.ground ? " + ground" : ""}` });
-  for (const o of s.world.objects) rows.push({ kind: "object", name: o.name, depth: 1, meta: o.shape, color: o.color });
-  for (const a of s.world.assets || []) rows.push({ kind: "asset", name: a.name, depth: 1, meta: a.kind.replace("_", " ") });
   return rows;
+}
+
+// the assets by what they are (the filter's types) and by the automation line they belong to
+const ASSET_TYPES = { conveyor: "conveyor", equipment: "equipment", sensor: "sensor", device: "device", safety: "device" };
+const assetType = (a) => ASSET_TYPES[a.category] || (a.kind === "conveyor" ? "conveyor" : "equipment");
+const TYPE_LABEL = { conveyor: "Conveyors", equipment: "Equipment", sensor: "Sensors", device: "Devices & safety" };
+const TYPE_ORDER = ["equipment", "conveyor", "sensor", "device"];
+function assetLines(assets) {  // [{name, auto, assets}]: the asset's own group, else the ones that stand together (within 1.6 m) are a line
+  const named = new Map(), loose = assets.filter((a) => !a.group);
+  for (const a of assets) if (a.group) { if (!named.has(a.group)) named.set(a.group, []); named.get(a.group).push(a); }
+  const comp = loose.map((_, i) => i), find = (i) => (comp[i] === i ? i : (comp[i] = find(comp[i])));
+  loose.forEach((a, i) => loose.forEach((b, j) => { if (j > i && Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1]) < 1.6) comp[find(j)] = find(i); }));
+  const auto = new Map();
+  loose.forEach((a, i) => { const r = find(i); if (!auto.has(r)) auto.set(r, []); auto.get(r).push(a); });
+  const lines = [...named].map(([name, list]) => ({ name, auto: false, assets: list }));
+  [...auto.values()].sort((x, y) => Math.min(...x.map((a) => a.pos[1])) - Math.min(...y.map((a) => a.pos[1])))
+    .forEach((list, k) => lines.push({ name: `Line ${k + 1}`, auto: true, assets: list }));
+  const order = (a) => TYPE_ORDER.indexOf(assetType(a));
+  for (const l of lines) l.assets.sort((x, y) => x.pos[0] - y.pos[0] || order(x) - order(y));   // along the line
+  return lines;
 }
 
 const jointValue = (robot, name) => {  // a joint's value shown (its robot's pose)
@@ -253,42 +270,81 @@ const jointValue = (robot, name) => {  // a joint's value shown (its robot's pos
   return jfmt(R.joints[k], q ? q[k] : null);
 };
 
+const TREE_TYPES = [["all", "All"], ["robot", "Robots"], ["equipment", "Equipment"], ["conveyor", "Conveyors"], ["sensor", "Sensors"], ["device", "Devices"], ["world", "World"]];
 function renderTree() {
-  const s = st(), sel = s.selection;
-  let rows = treeRows();
-  const q = S.search.toLowerCase();
-  if (S.type !== "all" || q) {
-    // a search looks in every robot, collapsed or not
-    const saved = new Set(S.collapsed); S.collapsed.clear(); rows = treeRows(); S.collapsed = saved;
-    rows = rows.filter((r) => (S.type === "all" ? r.kind !== "robot" && r.kind !== "world" : r.kind === S.type) && r.name.toLowerCase().includes(q)).map((r) => ({ ...r, depth: 0 }));
-  }
-  const icon = { robot: "◆", link: "▣", joint: "⟳", world: "▦", object: "■", asset: "▤" };
+  const s = st(), sel = s.selection, q = S.search.toLowerCase().trim();
+  const filtering = S.type !== "all" || !!q;
   const many = robotsAll().length > 1;
-  $("#tree").replaceChildren(...rows.map((r) => {
-    const selected = r.kind === "robot" ? r.name === s.selected && !sel
-      : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || r.kind === "asset" || sel.robot === r.robot);
-    const meta = r.kind === "joint" ? (jointValue(r.robot, r.name) ?? r.meta) : r.meta;
-    const key = r.kind === "robot" ? "robot:" + r.name : `link:${r.robot}/${r.name}`;
-    const twisty = (r.kind === "link" || r.kind === "robot") && r.has ? (r.open ? "▾" : "▸") : "";
-    return h("div", {
-      class: `row ${r.kind}${selected ? " selected" : ""}${r.kind === "robot" && r.name === s.selected ? " current" : ""}`, style: `padding-left:${10 + r.depth * 14}px`,
-      onclick: (ev) => {
-        if (ev.target.classList.contains("twisty") && twisty) {
-          S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key);
-          return renderTree();
-        }
-        if (r.kind === "robot") { S.collapsed.delete(key); return selectRobot(r.name).then(() => select(null)); }
-        if (r.kind === "world") return select(null);
-        select(selected ? null : { kind: r.kind, name: r.name, robot: r.robot });
-      },
-    }, h("span", { class: "twisty" }, twisty),
-      r.kind === "object" ? h("span", { class: "dot", style: `background:${hex(r.color)}` }) : h("span", { class: "icon" }, icon[r.kind]),
-      h("span", { class: "name" }, r.name),
-      r.kind === "robot" && many && r.name === s.selected ? h("span", { class: "tag" }, "shown") : null,
-      (r.kind === "joint" || r.kind === "link") && S.search && many ? h("span", { class: "tag" }, r.robot) : null,
-      r.kind === "joint" && !r.moving ? h("span", { class: "tag" }, "not driven") : null,
-      h("span", { class: "meta", "data-joint": r.kind === "joint" ? `${r.robot}/${r.name}` : null }, meta));
-  }));
+  const secs = [];   // {key, label, icon, rows}
+  const match = (...t) => !q || t.join(" ").toLowerCase().includes(q);
+  // robots (their links and joints: Robots has its own sub-filter)
+  if (S.type === "all" || S.type === "robot") {
+    let rows;
+    if (S.type === "robot" && S.rtype !== "all") {
+      const saved = new Set(S.collapsed); S.collapsed.clear(); rows = treeRows(); S.collapsed = saved;
+      rows = rows.filter((r) => r.kind === S.rtype && match(r.name, r.robot)).map((r) => ({ ...r, depth: 1 }));
+    } else if (q) {
+      const saved = new Set(S.collapsed); S.collapsed.clear(); rows = treeRows(); S.collapsed = saved;
+      rows = rows.filter((r) => match(r.name, r.robot)).map((r) => ({ ...r, depth: 1 }));
+    } else rows = treeRows();
+    if (rows.length || !q) secs.push({ key: "sec:robots", label: "Robots", icon: "◆", count: robotsAll().length, rows });
+  }
+  // the assets: by automation line, or by type
+  const assets = (s.world.assets || []).filter((a) => (S.type === "all" || S.type === assetType(a)) && match(a.name, a.asset, a.kind, a.group, a.category));
+  const arow = (a) => ({ kind: "asset", name: a.name, depth: 1, meta: a.kind.replace("_", " "), cat: a.category, a });
+  if (S.type !== "robot" && S.type !== "world") {
+    if (S.group === "type") {
+      for (const t of TYPE_ORDER) { const list = assets.filter((a) => assetType(a) === t); if (list.length) secs.push({ key: "sec:type:" + t, label: TYPE_LABEL[t], icon: "▤", count: list.length, rows: list.map(arow) }); }
+    } else {
+      const keep = new Set(assets.map((x) => x.name));   // the lines are made from every asset, then filtered
+      for (const l of assetLines(s.world.assets || [])) {
+        const list = l.assets.filter((x) => keep.has(x.name));
+        if (list.length) secs.push({ key: "sec:line:" + l.name, label: l.name, icon: "⛓", count: list.length, hint: l.auto ? "auto: by position (Design: group)" : "", rows: list.map(arow) });
+      }
+    }
+  }
+  // the world's objects
+  if (S.type === "all" || S.type === "world") {
+    const objs = s.world.objects.filter((o) => match(o.name, o.shape));
+    if (objs.length || !q) secs.push({ key: "sec:world", label: "World", icon: "▦", count: objs.length, hint: s.world.ground ? "+ ground" : "",
+      rows: objs.map((o) => ({ kind: "object", name: o.name, depth: 1, meta: o.shape, color: o.color })) });
+  }
+  const icon = { robot: "◆", link: "▣", joint: "⟳", object: "■", asset: "▤" };
+  const out = [];
+  for (const sec of secs) {
+    const open = filtering || !S.collapsed.has(sec.key);
+    out.push(h("div", { class: "row sec", onclick: () => { if (filtering) return; S.collapsed.has(sec.key) ? S.collapsed.delete(sec.key) : S.collapsed.add(sec.key); renderTree(); } },
+      h("span", { class: "twisty" }, open ? "▾" : "▸"), h("span", { class: "icon" }, sec.icon), h("span", { class: "name" }, sec.label),
+      sec.hint ? h("span", { class: "hint", title: sec.hint }, sec.hint) : null, h("span", { class: "count-badge" }, String(sec.count))));
+    if (!open) continue;
+    if (!sec.rows.length) out.push(h("div", { class: "empty", style: "padding-left:30px" }, "none"));
+    for (const r of sec.rows) {
+      const selected = r.kind === "robot" ? r.name === s.selected && !sel
+        : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || r.kind === "asset" || sel.robot === r.robot);
+      const meta = r.kind === "joint" ? (jointValue(r.robot, r.name) ?? r.meta) : r.meta;
+      const key = r.kind === "robot" ? "robot:" + r.name : `link:${r.robot}/${r.name}`;
+      const twisty = (r.kind === "link" || r.kind === "robot") && r.has && !(filtering && S.rtype !== "all") ? (r.open ? "▾" : "▸") : "";
+      out.push(h("div", {
+        class: `row ${r.kind}${selected ? " selected" : ""}${r.kind === "robot" && r.name === s.selected ? " current" : ""}`, style: `padding-left:${10 + r.depth * 14}px`,
+        onclick: (ev) => {
+          if (ev.target.classList.contains("twisty") && twisty) {
+            S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key);
+            return renderTree();
+          }
+          if (r.kind === "robot") { S.collapsed.delete(key); return selectRobot(r.name).then(() => select(null)); }
+          select(selected ? null : { kind: r.kind, name: r.name, robot: r.robot });
+        },
+      }, h("span", { class: "twisty" }, twisty),
+        r.kind === "object" ? h("span", { class: "dot", style: `background:${hex(r.color)}` })
+          : r.kind === "asset" ? h("span", { class: `cat-dot cat-${r.cat}`, title: r.cat }) : h("span", { class: "icon" }, icon[r.kind]),
+        h("span", { class: "name" }, r.name),
+        r.kind === "robot" && many && r.name === s.selected ? h("span", { class: "tag" }, "shown") : null,
+        (r.kind === "joint" || r.kind === "link") && filtering && many ? h("span", { class: "tag" }, r.robot) : null,
+        r.kind === "joint" && !r.moving ? h("span", { class: "tag" }, "not driven") : null,
+        h("span", { class: "meta", "data-joint": r.kind === "joint" ? `${r.robot}/${r.name}` : null }, meta)));
+    }
+  }
+  $("#tree").replaceChildren(...(out.length ? out : [h("div", { class: "empty" }, "Nothing matches.")]));
 }
 
 async function select(sel) {
@@ -365,7 +421,7 @@ function renderDetails() {
     if (!a) return d.replaceChildren(poseCard());
     d.replaceChildren(
       h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "asset"), h("span", { class: "d-title" }, a.name), h("span", { class: "hint" }, `${a.asset} · ${a.category}`)),
-      kv(["kind", a.kind], ["position", vec(a.pos, 3) + " m"], ["rpy", vec(a.rpy.map((x) => x * DEG), 1) + "°"], ["parts", a.parts],
+      kv(["kind", a.kind], ["line", a.group || "auto (by position)"], ["position", vec(a.pos, 3) + " m"], ["rpy", vec(a.rpy.map((x) => x * DEG), 1) + "°"], ["parts", a.parts],
         ["changed", Object.keys(a.params).length ? Object.entries(a.params).map(([k, v]) => `${k} ${v}`).join(", ") : "the library's numbers"]),
       ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
       h("div", { class: "section-title" }, "live"),
@@ -521,6 +577,9 @@ function renderAssets() {
   form.replaceChildren(h("div", { class: "card-title" }, `Asset: ${a.name} `, h("span", { class: "hint" }, `${a.asset} (${a.kind}); drag its gizmo in the 3D view`)),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: a.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
+      h("label", { title: "the automation line (or cell) it belongs to; Explore groups by it (empty: by position)" }, "line"),
+      h("input", { class: "text", type: "text", value: a.group || "", placeholder: "auto", list: "ly-groups", onchange: (ev) => upd({ group: ev.target.value.trim() }) }),
+      h("datalist", { id: "ly-groups" }, ...[...new Set(assets.map((x) => x.group).filter(Boolean))].map((g) => h("option", { value: g }))),
       h("label", {}, "position m"), xyz(a.pos, 0.05, (p) => upd({ pos: p })),
       h("label", {}, "rpy deg"), xyz(a.rpy, 5, (r) => upd({ rpy: r }), DEG)),
     libEntry ? h("div", { class: "section-title" }, "numbers ", h("span", { class: "hint" }, "m, m/s, degrees; bold: changed from the library's")) : null,
@@ -803,11 +862,17 @@ function wire() {
     const n = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
     e.preventDefault(); tabs[n].focus(); openTab(tabs[n].dataset.tab);
   });
-  $$("#type-seg button").forEach((b) => b.addEventListener("click", () => {
-    S.type = b.dataset.type;
-    $$("#type-seg button").forEach((x) => x.classList.toggle("active", x === b));
-    renderTree();
-  }));
+  const syncFilters = () => {
+    $$("#type-seg button").forEach((x) => x.classList.toggle("active", x.dataset.type === S.type));
+    $$("#rtype-seg button").forEach((x) => x.classList.toggle("active", x.dataset.rtype === S.rtype));
+    $$("#group-seg button").forEach((x) => x.classList.toggle("active", x.dataset.group === S.group));
+    $("#rtype-seg").classList.toggle("hidden", S.type !== "robot");
+    $("#group-seg").classList.toggle("hidden", S.type === "robot" || S.type === "world");
+  };
+  $$("#type-seg button").forEach((b) => b.addEventListener("click", () => { S.type = b.dataset.type; syncFilters(); renderTree(); }));
+  $$("#rtype-seg button").forEach((b) => b.addEventListener("click", () => { S.rtype = b.dataset.rtype; syncFilters(); renderTree(); }));
+  $$("#group-seg button").forEach((b) => b.addEventListener("click", () => { S.group = b.dataset.group; syncFilters(); renderTree(); }));
+  syncFilters();
   $("#search").addEventListener("input", (ev) => { S.search = ev.target.value; renderTree(); });
   $("#pv-go").addEventListener("click", () => act("preview_go"));
   $("#pv-off").addEventListener("click", () => act("preview", { on: false }));

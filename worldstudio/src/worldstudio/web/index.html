@@ -128,14 +128,19 @@
     <section id="tab-explore" class="tabpane">
       <div class="filters">
         <div class="filter-row">
-          <div id="type-seg" class="seg">
-            <button data-type="all" class="active">All</button>
-            <button data-type="link">Links</button>
-            <button data-type="joint">Joints</button>
-            <button data-type="object" title="the world's objects">World</button>
-          </div>
-          <input id="search" class="search" type="search" placeholder="Search…">
+          <input id="search" class="search" type="search" placeholder="Search name, type, line…">
+          <span id="group-seg" class="seg small" title="group the devices by automation line, or by type"><button data-group="line" class="active">Lines</button><button data-group="type">Types</button></span>
         </div>
+        <div id="type-seg" class="seg chips-seg">
+          <button data-type="all" class="active">All</button>
+          <button data-type="robot" title="robots: links and joints">Robots</button>
+          <button data-type="equipment" title="sources, pallets, chutes, elevators">Equipment</button>
+          <button data-type="conveyor" title="belts, rollers, curves, diverters, sorters">Conveyors</button>
+          <button data-type="sensor" title="photo eyes, light curtains, cameras">Sensors</button>
+          <button data-type="device" title="control panels, e-stops, signal towers, cabinets, fences">Devices</button>
+          <button data-type="world" title="the world's objects">World</button>
+        </div>
+        <div id="rtype-seg" class="seg small hidden"><button data-rtype="all" class="active">Tree</button><button data-rtype="link">Links</button><button data-rtype="joint">Joints</button></div>
       </div>
       <div id="tree" class="tree"></div>
       <div id="details" class="details"></div>

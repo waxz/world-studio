@@ -112,3 +112,11 @@ def test_tower_and_estop_are_plc_panels():
     pe = {**EQUIPMENT_DEFAULTS["control_panel"], **e["params"]}
     assert [x["name"] for x in panel_layout(pt)["leds"]] == ["green", "amber", "red"]
     assert [x["name"] for x in panel_layout(pe)["buttons"]] == ["estop"]
+
+
+def test_asset_group_round_trips():
+    from robotnode.assets import asset_dict, asset_from_dict
+
+    a = asset_from_dict({"asset": "belt_conveyor", "name": "b", "group": "Line A"}, 0, None)
+    assert a.group == "Line A" and asset_dict(a)["group"] == "Line A"
+    assert "group" not in asset_dict(asset_from_dict({"asset": "belt_conveyor", "name": "c"}, 1, None))
