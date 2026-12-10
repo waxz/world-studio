@@ -150,9 +150,9 @@ def _host_ok(host: str | None) -> bool:
 
 # ---- signing in (a domain name, another machine) ----------------------------------------------------------------------
 SESSION_S = 30 * 24 * 3600  # a session cookie's life
-FAILS_PER_MIN = 20          # wrong keys a minute, from everyone together; then sign-in waits
+FAILS_PER_MIN = 20          # wrong keys a minute from one address; then its sign-in waits
 _SESSIONS: dict[int, dict[str, float]] = {}  # per server (its id): session token -> until (time.time())
-_FAILS: list[float] = []
+_FAILS: dict[str, list[float]] = {}  # per source address: when its wrong keys were tried
 _SESSIONS_LOCK = threading.Lock()
 
 _LOGIN_PAGE = """<!doctype html>
@@ -257,7 +257,7 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         if not hasattr(self, "_peer_uid"):  # once a connection
             self._peer_uid = _socket_uid(self.client_address[1], self.server.server_address[1]) if hasattr(os, "getuid") else None
-        return self._peer_uid is None or self._peer_uid == os.getuid()
+        return self._peer_uid is not None and self._peer_uid == os.getuid()   # whose socket it is unknown (Windows): not local, the key
 
     def _length(self, limit: int) -> int:
         """The request body's length (ValueError when it is not a number, negative or over limit)."""
@@ -303,7 +303,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _login(self) -> None:
         """GET: the sign-in form; POST (key=...): the key checked, a session cookie (30 days), back to the page. Wrong
-        keys: a second each, and at most FAILS_PER_MIN a minute from everyone together (guessing in parallel)."""
+        keys: a second each, and at most FAILS_PER_MIN a minute from one address (another one is not locked out with it)."""
         from urllib.parse import parse_qs
 
         error = ""
@@ -315,8 +315,12 @@ class _Handler(BaseHTTPRequestHandler):
             key = parse_qs(self.rfile.read(n).decode(errors="replace")).get("key", [""])[0] if n else ""
             now = time.time()
             with _SESSIONS_LOCK:
-                _FAILS[:] = [t for t in _FAILS if t > now - 60.0]
-                locked = len(_FAILS) >= FAILS_PER_MIN
+                src = str(self.client_address[0])
+                for k in list(_FAILS):
+                    _FAILS[k] = [t for t in _FAILS[k] if t > now - 60.0]
+                    if not _FAILS[k]:
+                        del _FAILS[k]
+                locked = len(_FAILS.get(src, ())) >= FAILS_PER_MIN
             if locked:
                 error = "Too many wrong keys: wait a minute."
             elif self.access_key and hmac.compare_digest(key.encode(), self.access_key.encode()):
@@ -335,7 +339,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             else:
                 with _SESSIONS_LOCK:
-                    _FAILS.append(now)
+                    _FAILS.setdefault(src, []).append(now)
                 time.sleep(1.0)  # a wrong key: slowly
                 error = "Wrong key."
         page = _LOGIN_PAGE.replace("{error}", f"<div class='error'>{error}</div>" if error else "")
@@ -408,7 +412,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Content-Disposition", "attachment; filename=\"" + "".join(c if c.isalnum() or c in "._-" else "_" for c in name) + "\"")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
@@ -429,8 +433,8 @@ class _Handler(BaseHTTPRequestHandler):
         upstream.settimeout(None)
         lines = [f"{self.command} {rest} {self.request_version}"]
         for k, v in self.headers.items():
-            if k.lower() == "x-studio-proxy":
-                continue  # only ours
+            if k.lower() in ("x-studio-proxy", "cookie"):
+                continue  # only ours; the session cookie is not for the 3D view's server
             if k.lower() == "host":
                 v = f"127.0.0.1:{self.app.viser_port}"
             if k.lower() == "connection" and not upgrade:
@@ -548,6 +552,8 @@ class _Handler(BaseHTTPRequestHandler):
             with self.lock:
                 out = self.app.action(path[len("/api/"):], data)
             return self._json({"ok": True, **(out or {})})
+        except PermissionError as e:   # a path the page may not name
+            return self._json({"ok": False, "error": str(e)}, 403)
         except (KeyError, ValueError, TypeError, RuntimeError) as e:
             return self._json({"ok": False, "error": str(e) if not isinstance(e, KeyError) else f"unknown {e}"}, 400)
         except Exception as e:  # noqa: BLE001  (the page shows it; the server goes on)

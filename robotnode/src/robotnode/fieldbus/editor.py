@@ -228,6 +228,12 @@ def save(project, model: dict, file: str = "fieldbus.yaml") -> dict:
     path = (base / name).resolve()
     if base.resolve() not in path.parents or path.suffix.lower() not in (".yaml", ".yml") or path == project.path.resolve():
         raise PermissionError(f"{name}: the fieldbus config is a .yaml in the project's folder")
+    for c in model.get("channels") or []:  # a program is a .py in the project's folder: the page does not name another file to run
+        prog = str(c.get("program") or "")
+        if prog:
+            f = (base / prog).resolve()
+            if Path(prog).is_absolute() or base.resolve() not in f.parents or f.suffix.lower() != ".py":
+                raise PermissionError(f"{prog}: a channel's program is a .py in the project's folder")
     model = with_types(model, project)
     specs_of_model(model)  # it reads
     path.write_text(text_of_model(model))

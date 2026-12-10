@@ -957,7 +957,8 @@ function wire() {
   const es = new EventSource("/api/events");
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onerror = () => { $("#link-text").textContent = "the studio is not answering"; $("#link-dot").className = "dot-lg off"; };
-  es.onopen = () => loadState();
+  let first = true;
+  es.onopen = () => { if (first && S.state) { first = false; return; } first = false; loadState(); };   // the page just loaded its state: only a reconnect loads it again
 })();
 
 // ---------- Teleop ----------
@@ -1136,10 +1137,16 @@ function drawPlots(now) {
   for (const c of $$("#tp-plots canvas")) {
     const j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
     const k = q.k(p);
-    const pick = (rows) => rows.filter((row) => row[0] >= t0).map((row) => [row[0], col(row, n, j, q) * k]);
+    const pick = (rows) => { const out = []; for (let i = firstAt(rows, t0); i < rows.length; i++) out.push([rows[i][0], col(rows[i], n, j, q) * k]); return out; };
     drawChart(c, [{ pts: pick(TP.cmds), color: SERIES.cmd, dash: true }, { pts: pick(TP.states), color: SERIES.meas, dash: false }],
       t0, t1, q.unit(p), ink);
   }
+}
+
+function firstAt(rows, t0) {   // the first row at or after t0 (rows run in time): the window is a slice, not a scan of the whole history
+  let lo = 0, hi = rows.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0] < t0) lo = mid + 1; else hi = mid; }
+  return lo;
 }
 
 function drawChart(c, series, t0, t1, unit, ink) {

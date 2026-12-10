@@ -108,8 +108,11 @@ def plan(project) -> list[dict]:
             raise ValueError(f"nodes.{name}: not a node of this project ({', '.join(x['name'] for x in out) or 'none'}); "
                              "a task of its own needs run: (a module, or a .py beside the project)")
         if run.endswith(".py"):
-            f = Path(run).expanduser()
-            argv = [str(f if f.is_absolute() else Path(pf).parent / f)]
+            home = Path(pf).parent.resolve()
+            f = (home / Path(run).expanduser()).resolve()   # a script of the project: inside its folder (or the one it names beside it)
+            if home not in f.parents:
+                raise ValueError(f"nodes.{name}: run: {run} is outside the project's folder")
+            argv = [str(f)]
         else:
             argv = ["-m", run]
         if run.startswith("robotnode.fieldbus.") or run.endswith(".py"):

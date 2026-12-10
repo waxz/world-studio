@@ -206,7 +206,7 @@ class Monitor:
             return {"robot": robot, "states": s, "cmds": c}
         if name == "data":
             d = recs.data(str(data["id"]), sliced=False)
-            k = max(1, int(np.ceil(len(d["x"]) / int(data.get("limit", 2000)))))
+            k = max(1, int(np.ceil(len(d["x"]) / max(1, int(data.get("limit", 2000))))))
             sl = slice(None, None, k)
             clean = lambda a: np.where(np.isfinite(a[sl]), a[sl], None).tolist()  # noqa: E731
             sig = {} if "signals" not in d else {n: clean(d["signals"][:, k]) for k, n in enumerate(d["signal_names"])}

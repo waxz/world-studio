@@ -40,7 +40,7 @@ function lineCard() {
 function renderLineLive() {
   const L = lnState(), tc = $("#tab-ln");
   if (tc) { tc.textContent = L && L.up ? "●" : ""; tc.className = "count" + (L && L.up ? " ok" : ""); }
-  if (!L || !$("#ln-status")) return;
+  if (!L || !$("#ln-status") || S.tab !== "explore") return;   // the world card is drawn when Explore opens (renderDetails)
   $("#ln-status").replaceChildren(
     h("span", { class: "pill " + (L.up ? "good" : "neutral") }, L.up ? "running" : "not running: python -m robotnode line PROJECT"),
     L.time !== null && L.time !== undefined ? h("span", { class: "hint" }, `t ${num1(L.time, 1)} s · ${L.parcels} parcels on the line · ${L.commands} commands`) : null);
