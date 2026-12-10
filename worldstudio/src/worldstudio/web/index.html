@@ -14,9 +14,13 @@
     <iframe id="viser" title="3D view"></iframe>
     <div id="plan" class="plan hidden"><canvas id="plan-canvas" tabindex="0" title="the floor plan: wheel zoom · middle or right drag pan · Home fit"></canvas></div>
     <div id="plan-switch" class="plan-switch hidden">
-      <span class="seg small"><button id="plan-2d" title="the floor plan, top-down: draw and place here (snaps live)">2D plan</button><button id="plan-3d" title="the 3D view">3D</button></span>
-      <button id="plan-fit" class="btn small" title="all of it (Home, a middle double-click)">Fit</button>
-      <span id="plan-xy" class="mono hint"></span>
+      <span class="seg small pl-only"><button id="plan-2d" title="the floor plan, top-down: draw and place here (snaps live)">2D plan</button><button id="plan-3d" title="the 3D view">3D</button></span>
+      <span class="viewgrp v3d" title="the 3D view: where the camera looks from, and at what">
+        <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
+        <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
+      </span>
+      <button id="plan-fit" class="btn small pl-only" title="all of it (Home, a middle double-click)">Fit</button>
+      <span id="plan-xy" class="mono hint pl-only"></span>
     </div>
     <div id="ly-dyn" class="ly-dyn hidden"></div>
     <div id="live-float" class="float hidden" title="">
@@ -83,10 +87,6 @@
           <button data-speed="0.25">¼</button><button data-speed="0.5">½</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="0">max</button>
         </span>
         <span id="sim-chips" class="sim-chips"></span>
-      </span>
-      <span class="viewgrp" title="the 3D view">
-        <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
-        <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
       </span>
       <span id="preview-bar" class="preview-bar hidden" title="the sliders' and IK's pose, the orange see-through robot: the robot itself stays where it is">
         <span class="pill mid">preview</span>

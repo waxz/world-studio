@@ -725,7 +725,7 @@ function renderChecks() {
 
 // ---------- state and events ----------
 // a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
-const ROBOT_TABS = ["diag", "tasks", "monitor"];
+const ROBOT_TABS = ["diag", "monitor"];   // Tasks stays: its Nodes card is the project's (a line has nodes, no robot)
 const noRobot = () => !(st() && st().robot);
 function worldCard() {  // nothing chosen: the world at a glance, each row a way in
   const s = st(), w = s.world, assets = w.assets || [], objs = w.objects || [];

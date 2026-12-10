@@ -582,3 +582,13 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .estop:hover { background: var(--err); border-color: var(--err); color: var(--on-fill); }
 .estop.latched { background: var(--err); border-color: var(--err); color: var(--on-fill); animation: estop-blink 1.2s steps(2) infinite; }
 @keyframes estop-blink { 50% { opacity: .65; } }
+
+/* the viewer's view toolbar: the plan's own controls only in Layout, the camera's views when the 3D view shows */
+#plan-switch:not(.in-layout) .pl-only { display: none; }
+#plan-switch.on-plan .v3d { display: none; }
+#plan-switch .viewgrp { display: inline-flex; gap: 6px; }
+#plan-switch .viewgrp .seg button { padding: 0 7px; min-height: 22px; font-size: 12px; }
+
+/* no robot (a line project): the Tasks tab is its Nodes card; the robot's tasks and controls have nothing to show */
+body.no-robot #tab-tasks > :not(:first-child) { display: none; }
+body.no-robot #view-on { display: none; }   /* "around the robot": there is none */

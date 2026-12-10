@@ -42,7 +42,10 @@ function planShow() {
   $("#viser").style.visibility = show ? "hidden" : "";   // behind the plan: not drawn (its frames cost the page's time)
   $("#plan-3d").classList.toggle("active", !show);
   $("#plan-2d").classList.toggle("active", show);
-  $("#plan-switch").classList.toggle("hidden", S.tab !== "layout");
+  const sw = $("#plan-switch");   // the viewer's one view toolbar: the camera's views always; the plan's own (2D, Fit, position) in Layout
+  sw.classList.remove("hidden");
+  sw.classList.toggle("in-layout", S.tab === "layout");
+  sw.classList.toggle("on-plan", show);
   if (show) { planResize(); planSync(); }
   if (S.tab !== "layout") skFlush();
 }
