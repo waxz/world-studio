@@ -87,6 +87,9 @@
         <span class="seg small hidden" id="sim-speed" title="the real-time scale asked of the line (or the cell): 1 real time; max: as fast as it goes">
           <button data-speed="0.25">¼</button><button data-speed="0.5">½</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button><button data-speed="0">max</button>
         </span>
+        <span class="seg small hidden" id="sim-steps" title="physics steps a simulated second (the line's timestep): finer steps are slower to run; the line restarts to take it">
+          <span class="hint seg-label">steps/s</span><button data-steps="125">125</button><button data-steps="250">250</button><button data-steps="500">500</button><button data-steps="1000">1000</button><button data-steps="2000">2000</button>
+        </span>
         <span id="sim-chips" class="sim-chips"></span>
       </span>
       <span id="preview-bar" class="preview-bar hidden" title="the sliders' and IK's pose, the orange see-through robot: the robot itself stays where it is">

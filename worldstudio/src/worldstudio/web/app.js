@@ -244,6 +244,9 @@ function renderSimStats() {
   const seg = $("#sim-speed");
   seg.classList.toggle("hidden", !line);
   if (line) for (const b of seg.querySelectorAll("button")) b.classList.toggle("active", Number(b.dataset.speed) === line.speed);
+  const stp = $("#sim-steps");
+  stp.classList.toggle("hidden", !line || which !== "line");
+  if (line && line.dt_ms) for (const b of stp.querySelectorAll("button")) b.classList.toggle("active", Math.abs(1000 / line.dt_ms - Number(b.dataset.steps)) < 1);
   const chips = [];
   if (p) {
     const parts = Object.entries(p.parts_ms || {}).map(([k, v]) => `${k} ${v.toFixed(3)} ms`).join(", ");
@@ -260,6 +263,11 @@ function renderSimStats() {
   $("#sim-chips").replaceChildren(...chips);
 }
 document.addEventListener("DOMContentLoaded", () => {
+  for (const b of document.querySelectorAll("#sim-steps button")) b.addEventListener("click", async () => {
+    const r = await act("line_steps", { rate: Number(b.dataset.steps) });
+    if (r && r.ok === false) return;
+    if (typeof restartNode === "function") await restartNode("steps a second set to " + b.dataset.steps);
+  });
   for (const b of document.querySelectorAll("#sim-speed button")) b.addEventListener("click", () => act("line_speed", { speed: Number(b.dataset.speed) }));
 });
 

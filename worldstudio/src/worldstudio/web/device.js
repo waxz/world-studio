@@ -15,6 +15,13 @@ function lineNodeName() {
   const names = nodes.map((n) => n.name);
   return ["cell", "line"].find((n) => names.includes(n)) || (nodes.find((n) => /cell|line/i.test(n.name) && !n.task) || {}).name || null;
 }
+async function restartNode(msg) {   // the line's node stopped and started again (the project file already written)
+  const node = lineNodeName();
+  if (!node) return;
+  await act("nodes_stop", { names: [node] });
+  const r = await act("nodes_start", { names: [node] });
+  if (r && r.ok !== false) toast("info", `${msg}: ${node} restarted`);
+}
 async function restartLine() {   // the project written, the line's node stopped and started again: it reads the project's assets afresh
   const node = lineNodeName();
   if (!node) { toast("error", "no node of this project runs the line (nodes: cell or line)"); return; }

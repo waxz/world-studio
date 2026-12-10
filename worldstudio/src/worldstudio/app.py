@@ -640,6 +640,32 @@ class WorldApp:
                 self._select_robot(str(data["robot"]))
             self.changed()
             return {}
+        if name == "line_steps":  # the physics steps a simulated second: the line's timestep, written into the project; the line reads it at its start
+            rate = int(data.get("rate", 0))
+            if rate not in (125, 250, 500, 1000, 2000):
+                raise ValueError("steps: 125, 250, 500, 1000 or 2000 a second")
+            if not self.project.path:
+                raise RuntimeError("the project has no file to write the step into")
+            import re as _re
+            from robotnode.project import project_file
+            f = project_file(self.project.path)
+            text = f.read_text(encoding="utf-8")
+            lines = text.splitlines(keepends=True)
+            i0 = next((k for k, ln in enumerate(lines) if _re.match(r"^line\s*:", ln)), None)
+            if i0 is None:
+                raise RuntimeError("the project has no line: block")
+            end = next((k for k in range(i0 + 1, len(lines)) if _re.match(r"^[A-Za-z_]", lines[k])), len(lines))
+            dt = f"{1.0 / rate:.6g}"
+            for k in range(i0 + 1, end):
+                m = _re.match(r"^(\s+timestep\s*:\s*)[0-9.eE+-]+", lines[k])
+                if m:
+                    lines[k] = m.group(1) + dt + lines[k][m.end():]
+                    break
+            else:
+                lines.insert(i0 + 1, f"  timestep: {dt}\n")
+            f.write_text("".join(lines), encoding="utf-8")
+            self.project.line["timestep"] = 1.0 / rate
+            return {"rate": rate, "timestep": 1.0 / rate}
         if name in ("line_command", "line_reset", "line_speed"):  # robotnode line: the conveyors, sources, chutes
             if self.line is None:
                 raise RuntimeError("no line: the project has no line: block (robotnode line)")
