@@ -19,7 +19,7 @@ const PL = { on: true, parts: { drawings: null, sketches: null, assets: null }, 
   pickPx: 12, box: null, fitted: false };
 const SK = { list: [], active: 0, base: null, dirty: false, syncing: false, timer: null, undo: [], redo: [], open: null };
 let CT = null;   // the tool in the browser: {mode, points, start, chain, angle, sel: Map, note}
-const SK_MODES = new Set(["line", "rect", "rect3", "circle", "arc", "trim", "extend", "erase", "point"]);
+const SK_MODES = new Set(["line", "rect", "rect3", "circle", "arc", "trim", "extend", "erase", "point", "angle", "length"]);
 
 const D = (dark, light) => (document.documentElement.dataset.theme === "light" ? light : dark);
 const plCanvas = () => $("#plan-canvas");
@@ -164,7 +164,7 @@ function plNearSegs(x, y, r) { const o = []; for (const idx of [PL.idxS, PL.idxK
 
 // ---------- snapping: ortho, object snaps, nearest, tracking, grid ----------
 function plSnap(p) {
-  const L = st().layout, t = curTool(), on = L.on ? new Set(L.snaps) : new Set(), r = PL.pickPx / PL.k;
+  const L = st().layout, t = curTool(), on = L.on ? new Set(L.snaps) : new Set(L.snaps.filter((k) => k === "grid")), r = PL.pickPx / PL.k;   // SNAP (F3) is the object snaps; GRID (F9) snaps on its own
   const last = t && t.points && t.points.length ? t.points[t.points.length - 1] : null;
   let [x, y] = p;
   if (L.ortho && last) { const dx = x - last[0], dy = y - last[1]; if (Math.abs(dx) >= Math.abs(dy)) y = last[1]; else x = last[0]; }
@@ -255,7 +255,9 @@ function ctHint() {
     arc: ["arc: its centre", "arc: its start (or type the radius)", "arc: its end (the shorter way)"],
     trim: ["trim: click the piece to cut away (at its crossings)"], extend: ["extend: click near the end of a line"],
     erase: [sel ? `erase: ${sel} chosen · click more, or drag a window · Enter or Delete: erase them · Esc: none` : "erase: click lines and arcs, or drag a window (left to right: inside; right to left: crossing)"],
-    point: ["measure: click a point", "measure: the next point"] }[m];
+    point: ["measure: click a point", "measure: the next point (the path adds up) · Esc: start again"],
+    angle: ["angle: the first point", "angle: the vertex", "angle: the last point"],
+    length: [sel ? `length: ${sel} chosen · click more to add, again to drop · Esc: none` : "length: click lines and arcs, their lengths add up"] }[m];
   return H[Math.min(n, H.length - 1)];
 }
 function ctStart(mode) {
@@ -268,9 +270,28 @@ function ctPoint(hit) {   // a point for the browser's tool
   const m = CT.mode, q = hit.point, pts = CT.points;
   const sk = skActive();
   if (m === "point") {
-    const prev = pts[pts.length - 1];
-    CT.note = `${q[0].toFixed(4)}, ${q[1].toFixed(4)} m (${hit.snap})` + (prev ? ` · from the last: ${Math.hypot(q[0] - prev[0], q[1] - prev[1]).toFixed(4)} m < ${(((Math.atan2(q[1] - prev[1], q[0] - prev[0]) * 180 / Math.PI) % 360 + 360) % 360).toFixed(1)}°` : "");
+    const prev = pts[pts.length - 1], seg = prev ? Math.hypot(q[0] - prev[0], q[1] - prev[1]) : 0;
+    CT.total = (CT.total || 0) + seg;
+    CT.note = `${q[0].toFixed(4)}, ${q[1].toFixed(4)} m (${hit.snap})` + (prev ? ` · segment ${seg.toFixed(4)} m < ${(((Math.atan2(q[1] - prev[1], q[0] - prev[0]) * 180 / Math.PI) % 360 + 360) % 360).toFixed(2)}° · path ${CT.total.toFixed(4)} m` : "");
     CT.points = [q];
+  } else if (m === "angle") {
+    pts.push(q);
+    if (pts.length === 3) {
+      const [a, b, c] = pts, u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]];
+      const ang = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) * 180 / Math.PI;
+      CT.note = `angle ${ang.toFixed(3)}° (${(360 - ang).toFixed(3)}° the other way) · arms ${Math.hypot(...u).toFixed(4)} m and ${Math.hypot(...v).toFixed(4)} m`;
+      CT.points = [];
+    }
+  } else if (m === "length") {
+    const h2 = plPick(hit.raw);
+    if (h2) { const key = `${h2.sketch}:${h2.kind}:${h2.index}`; CT.sel.has(key) ? CT.sel.delete(key) : CT.sel.set(key, h2); }
+    let tot = 0;
+    for (const it of CT.sel.values()) {
+      const x = SK.list[it.sketch], e = x && (it.kind === "line" ? x.lines[it.index] : x.arcs[it.index]);
+      if (!e) continue;
+      tot += it.kind === "line" ? Math.hypot(e[2] - e[0], e[3] - e[1]) : e[2] * (CAD.isCircle(e) ? 2 * Math.PI : (((e[4] - e[3]) % 360 + 360) % 360) * Math.PI / 180);
+    }
+    CT.note = CT.sel.size ? `${CT.sel.size} chosen · total length ${tot.toFixed(4)} m` : "nothing chosen";
   } else if (m === "line") {
     if (!CT.start) CT.start = q;
     if (pts.length) {
@@ -364,8 +385,8 @@ function ctInput(text) {   // the command line for the browser's tools
 // the keys' actions, for both kinds of tools (layout.js calls them)
 function toolEsc() {
   if (CT) {
-    if (CT.mode === "erase" && CT.sel.size) { CT.sel = new Map(); renderLayoutTool(); planDraw(); return; }
-    if (CT.points.length) { CT.points = []; CT.chain = []; CT.start = null; CT.note = "cancelled"; renderLayoutTool(); planDraw(); return; }
+    if ((CT.mode === "erase" || CT.mode === "length") && CT.sel.size) { CT.sel = new Map(); CT.note = ""; renderLayoutTool(); planDraw(); return; }
+    if (CT.points.length) { CT.points = []; CT.chain = []; CT.start = null; CT.total = 0; CT.note = "cancelled"; renderLayoutTool(); planDraw(); return; }
     ctStop(); return;
   }
   if (serverTool()) act("layout_cancel");
@@ -401,13 +422,17 @@ function plPreview(q) {
   const t = curTool(), out = { segs: [], guides: [], labels: [] };
   if (!t || !t.points || !t.points.length) return out;
   const a = t.points[t.points.length - 1], mode = t.mode, kind = t.kind;
-  const lineLike = mode === "line" || (mode === "place" && PL_LINEAR.has(kind)) || mode === "point" || (mode === "rect3" && t.points.length === 1);
+  const lineLike = mode === "line" || (mode === "place" && PL_LINEAR.has(kind)) || mode === "point" || mode === "angle" || (mode === "rect3" && t.points.length === 1);
   const curveLike = mode === "circle" || mode === "arc" || (mode === "place" && PL_CURVED.has(kind));
   const f3 = (v) => v.toFixed(3);
   if (lineLike) {
     const vx = q[0] - a[0], vy = q[1] - a[1], L = Math.hypot(vx, vy);
     if (L > 1e-9) {
-      (mode === "point" ? out.guides : out.segs).push([...a, ...q]);
+      (mode === "point" || mode === "angle" ? out.guides : out.segs).push([...a, ...q]);
+      if (mode === "angle" && t.points.length === 2) {
+        const b = t.points[1], p0 = t.points[0], u = [p0[0] - b[0], p0[1] - b[1]], w = [q[0] - b[0], q[1] - b[1]];
+        out.labels.push([`${(Math.abs(Math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1])) * 180 / Math.PI).toFixed(1)}°`, [b[0] + (u[0] + w[0]) * 0.25, b[1] + (u[1] + w[1]) * 0.25], 0]);
+      }
       out.labels.push([`${f3(L)} m < ${(((Math.atan2(vy, vx) * 180 / Math.PI) % 360 + 360) % 360).toFixed(1)}°`, [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2], Math.atan2(vy, vx)]);
     }
   } else if (mode === "rect" || mode === "rect3") {
@@ -511,8 +536,8 @@ function plGrid(g) {
 function plSketch(g, x, k) {
   const active = k === SK.active;
   g.globalAlpha = active ? 1 : sameZ(x.z) ? 0.6 : 0.3;
-  const sel = CT && CT.mode === "erase" ? CT.sel : null, hov = PL.hover;
-  const strokeOf = (kind, i) => (sel && sel.has(`${k}:${kind}:${i}`) ? ["#dc2626", 3] : hov && hov.sketch === k && hov.kind === kind && hov.index === i ? ["#2563eb", 3.5] : [active ? D("#ffffff", "#ea580c") : D("#b8a56a", "#a16207"), 2]);
+  const sel = CT && (CT.mode === "erase" || CT.mode === "length") ? CT.sel : null, hov = PL.hover;
+  const strokeOf = (kind, i) => (sel && sel.has(`${k}:${kind}:${i}`) ? [CT.mode === "length" ? "#2563eb" : "#dc2626", 3] : hov && hov.sketch === k && hov.kind === kind && hov.index === i ? ["#2563eb", 3.5] : [active ? D("#ffffff", "#ea580c") : D("#b8a56a", "#a16207"), 2]);
   const path = (kind, i, e) => {
     const [col, w] = strokeOf(kind, i);
     g.strokeStyle = col; g.lineWidth = w; g.beginPath();

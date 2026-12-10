@@ -442,3 +442,12 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .pj-log { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 11.5px; margin: 0; }
 details.fold > summary { cursor: pointer; margin: 0; }
 details.fold[open] > summary { margin-bottom: 6px; }
+
+/* Layout: the parts dashboard, the Rect options in the command bar */
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; margin-bottom: 6px; }
+.ag-cat { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 4px; }
+.ag-tile { min-height: 30px; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface-2); color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-tile:hover { border-color: var(--brand); }
+.ag-tile.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.ly-inline { display: inline-flex; align-items: center; gap: 6px; }
+.ly-inline.hidden { display: none; }

@@ -22,19 +22,25 @@ function renderLayout() {
   const L = lyState(), s = st();
   if (!L) return;
   const lib = s.world.library || [], sel = $("#ly-asset");
-  if (sel.dataset.sig !== lib.map((x) => x.name).join()) {
-    sel.dataset.sig = lib.map((x) => x.name).join();
+  if (lib.length && !lib.some((x) => x.name === sel.value)) sel.value = lib[0].name;
+  const grid = $("#ly-assets"), asig = lib.map((x) => x.name).join();
+  if (grid.dataset.sig !== asig) {
+    grid.dataset.sig = asig;
     const cats = [...new Set(lib.map((x) => x.category))];
-    sel.replaceChildren(...cats.map((c) => h("optgroup", { label: c }, ...lib.filter((x) => x.category === c).map((x) => h("option", { value: x.name, title: x.description }, x.name)))));
+    grid.replaceChildren(...cats.flatMap((c) => [h("div", { class: "ag-cat" }, h("span", { class: `cat-dot cat-${c}` }), c),
+      ...lib.filter((x) => x.category === c).map((x) => h("button", { class: "ag-tile", "data-asset": x.name, title: `${x.name}: ${x.description}`,
+        onclick: () => { sel.value = x.name; lyAssetChosen(); } }, x.name.replace(/_/g, " ")))]));
   }
-  const cur = lib.find((x) => x.name === sel.value);
-  $("#ly-asset-desc").textContent = cur ? `${cur.category} · ${cur.description}` : "";
+  lyAssetChosen();
   renderLayoutTool();
   const flag = { on: L.on, grid: L.snaps.includes("grid"), ortho: L.ortho, polar: L.snaps.includes("polar"), align: L.snaps.includes("align") };
   for (const b of $$("#ly-status button")) b.classList.toggle("on", !!flag[b.dataset.s]);
   $("#ly-snaps").replaceChildren(...LY_OSNAPS.map((k) => h("span", { class: "chip" + (L.snaps.includes(k) ? " active" : "") + (L.on ? "" : " off"), title: `snap to ${k}s`,
     onclick: () => lySnaps({ snaps: L.snaps.includes(k) ? L.snaps.filter((x) => x !== k) : [...L.snaps, k] }) }, k)));
   if (document.activeElement !== $("#ly-grid")) $("#ly-grid").value = L.grid;
+  const gc = $("#ly-grid-chips");
+  if (!gc.children.length) gc.replaceChildren(...[0.01, 0.05, 0.1, 0.5, 1].map((v) => h("span", { class: "chip", "data-g": v, onclick: () => lySnaps({ grid: v }) }, String(v))));
+  for (const c of gc.children) c.classList.toggle("active", Math.abs(+c.dataset.g - L.grid) < 1e-9);
   const sig = JSON.stringify(L.drawings);
   if ($("#ly-drawings").dataset.sig !== sig) {
     $("#ly-drawings").dataset.sig = sig;
@@ -46,15 +52,21 @@ function renderLayout() {
   renderSketches();
   if (S.tab === "layout") planSync();
 }
+function lyAssetChosen() {   // the chosen part: its tile lit, its words
+  const cur = (st().world.library || []).find((x) => x.name === $("#ly-asset").value);
+  $("#ly-asset-desc").textContent = cur ? `${cur.name} · ${cur.description}` : "";
+  for (const b of $$("#ly-assets .ag-tile")) b.classList.toggle("on", !!cur && b.dataset.asset === cur.name);
+}
 function renderLayoutTool() {   // the command bar: the browser's tool (a sketch's) or the server's (placing)
   const t = curTool();
   $("#ly-toolbar").classList.toggle("hidden", !t);
   if (t) {
-    const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE"
+    const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE" : t.mode === "angle" ? "MEASURE ANGLE" : t.mode === "length" ? "MEASURE LENGTH"
       : t.mode === "drawing" ? "PLACE DRAWING" : t.mode === "rect3" ? "RECT BY 3 POINTS" : t.mode === "rect" && t.angle ? `RECT ${t.angle}°` : t.mode.toUpperCase();
     $("#ly-mode").textContent = name;
     $("#ly-hint").textContent = t.hint;
     $("#ly-note").textContent = [t.note, t.last ? `last point ${t.last.point.map((v) => v.toFixed(3)).join(", ")} (${t.last.snap})` : ""].filter(Boolean).join(" · ");
+    $("#ly-rect-opts").classList.toggle("hidden", t.mode !== "rect");
     $("#ly-close").classList.toggle("hidden", t.mode !== "line");
     $("#ly-close").disabled = !(t.segments >= 2);
     $("#ly-undo-pt").disabled = !(t.points.length || t.segments);
@@ -339,12 +351,9 @@ function lyCropRender() {
 
 function wireLayout() {
   $("#ly-place").addEventListener("click", () => lyStartKey("place"));
-  $("#ly-asset").addEventListener("change", () => {
-    const cur = (st().world.library || []).find((x) => x.name === $("#ly-asset").value);
-    $("#ly-asset-desc").textContent = cur ? `${cur.category} · ${cur.description}` : "";
-  });
   $("#ly-along").addEventListener("click", () => lyStart("along", { asset: $("#ly-asset").value }));
   $$("#ly-sketch button").forEach((b) => b.addEventListener("click", () => lyStart(b.dataset.m)));
+  $("#ly-rect-chips").replaceChildren(...[0, 15, 30, 45, 90].map((a) => h("span", { class: "chip", onclick: () => { $("#ly-rect-angle").value = a; $("#ly-rect-angle").dispatchEvent(new Event("change")); } }, `${a}°`)));
   $("#ly-rect-angle").addEventListener("change", (ev) => { if (CT && CT.mode === "rect") { CT.angle = +ev.target.value || 0; renderLayoutTool(); planDraw(); } });
   $$("#ly-status button").forEach((b) => b.addEventListener("click", () => lyToggle(b.dataset.s)));
   $("#ly-walls").addEventListener("click", () => act("walls_from_sketch", { index: SK.active }).then((r) => { if (r.ok) toast("info", `${r.walls} walls`); }));
