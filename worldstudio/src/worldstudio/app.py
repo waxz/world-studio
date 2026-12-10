@@ -339,6 +339,7 @@ class WorldApp:
         self.scene.on_gizmo = self._dragged_object
         self.scene.on_pick = self._picked
         self.scene.on_pick_robot = self._picked_robot
+        self.scene.on_press = self._pressed
         self.scene.rebuild_world()  # (built before: now with the clicks that choose)
         self.scene.on_target = self._dragged_target
         from worldstudio.monitor import Monitor, Recordings
@@ -1118,6 +1119,15 @@ class WorldApp:
         with self.lock:
             self._a_select(kind, name)
         self.changed()
+
+    def _pressed(self, asset: str, button: str) -> None:
+        """A panel's button clicked in the 3D view: the first click chooses the panel, the next ones press the button
+        (a stray click on a running line's e-stop must not stop it)."""
+        sel = self.selection
+        if sel and sel.get("kind") == "asset" and sel.get("name") == asset and self.line is not None:
+            self.line.send("command", {"element": asset, "press": button})
+        else:
+            self._picked("asset", asset)
 
     def _picked_robot(self, robot: str, path: str) -> None:
         """A robot clicked in the 3D view: the link under the click (the scene node's path names it), else the robot."""

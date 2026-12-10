@@ -426,9 +426,9 @@ function renderDetails() {
         ["changed", Object.keys(a.params).length ? Object.entries(a.params).map(([k, v]) => `${k} ${v}`).join(", ") : "the library's numbers"]),
       ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
       h("div", { class: "section-title" }, "live"),
-      buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }),
+      typeof buildDevice === "function" ? buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }) : null,
       h("div", { class: "sel-actions" }, h("button", { class: "btn small primary", onclick: () => openTab("design") }, "Edit in Design")));
-    updateDevices();
+    if (typeof updateDevices === "function") updateDevices();
     return;
   }
   if (sel.kind === "object") {

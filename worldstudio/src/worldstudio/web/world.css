@@ -423,3 +423,4 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .wl-row { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 4px 8px; margin: 0; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .wl-row:hover { background: var(--surface-2); }
 .wl-row .count-badge { font-size: 11px; }
+.dv-btn:disabled, .dv-led:disabled { opacity: .5; cursor: not-allowed; }

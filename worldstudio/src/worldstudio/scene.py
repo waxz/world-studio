@@ -73,6 +73,7 @@ class Scene:
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
         self.on_target = None  # f(robot name, pos, wxyz) when the IK target is dragged
         self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
+        self.on_press = None  # f(asset, button) when a panel's button is clicked in the 3D view
         self.on_pick_robot = None  # f(robot, node path) when a robot is clicked in the 3D view
         self.on_pick = None  # f(kind, name) when an asset (or object) is clicked in the 3D view
         self.teleop_targets: dict[str, object] = {}
@@ -185,13 +186,17 @@ class Scene:
                     hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
                 else:
                     hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
-                if p["name"].startswith("led_"):  # a panel's lamp: dim, lit where the PLC says
+                pname = p["name"][:-len(str(k))] if p["name"].endswith(str(k)) else p["name"]  # the generator adds the part's index
+                if pname.startswith("led_"):  # a panel's lamp: dim, lit where the PLC says
                     c = tuple(min(255, max(0, int((v - 25.5) / 0.35))) for v in rgb(p["rgba"]))
-                    self.led_nodes.setdefault(a["name"], {})[p["name"][4:]] = (hs[-1], rgb(p["rgba"]), c)
+                    self.led_nodes.setdefault(a["name"], {})[pname[4:]] = (hs[-1], rgb(p["rgba"]), c)
                 if p.get("group"):  # a moving part (a pusher's plate, a carriage, a wheel): robotnode line moves it
                     groups.append(hs[-1])
-                if self.on_pick is not None:  # a click on it chooses the asset
-                    hs[-1].on_click(lambda _e, _n=a["name"]: self.on_pick("asset", _n))
+                if self.on_pick is not None:  # a click on it chooses the asset; on a panel's button, once chosen, it presses it
+                    if pname.startswith("button_") and self.on_press is not None:
+                        hs[-1].on_click(lambda _e, _n=a["name"], _b=pname[7:]: self.on_press(_n, _b))
+                    else:
+                        hs[-1].on_click(lambda _e, _n=a["name"]: self.on_pick("asset", _n))
             self.asset_nodes[a["name"]] = hs
             self.group_nodes = getattr(self, "group_nodes", {})
             self.group_nodes[a["name"]] = groups

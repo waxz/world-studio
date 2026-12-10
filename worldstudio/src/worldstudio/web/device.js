@@ -10,23 +10,28 @@ const dvUnit = (id) => ((S.live && S.live.line) || (st() && st().line) || {}).un
 const dvCmd = (params) => act("line_command", { params });
 
 function buildDevice(a, params) {
-  const id = a.name, u = dvUnit(id), L = (S.live && S.live.line) || (st() && st().line);
+  const id = a.name, u0 = dvUnit(id), L = (S.live && S.live.line) || (st() && st().line);
   const box = h("div", { class: "dev-card", "data-dev": id });
   if (!L || !L.up) return h("div", { class: "hint dev-off", "data-devoff": id }, "The line is not running: start the cell's nodes (Run) for live states and manual triggers.");
-  if (!u) return h("div", { class: "hint dev-off", "data-devoff": id }, "The running line does not have this asset yet: save the project and restart the cell's nodes.");
+  const stale = !u0 && a.kind === "control_panel";  // a panel the line has not got yet: its buttons and lamps shown, off
+  const u = u0 || (stale ? { kind: "control_panel", buttons: {}, leds: {}, presses: {} } : null);
+  const apply = () => h("button", { class: "btn small primary", title: "write the project file, then restart the cell node so the line has this asset", onclick: async () => {
+    await act("save"); await act("nodes_stop", { names: ["cell"] }); await act("nodes_start", { names: ["cell"] }); } }, "Save and restart the line");
+  if (!u) return h("div", { class: "dev-off", "data-devoff": id }, h("div", { class: "hint" }, "The running line does not have this asset yet: save the project and restart the cell's nodes."), h("div", { class: "sel-actions" }, apply()));
+  if (stale) box.append(h("div", { class: "dev-off", "data-devoff": id }, h("div", { class: "hint" }, "Added since the line started: its buttons work once the line has it."), h("div", { class: "sel-actions" }, apply())));
   const row = (label, ...c) => h("div", { class: "dev-row" }, h("span", { class: "k" }, label), h("span", { class: "dv-ctl" }, ...c));
   const kind = u.kind;
   if (kind === "control_panel") {
     const bts = dvItems(params.buttons), leds = dvItems(params.leds);
-    if (bts.length) box.append(row("buttons", ...bts.map((b) => h("button", { class: "dv-btn", "data-btn": b.name, title: `press ${b.name} (click: a press of ${params.press_time ?? 0.5} s; Shift+click: hold until clicked again)`,
+    if (bts.length) box.append(row("buttons", ...bts.map((b) => h("button", { class: "dv-btn", "data-btn": b.name, disabled: stale ? true : null, title: `press ${b.name} (click: a press of ${params.press_time ?? 0.5} s; Shift+click: hold until clicked again)`,
       onclick: (ev) => {
         const held = (dvUnit(id) || {}).buttons?.[b.name];
         if (ev.shiftKey || held) dvCmd(held ? { element: id, release: b.name } : { element: id, press: b.name, seconds: 0 });
         else dvCmd({ element: id, press: b.name });
       } }, h("i", { style: `background:${DV_COLORS[b.color] || DV_COLORS.gray}` }), b.name, h("small", { "data-presses": b.name }, "0")))));
-    if (leds.length) box.append(row("lamps", ...leds.map((l) => h("button", { class: "dv-led", "data-led": l.name, title: `${l.name}: click to force it on or off (the PLC writes it again at its next scan)`,
+    if (leds.length) box.append(row("lamps", ...leds.map((l) => h("button", { class: "dv-led", "data-led": l.name, disabled: stale ? true : null, title: `${l.name}: click to force it on or off (the PLC writes it again at its next scan)`,
       style: `--c:${DV_COLORS[l.color] || DV_COLORS.gray}`, onclick: () => dvCmd({ element: id, led: l.name, lit: !(dvUnit(id) || {}).leds?.[l.name] }) }, h("i"), l.name))));
-    box.append(h("div", { class: "hint" }, "Buttons are the PLC's inputs, lamps its outputs. Shift+click holds a button down."));
+    box.append(h("div", { class: "hint" }, "Buttons are the PLC's inputs, lamps its outputs. Shift+click holds a button down. In the 3D view, a click on a button of the chosen panel presses it."));
   } else if (["belt", "roller", "curved_belt", "curved_roller", "diverter", "wheel_sorter", "elevator"].includes(kind) || u.speed !== undefined) {
     box.append(row("state", h("span", { "data-v": "state" }, "")),
       row("run", h("label", { class: "switch mini" }, h("input", { type: "checkbox", "data-run": "1", checked: u.run !== false ? true : null, onchange: (ev) => dvCmd({ element: id, run: ev.target.checked }) }), h("span"))),
