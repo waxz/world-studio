@@ -66,6 +66,7 @@ function renderNodes(N) {
     || "the project's nodes: none running";
   if (!$("#nodes-panel").classList.contains("hidden")) nodesList(N);
   tcpIndicator(N);
+  if (typeof projectLive === "function") projectLive(N);
   if (typeof fbGatewayRender === "function" && S.tab === "fieldbus") fbGatewayRender(N);
 }
 

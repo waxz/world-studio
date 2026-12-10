@@ -148,17 +148,11 @@
 
     <section id="tab-project" class="tabpane">
       <div id="proj-file" class="card"></div>
-      <div class="section-title">Robots <span class="hint">each a robotnode config: its URDF, link, runner and controller</span></div>
-      <div id="proj-robots" class="rcards"></div>
-      <div id="proj-world" class="card"></div>
-      <div class="card">
-        <div class="card-title">Display</div>
-        <div id="display" class="display-grid"></div>
-      </div>
-      <div class="card">
-        <div class="card-title"><span id="proj-text-title">The project file</span> <span class="hint">read only here; Save writes its robots: and world: blocks</span></div>
-        <pre id="proj-text" class="code"></pre>
-      </div>
+      <div id="proj-list" class="pj-list"></div>
+      <div id="proj-detail" class="card"></div>
+      <details class="card fold"><summary class="card-title">World objects</summary><div id="proj-world" class="chips"></div></details>
+      <details class="card fold"><summary class="card-title">Display</summary><div id="display" class="display-grid"></div></details>
+      <details class="card fold"><summary class="card-title"><span id="proj-text-title">The project file</span> <span class="hint">read only here</span></summary><pre id="proj-text" class="code"></pre></details>
     </section>
 
     <section id="tab-layout" class="tabpane">
@@ -519,6 +513,7 @@
 <script src="/static/line.js"></script>
 <script src="/static/device.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/project.js"></script>
 <script src="/static/cad.js"></script>
 <script src="/static/plan.js"></script>
 <script src="/static/layout.js"></script>

@@ -461,35 +461,6 @@ function updateLiveValues() {
 }
 
 // ---------- Project ----------
-function renderProject() {
-  const s = st(), P = s.project;
-  $("#proj-file").replaceChildren(h("div", { class: "card-title" }, `Project: ${P.name} `, h("span", { class: "hint" }, P.dirty ? "unsaved changes" : "saved")),
-    P.description ? h("div", { class: "hint", style: "margin-bottom:6px" }, P.description) : null,
-    kv(["file", P.file ? P.path : "none: the configs given (the world saved into the first)"],
-      ["robots", `${s.robots.length}: ${s.robots.map((r) => r.name).join(", ")}`],
-      ["world", `${s.world.objects.length} objects${s.world.ground ? " and the ground" : ""}, shared by every robot`]),
-    h("div", { class: "row-actions" }, h("button", { class: "btn small" + (P.dirty ? " primary" : ""), onclick: () => act("save") }, "Save"),
-      h("button", { class: "btn small", onclick: () => act("reload") }, "Reload")));
-  $("#proj-robots").replaceChildren(...s.robots.map((r) => {
-    const c = r.config, ru = c.runner, co = c.controller;
-    return rcard(r,
-      kv(["config", c.path.split("/").pop()], ["URDF", r.urdf.split("/").pop()], ["mass", `${fmt(r.mass, 2)} kg (compiled)`],
-        ["joints", `${r.joints.length} · tip ${r.tip || "–"}`], ["base", vec(r.base_pos, 3) + " m" + (r.moved ? " (moved)" : "")],
-        ["runner", `${ru.kind} · ${fmt(ru.dt * 1000, 1)} ms · ${ru.actuator.name || ru.actuator.kind}`],
-        ["controller", `${co.kind} · ${co.rate} Hz · ${co.path}`], ["topics", `${c.link.state}, ${c.link.command}`]),
-      r.plan_error ? h("div", { class: "issue error" }, h("b", {}, "plan"), r.plan_error) : null,
-      h("details", {}, h("summary", { class: "hint" }, "its config file"), h("pre", { class: "code" }, c.text || "")));
-  }));
-  $("#proj-world").replaceChildren(h("div", { class: "card-title" }, "World ", h("span", { class: "hint" }, "every robot's runner builds it (Design to edit)")),
-    s.world.objects.length ? h("div", { class: "chips" }, ...s.world.objects.map((o) => h("span", { class: "chip", onclick: () => { select({ kind: "object", name: o.name }); openTab("design"); } },
-      h("span", { class: "dot", style: `display:inline-block;width:8px;height:8px;border-radius:50%;background:${hex(o.color)}` }), o.name))) : h("div", { class: "hint" }, "no objects"));
-  const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frames" };
-  $("#display").replaceChildren(...Object.entries(s.display).map(([k, v]) =>
-    h("label", { class: "switch mini" }, h("input", { type: "checkbox", checked: v, onchange: (ev) => act("display", { [k]: ev.target.checked }) }), h("span"), labels[k] || k)));
-  $("#proj-text-title").textContent = P.file ? `The project file: ${P.path.split("/").pop()}` : `${s.robots[0].config.path.split("/").pop()} (no project file)`;
-  $("#proj-text").textContent = P.file ? P.text : s.robots[0].config.text;
-}
-
 // ---------- the sensors' values (link.sensors, every robot's runner) ----------
 function sensorValues() {  // every runner's: a world sensor blocked when any sees it blocked (as app.py's)
   const out = {};

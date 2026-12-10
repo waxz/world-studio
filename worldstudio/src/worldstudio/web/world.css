@@ -424,3 +424,21 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .wl-row:hover { background: var(--surface-2); }
 .wl-row .count-badge { font-size: 11px; }
 .dv-btn:disabled, .dv-led:disabled { opacity: .5; cursor: not-allowed; }
+
+/* the Project tab: one list, a card for the chosen row */
+.pj-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pj-head .card-title { font-size: 15px; }
+.pj-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+.grow { flex: 1; }
+.pj-list { border: 1px solid var(--line); border-radius: var(--r-sm, 6px); background: var(--panel); margin-bottom: 10px; overflow: hidden; }
+.pj-group { padding: 4px 10px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.pj-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pj-row:last-child { border-bottom: 0; }
+.pj-row:hover { background: var(--surface-2); }
+.pj-row.selected { background: var(--brand-soft); box-shadow: inset 2px 0 0 var(--brand); }
+.pj-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.pj-dot.good { background: #22b35a; } .pj-dot.bad { background: #dc2626; } .pj-dot.mid { background: #f59e0b; }
+.pj-log { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 11.5px; margin: 0; }
+details.fold > summary { cursor: pointer; margin: 0; }
+details.fold[open] > summary { margin-bottom: 6px; }
