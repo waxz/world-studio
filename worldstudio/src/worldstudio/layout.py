@@ -152,6 +152,8 @@ def _arc_points(cx, cy, r, a0, a1, step_deg: float = 4.0) -> np.ndarray:
     return np.stack([cx + r * np.cos(a), cy + r * np.sin(a)], 1)
 
 
+MAX_DRAWINGS_BYTES = 200 * 2**20   # the DXF files one project keeps
+
 class Layout:
     def __init__(self, app):
         self.app = app
@@ -268,6 +270,8 @@ class Layout:
             raise ValueError("a drawing: a .dxf file (DWG: save it as DXF first)")
         folder = self.base() / "drawings"
         folder.mkdir(parents=True, exist_ok=True)
+        if sum(f.stat().st_size for f in folder.glob("*.dxf")) + len(data) > MAX_DRAWINGS_BYTES:
+            raise ValueError(f"the project's drawings folder is full ({MAX_DRAWINGS_BYTES // 2**20} MB): remove a drawing first")
         stem, k = Path(name).stem, 1
         while (folder / name).exists() and (folder / name).read_bytes() != data:
             name, k = f"{stem}_{k}.dxf", k + 1

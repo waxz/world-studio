@@ -577,3 +577,8 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .tabs .tab .count { top: 0; right: -1px; width: auto; min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; border-radius: 7px; }
 @media (max-width: 520px) { .kpi-grid, .display-grid { grid-template-columns: repeat(2, 1fr); } .node-row { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
+
+.estop { background: var(--err-soft); border-color: var(--err-line); color: var(--err); font-weight: 600; }
+.estop:hover { background: var(--err); border-color: var(--err); color: var(--on-fill); }
+.estop.latched { background: var(--err); border-color: var(--err); color: var(--on-fill); animation: estop-blink 1.2s steps(2) infinite; }
+@keyframes estop-blink { 50% { opacity: .65; } }

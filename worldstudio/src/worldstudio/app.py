@@ -305,6 +305,7 @@ class RobotView:
 
 ROBOT_ACTIONS = {"joint", "joints", "initial", "from_robot", "mode", "preview", "preview_go", "ik", "target", "drive",
                  "verify", "robot_base"}
+MAX_PAGES = 32   # pages (event streams) at once
 TELEOP_COMMANDS = ("teleop_target", "teleop_jog", "teleop_from_tool", "teleop_joint_jog", "teleop_joint_set")
 
 
@@ -371,6 +372,7 @@ class WorldApp:
         self.dirty = False
         self.message = ""
         self._subs: list[queue.Queue] = []
+        self.estop = False   # latched: nothing moves a robot (drive, tasks, teleop, previews) until it is reset
         self._stop = threading.Event()
         self._thread = None
         for rv in self.robots.values():
@@ -424,6 +426,8 @@ class WorldApp:
     def subscribe(self) -> queue.Queue:
         q: queue.Queue = queue.Queue(maxsize=200)
         with self.lock:
+            if len(self._subs) >= MAX_PAGES:
+                raise RuntimeError(f"{MAX_PAGES} pages are already open")
             self._subs.append(q)
         return q
 
@@ -462,6 +466,9 @@ class WorldApp:
                 "report": None, "verifying": False, "target": {}, "plan_error": None}
 
     def state(self) -> dict:
+        return {**self._state(), "estop": self.estop}
+
+    def _state(self) -> dict:
         with self.lock:
             if self.selected is None:
                 return {"project": self.project_state(), **self._no_robot_state(),
@@ -529,7 +536,7 @@ class WorldApp:
                     view[:] = [0, 0.0, t]
                 if t - last_live > 0.2 and self._subs:   # nobody watching: nothing is built
                     last_live = t
-                    self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
+                    self.emit({"type": "live", "estop": self.estop, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
                                "tasks": self.tasks.state(), "monitor": self.monitor.event(),
@@ -612,6 +619,12 @@ class WorldApp:
     # ---- actions ----------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
         data = dict(data or {})
+        if name == "estop":
+            return self._estop(True)
+        if name == "estop_reset":
+            return self._estop(False)
+        if self.estop and self._moves(name, data):
+            raise RuntimeError("E-stop is latched: reset it (E-stop button) before anything moves a robot")
         if name.startswith(("workspace_", "nodes_")):  # the studio's (studio.py): projects, their nodes
             if self.studio is None:
                 raise RuntimeError("the studio was started on robot configs, not a workspace: no projects to open")
@@ -688,6 +701,32 @@ class WorldApp:
         if name not in ("joint", "joints"):  # a slider sends many: the live event shows them
             self.changed()
         return out
+
+    @staticmethod
+    def _moves(name: str, data: dict) -> bool:
+        """Does this action command a robot (or the line)? An e-stop refuses those."""
+        return (name in ("preview_go", "line_command") or (name == "drive" and bool(data.get("on")))
+                or (name == "tasks_start") or name in TELEOP_COMMANDS)
+
+    def _estop(self, on: bool) -> dict:
+        """E-stop: every drive off, every running task stopped, the latch set (the PLC's own stop stays the PLC's);
+        reset clears the latch: nothing restarts by itself."""
+        with self.lock:
+            self.estop = on
+            if on:
+                for rv in self.robots.values():
+                    self._drive_off(rv)
+        if on:
+            for name, tk in self.tasks.robots.items():
+                for row in tk.table():
+                    if row.get("state") in ("pending", "running") and row.get("id") is not None:
+                        try:
+                            tk.stop(int(row["id"]))
+                        except Exception as e:  # noqa: BLE001  (the rest still stop)
+                            self.log(f"[worldstudio] e-stop: stopping task {row['id']} on {name}: {e!r}")
+        self.log(f"[worldstudio] E-STOP {'latched' if on else 'reset'}")
+        self.changed()
+        return {"estop": self.estop}
 
     def _select_robot(self, name: str) -> None:
         """The robot every tab shows (Explore's details, Kinematics, Link, Checks, Tasks, Monitor)."""

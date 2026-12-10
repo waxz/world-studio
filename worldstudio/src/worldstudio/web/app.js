@@ -166,7 +166,26 @@ function renderContact() {
     h("div", { class: "hint" }, `close: under ${mm(margin)}; in contact: 0 or less. Verify (below) checks the whole model, this is the pose shown now.`));
 }
 
+// Drive sends commands to the real robot's topic: switching it on asks first (off needs no asking)
+async function setDrive(box, robot) {
+  if (box.checked && !window.confirm(`Drive ${robot || st().selected}: the studio will send commands to the robot's command topic. Is the area clear?`)) { box.checked = false; return; }
+  const res = await act("drive", { ...(robot ? { robot } : {}), on: box.checked });
+  if (res && res.ok === false) box.checked = false;
+}
+
+// E-stop: every drive off, every running task stopped, a latch until it is reset
+function renderEstop() {
+  const on = !!((S.live && S.live.estop !== undefined ? S.live.estop : st() && st().estop)), b = $("#estop");
+  if (!b) return;
+  b.classList.toggle("latched", on);
+  b.textContent = on ? "E-STOP latched · Reset" : "E-stop";
+  b.title = on ? "the latch is set: nothing moves a robot until it is reset" : "stop every drive and every running task, and latch";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+}
+function wireEstop() { $("#estop").addEventListener("click", () => act($("#estop").classList.contains("latched") ? "estop_reset" : "estop", {})); }
+
 function renderLinkbar() {
+  renderEstop();
   const L = S.live || st();
   const link = L.link;
   const dot = $("#link-dot"), txt = $("#link-text"), pill = $("#run-pill");
@@ -653,7 +672,7 @@ function linkCards() {
     box.dataset.sig = sig;
     box.replaceChildren(...s.robots.map((r) => rcard(r, h("div", { class: "kv", "data-lk": r.name }),
       h("label", { class: "switch mini", title: "the sliders as JointCommand (only while no controller runs)" },
-        h("input", { type: "checkbox", checked: !!r.drive, disabled: !r.has_link, onchange: (ev) => act("drive", { robot: r.name, on: ev.target.checked }) }), h("span"), "drive"))));
+        h("input", { type: "checkbox", checked: !!r.drive, disabled: !r.has_link, onchange: (ev) => setDrive(ev.target, r.name) }), h("span"), "drive"))));
   }
   for (const r of s.robots) {
     const el = box.querySelector(`[data-lk="${CSS.escape(r.name)}"]`), lv = rLive(r.name), ln = lv && lv.link, run = ln && ln.status;
@@ -682,7 +701,7 @@ function renderLink() {
       kv(["command", `${run.command_index + 1} of ${run.commands}: ${run.command}`], ["where", run.where || "–"], ["t", `${fmt(run.t, 3)} s`]),
       run.message ? h("div", { class: "issue warning" }, h("b", {}, "message"), run.message) : null) : h("div", { class: "hint" }, "no run status yet (no controller)"));
   $("#drive-card").replaceChildren(h("div", { class: "card-title" }, "Drive ", h("span", { class: "hint" }, "the preview (the sliders) as JointCommand, at most controller.max_speed; only while no controller runs")),
-    h("label", { class: "switch" }, h("input", { type: "checkbox", checked: !!L.drive, disabled: !s.has_link, onchange: (ev) => act("drive", { on: ev.target.checked }) }), h("span"),
+    h("label", { class: "switch" }, h("input", { type: "checkbox", checked: !!L.drive, disabled: !s.has_link, onchange: (ev) => setDrive(ev.target, null) }), h("span"),
       L.drive ? "driving the robot" : "not driving"),
     h("div", { class: "hint" }, s.drive_note || "fastmq allows one writer a topic: refused while a controller runs (and a controller started later is refused while this drives)."));
 }
@@ -810,7 +829,7 @@ function onEvent(ev) {
     if (typeof dmRobots === "function") dmRobots();
     updateSensorLive();
     if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
-    if (S.tab === "diag") { renderKin(); renderLink(); }
+    if (S.tab === "diag" && !S.pointerDown && performance.now() - (S.diagAt || 0) > 700) { S.diagAt = performance.now(); renderKin(); renderLink(); }   // 1.4 a second, never between a press and its click
     teleopLive(ev.teleop);
     plotsLive(ev.monitor);
     if (typeof tasksLive === "function") tasksLive(ev.tasks);
@@ -881,8 +900,12 @@ function wireFolds() {
 }
 
 // ---------- wiring ----------
+document.addEventListener("pointerdown", () => { S.pointerDown = true; }, true);
+document.addEventListener("pointerup", () => setTimeout(() => { S.pointerDown = false; }, 60), true);
+document.addEventListener("pointercancel", () => { S.pointerDown = false; }, true);
 function wire() {
   wireFolds();
+  wireEstop();
   $$(".tab").forEach((t) => {
     t.setAttribute("role", "tab");
     t.setAttribute("aria-controls", "tab-" + t.dataset.tab);

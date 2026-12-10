@@ -514,7 +514,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(out)
 
     def _events(self) -> None:
-        q = self.app.subscribe()
+        try:
+            q = self.app.subscribe()
+        except RuntimeError as e:
+            return self._send(503, str(e).encode(), "text/plain")
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
