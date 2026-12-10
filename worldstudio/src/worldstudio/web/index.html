@@ -50,7 +50,7 @@
       <div class="top-actions">
         <button id="btn-undo" class="btn small ghost" title="undo the last change to the world or the layout (Ctrl+Z)">↶</button>
         <button id="btn-redo" class="btn small ghost" title="redo (Ctrl+Shift+Z)">↷</button>
-        <button id="btn-save" class="btn small" title="write the robots' places and the world (Design) back into the project file">Save</button>
+        <button id="btn-save" class="btn small" title="write the robots' places and the world back into the project file">Save</button>
         <button id="btn-reload" class="btn small" title="re-read the project and the robots' configs">Reload</button>
         <button id="btn-theme" class="btn small ghost" title="light or dark (AutoCAD-style dark by default)">◐</button>
         <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
@@ -114,7 +114,6 @@
       <button data-tab="explore" class="tab" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
       <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
-      <button data-tab="design" class="tab" title="the world: add, edit and move objects (boxes, cylinders, spheres), the ground">Design</button>
       <button data-tab="kin" class="tab" title="the tool frame, the Jacobian, inverse kinematics, the controller's points">Kinematics</button>
       <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
       <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
@@ -197,7 +196,7 @@
         <div class="row-actions">
           <button id="ly-place" class="btn small primary" title="a conveyor: its start, its end &middot; a curve: centre, start, end &middot; a sensor or a source: on a conveyor (P)">Place <kbd>P</kbd></button>
           <button id="ly-along" class="btn small" title="a conveyor along a line (or an arc) of the sketch or a drawing: click it">Along a line</button>
-          <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the active sketch, at its height">Walls from sketch</button>
+          <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object) on every line of the active sketch, at its height">Walls from sketch</button>
         </div>
       </div>
       <div class="card">
@@ -220,34 +219,6 @@
       <details class="card ly-keys ly-fold hint"><summary><b>Keys</b> <span class="hint">in the panel or the 3D view</span></summary>
         <table class="keytable"><tr class="kt-head"><th colspan="2">Tools</th></tr><tr><td><kbd>L R C A T X E M P</kbd></td><td>line, rect, circle, arc, trim, extend, erase, measure, place</td></tr><tr><td><kbd>Enter · Space</kbd></td><td>done (no tool: the last tool again)</td></tr><tr><td><kbd>Esc</kbd></td><td>the piece, then the tool</td></tr><tr><td><kbd>U</kbd></td><td>undo a point</td></tr><tr><td><kbd>C</kbd></td><td>close a line chain</td></tr><tr class="kt-head"><th colspan="2">Typing</th></tr><tr><td><kbd>a number</kbd></td><td>the command line: a length towards the pointer, a radius</td></tr><tr><td><kbd>x,y · @dx,dy · l&lt;a</kbd></td><td>a point, relative, or length at an angle</td></tr><tr class="kt-head"><th colspan="2">Snaps</th></tr><tr><td><kbd>F3</kbd></td><td>snaps</td></tr><tr><td><kbd>F8</kbd></td><td>ortho</td></tr><tr><td><kbd>F9</kbd></td><td>grid</td></tr><tr><td><kbd>F10</kbd></td><td>polar</td></tr><tr><td><kbd>F11</kbd></td><td>tracking</td></tr><tr class="kt-head"><th colspan="2">Placing</th></tr><tr><td><kbd>← →</kbd></td><td>turn the part 15° (before it is placed)</td></tr><tr><td><kbd>Enter</kbd></td><td>place it</td></tr><tr class="kt-head"><th colspan="2">Edit</th></tr><tr><td><kbd>Ctrl+Z · Ctrl+Shift+Z</kbd></td><td>undo · redo</td></tr><tr><td><kbd>Delete</kbd></td><td>remove the selected asset</td></tr></table>
       </details>
-    </section>
-
-    <section id="tab-design" class="tabpane">
-      <div class="card">
-        <div class="card-title" title="the project's, shared by every robot; click an object to edit it, drag its gizmo in the 3D view">World</div>
-        <div class="row-actions">
-          <button class="btn small" data-add="box">+ Box</button>
-          <button class="btn small" data-add="cylinder">+ Cylinder</button>
-          <button class="btn small" data-add="sphere">+ Sphere</button>
-          <label class="switch mini" style="margin-left:auto"><input type="checkbox" id="ground"><span></span>ground</label>
-        </div>
-        <div id="objects" class="sel-line"></div>
-      </div>
-      <div id="obj-form" class="card"></div>
-      <div class="card">
-        <div class="card-title" title="the asset library: conveyors, equipment, sensors (robotnode/assets); every runner builds them, their sensors' beams are cast against everything">Assets <span id="as-count" class="pill"></span></div>
-        <div class="row-actions">
-          <select id="as-lib" title="the library"></select>
-          <button id="as-add" class="btn small primary">+ Add</button>
-          <span id="as-desc" class="hint"></span>
-        </div>
-        <div id="assets" class="sel-line"></div>
-      </div>
-      <div id="asset-form" class="card hidden"></div>
-      <div class="card">
-        <div class="card-title" title="where each stands (its base, the world frame); a runner takes it when it starts again">Robots in the cell</div>
-        <div id="design-robots" class="rcards"></div>
-      </div>
     </section>
 
     <section id="tab-kin" class="tabpane">

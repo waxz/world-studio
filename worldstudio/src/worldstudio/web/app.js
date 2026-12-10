@@ -81,7 +81,7 @@ const linkText = (link) => (link && link.connected && link.t !== null ? `${link.
   : link && link.frames ? "stopped" : "no runner");
 const ctlOf = (name) => { const T = st() && st().tasks; return T && T.robots[name] ? T.robots[name].control : null; };
 
-// a robot's card (Project, Design, Kinematics, Link, Checks): its header chooses it
+// a robot's card (Project, Kinematics, Link, Checks): its header chooses it
 function rcard(r, ...body) {
   const sel = st().selected === r.name, lv = rLive(r.name);
   return h("div", { class: "rcard" + (sel ? " selected" : ""), "data-robot": r.name },
@@ -299,7 +299,7 @@ function renderTree() {
       const keep = new Set(assets.map((x) => x.name));   // the lines are made from every asset, then filtered
       for (const l of assetLines(s.world.assets || [])) {
         const list = l.assets.filter((x) => keep.has(x.name));
-        if (list.length) secs.push({ key: "sec:line:" + l.name, label: l.name, icon: "⛓", count: list.length, hint: l.auto ? "auto: by position (Design: group)" : "", rows: list.map(arow) });
+        if (list.length) secs.push({ key: "sec:line:" + l.name, label: l.name, icon: "⛓", count: list.length, hint: l.auto ? "auto: by position (Explore: pick an asset, its line)" : "", rows: list.map(arow) });
       }
     }
   }
@@ -387,7 +387,8 @@ function poseCard() {
       s.preview && !s.offline ? h("button", { class: "btn small primary", onclick: () => act("preview_go"), title: "a home task to these joints" }, "Move the robot there") : null,
       s.preview ? h("button", { class: "btn small", onclick: () => act("preview", { on: false }) }, "Clear the preview") : null,
       h("button", { class: "btn small", onclick: () => act("initial") }, "Initial pose"),
-      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot")));
+      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot")),
+    baseEditor(s.robot));
 }
 
 function renderDetails() {
@@ -422,12 +423,11 @@ function renderDetails() {
     if (!a) return d.replaceChildren(poseCard());
     d.replaceChildren(
       h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "asset"), h("span", { class: "d-title" }, a.name), h("span", { class: "hint" }, `${a.asset} · ${a.category}`)),
-      kv(["kind", a.kind], ["line", a.group || "auto (by position)"], ["position", vec(a.pos, 3) + " m"], ["rpy", vec(a.rpy.map((x) => x * DEG), 1) + "°"], ["parts", a.parts],
-        ["changed", Object.keys(a.params).length ? Object.entries(a.params).map(([k, v]) => `${k} ${v}`).join(", ") : "the library's numbers"]),
+      kv(["kind", a.kind], ["parts", a.parts]),
       ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
       h("div", { class: "section-title" }, "live"),
       typeof buildDevice === "function" ? buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }) : null,
-      h("div", { class: "sel-actions" }, h("button", { class: "btn small primary", onclick: () => openTab("design") }, "Edit in Design")));
+      assetEditor(a));
     if (typeof updateDevices === "function") updateDevices();
     return;
   }
@@ -436,9 +436,7 @@ function renderDetails() {
     if (!o) return d.replaceChildren(poseCard());
     return d.replaceChildren(
       h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "object"), h("span", { class: "d-title" }, o.name)),
-      kv(["shape", o.shape], ["size", vec(o.size, 3)], ["position", vec(o.pos, 3)], ["rpy", vec(o.rpy.map((x) => x * DEG), 1) + "°"],
-        ["collision", o.collision ? "yes" : "no (shown only)"]),
-      h("div", { class: "sel-actions" }, h("button", { class: "btn small primary", onclick: () => openTab("design") }, "Edit in Design")));
+      objectEditor(o));
   }
   d.replaceChildren(poseCard());
 }
@@ -508,43 +506,16 @@ function renderSensorCard() {
     ...(s.world.assets || []).flatMap((a) => a.sensors).map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))));
 }
 
-// ---------- Design ----------
-// Design edits what Explore (the tree) and the 3D view select: one line here says what that is
-function pickLine(kind, count, name, empty) {
-  const nm = kind === "asset" ? "assets" : "objects";
-  return [h("div", { class: "pl-row" },
-    name ? h("span", { class: "pl-sel" }, h("b", {}, name), h("span", { class: "hint" }, ` selected · edit it below`))
-      : h("span", { class: "hint" }, count ? `${count} ${nm}. ${empty}` : empty),
-    count ? h("span", { class: "pl-btns" },
-      name ? h("button", { class: "btn small ghost", onclick: () => select(null) }, "Clear") : null,
-      h("button", { class: "btn small", title: `the ${nm} are listed under their line in Explore`, onclick: () => { openTab("explore"); } }, "Choose in Explore")) : null)];
-}
-
-function renderAssets() {
-  const s = st(), sel = s.selection, lib = s.world.library || [];
-  const box = $("#as-lib");
-  if (box.dataset.sig !== lib.map((x) => x.name).join()) {
-    box.dataset.sig = lib.map((x) => x.name).join();
-    const cats = [...new Set(lib.map((x) => x.category))];
-    box.replaceChildren(...cats.map((c) => h("optgroup", { label: c }, ...lib.filter((x) => x.category === c).map((x) => h("option", { value: x.name }, x.name)))));
-  }
-  const pick = lib.find((x) => x.name === box.value);
-  $("#as-desc").textContent = pick ? pick.description : "";
-  const assets = s.world.assets || [];
-  $("#as-count").textContent = assets.length ? String(assets.length) : "";
-  $("#assets").replaceChildren(...pickLine("asset", assets.length, sel && sel.kind === "asset" ? sel.name : null,
-    assets.length ? "Choose an asset in Explore (the tree) or click it in the 3D view or the plan." : "No assets: pick one of the library and Add."));
-  const a = sel && sel.kind === "asset" ? assets.find((x) => x.name === sel.name) : null;
-  const form = $("#asset-form");
-  form.classList.toggle("hidden", !a);
-  if (!a) return form.replaceChildren();
+// ---------- Editors (Explore's detail cards) ----------
+function assetEditor(a) {
+  const s = st(), assets = s.world.assets || [], lib = s.world.library || [];
   const upd = (fields) => act("asset_update", { name: a.name, fields });
   const xyz = (vals, step, onset, scale = 1) => h("span", { class: "xyz" }, ...vals.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
     h("input", { class: "num", type: "number", step, value: +(v * scale).toFixed(4), onchange: (ev) => { const nv = vals.map((x) => x * scale); nv[i] = +ev.target.value; onset(nv.map((x) => x / scale)); } })]).flat());
   const libEntry = lib.find((x) => x.name === a.asset);
   const params = libEntry ? { ...libEntry.params, ...a.params } : a.params;
   const setParam = (k, v) => { const p = { ...a.params, [k]: v }; upd({ params: p }); };
-  form.replaceChildren(h("div", { class: "card-title" }, `Asset: ${a.name} `, h("span", { class: "hint" }, `${a.asset} (${a.kind}); drag its gizmo in the 3D view`)),
+  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place and edit ", h("span", { class: "hint" }, "or drag its gizmo in the 3D view")),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: a.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", { title: "the automation line (or cell) it belongs to; Explore groups by it (empty: by position)" }, "line"),
@@ -559,31 +530,20 @@ function renderAssets() {
         ...libEntry.choices[k].map((c) => h("option", { value: c, selected: String(c) === String(v) ? true : null }, String(c))))
         : typeof v === "number" ? h("input", { class: "num tiny", type: "number", step: "any", value: v, onchange: (ev) => setParam(k, +ev.target.value) })
           : h("input", { class: "text", type: "text", value: v ?? "", style: "width:90px", onchange: (ev) => setParam(k, ev.target.value) })))) : null,
-    ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
     h("div", { class: "sel-actions" },
       Object.keys(a.params).length ? h("button", { class: "btn small", onclick: () => upd({ params: {} }) }, "The library's numbers") : null,
       h("button", { class: "btn small", title: "a copy beside it (Ctrl+D)", onclick: () => act("asset_duplicate", { name: a.name }) }, "Duplicate"),
       h("button", { class: "btn small danger", onclick: () => act("asset_remove", { name: a.name }) }, "Remove")));
 }
 
-function renderDesign() {
-  const s = st(), sel = s.selection;
-  renderDesignRobots();
-  renderAssets();
-  $("#ground").checked = s.world.ground;
-  const objs = s.world.objects;
-  $("#objects").replaceChildren(...pickLine("object", objs.length, sel && sel.kind === "object" ? sel.name : null,
-    objs.length ? "Choose an object in Explore (the tree) or click it in the 3D view." : "No objects: add a box, a cylinder or a sphere."));
-  const o = sel && sel.kind === "object" ? objs.find((x) => x.name === sel.name) : null;
-  const form = $("#obj-form");
-  form.classList.toggle("hidden", !o);
-  if (!o) return form.replaceChildren();
+function objectEditor(o) {
+  const s = st();
   const upd = (fields) => act("world_update", { name: o.name, fields });
   const xyz = (vals, step, onset, scale = 1) => h("span", { class: "xyz" }, ...vals.map((v, i) => [
     h("span", { class: "ax" }, "xyz"[i]),
     h("input", { class: "num", type: "number", step, value: +(v * scale).toFixed(4), onchange: (ev) => { const nv = vals.map((x) => x * scale); nv[i] = +ev.target.value; onset(nv.map((x) => x / scale)); } })]).flat());
   const sizeLabels = { box: ["x", "y", "z"], cylinder: ["radius", "height"], sphere: ["radius"] }[o.shape];
-  form.replaceChildren(h("div", { class: "card-title" }, `Object: ${o.name}`),
+  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place and edit ", h("span", { class: "hint" }, "or drag its gizmo in the 3D view")),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: o.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", {}, "shape"), h("span", { class: "seg small" }, ...Object.keys(s.world.shapes).map((sh) =>
@@ -600,14 +560,13 @@ function renderDesign() {
       h("button", { class: "btn small danger", onclick: () => act("world_remove", { name: o.name }) }, "Remove")));
 }
 
-function renderDesignRobots() {
-  const s = st();
-  $("#design-robots").replaceChildren(...s.robots.map((r) => rcard(r,
+function baseEditor(r) {   // where a robot stands (its base, the world frame)
+  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place ", h("span", { class: "hint" }, "its base in the world frame, m; a runner takes it when it starts again")),
     h("div", { class: "xyz" }, ...r.base_pos.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
       h("input", { class: "num tiny", type: "number", step: 0.05, value: +v.toFixed(4),
-        onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat(), h("span", { class: "hint" }, "m")),
-    r.moved ? h("div", { class: "hint warn-text" }, "moved: Save keeps it; its runner takes it when it starts again") : null,
-    h("div", { class: "row-actions" }, h("button", { class: "btn small ghost", onclick: () => selectRobot(r.name).then(() => act("view", { view: "iso", robot: r.name })) }, "Look at it")))));
+        onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat()),
+    r.moved ? h("div", { class: "hint warn-text" }, "moved: Save keeps it") : null,
+    h("div", { class: "sel-actions" }, h("button", { class: "btn small ghost", onclick: () => act("view", { view: "iso", robot: r.name }) }, "Look at it")));
 }
 
 // ---------- Kinematics ----------
@@ -735,7 +694,9 @@ function worldCard() {  // nothing chosen: the world at a glance, each row a way
     ...lines.map((l) => row(l.name, l.assets.length, () => select({ kind: "asset", name: l.assets[0].name }))),
     objs.length ? h("div", { class: "section-title" }, "objects") : null,
     ...objs.map((o) => row(o.name, o.shape, () => select({ kind: "object", name: o.name }))),
-    h("div", { class: "sel-actions" }, h("button", { class: "btn small", onclick: () => openTab("design") }, "Edit in Design")));
+    h("div", { class: "section-title" }, "add to the world ", h("span", { class: "hint" }, "parts: Layout, Place")),
+    h("div", { class: "sel-actions" }, ...["box", "cylinder", "sphere"].map((sh) => h("button", { class: "btn small", onclick: () => act("world_add", { shape: sh }) }, "+ " + sh)),
+      h("label", { class: "switch mini", style: "margin-left:auto" }, h("input", { type: "checkbox", checked: w.ground, onchange: (ev) => act("ground", { on: ev.target.checked }) }), h("span"), "ground")));
 }
 function noRobotCard() {
   const s = st(), line = s.line;
@@ -747,7 +708,7 @@ function renderAll() {
   if (!st()) return;
   document.body.classList.toggle("no-robot", noRobot());
   if (noRobot() && ROBOT_TABS.includes(S.tab)) openTab("explore");
-  renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject(); renderDesign();
+  renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject();
   if (typeof renderStudio === "function") renderStudio();
   if (noRobot()) {
     if (typeof renderLine === "function" && S.tab === "line") renderLine();
@@ -771,7 +732,7 @@ async function loadState() {
   if (!S.state) for (const r of s.robots.slice(1)) S.collapsed.add("robot:" + r.name);  // the other robots folded at first
   const robotChanged = S.state && S.state.selected !== s.selected;
   const selKey = (x) => (x && x.selection ? `${x.selection.kind}:${x.selection.robot || ""}/${x.selection.name}` : "");
-  const picked = S.state && selKey(S.state) !== selKey(s) && s.selection && !["explore", "design", "layout"].includes(S.tab);  // chosen in the 3D view
+  const picked = S.state && selKey(S.state) !== selKey(s) && s.selection && !["explore", "layout"].includes(S.tab);  // chosen in the 3D view
   S.state = s;
   S.live = null;
   if (robotChanged && typeof robotSwitched === "function") robotSwitched();
@@ -842,7 +803,7 @@ function openTab(name) {
   $$(".tabpane").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   S.tab = name;
   if (name === "dashboard" && typeof renderDashboard === "function") renderDashboard();
-  if (name === "design" || name === "explore") { renderTree(); renderDetails(); renderDesign(); }
+  if (name === "explore") { renderTree(); renderDetails(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "line" && typeof renderLine === "function") renderLine();
@@ -886,13 +847,9 @@ function wire() {
     $$("#view-on button").forEach((x) => x.classList.toggle("active", x === b));
     act("view", { view: "iso", robot: S.viewOn === "*" ? "*" : null });
   }));
-  $("#as-lib").addEventListener("change", () => renderAssets());
-  $("#as-add").addEventListener("click", () => act("asset_add", { asset: $("#as-lib").value }));
   $("#btn-verify-all").addEventListener("click", () => robotsAll().forEach((r) => act("verify", { robot: r.name })));
   $("#btn-save").addEventListener("click", () => act("save"));
   $("#btn-reload").addEventListener("click", () => act("reload"));
-  $$("[data-add]").forEach((b) => b.addEventListener("click", () => act("world_add", { shape: b.dataset.add })));
-  $("#ground").addEventListener("change", (ev) => act("ground", { on: ev.target.checked }));
   $("#btn-verify").addEventListener("click", () => act("verify"));
   $("#ik-here").addEventListener("click", () => {
     const tip = (S.live && S.live.tip) || st().tip;

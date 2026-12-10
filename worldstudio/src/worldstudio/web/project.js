@@ -45,7 +45,7 @@ function renderProject() {
     h("div", { class: "hint", title: P.path || "" }, `${s.robots.length} robots · ${(s.world.assets || []).length} devices · ${s.world.objects.length} objects${P.file ? " · " + P.path.split("/").pop() : " · no project file"}`));
   pjList();
   pjDetail();
-  $("#proj-world").replaceChildren(...(s.world.objects.length ? s.world.objects.map((o) => h("span", { class: "chip", onclick: () => { select({ kind: "object", name: o.name }); openTab("design"); } },
+  $("#proj-world").replaceChildren(...(s.world.objects.length ? s.world.objects.map((o) => h("span", { class: "chip", onclick: () => { select({ kind: "object", name: o.name }); openTab("explore"); } },
     h("span", { class: "dot", style: `display:inline-block;width:8px;height:8px;border-radius:50%;background:${hex(o.color)}` }), o.name)) : [h("span", { class: "hint" }, "no objects")]));
   const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frames" };
   $("#display").replaceChildren(...Object.entries(s.display).map(([k, v]) =>
