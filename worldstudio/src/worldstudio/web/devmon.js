@@ -132,7 +132,7 @@ function dmRender() {
   if (fl && !fl.firstChild) fl.replaceChildren(...DM_TYPES.map(([k, label]) => h("button", { "data-t": k, onclick: () => { DM.filter = k; dmRender(); } }, label)));
   if (fl) for (const b of fl.children) b.classList.toggle("active", b.dataset.t === DM.filter);
   const rows = all.filter((r) => DM.filter === "all" || r.type === DM.filter);
-  const sig = DM.filter + "|" + [...DM.closed].join() + "|" + rows.map((r) => r.id + (DM.on.has(r.id) ? "+" : "") + (DM.mode[r.id] || "")).join();
+  const sig = DM.filter + "|" + [...DM.closed].join() + "|" + rows.map((r) => r.id + (DM.on.has(r.id) ? "+" : "") + (DM.mode[r.id] || "") + (r.beams && r.beams() ? "#" + r.beams().length : "")).join();
   if (DM.sig !== sig) {
     DM.sig = sig;
     DM.els = {};
@@ -163,7 +163,7 @@ function dmRow(r) {
       onchange: (ev) => { if (ev.target.checked) DM.on.add(r.id); else DM.on.delete(r.id); dmRender(); } }), h("span"), "plot") : h("span", { class: "hint" }, "live only"));
   if (banner) {
     e.strip = bs.map((b, i) => h("i", { class: "bm" + (b ? " blk" : ""), title: `beam ${i + 1}` }));
-    el.append(h("div", { class: "beam-strip", title: `${bs.length} beams: a lit cell is a beam a parcel blocks` }, ...e.strip));
+    el.append(h("div", { class: "beam-strip", style: `grid-template-columns: repeat(${bs.length}, 1fr)`, title: `${bs.length} beams: a lit cell is a beam a parcel blocks` }, ...e.strip));
   }
   if (watched) {
     if (banner) el.append(h("span", { class: "seg small dm-mode" }, ...[["beams", `${bs.length} beams`], ["wave", "one wave"]].map(([k, label]) =>

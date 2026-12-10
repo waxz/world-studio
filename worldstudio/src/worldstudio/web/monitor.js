@@ -41,7 +41,14 @@ function renderChannels() {
   const ss = sensorsOf(mnRobotName());
   const sig = mnRobotName() + [...MN.channels].join() + ss.length + (mnState().robots[mnRobotName()] || { joints: [] }).joints.length;
   const box = $("#mn-channels");
-  $("#mn-rec-who").textContent = `${mnRobotName()}: every control step, by its controller`;
+  const rb = $("#mn-rec-robot"), rn = st().monitor ? Object.keys(st().monitor.robots) : [];
+  if (rb && rb.dataset.sig !== rn.join()) {
+    rb.dataset.sig = rn.join();
+    rb.replaceChildren(...rn.map((n) => h("option", { value: n }, n)));
+    rb.onchange = (e) => selectRobot(e.target.value);
+  }
+  if (rb) rb.value = mnRobotName();
+  $("#mn-rec-who").textContent = "every control step, by its controller";
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   const R = mnState().robots[mnRobotName()], nj = R ? R.joints.length : 0;
