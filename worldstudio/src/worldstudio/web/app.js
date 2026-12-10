@@ -392,7 +392,7 @@ function poseCard() {
 
 function renderDetails() {
   const s = st(), sel = s.selection, d = $("#details");
-  if (!sel) return d.replaceChildren(s.robot ? poseCard() : noRobotCard());
+  if (!sel) return d.replaceChildren(worldCard());
   const R = (sel.robot && robotCard(sel.robot)) || s.robot;
   if (sel.kind === "joint") {
     const uj = R.urdf_joints.find((j) => j.name === sel.name);
@@ -755,6 +755,23 @@ function renderChecks() {
 // a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
 const ROBOT_TABS = ["kin", "link", "checks", "tasks", "monitor"];
 const noRobot = () => !(st() && st().robot);
+function worldCard() {  // nothing chosen: the world at a glance, each row a way in
+  const s = st(), w = s.world, assets = w.assets || [], objs = w.objects || [];
+  const row = (label, n, onclick) => h("button", { class: "wl-row", onclick }, h("span", {}, label), h("span", { class: "count-badge" }, String(n)));
+  const lines = assetLines(assets);
+  return h("div", {},
+    h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "world"), h("span", { class: "d-title" }, (s.project && s.project.name) || "the cell"),
+      h("span", { class: "hint" }, "nothing chosen: click a part in the 3D view or a row")),
+    kv(["robots", String(s.robots.length)], ["assets", String(assets.length)], ["objects", `${objs.length}${w.ground ? " and the ground" : ""}`],
+      ["lines", String(lines.length)], ["active robot", s.robot ? s.robot.name : "–"]),
+    s.robots.length ? h("div", { class: "section-title" }, "robots") : null,
+    ...s.robots.map((r) => row(`${r.name}${s.robot && s.robot.name === r.name ? " (shown)" : ""}`, r.joints.length + " joints", () => act("robot_select", { robot: r.name }))),
+    lines.length ? h("div", { class: "section-title" }, "lines") : null,
+    ...lines.map((l) => row(l.name, l.assets.length, () => select({ kind: "asset", name: l.assets[0].name }))),
+    objs.length ? h("div", { class: "section-title" }, "objects") : null,
+    ...objs.map((o) => row(o.name, o.shape, () => select({ kind: "object", name: o.name }))),
+    h("div", { class: "sel-actions" }, h("button", { class: "btn small", onclick: () => openTab("design") }, "Edit in Design")));
+}
 function noRobotCard() {
   const s = st(), line = s.line;
   return h("div", { class: "card" }, h("div", { class: "card-title" }, "No robots in this project"),
