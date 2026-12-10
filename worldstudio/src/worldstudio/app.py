@@ -584,7 +584,10 @@ class WorldApp:
                     beams = True
                 self.scene.set_led_states((self.line.state or {}).get("units") or {})
             if beams:
-                self.scene.set_beam_states(self.sensor_values())
+                units = ((self.line.state or {}).get("units") or {}) if self.line is not None else {}
+                stale = {k for k, u in units.items() if u.get("mount") is not None and k in self.scene.beam_sensors
+                         and u["mount"] != ("top" if abs(self.scene.beam_sensors[k]["beams"][0][0][2] - self.scene.beam_sensors[k]["beams"][0][1][2]) > 1e-6 else "side")}  # a line started with another mounting
+                self.scene.set_beam_states(self.sensor_values(), stale)
             self.teleop.step()
             self.tasks.poll()
             self.monitor.poll()

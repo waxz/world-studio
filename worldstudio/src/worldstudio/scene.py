@@ -274,7 +274,7 @@ class Scene:
             for n, (h, dim, on) in lamps.items():
                 h.color = on if lit.get(a, {}).get(n) else dim
 
-    def set_beam_states(self, values: dict) -> None:
+    def set_beam_states(self, values: dict, stale: frozenset | set = frozenset()) -> None:
         """Every sensor's beams: red where the sensor says blocked (link.sensors' values), green clear."""
         states = {}
         for name, w in getattr(self, "beam_sensors", {}).items():
@@ -283,7 +283,7 @@ class Scene:
                 states[name] = [values.get(f"{name}.blocked", 0.0) > 0.5]
             else:
                 states[name] = [values.get(f"{name}.b{k:02d}", 0.0) > 0.5 for k in range(n)]
-        sig = repr(sorted(states.items())) + str(self.display["world"])
+        sig = repr(sorted(states.items())) + str(self.display["world"]) + repr(sorted(stale))
         if sig == getattr(self, "_beam_sig", None):
             return
         self._beam_sig = sig
@@ -292,7 +292,8 @@ class Scene:
             if old is not None:
                 old.remove()
             seg = np.array([[a, b] for a, b in w["beams"]], float)
-            cols = np.array([[(220, 38, 38)] * 2 if blk else [(34, 197, 94)] * 2 for blk in states[name]], np.uint8)
+            cols = np.array([[(150, 150, 150)] * 2 if name in stale else [(220, 38, 38)] * 2 if blk else [(34, 197, 94)] * 2
+                             for blk in states[name]], np.uint8)   # grey: the running line has other beams than these
             self.beam_nodes[name] = self.server.scene.add_line_segments(f"/beams/{name}", seg, colors=cols,
                                                                          line_width=2.0, visible=self.display["world"])
 
