@@ -526,3 +526,8 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .dm-row.dm-joint { grid-template-columns: 1fr auto; }
 .dm-row.dm-joint .val { grid-column: 1 / -1; order: 3; }
 .dm-row.dm-joint canvas { order: 4; }
+
+#mn-channels.chips { display: block; }
+.rec-ch { display: grid; grid-template-columns: auto 8.5em 1fr; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+.rec-ch.off { opacity: .5; cursor: default; }
+.rec-ch .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

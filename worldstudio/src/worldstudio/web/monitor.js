@@ -39,17 +39,24 @@ function recChannels() {
 
 function renderChannels() {
   const ss = sensorsOf(mnRobotName());
-  const sig = mnRobotName() + [...MN.channels].join() + ss.length;
+  const sig = mnRobotName() + [...MN.channels].join() + ss.length + (mnState().robots[mnRobotName()] || { joints: [] }).joints.length;
   const box = $("#mn-channels");
   $("#mn-rec-who").textContent = `${mnRobotName()}: every control step, by its controller`;
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...CHANNELS.map(([c, label]) => {
+  const R = mnState().robots[mnRobotName()], nj = R ? R.joints.length : 0;
+  const what = { position: `${nj} joints, measured`, velocity: `${nj} joints`, torque: `${nj} joints (when the controller reports it)`,
+    command: `${nj} joints, what the controller asked`, target: "the teleop target pose", sensors: ss.length ? ss.map((x) => x.name).join(", ") : "none in this robot's config" };
+  const save = () => { localStorage.setItem("ws.channels", JSON.stringify([...MN.channels])); box.dataset.sig = ""; renderChannels(); renderQuickRec(); };
+  box.replaceChildren(h("div", { class: "row-actions" },
+    h("button", { class: "btn small", onclick: () => { CHANNELS.forEach(([c]) => (c !== "sensors" || ss.length) && MN.channels.add(c)); save(); } }, "all"),
+    h("button", { class: "btn small", onclick: () => { MN.channels.clear(); save(); } }, "none")),
+  ...CHANNELS.map(([c, label]) => {
     const off = c === "sensors" && !ss.length;
-    return h("span", { class: "chip" + (MN.channels.has(c) && !off ? " active" : "") + (off ? " off" : ""),
-      title: off ? "no sensors in this robot's config (sensors:)" : `keep the ${label}`,
-      onclick: () => { if (off) return; MN.channels.has(c) ? MN.channels.delete(c) : MN.channels.add(c);
-        localStorage.setItem("ws.channels", JSON.stringify([...MN.channels])); renderChannels(); renderQuickRec(); } }, label);
+    return h("label", { class: "rec-ch" + (off ? " off" : ""), title: off ? "no sensors in this robot's config (sensors:)" : `keep the ${label}` },
+      h("input", { type: "checkbox", checked: MN.channels.has(c) && !off, disabled: off,
+        onchange: (e) => { e.target.checked ? MN.channels.add(c) : MN.channels.delete(c); save(); } }),
+      h("span", { class: "nm" }, label), h("span", { class: "hint" }, what[c]));
   }));
   $("#mn-sensors").textContent = ss.length ? "sensors: " + ss.map((x) => `${x.name} (${x.kind.replace("_", "/")} at ${x.link})`).join(", ")
     : "no sensors: add sensors: to the robot's config (force_torque, imu on a link)";
