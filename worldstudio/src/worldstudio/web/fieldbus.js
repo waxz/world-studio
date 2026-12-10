@@ -268,7 +268,7 @@ function renderFieldbusOut() {
         ...gens.map((x) => h("option", { value: x.id, selected: x.id === g.id }, x.label))),
       h("input", { class: "text", type: "text", value: FB.ns[ch.name] || "", placeholder: `namespace (Fieldbus.${ch.name})`, style: "width:170px",
         onchange: (e) => { FB.ns[ch.name] = e.target.value.trim(); } }),
-      h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not), shown below", onclick: () => fbPreview(ch.name, g.id) }, FB.code && FB.code.key === ch.name + g.id ? "Refresh" : "Preview"),
+      h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not), shown below", onclick: () => fbCodePreview(ch.name, g.id) }, FB.code && FB.code.key === ch.name + g.id ? "Refresh" : "Preview"),
       h("button", { class: "btn small", disabled: bad, title: "the code to the clipboard", onclick: () => fbCopy(ch.name, g.id) }, "Copy"),
       h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not)", onclick: () => fbGenerate(ch.name, g.id) }, `Download ${ch.name}${g.suffix}`)) : null,
     ch && g ? h("div", { class: "hint" }, g.description) : null,
@@ -309,7 +309,7 @@ async function fbCode(channel, generator) {   // the generated code of what is h
   const r = await act("fieldbus_generate", { channel, generator, namespace: FB.ns[channel] || "", model: FB.model, file: FB.file });
   return r.ok ? r : null;
 }
-async function fbPreview(channel, generator) {
+async function fbCodePreview(channel, generator) {   // (not fbPreview: that is the model's preview above, run on every change)
   const r = await fbCode(channel, generator);
   if (r) { FB.code = { key: channel + generator, name: r.name, text: r.text }; renderFieldbusOut(); }
 }
