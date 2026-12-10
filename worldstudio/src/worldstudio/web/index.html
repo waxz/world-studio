@@ -72,7 +72,6 @@
       <div id="nodes-list" class="switcher-list"></div>
       <pre id="nodes-log" class="fb-file mono hidden"></pre>
     </div>
-    <div class="robotrow" id="robotrow"><div class="robotbar" id="robotbar" title="the robot every tab shows: click to choose"></div></div>
     <div class="simbar" id="linkbar">
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
@@ -206,6 +205,7 @@
     </section>
 
     <section id="tab-diag" class="tabpane">
+      <div class="robotrow" id="robotrow"><div class="robotbar" id="robotbar" title="the robot every tab shows: click to choose"></div></div>
       <div class="dg-group"><div class="dg-title">Path and recording <span class="hint">the end-effector's path in 3D, a recording task, the live plots over the 3D view</span></div>
     <div class="toolbar in-diag">
       <label class="switch mini" title="the end-effector's path in 3D, as measured (the robot chosen)"><input type="checkbox" id="tp-trail" checked><span></span>path</label>
@@ -420,6 +420,11 @@
         <div class="card-title"><span id="fb-sig-title">Signals</span>
           <input id="fb-search" class="text" type="search" placeholder="filter: id, kind" spellcheck="false" style="flex:1;max-width:220px">
           <label class="chk hint" title="only the devices with a signal on this channel"><input id="fb-only" type="checkbox"> chosen only</label></div>
+        <div class="row-actions fb-filters">
+          <span class="seg small" id="fb-scope"><button data-s="all" class="active">All</button><button data-s="selected" title="the device chosen in Explore, the 3D view or the plan">Selected</button></span>
+          <span class="seg small" id="fb-type"><button data-t="all" class="active">All</button><button data-t="equipment">Equipment</button><button data-t="conveyor">Conveyors</button><button data-t="sensor">Sensors</button><button data-t="device">Devices</button></span>
+          <select id="fb-line" class="text" title="one automation line"></select>
+        </div>
         <div id="fb-signals"></div>
       </div>
       <div class="card" id="fb-out"></div>

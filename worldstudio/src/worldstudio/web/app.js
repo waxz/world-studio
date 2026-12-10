@@ -720,6 +720,7 @@ function renderAll() {
   document.body.classList.toggle("no-robot", noRobot());
   if (noRobot() && ROBOT_TABS.includes(S.tab)) openTab("explore");
   renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject();
+  if (S.tab === "fieldbus" && typeof renderFieldbusSignals === "function" && typeof FB !== "undefined" && FB.model) renderFieldbusSignals();
   if (typeof renderStudio === "function") renderStudio();
   if (noRobot()) {
     if (typeof renderLayout === "function") renderLayout();

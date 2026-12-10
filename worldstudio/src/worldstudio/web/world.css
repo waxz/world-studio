@@ -517,3 +517,12 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .beam-strip .bm.blk { background: #f2b134; box-shadow: 0 0 6px rgba(242,177,52,.7); }
 .dm-mode { grid-column: 1 / -1; width: max-content; }
 .dm-row canvas { grid-column: 1 / -1; }
+
+.fb-filters { margin: 6px 0; gap: 6px 8px; flex-wrap: wrap; }
+.fb-filters select { min-width: 110px; }
+.fb-dev.selected > .fb-dev-row { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+
+.dm-row canvas { height: auto !important; aspect-ratio: auto; }
+.dm-row.dm-joint { grid-template-columns: 1fr auto; }
+.dm-row.dm-joint .val { grid-column: 1 / -1; order: 3; }
+.dm-row.dm-joint canvas { order: 4; }

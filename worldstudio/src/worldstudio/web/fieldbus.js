@@ -167,7 +167,24 @@ function renderFieldbusSignals() {
   if (!ch) { box.replaceChildren(h("div", { class: "hint" }, "Add a channel.")); return; }
   const q = ($("#fb-search").value || "").trim().toLowerCase(), only = $("#fb-only").checked, taken = fbOwners();
   const rows = [];
-  for (const dev of FB.data.devices) {
+  const assets = st().world.assets || [], lines = assetLines(assets), lineOf = new Map(), typeOf = new Map(assets.map((a) => [a.name, assetType(a)]));
+  for (const l of lines) for (const a of l.assets) lineOf.set(a.name, l.name);
+  const sel = st().selection && st().selection.kind === "asset" ? st().selection.name : null;
+  const sl = $("#fb-line");
+  if (sl.dataset.sig !== lines.map((l) => l.name).join()) {
+    sl.dataset.sig = lines.map((l) => l.name).join();
+    sl.replaceChildren(h("option", { value: "" }, "all lines"), ...lines.map((l) => h("option", { value: l.name }, l.name)));
+  }
+  sl.value = FB.line || "";
+  for (const b of $$("#fb-scope button")) b.classList.toggle("active", b.dataset.s === (FB.scope || "all"));
+  for (const b of $$("#fb-type button")) b.classList.toggle("active", b.dataset.t === (FB.type || "all"));
+  let lastGroup = null;
+  const li = (d) => { const i = lines.findIndex((l) => l.name === lineOf.get(d.id)); return i < 0 ? 1e6 : i; };
+  const devs = [...FB.data.devices].sort((x, y) => li(x) - li(y));
+  for (const dev of devs) {
+    if (FB.scope === "selected" && dev.id !== sel) continue;
+    if (FB.line && lineOf.get(dev.id) !== FB.line) continue;
+    if (FB.type && FB.type !== "all" && typeOf.get(dev.id) !== FB.type) continue;
     const nin = (fbEntry(ch, "inputs", dev.id) || { fields: [] }).fields.length, nout = (fbEntry(ch, "outputs", dev.id) || { fields: [] }).fields.length;
     if (q && !dev.id.toLowerCase().includes(q) && !dev.kind.toLowerCase().includes(q) && !(dev.equipment || "").toLowerCase().includes(q)) continue;
     if (only && !nin && !nout) continue;
@@ -207,9 +224,11 @@ function renderFieldbusSignals() {
       }
       parts.push(h("div", { class: "fb-dev-body" }, ...body));
     }
-    rows.push(h("div", { class: "fb-dev" }, ...parts));
+    const group = lineOf.get(dev.id) || "other";
+    if (group !== lastGroup) { lastGroup = group; rows.push(h("div", { class: "grp-head" }, h("span", {}, group))); }
+    rows.push(h("div", { class: "fb-dev" + (dev.id === sel ? " selected" : "") }, ...parts));
   }
-  box.replaceChildren(...(rows.length ? rows : [h("div", { class: "hint" }, "No device matches.")]));
+  box.replaceChildren(...(rows.length ? rows : [h("div", { class: "hint" }, FB.scope === "selected" && !sel ? "Choose a device in Explore, the 3D view or the plan." : "No device matches.")]));
 }
 
 function fbTable(side, img) {
@@ -425,6 +444,9 @@ function wireFieldbus() {
   });
   $("#fb-search").addEventListener("input", renderFieldbusSignals);
   $("#fb-only").addEventListener("change", renderFieldbusSignals);
+  $$("#fb-scope button").forEach((b) => b.addEventListener("click", () => { FB.scope = b.dataset.s; renderFieldbusSignals(); }));
+  $$("#fb-type button").forEach((b) => b.addEventListener("click", () => { FB.type = b.dataset.t; renderFieldbusSignals(); }));
+  $("#fb-line").addEventListener("change", (e) => { FB.line = e.target.value; renderFieldbusSignals(); });
   window.addEventListener("beforeunload", (e) => { if (FB.dirty) { e.preventDefault(); e.returnValue = ""; } });
   // the inner controller's log comes with the line's state
   const _lineLive = lineLive;

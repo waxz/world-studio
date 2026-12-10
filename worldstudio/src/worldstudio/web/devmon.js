@@ -33,7 +33,8 @@ function dmRows() {
     const q = () => { const lv = rLive(r.name); return lv && (lv.robot_q || lv.q); };
     joints.forEach((j, k) => rows.push({
       id: `rj:${r.name}/${j.name}`, group: `Robot ${r.name}`, type: "robot", name: j.name, sub: isRev(j) ? "revolute" : "prismatic", plottable: true,
-      text: () => jfmt(j, q() ? q()[k] : null),
+      joint: { robot: r.name, k, n: joints.length, rev: isRev(j) },
+      text: () => dmJointText(r.name, j, k, joints.length, q),
       num: () => (q() && q()[k] !== undefined ? [isRev(j) ? "°" : "mm", isRev(j) ? q()[k] * DEG : q()[k] * 1000] : null) }));
     const lv = rLive(r.name);
     const own = new Set((s.world.assets || []).map((x) => x.name));   // the world's devices are the line's rows, not the robot's
@@ -57,9 +58,51 @@ function dmRows() {
   return rows;
 }
 
+// a joint's channels: what was asked (command), where it is, how fast, the torque (when its controller reports one).
+// The live stream (TP in app.js) carries them for the robot chosen: t, q, dq, tau a row; the commands the same.
+const dmLast = (rows) => (rows && rows.length ? rows[rows.length - 1] : null);
+function dmChosen(robot) { return typeof TP !== "undefined" && TP.robot === robot && TP.states.length; }
+function dmTauOn(robot, n) {   // a torque the controller reports: any of its recent samples not zero
+  return TP.states.some((r, i) => i % 8 === 0 && r.slice(1 + 2 * n, 1 + 3 * n).some((v) => Math.abs(v) > 1e-9));
+}
+function dmJointText(robot, j, k, n, q) {
+  const rev = isRev(j), u = rev ? "°" : " mm", u2 = rev ? "°/s" : " mm/s", K = rev ? DEG : 1000, f = (v, d = 1) => (v * K).toFixed(d);
+  if (!dmChosen(robot)) return `${jfmt(j, q() ? q()[k] : null)} · choose ${robot} (Diagnose) for the command, velocity, torque`;
+  const s = dmLast(TP.states), c = dmLast(TP.cmds), parts = [];
+  parts.push(`pos ${f(s[1 + k])}${u}`);
+  if (c) parts.push(`cmd ${f(c[1 + k])}${u}`);
+  parts.push(`vel ${f(s[1 + n + k])}${u2}`);
+  if (dmTauOn(robot, n)) parts.push(`τ ${s[1 + 2 * n + k].toFixed(2)} ${rev ? "N m" : "N"}`);
+  return parts.join(" · ");
+}
+function dmDrawJoint(cv, r) {
+  const { robot, k, n, rev } = r.joint, g = cv.getContext("2d"), W = cv.width, H = cv.height, css = getComputedStyle(document.documentElement);
+  const col = (v, d) => css.getPropertyValue(v).trim() || d;
+  g.clearRect(0, 0, W, H); g.fillStyle = col("--panel", "#222"); g.fillRect(0, 0, W, H); g.font = "11px sans-serif";
+  if (!dmChosen(robot)) { g.fillStyle = col("--muted", "#888"); g.fillText(`choose ${robot} (Diagnose) to plot its channels`, 8, 16); return; }
+  const K = rev ? DEG : 1000, tau = dmTauOn(robot, n);
+  const panels = [["position", "°mm", 1 + k, K, true], ["velocity", "/s", 1 + n + k, K, false], ...(tau ? [["torque", "N m", 1 + 2 * n + k, 1, true]] : [])];
+  const t1 = dmLast(TP.states)[0], t0 = t1 - 30, ph = H / panels.length, pad = 5;
+  panels.forEach(([title, unit, col_, kk, withCmd], pi) => {
+    const y0 = pi * ph, pick = (rows) => rows.filter((x) => x[0] >= t0).map((x) => [x[0], x[col_] * kk]);
+    const ms = pick(TP.states), cm = withCmd ? pick(TP.cmds) : [], all = ms.concat(cm);
+    if (ms.length < 2) return;
+    let lo = Math.min(...all.map((p) => p[1])), hi = Math.max(...all.map((p) => p[1]));
+    if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
+    const X = (t) => pad + (t - t0) / (t1 - t0) * (W - 2 * pad), Y = (v) => y0 + ph - pad - (v - lo) / (hi - lo) * (ph - 2 * pad - 8);
+    const line = (pts, color, dash) => { g.save(); g.setLineDash(dash ? [4, 3] : []); g.strokeStyle = color; g.lineWidth = 1.4; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.stroke(); g.restore(); };
+    if (cm.length > 1) line(cm, "#f59e0b", true);
+    line(ms, col("--brand", "#3fa0f0"), false);
+    g.fillStyle = col("--muted", "#888");
+    const unitTxt = title === "position" ? (rev ? "°" : "mm") : title === "velocity" ? (rev ? "°/s" : "mm/s") : unit;
+    g.fillText(`${title} ${ms[ms.length - 1][1].toFixed(2)} ${unitTxt}${cm.length ? " (dashed: command)" : ""}   ${lo.toFixed(2)} … ${hi.toFixed(2)}`, 8, y0 + 11);
+    if (pi) { g.strokeStyle = col("--line", "#444"); g.beginPath(); g.moveTo(0, y0); g.lineTo(W, y0); g.stroke(); }
+  });
+}
+
 function dmSample(t, only) {   // one sample of every watched row (of the robots', or the line's)
   for (const r of DM.cur || []) {
-    if (!DM.on.has(r.id) || (only === "r") !== r.id.startsWith("r")) continue;
+    if (!DM.on.has(r.id) || r.joint || (only === "r") !== r.id.startsWith("r")) continue;
     const m = r.num();
     if (!m) continue;
     const h_ = DM.hist[r.id] || (DM.hist[r.id] = []);
@@ -106,14 +149,14 @@ function dmRender() {
     if (!e) continue;
     e.val.textContent = r.text();
     if (e.strip) { const bs = r.beams ? r.beams() : null; if (bs) e.strip.forEach((c, i) => c.classList.toggle("blk", !!bs[i])); }
-    if (e.cv && DM.on.has(r.id)) dmDraw(e.cv, DM.hist[r.id] || [], r, DM.mode[r.id] || "beams");
+    if (e.cv && DM.on.has(r.id)) { if (r.joint) dmDrawJoint(e.cv, r); else dmDraw(e.cv, DM.hist[r.id] || [], r, DM.mode[r.id] || "beams"); }
   }
 }
 
 function dmRow(r) {
   const watched = DM.on.has(r.id), bs = r.beams ? r.beams() : null, banner = !!bs, mode = DM.mode[r.id] || "beams";
   const e = DM.els[r.id] = {};
-  const el = h("div", { class: "dm-row" },
+  const el = h("div", { class: "dm-row" + (r.joint ? " dm-joint" : "") },
     h("span", { class: "nm", title: r.name }, h("span", { class: `cat-dot cat-${r.type}` }), r.name, h("small", {}, r.sub)),
     (e.val = h("span", { class: "val mono" }, "")),
     r.plottable ? h("label", { class: "switch mini", title: "plot it" }, h("input", { type: "checkbox", checked: watched ? true : null,
@@ -125,7 +168,7 @@ function dmRow(r) {
   if (watched) {
     if (banner) el.append(h("span", { class: "seg small dm-mode" }, ...[["beams", `${bs.length} beams`], ["wave", "one wave"]].map(([k, label]) =>
       h("button", { class: mode === k ? "active" : "", onclick: () => { DM.mode[r.id] = k; dmRender(); } }, label))));
-    e.cv = h("canvas", { class: "dm-plot", width: 460, height: banner && mode === "beams" ? 96 : 70 });
+    e.cv = h("canvas", { class: "dm-plot", width: 460, height: r.joint ? 190 : banner && mode === "beams" ? 96 : 70 });
     el.append(e.cv);
   }
   return el;
