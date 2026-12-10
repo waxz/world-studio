@@ -531,3 +531,22 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .rec-ch { display: grid; grid-template-columns: auto 8.5em 1fr; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
 .rec-ch.off { opacity: .5; cursor: default; }
 .rec-ch .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* compact head: the project line, one bar for the link and the 3D view, the tabs in a row */
+.topbar { min-height: 34px; padding: 3px 10px; gap: 8px; }
+.project { display: flex; align-items: baseline; gap: 8px; padding: 1px 6px; min-width: 0; }
+.project-name { flex: none; font-size: 13px; }
+.project-meta { min-width: 0; flex: 1; }
+.top-actions { gap: 4px; }
+.simbar { padding: 3px 10px; gap: 4px 8px; }
+.simbar .viewgrp { margin-left: auto; display: inline-flex; gap: 6px; }
+.simbar .viewgrp .seg button { padding: 0 8px; min-height: 22px; font-size: 12px; }
+.tabs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0; padding: 0 4px; }
+.tabs .tab { min-height: 28px; padding: 0 2px; font-size: 12px; position: relative; overflow: visible; }
+.tabs .tab .count { position: absolute; top: 1px; right: 0; min-width: 0; width: 7px; height: 7px; padding: 0; font-size: 0; border-radius: 50%; }
+.ct-row { display: grid; grid-template-columns: 4em 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
+.ct-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.simbar .viewgrp { gap: 4px; }
+.simbar .viewgrp .seg button { padding: 0 5px; }
+.simbar .simtime { font-size: 12px; }
+.simbar #run-pill { font-size: 11px; }

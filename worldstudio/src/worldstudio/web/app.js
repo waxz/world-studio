@@ -140,6 +140,26 @@ function updateRobotDots() {
   }
 }
 
+// the clearances at the pose shown (self: the robot's links; world: against the objects): Diagnose's contact and collision card
+function renderContact() {
+  const box = $("#contact-card");
+  if (!box) return;
+  const L = S.live || st(), c = (L && L.clearance) || {}, margin = (L && L.margin) || 0.005;
+  if (noRobot() || (!c.self && !c.world)) { box.replaceChildren(h("div", { class: "hint" }, "no robot chosen, or no pose yet")); return; }
+  const row = (label, what, x) => {
+    if (!x) return h("div", { class: "kv" }, h("span", { class: "k" }, label), h("span", { class: "hint" }, "none"));
+    const cls = x[2] <= 0 ? "bad" : x[2] < margin ? "mid" : "good", state = x[2] <= 0 ? "in contact" : x[2] < margin ? "close" : "clear";
+    return h("div", { class: "kv ct-row" }, h("span", { class: "k", title: what }, label),
+      h("span", { class: "nm" }, `${x[0]} ↔ ${x[1]}`), h("span", { class: `pill ${cls}` }, `${mm(x[2])} · ${state}`));
+  };
+  const sig = JSON.stringify([c, margin]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(row("self", "the closest pair of the robot's own links that are not neighbours", c.self),
+    row("world", "the closest the robot gets to an object of the world or the ground", c.world),
+    h("div", { class: "hint" }, `close: under ${mm(margin)}; in contact: 0 or less. Verify (below) checks the whole model, this is the pose shown now.`));
+}
+
 function renderLinkbar() {
   const L = S.live || st();
   const link = L.link;
@@ -150,7 +170,7 @@ function renderLinkbar() {
     txt.textContent = ln && ln.up ? `line · t ${fmt(ln.time, 2)} s` : "the line is not running";
     pill.classList.add("hidden");
     $("#preview-bar").classList.add("hidden");
-    $("#clear-pills").replaceChildren();
+    renderContact();
     renderSimStats();
     return;
   }
@@ -170,14 +190,7 @@ function renderLinkbar() {
   const tl = $("#tab-link");
   tl.textContent = L.drive ? "drive" : "";
   tl.className = "count" + (L.drive ? " warn" : "");
-  // the clearances at the pose shown
-  const c = L.clearance || {}, margin = L.margin || 0.005;
-  const pill2 = (label, x) => {
-    if (!x) return null;
-    const cls = x[2] <= 0 ? "bad" : x[2] < margin ? "mid" : "good";
-    return h("span", { class: `pill ${cls}`, title: `${label}: ${x[0]} - ${x[1]}` }, `${label} ${mm(x[2])}`);
-  };
-  $("#clear-pills").replaceChildren(...[pill2("self", c.self), pill2("world", c.world)].filter(Boolean));
+  renderContact();
   renderSimStats();
 }
 

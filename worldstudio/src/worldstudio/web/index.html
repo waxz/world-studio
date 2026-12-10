@@ -83,17 +83,15 @@
         </span>
         <span id="sim-chips" class="sim-chips"></span>
       </span>
+      <span class="viewgrp" title="the 3D view">
+        <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
+        <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
+      </span>
       <span id="preview-bar" class="preview-bar hidden" title="the sliders' and IK's pose, the orange see-through robot: the robot itself stays where it is">
         <span class="pill mid">preview</span>
         <button id="pv-go" class="btn small primary" title="a home task to the preview's joints">Move there</button>
         <button id="pv-off" class="btn small ghost" title="the preview off">Clear</button>
       </span>
-    </div>
-    <div class="viewbar">
-      <span class="hint">view</span>
-      <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
-      <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
-      <span id="clear-pills" class="clear-pills"></span>
     </div>
     <nav class="tabs" role="tablist" aria-label="Studio tabs">
       <button data-tab="dashboard" class="tab active" title="the cell at a glance: throughput, what is in flight, whether the simulation keeps real time, nodes, robots, alerts">Dashboard <span id="tab-db" class="count"></span></button>
@@ -214,6 +212,9 @@
       <button id="q-rec" class="btn small" title="a record task on the robot chosen: what Monitor's Record says to keep">● Rec</button>
       <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
     </div>
+      </div>
+      <div class="dg-group"><div class="dg-title">Contact and collision <span class="hint">the closest pairs at the pose shown, live</span></div>
+        <div class="card" id="contact-card"></div>
       </div>
       <div class="dg-group"><div class="dg-title">Checks <span class="hint">the model verified: mass, inertia, limits, gravity, collisions</span></div>
       <div class="card">
