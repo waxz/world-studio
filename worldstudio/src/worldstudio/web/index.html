@@ -114,11 +114,8 @@
       <button data-tab="explore" class="tab" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
       <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
-      <button data-tab="kin" class="tab" title="the tool frame, the Jacobian, inverse kinematics, the controller's points">Kinematics</button>
-      <button data-tab="link" class="tab" title="the data link (linkmsg on fastmq): topics, the runner's state and run status, drive">Link <span id="tab-link" class="count"></span></button>
-      <button data-tab="checks" class="tab" title="verify the model: mass, inertia, limits, gravity, collisions, the plan">Checks <span id="tab-issues" class="count"></span></button>
+      <button data-tab="diag" class="tab" title="the robot's health: checks (verify the model), the data link, kinematics (tool frame, Jacobian, inverse kinematics)">Diagnose <span id="tab-issues" class="count"></span> <span id="tab-link" class="count"></span></button>
       <button data-tab="tasks" class="tab" title="tasks for a robot's nodes: control (hold, home, teleop, replay: one at a time) and alongside (disturb, record); what they say back">Tasks <span id="tab-tk" class="count"></span></button>
-      <button data-tab="line" class="tab" title="robotnode line: the conveyors moving parcels; its sources, motors, sorters, chutes, sensors, PLC program">Line <span id="tab-ln" class="count"></span></button>
       <button data-tab="fieldbus" class="tab" title="the line on a PLC's fieldbus: the channels' I/O images (offsets, addresses), the PLC's side generated (structured text), the I/O map">Fieldbus <span id="tab-fb" class="count"></span></button>
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
@@ -221,7 +218,23 @@
       </details>
     </section>
 
-    <section id="tab-kin" class="tabpane">
+    <section id="tab-diag" class="tabpane">
+      <div class="dg-group"><div class="dg-title">Checks <span class="hint">the model verified: mass, inertia, limits, gravity, collisions</span></div>
+      <div class="card">
+        <div class="card-title">Verify <span class="hint">the model as the simulators build it, on Pinocchio and Coal; no simulator</span></div>
+        <div class="row-actions"><button id="btn-verify" class="btn small primary">Verify <span id="verify-who"></span></button><button id="btn-verify-all" class="btn small">Verify all</button><span id="verify-state" class="hint"></span></div>
+        <div id="check-robots" class="rcards"></div>
+      </div>
+      <div id="report" class="card"></div>
+      </div>
+      <div class="dg-group"><div class="dg-title">Link <span class="hint">the data link: topics, the runner's state, drive</span></div>
+      <div id="link-robots" class="rcards"></div>
+      <div id="sensor-card" class="card"></div>
+      <div id="link-card" class="card"></div>
+      <div id="run-card" class="card"></div>
+      <div id="drive-card" class="card"></div>
+      </div>
+      <div class="dg-group"><div class="dg-title">Kinematics <span class="hint">the tool frame, the Jacobian, inverse kinematics</span></div>
       <div id="kin-robots" class="rcards"></div>
       <div id="kin-tip" class="card"></div>
       <div class="card">
@@ -239,24 +252,10 @@
         <div id="ik-out" class="hint"></div>
       </div>
       <div id="kin-points" class="card"></div>
-    </section>
-
-    <section id="tab-link" class="tabpane">
-      <div id="link-robots" class="rcards"></div>
-      <div id="sensor-card" class="card"></div>
-      <div id="link-card" class="card"></div>
-      <div id="run-card" class="card"></div>
-      <div id="drive-card" class="card"></div>
-    </section>
-
-    <section id="tab-checks" class="tabpane">
-      <div class="card">
-        <div class="card-title">Verify <span class="hint">the model as the simulators build it, on Pinocchio and Coal; no simulator</span></div>
-        <div class="row-actions"><button id="btn-verify" class="btn small primary">Verify <span id="verify-who"></span></button><button id="btn-verify-all" class="btn small">Verify all</button><span id="verify-state" class="hint"></span></div>
-        <div id="check-robots" class="rcards"></div>
       </div>
-      <div id="report" class="card"></div>
     </section>
+
+
     <section id="tab-tasks" class="tabpane">
       <div class="card">
         <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
@@ -394,23 +393,6 @@
       </div>
     </section>
 
-    <section id="tab-line" class="tabpane">
-      <div class="card">
-        <div class="card-title">Line <span id="ln-who" class="hint"></span></div>
-        <div id="ln-status" class="tp-run"></div>
-        <div class="row-actions" style="margin-top:6px">
-          <button id="ln-src-on" class="btn small" title="every source puts parcels on">Sources on</button>
-          <button id="ln-src-off" class="btn small" title="no new parcels">Sources off</button>
-          <button id="ln-clear" class="btn small" title="every parcel off the line">Clear parcels</button>
-          <button id="ln-reset" class="btn small danger" title="the line back to its start (time 0, counts 0)">Reset</button>
-        </div>
-        <div id="ln-warn"></div>
-      </div>
-      <div class="card"><div class="card-title">Conveyors <span class="hint">speed m/s (set, now); run; a diverter's push, a sorter's steer, an elevator's level</span></div><div id="ln-conv"></div></div>
-      <div class="card"><div class="card-title">Sources and chutes</div><div id="ln-flow"></div></div>
-      <div class="card"><div class="card-title">Sensors <span class="hint">what parcels block (the robots' runners: what the robots block)</span></div><div id="ln-sens"></div></div>
-      <div class="card"><div class="card-title">PLC programs <span class="hint">line: controllers: step(io) every scan (robotnode/flow/controls.py)</span></div><div id="ln-ctrl"></div></div>
-    </section>
 
     <section id="tab-fieldbus" class="tabpane">
       <div class="card">

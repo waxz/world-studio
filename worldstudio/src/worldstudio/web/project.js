@@ -107,7 +107,7 @@ function pjDetail() {
     const L = pjLine() || {}, lines = typeof assetLines === "function" ? assetLines(s.world.assets || []) : [], ln = lines.find((l) => l.name === sel.name);
     const cell = pjNode("cell");
     return box.replaceChildren(
-      head("line", sel.name, L.up ? { cls: "good", text: "up" } : { cls: "neutral", text: "not running" }, h("button", { class: "btn small ghost", onclick: () => openTab("line") }, "Line tab")),
+      head("line", sel.name, L.up ? { cls: "good", text: "up" } : { cls: "neutral", text: "not running" }, h("button", { class: "btn small ghost", onclick: () => { select(null); openTab("explore"); } }, "Line controls")),
       kv(["devices", ln ? String(ln.assets.length) : "–"], ["simulated by", cell ? `node cell (${pjStatus(cell).text})` : "–"]),
       ln ? h("div", { class: "chips" }, ...ln.assets.map((a) => h("span", { class: "chip", title: a.kind, onclick: () => { select({ kind: "asset", name: a.name }); openTab("explore"); } }, a.name))) : null,
       cell ? sect("cell log") : null, cell ? pjLogBox("cell") : null);

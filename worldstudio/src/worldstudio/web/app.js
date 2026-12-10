@@ -393,7 +393,7 @@ function poseCard() {
 
 function renderDetails() {
   const s = st(), sel = s.selection, d = $("#details");
-  if (!sel) return d.replaceChildren(worldCard());
+  if (!sel) { d.replaceChildren(worldCard()); if (typeof renderLineLive === "function") renderLineLive(); return; }
   const R = (sel.robot && robotCard(sel.robot)) || s.robot;
   if (sel.kind === "joint") {
     const uj = R.urdf_joints.find((j) => j.name === sel.name);
@@ -493,7 +493,7 @@ function updateSensorLive() {
     const w = (s.world.assets || []).flatMap((a) => a.sensors).find((x) => x.name === el.dataset.sensor);
     if (w) el.replaceChildren(sensorLine(w));
   }
-  if (S.tab === "link") renderSensorCard();
+  if (S.tab === "diag") renderSensorCard();
 }
 
 function renderSensorCard() {
@@ -677,7 +677,7 @@ function renderChecks() {
 
 // ---------- state and events ----------
 // a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
-const ROBOT_TABS = ["kin", "link", "checks", "tasks", "monitor"];
+const ROBOT_TABS = ["diag", "tasks", "monitor"];
 const noRobot = () => !(st() && st().robot);
 function worldCard() {  // nothing chosen: the world at a glance, each row a way in
   const s = st(), w = s.world, assets = w.assets || [], objs = w.objects || [];
@@ -694,6 +694,7 @@ function worldCard() {  // nothing chosen: the world at a glance, each row a way
     ...lines.map((l) => row(l.name, l.assets.length, () => select({ kind: "asset", name: l.assets[0].name }))),
     objs.length ? h("div", { class: "section-title" }, "objects") : null,
     ...objs.map((o) => row(o.name, o.shape, () => select({ kind: "object", name: o.name }))),
+    lineCard(),
     h("div", { class: "section-title" }, "add to the world ", h("span", { class: "hint" }, "parts: Layout, Place")),
     h("div", { class: "sel-actions" }, ...["box", "cylinder", "sphere"].map((sh) => h("button", { class: "btn small", onclick: () => act("world_add", { shape: sh }) }, "+ " + sh)),
       h("label", { class: "switch mini", style: "margin-left:auto" }, h("input", { type: "checkbox", checked: w.ground, onchange: (ev) => act("ground", { on: ev.target.checked }) }), h("span"), "ground")));
@@ -711,7 +712,6 @@ function renderAll() {
   renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject();
   if (typeof renderStudio === "function") renderStudio();
   if (noRobot()) {
-    if (typeof renderLine === "function" && S.tab === "line") renderLine();
     if (typeof renderLayout === "function") renderLayout();
     if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
     return;
@@ -721,7 +721,6 @@ function renderAll() {
   if (typeof renderReplay === "function") renderReplay();
   if (typeof renderTasks === "function") renderTasks();
   if (typeof renderMonitor === "function") renderMonitor();
-  if (typeof renderLine === "function" && S.tab === "line") renderLine();
   if (typeof renderLayout === "function") renderLayout();
   if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
 }
@@ -780,8 +779,7 @@ function onEvent(ev) {
     updateLiveValues();
     updateSensorLive();
     if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
-    if (S.tab === "kin") renderKin();
-    if (S.tab === "link") renderLink();
+    if (S.tab === "diag") { renderKin(); renderLink(); }
     teleopLive(ev.teleop);
     plotsLive(ev.monitor);
     if (typeof tasksLive === "function") tasksLive(ev.tasks);
@@ -806,13 +804,38 @@ function openTab(name) {
   if (name === "explore") { renderTree(); renderDetails(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
-  if (name === "line" && typeof renderLine === "function") renderLine();
+  if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
   if (typeof planShow === "function") planShow();
 }
 
+// ---------- collapsible blocks: a card's (or a group's) title folds it; Shift+click: every block of the tab; kept per browser ----------
+const FOLD_KEY = "worldstudio.fold";
+const foldStore = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"); } catch (e) { return {}; } };
+function foldKey(box) {
+  const pane = box.closest(".tabpane");
+  const sibs = pane ? [...pane.querySelectorAll(".card, .dg-group")] : [];
+  return `${pane ? pane.id : "x"}:${box.id || sibs.indexOf(box)}`;
+}
+function wireFolds() {
+  const saved = foldStore();
+  for (const box of $$(".tabpane .card, .tabpane .dg-group")) if (saved[foldKey(box)]) box.classList.add("collapsed");
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest(".card-title, .dg-title");
+    if (!t || ev.target.closest("button, input, select, a, label")) return;
+    const box = t.parentElement;
+    if (!box || !box.matches(".tabpane .card, .tabpane .dg-group") || box.classList.contains("no-collapse")) return;
+    const store = foldStore();
+    const targets = ev.shiftKey ? [...box.closest(".tabpane").querySelectorAll(".card, .dg-group")].filter((b) => !b.classList.contains("no-collapse")) : [box];
+    const to = !box.classList.contains("collapsed");
+    for (const b of targets) { b.classList.toggle("collapsed", to); if (to) store[foldKey(b)] = 1; else delete store[foldKey(b)]; }
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
+  });
+}
+
 // ---------- wiring ----------
 function wire() {
+  wireFolds();
   $$(".tab").forEach((t) => {
     t.setAttribute("role", "tab");
     t.setAttribute("aria-controls", "tab-" + t.dataset.tab);

@@ -8,13 +8,6 @@ const lnState = () => (S.live && S.live.line) || (st() && st().line);
 const lnCmd = (params) => act("line_command", { params });
 const num1 = (x, d = 2) => (x === null || x === undefined ? "–" : Number(x).toFixed(d));
 
-function lnRow(id, u, ctl, note) {
-  return h("div", { class: "ln-row", "data-unit": id },
-    h("span", { class: "nm", title: id }, id, h("small", {}, u.kind.replace("_", " "))),
-    h("span", { class: "val", "data-val": id }, ""), h("span", { class: "ctl" }, ...ctl),
-    h("span", { class: "note", "data-note": id }, ""));
-}
-
 function lnValue(u) {
   if (u.kind === "source") return `${u.on ? "on" : "off"} · ${u.spawned} out · ${u.active}/${u.pool} on the line`;
   if (u.kind === "chute") return `${u.count} in${u.mode === "keep" ? ` · ${u.inside}/${u.capacity}` : ""}${u.full ? " · FULL" : ""}`;
@@ -26,101 +19,46 @@ function lnValue(u) {
   return v;
 }
 
-function renderLine() {
+// the line's own card (the world card in Explore): status, the line-wide commands, the PLC programs.
+// Each conveyor, source, chute and sensor is a device: its controls are its card in Explore.
+function lineCard() {
   const L = lnState();
-  $("#tab-line").classList.toggle("off", !L);
-  if (!L) {
-    $("#ln-who").textContent = "no line: add line: to the project (robotnode line)";
-    for (const id of ["#ln-conv", "#ln-flow", "#ln-sens", "#ln-ctrl", "#ln-status"]) $(id).replaceChildren();
-    return;
-  }
-  $("#ln-who").textContent = `robotnode line ${L.name}`;
-  const units = L.units || {};
-  const ids = Object.keys(units);
-  const sig = ids.map((id) => id + units[id].kind).join();
-  if ($("#ln-conv").dataset.sig !== sig) {
-    $("#ln-conv").dataset.sig = sig;
-    const conv = [], flow = [], sens = [];
-    for (const id of ids) {
-      const u = units[id];
-      if (LN_CONV.includes(u.kind)) {
-        const ctl = [
-          h("input", { class: "num tiny", type: "number", step: "0.1", value: u.set ?? u.speed ?? 0.5, title: "set speed, m/s (negative: reverse)",
-            onchange: (ev) => lnCmd({ element: id, speed: +ev.target.value }) }),
-          h("label", { class: "switch mini" }, h("input", { type: "checkbox", checked: u.run !== false, "data-run": id,
-            onchange: (ev) => lnCmd({ element: id, run: ev.target.checked }) }), h("span"), "run")];
-        if (u.kind === "diverter") ctl.push(h("button", { class: "btn small", onclick: () => lnCmd({ element: id, push: true }) }, "Push"),
-          h("button", { class: "btn small ghost", onclick: () => lnCmd({ element: id, push: false }) }, "Back"));
-        if (u.kind === "wheel_sorter") ctl.push(h("input", { type: "range", min: -60, max: 60, step: 5, value: (u.steer_set || [0])[0], title: "steer, degrees (+: left)",
-          onchange: (ev) => lnCmd({ element: id, steer: +ev.target.value }) }), h("button", { class: "btn small ghost", onclick: () => lnCmd({ element: id, steer: 0 }) }, "straight"));
-        if (u.kind === "elevator") ctl.push(h("select", { onchange: (ev) => lnCmd({ element: id, level: +ev.target.value }) },
-          ...Array.from({ length: u.levels || 2 }, (_, k) => h("option", { value: k, selected: Math.round(u.level_set || 0) === k ? true : null }, `level ${k}`))));
-        conv.push(lnRow(id, u, ctl));
-      } else if (u.kind === "source" || u.kind === "pallet") {
-        flow.push(lnRow(id, u, [h("label", { class: "switch mini" }, h("input", { type: "checkbox", checked: !!u.on, "data-on": id,
-          onchange: (ev) => lnCmd({ element: id, on: ev.target.checked }) }), h("span"), "on"),
-          u.kind === "source" ? h("input", { class: "num tiny", type: "number", step: "0.5", min: "0.1", value: 2, title: "s between parcels",
-            onchange: (ev) => lnCmd({ element: id, interval: +ev.target.value }) }) : null]));
-      } else if (u.kind === "chute") {
-        flow.push(lnRow(id, u, [h("button", { class: "btn small", onclick: () => lnCmd({ element: id, empty: true }) }, "Empty"),
-          h("button", { class: "btn small ghost", onclick: () => lnCmd({ element: id, reset_count: true }) }, "0")]));
-      } else if (u.kind === "ir_sensor" || u.kind === "laser_banner") {
-        sens.push(lnRow(id, u, [h("span", { class: "pill", "data-blk": id }, ""),
-          h("button", { class: "btn small ghost", onclick: () => lnCmd({ element: id, reset_count: true }) }, "0")]));
-      }
-    }
-    $("#ln-conv").replaceChildren(...(conv.length ? conv : [h("div", { class: "empty" }, "No conveyors in the world (Design: Assets).")]));
-    $("#ln-flow").replaceChildren(...(flow.length ? flow : [h("div", { class: "empty" }, "No sources or chutes.")]));
-    $("#ln-sens").replaceChildren(...(sens.length ? sens : [h("div", { class: "empty" }, "No sensors.")]));
-  }
-  renderLineLive();
+  if (!L) return null;
+  return h("div", { class: "ln-card" },
+    h("div", { class: "section-title" }, "line ", h("span", { class: "hint" }, `robotnode line ${L.name}`)),
+    h("div", { id: "ln-status", class: "tp-run" }),
+    h("div", { class: "sel-actions" },
+      h("button", { class: "btn small", title: "every source puts parcels on", onclick: () => lnCmd({ sources: true }) }, "Sources on"),
+      h("button", { class: "btn small", title: "no new parcels", onclick: () => lnCmd({ sources: false }) }, "Sources off"),
+      h("button", { class: "btn small", title: "every parcel off the line", onclick: () => lnCmd({ clear: true }) }, "Clear parcels"),
+      h("button", { class: "btn small danger", title: "the line back to its start (time 0, counts 0)", onclick: () => { if (confirm("Reset the line: time 0, every count 0, no parcels?")) act("line_reset"); } }, "Reset")),
+    h("div", { id: "ln-warn" }),
+    h("div", { class: "section-title" }, "PLC programs ", h("span", { class: "hint" }, "step(io) every scan")),
+    h("div", { id: "ln-ctrl" }));
 }
 
 function renderLineLive() {
-  const L = lnState();
-  if (!L) return;
+  const L = lnState(), tc = $("#tab-ln");
+  if (tc) { tc.textContent = L && L.up ? "●" : ""; tc.className = "count" + (L && L.up ? " ok" : ""); }
+  if (!L || !$("#ln-status")) return;
   $("#ln-status").replaceChildren(
     h("span", { class: "pill " + (L.up ? "good" : "neutral") }, L.up ? "running" : "not running: python -m robotnode line PROJECT"),
     L.time !== null && L.time !== undefined ? h("span", { class: "hint" }, `t ${num1(L.time, 1)} s · ${L.parcels} parcels on the line · ${L.commands} commands`) : null);
   $("#ln-warn").replaceChildren(...(L.warnings || []).map((w) => h("div", { class: "issue warning" }, h("b", {}, "line"), w)));
-  for (const [id, u] of Object.entries(L.units || {})) {
-    const v = document.querySelector(`[data-val="${CSS.escape(id)}"]`);
-    if (v) v.textContent = lnValue(u);
-    const n = document.querySelector(`[data-note="${CSS.escape(id)}"]`);
-    if (n) n.textContent = u.notes ? Object.entries(u.notes).map(([k, x]) => `${k}: ${x}`).join(" · ") : "";
-    const b = document.querySelector(`[data-blk="${CSS.escape(id)}"]`);
-    if (b) { b.textContent = u.blocked ? "blocked" : "clear"; b.className = "pill " + (u.blocked ? "bad" : "good"); }
-    const r = document.querySelector(`[data-run="${CSS.escape(id)}"]`);
-    if (r && document.activeElement !== r && u.run !== undefined) r.checked = !!u.run;
-    const o = document.querySelector(`[data-on="${CSS.escape(id)}"]`);
-    if (o && document.activeElement !== o) o.checked = !!u.on;
-  }
   const sig = (L.controllers || []).map((c) => c.file + c.running + c.error + (c.log || []).length + (c.log || []).slice(-1).map((x) => x.text).join("")).join();
   if ($("#ln-ctrl").dataset.sig !== sig) {
     $("#ln-ctrl").dataset.sig = sig;
     $("#ln-ctrl").replaceChildren(...((L.controllers || []).length ? L.controllers.map((c) => h("div", {},
-      h("div", { class: "tp-run" }, h("b", {}, c.file.split("/").pop()), h("span", { class: "pill " + (c.error ? "bad" : c.running ? "good" : "neutral") }, c.error ? "error" : c.running ? `running · ${c.steps} scans` : "stopped")),
+      h("div", { class: "tp-run" }, h("b", {}, c.file.split("/").pop()), h("span", { class: "pill " + (c.error ? "bad" : c.running ? "good" : "neutral") }, c.error ? "error" : c.running ? "running" : "stopped")),
       c.error ? h("div", { class: "issue error" }, h("b", {}, "error"), c.error) : null,
       (c.log || []).length ? h("div", { class: "ln-log" }, ...c.log.map((x) => h("div", {}, `${num1(x.t, 2)} ${x.level}: ${x.text}`))) : null))
       : [h("div", { class: "empty" }, "No PLC program (line: controllers:).")]));
   }
-  const tc = $("#tab-ln");
-  tc.textContent = L.up ? "●" : ""; tc.className = "count" + (L.up ? " ok" : "");
 }
 
 function lineLive(L) {
   if (!st()) return;
   st().line = L;
   if (typeof updateDevices === "function") queueMicrotask(updateDevices);
-  if (S.tab === "line") renderLine(); else if (L) { const tc = $("#tab-ln"); tc.textContent = L.up ? "●" : ""; tc.className = "count" + (L.up ? " ok" : ""); }
+  renderLineLive();
 }
-
-function wireLine() {
-  $("#ln-src-on").addEventListener("click", () => lnCmd({ sources: true }));
-  $("#ln-src-off").addEventListener("click", () => lnCmd({ sources: false }));
-  $("#ln-clear").addEventListener("click", () => lnCmd({ clear: true }));
-  $("#ln-reset").addEventListener("click", () => { if (confirm("Reset the line: time 0, every count 0, no parcels?")) act("line_reset"); });
-}
-
-wireLine();
-if (st()) renderLine();
