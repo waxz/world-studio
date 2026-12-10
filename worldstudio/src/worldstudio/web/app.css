@@ -531,7 +531,7 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 .node-row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nodes-log { max-height: 320px; margin-top: 6px; white-space: pre-wrap; }
 body.no-robot .tab[data-tab="diag"],
-body.no-robot .tab[data-tab="monitor"], body.no-robot #q-rec,
+body.no-robot #q-rec,
 body.no-robot #tp-trail, body.no-robot #tp-clear, body.no-robot #live-float, body.no-robot #q-live { display: none; }
 #viewer { position: relative; }
 .sim-stats { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; font-size: 12px; }

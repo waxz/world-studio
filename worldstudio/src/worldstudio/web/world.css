@@ -592,3 +592,8 @@ details.fold[open] > summary { margin-bottom: 6px; }
 /* no robot (a line project): the Tasks tab is its Nodes card; the robot's tasks and controls have nothing to show */
 body.no-robot #tab-tasks > :not(:first-child) { display: none; }
 body.no-robot #view-on { display: none; }   /* "around the robot": there is none */
+
+:root { --series-meas: #257de0; --series-cmd: #d9560f; }
+:root[data-theme="dark"] { --series-meas: #5aaeff; --series-cmd: #ff9a5c; }
+#splitter:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; background: var(--brand-soft); }
+body.no-robot #tab-monitor > :not(:first-child) { display: none; }   /* a line: Devices only; the robot's record and recordings need a robot */

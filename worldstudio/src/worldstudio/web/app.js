@@ -57,7 +57,7 @@ const act = async (name, body = {}) => {   // the sketches edited in the browser
 };
 
 function toast(kind, text) {
-  const t = h("div", { class: `toast ${kind}`, onclick: () => t.remove() }, text);
+  const t = h("div", { class: `toast ${kind}`, role: kind === "error" ? "alert" : "status", onclick: () => t.remove() }, text);
   $("#toasts").append(t);
   setTimeout(() => t.remove(), kind === "error" ? 7000 : 3500);
 }
@@ -725,7 +725,7 @@ function renderChecks() {
 
 // ---------- state and events ----------
 // a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
-const ROBOT_TABS = ["diag", "monitor"];   // Tasks stays: its Nodes card is the project's (a line has nodes, no robot)
+const ROBOT_TABS = ["diag"];   // Tasks and Monitor stay: Nodes and Devices are the project's (a line has nodes and devices, no robot)
 const noRobot = () => !(st() && st().robot);
 function worldCard() {  // nothing chosen: the world at a glance, each row a way in
   const s = st(), w = s.world, assets = w.assets || [], objs = w.objects || [];
@@ -853,7 +853,7 @@ function openTab(name) {
   if (name === "dashboard" && typeof renderDashboard === "function") renderDashboard();
   if (name === "explore") { renderTree(); renderDetails(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
-  if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
+  if (name === "monitor" && typeof renderMonitor === "function" && !noRobot()) { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "tasks" && typeof tkNodes === "function") tkNodes();
   if (name === "monitor" && typeof dmRender === "function") dmRender();
   if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
@@ -898,6 +898,21 @@ function wireFolds() {
     try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
   });
 }
+
+// A button that is a glyph (↶ ✕ − + ⤢ ▁) says what it does in its title: say it to a screen reader too; dialogs are dialogs
+function labelIcons(root = document) {
+  for (const b of root.querySelectorAll("button:not([aria-label])")) {
+    const t = b.textContent.trim();
+    if (b.title && (t.length <= 2 || /^[^\w]+$/.test(t))) b.setAttribute("aria-label", b.title);
+  }
+  for (const m of root.querySelectorAll(".modal:not([role])")) { m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); }
+  for (const b of root.querySelectorAll(".seg button:not([aria-pressed])")) b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
+  for (const b of root.querySelectorAll(".seg button[aria-pressed]")) b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
+}
+let labelPending = false;
+new MutationObserver(() => { if (!labelPending) { labelPending = true; requestAnimationFrame(() => { labelPending = false; labelIcons(); }); } })
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+document.addEventListener("DOMContentLoaded", () => labelIcons());
 
 // ---------- wiring ----------
 document.addEventListener("pointerdown", () => { S.pointerDown = true; }, true);
@@ -959,6 +974,13 @@ function wire() {
   $("#ik-ori").addEventListener("change", (ev) => { if ($("#ik-target").checked) act("target", { on: true, orientation: ev.target.checked }); });
   // the splitter (as the studio's)
   const sp = $("#splitter"), panel = $("#panel"), frame = $("#viser");
+  sp.setAttribute("role", "separator"); sp.setAttribute("aria-orientation", "vertical"); sp.setAttribute("aria-label", "resize the panel"); sp.tabIndex = 0;
+  sp.addEventListener("keydown", (e) => {   // arrows: 24 px a press (Shift: 96)
+    const d = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    panel.style.width = Math.max(360, panel.getBoundingClientRect().width + d * (e.shiftKey ? 96 : 24)) + "px";
+  });
   sp.addEventListener("pointerdown", (e) => {
     sp.setPointerCapture(e.pointerId);
     sp.classList.add("drag");
@@ -988,7 +1010,20 @@ function wire() {
 // The plots are small multiples: a row a joint, columns position | velocity | torque, one time axis (the last W s).
 // Two series each, the reference palette's slots 1 and 2 (validated as a pair): measured (solid) and commanded
 // (dashed; the torque column: the controller's feed-forward). Dashes and a legend carry identity besides color.
-const SERIES = { meas: "#257de0", cmd: "#f47230" };
+// the plots' two inks: tokens of the theme (--series-meas, --series-cmd), read again a second at a time
+const SERIES = (() => {
+  let at = 0, cache = { meas: "#257de0", cmd: "#f47230" };
+  const read = () => {
+    const now = performance.now();
+    if (now - at > 1000) {
+      const css = getComputedStyle(document.documentElement);
+      cache = { meas: css.getPropertyValue("--series-meas").trim() || cache.meas, cmd: css.getPropertyValue("--series-cmd").trim() || cache.cmd };
+      at = now;
+    }
+    return cache;
+  };
+  return { get meas() { return read().meas; }, get cmd() { return read().cmd; } };
+})();
 const TP = { robot: null, states: [], cmds: [], window: 10, hoverT: null, drawAt: 0, drawTimer: null, keep: 60,
   quant: new Set(["pos", "vel", "tau"]), hide: new Set(), paused: false, frozenEnd: null };
 

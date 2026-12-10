@@ -62,7 +62,15 @@ function dmRows() {
 // The live stream (TP in app.js) carries them for the robot chosen: t, q, dq, tau a row; the commands the same.
 const dmLast = (rows) => (rows && rows.length ? rows[rows.length - 1] : null);
 function dmChosen(robot) { return typeof TP !== "undefined" && TP.robot === robot && TP.states.length; }
-function dmTauOn(robot, n) {   // a torque the controller reports: any of its recent samples not zero
+const DM_TAU = {};
+function dmTauOn(robot, n) {   // a torque the controller reports: any of its recent samples not zero (looked at once a tick, not a row)
+  const c = DM_TAU[robot];
+  if (c && c.n === TP.states.length) return c.v;
+  const v = dmTauScan(n);
+  DM_TAU[robot] = { n: TP.states.length, v };
+  return v;
+}
+function dmTauScan(n) {
   return TP.states.some((r, i) => i % 8 === 0 && r.slice(1 + 2 * n, 1 + 3 * n).some((v) => Math.abs(v) > 1e-9));
 }
 function dmJointText(robot, j, k, n, q) {
@@ -91,7 +99,7 @@ function dmDrawJoint(cv, r) {
     if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
     const X = (t) => pad + (t - t0) / (t1 - t0) * (W - 2 * pad), Y = (v) => y0 + ph - pad - (v - lo) / (hi - lo) * (ph - 2 * pad - 8);
     const line = (pts, color, dash) => { g.save(); g.setLineDash(dash ? [4, 3] : []); g.strokeStyle = color; g.lineWidth = 1.4; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.stroke(); g.restore(); };
-    if (cm.length > 1) line(cm, "#f59e0b", true);
+    if (cm.length > 1) line(cm, SERIES.cmd, true);
     line(ms, col("--brand", "#3fa0f0"), false);
     g.fillStyle = col("--muted", "#888");
     const unitTxt = title === "position" ? (rev ? "°" : "mm") : title === "velocity" ? (rev ? "°/s" : "mm/s") : unit;
