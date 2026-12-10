@@ -2,12 +2,14 @@
 
 How a PLC (or a robot cell, an HMI, a test tool) exchanges I/O with the simulated line: the frames on the wire, how
 an I/O image is packed, and how to use the structured text the studio generates for one channel. The code:
-`studio/fieldbus/tcp.py` (frames, layouts, configs; standard library only), `gateway.py`, `plc_mock.py`,
-`st_export.py`, `report.py`.
+`robotnode/src/robotnode/fieldbus/tcp.py` (frames, layouts, configs; standard library only), `gateway.py` (the TCP
+gateway), `inner.py` (the line's side of it), `plc_mock.py`, `st_export.py`, `report.py`. Modules below are named as
+`robotnode.fieldbus.<module>`.
 
 ```
- simulator ──fastmq──> studio:fieldbus.py ──fastmq──> gateway ──TCP :5001──> PLC        (channel "plc")
- (MuJoCo)  <─────────  (inner controller) <─────────  (external) <─TCP :5002── panel     (channel "unloader")
+ robotnode line ──> inner.py ──fastmq──> gateway.py ──TCP :5001──> PLC        (channel "plc")
+ (MuJoCo)       <── (the line's   <────────  (a node of    <─TCP :5002── panel      (channel "unloader")
+                     controller)              the studio)
 ```
 
 The inner controller exchanges the whole line's image with the gateway. The gateway serves one TCP port per
@@ -16,6 +18,10 @@ feedback) and output image (client → simulation: run, speeds, pushes). A clien
 lists, under the names the channel gives them.
 
 ## 1. Frames
+
+Two links carry images. The **TCP link** (this section: gateway ↔ PLC) is the one a client sees. The **inner link**
+(gateway ↔ the line's inner controller, on fastmq shared memory, topics `<ns>_<line>_fieldbus_inputs` and
+`..._fieldbus_outputs`) is the gateway's own business, described under "The gateway" below.
 
 Every message, both ways, is one frame:
 
@@ -89,6 +95,67 @@ gateway holds them); an output belongs to one channel at most.
 them back, and the simulator logs how long a command took (studio's plc_mock does it; 4 ms of simulated time at 1x on
 `conveyor_line`).
 
+## The gateway
+
+`robotnode.fieldbus.gateway` serves one TCP port per channel and joins them to the simulation.
+
+```
+python -m robotnode.fieldbus.gateway PROJECT [--config fieldbus.yaml] [--line line] [--stats] [--perf-log gateway_perf.csv]
+python -m robotnode.fieldbus.gateway PROJECT --write-config all.yaml      # one channel of the whole line, to cut down
+```
+
+`worldstudio/run.sh project ...` starts it (the node `gateway`, with `--stats` and `--perf-log logs/gateway_perf.csv`)
+when the project's `line:` has `fieldbus:`; a node `plc <channel>` (plc_mock) is started for each channel with a
+program. Without `--config` it serves the whole line on one channel, `--host` and `--port` (127.0.0.1:5001); a relative
+`--config` is beside the project file. Ports that cannot be opened end it with exit code 2 and the channel list in
+its message. SIGTERM (the studio's stop button) closes the ports as Ctrl-C does.
+
+**Config** (`fieldbus.yaml`; `tcp.channels()` reads it, a client reads the same file): `host`, `endian` (`LE`/`BE`),
+and `watchdog` (the default for every channel), and `channels:`, each with a required `port` and optional `host`, `endian`, `node` (default 1), `watchdog`, `inputs:` and `outputs:` (devices and their fields,
+`"REAL steer[6] = sorter_1/steer"`: a field, its array length, and the simulation's signal it is taken from or given
+to). Two channels may not both write the same simulation output; a channel of the whole line is the only channel.
+
+**The inner link** (messages over fastmq between `inner.py` and the gateway, each one byte of kind then the body):
+
+| direction | kind | body |
+|---|---|---|
+| inner → gateway | `b"L"` | JSON `{"inputs": layout, "outputs": layout}`: the whole line's two layouts, sent at start, when they change and once a second |
+| inner → gateway | `b"I"` | the line's input image (raw, packed as section 2), every scan |
+| gateway → inner | (none) | the output image (raw, the simulation's layout), the newest one each scan; a command acts when it changes |
+
+A layout's JSON description (also the `LAYOUT_JSON` answer on the TCP link; `Layout.describe()` and
+`Layout.from_description()`):
+
+```
+{"endian": "LE", "size": 13, "fingerprint": 1867334210,
+ "devices": [{"id": "CHUTE", "kind": "Chute", "fields": [["BIT", "full", null], ["DWORD", "parcels", null]]}, ...]}
+```
+
+A field is `[type, name, count]` (`count` null for a single value). For `LAYOUT_JSON` the answer is a channel:
+`{"name", "inputs": <layout>, "outputs": <layout>}`.
+
+**What it does with a frame**: an input image from the simulation is cut into each channel's input image (its fields,
+under its names) and sent to every client of the channel as an `IO` frame, node 0; a client that is behind gets the
+newest only. An `IO` frame from a client is checked (size, `LAYOUT_CHECK` matched, the channel's node, the one writer),
+its fields are written into the simulation's output image, and the whole image goes to the simulator, applied at the
+next scan. A refused image is answered with a `TEXT` frame and counted. The channel's watchdog and the safe state are in
+"A session" above.
+
+**Limits**: 32 clients a port (`MAX_CLIENTS`; one more closes the client silent longest), payload at most 64 KiB
+(`MAX_PAYLOAD`), 64 queued request answers a client (`MAX_PENDING`; past it a new answer to a client that asks and never reads is dropped and counted).
+
+**Performance** (`Gateway.report()`, every second): the simulation's image rate (`sim_hz`) and, per channel: `clients`,
+`writer` (the connection that may write), `armed` (a client has written: the watchdog is on), `in_hz` (input images sent
+a second), `out_hz` (output images taken), `rtt_ms` (`p50`, `p95`, `max`, `n`: an input image sent to the output image
+that carries its `clock/t_ns` back as `clock/ack_ns`: the client's cycle and the network, both ways), `out_age_ms` (the
+newest output image's age), `dropped` (frames a slow client did not get, a newer replaced them), `refused` and
+`rejected` (output images not taken), `watchdog` (trips: the writer fell silent), `left` (safe states on a disconnect),
+and `peers` (a row a connection: `address`, `sent`, `received`, `dropped`, `checked`, `writer`). `--stats` prints it
+as the line `[stats] {json}` (the studio reads it: the TCP indicator and the Fieldbus tab); `--perf-log` appends a CSV
+row a channel a second (`time, uptime_s, sim_t_s, sim_hz, channel, port, clients, writer, in_hz, out_hz, rtt_p50_ms,
+rtt_p95_ms, rtt_max_ms, rtt_n, out_age_ms, dropped, refused, rejected, watchdog, left`); a line for people goes to
+the log every 10 s.
+
 ## 2. Images: packing and unpacking
 
 A channel's image is packed as a whole, in this order:
@@ -136,7 +203,7 @@ device's data type in a PLC's code.
 In Python (`tcp.py`, all a client needs):
 
 ```python
-from studio.fieldbus import tcp
+from robotnode.fieldbus import tcp
 chan = tcp.channel("fieldbus.yaml", "unloader")
 raw = chan.inputs.pack({"CHUTE": {"full": True, "parcels": 7}, "clock": {"t_ns": 1_500_000_000}})
 chan.inputs.unpack(raw)            # {"CHUTE": {"full": True, "parcels": 7}, "clock": {"t_ns": 1500000000}}
@@ -144,7 +211,7 @@ chan.inputs.read(raw, "CHUTE/parcels")
 print(chan.inputs.table())         # the offset table above
 ```
 
-The tables, addresses and bit map of every channel: the I/O map (`python -m studio.fieldbus.report
+The tables, addresses and bit map of every channel: the I/O map (`python -m robotnode.fieldbus.report
 examples/fieldbus_line`, or "Open I/O map" in the web UI's Fieldbus tab), drawn as an assignment list (a row per
 byte, bits 7..0, then B, W, DWORD, LWORD).
 
@@ -154,7 +221,7 @@ A PLC is a client of one channel, so the code is per channel: the Fieldbus tab's
 to project) or
 
 ```
-python -m studio.fieldbus.st_export examples/fieldbus_line --channel unloader -o unloader.st \
+python -m robotnode.fieldbus.st_export examples/fieldbus_line --channel unloader -o unloader.st \
     --vectors unloader_test.st
 ```
 
@@ -259,5 +326,5 @@ parser; `tx` a send buffer of at least the output size + 14 bytes):
 ```
 
 Byte order: the example's `Endianness#Little` is the config's `endian: LE`; the generated functions use the channel's
-own. Try a program before the PLC is there: `studio:plc_mock` runs a Python `step(plc)` on the same channel with the
+own. Try a program before the PLC is there: `robotnode.fieldbus.plc_mock` runs a Python `step(plc)` on the same channel with the
 same session (check, HOLD, cycle), and the studio's Fieldbus tab wires it in.

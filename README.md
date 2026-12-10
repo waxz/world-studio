@@ -366,7 +366,7 @@ runs on with the clock.
 
 ![A merge line: two inductions zipper-merging, the wheel deck sorting, the controller's log of measured parcels](docs/images/merge_line.jpg)
 
-**A PLC over TCP (the fieldbus, `studio/fieldbus`).** plc_simulator's protocol: framed TCP (magic `12 34 56 78`,
+**A PLC over TCP (the fieldbus, `robotnode/src/robotnode/fieldbus`, [docs/fieldbus.md](docs/fieldbus.md)).** plc_simulator's protocol: framed TCP (magic `12 34 56 78`,
 node id, frame type, length, payload, magic again) carrying raw I/O images, so a PLC reads each signal at a fixed
 byte offset with no parser. Each kind of device has its feedback (to the PLC) and its commands (from it):
 conveyors (running, speed; run, speed set point), diverters (push), elevators (level), wheel sorters (a steer angle
@@ -377,7 +377,7 @@ little-endian by default (plc_simulator's rule: all single bits first); the line
 kind. The inner controller
 sends the whole line to the gateway (fastmq); the gateway gives each TCP client a channel of its own: a config file
 (`fieldbus.yaml`) lists each channel's port and the fields of its input and output images, in its order and under
-its names, and the client reads the same file (`studio/fieldbus/tcp.py`: the format; it is all a client needs).
+its names, and the client reads the same file (`robotnode/fieldbus/tcp.py`: the format; it is all a client needs).
 Both ends check the channel's CRC-32 fingerprint when a client connects. The pieces, any order:
 
     controllers:
@@ -398,13 +398,13 @@ Both ends check the channel's CRC-32 fingerprint when a client connects. The pie
 An output belongs to one channel at most; the gateway keeps the others where the line has them (and answers a
 client's HOLD with its outputs as they are, its first image: connecting changes nothing). Without `--config` the
 gateway serves the whole line on `--port`, and plc_mock without one takes the gateway's layout (LAYOUT_JSON).
-`python -m studio.fieldbus.gateway examples/fieldbus_line --write-config all.yaml` writes a config of every signal
+`python -m robotnode.fieldbus.gateway examples/fieldbus_line --write-config all.yaml` writes a config of every signal
 to cut down.
-`python -m studio.fieldbus.report examples/fieldbus_line` checks the config against the line and writes an I/O map
+`python -m robotnode.fieldbus.report examples/fieldbus_line` checks the config against the line and writes an I/O map
 page beside it (`fieldbus.html`): per channel an assignment list of both images as in TIA Portal (a row per byte, bits 7..0, B, W, DWORD, LWORD; details on hover), each variable's offset, IEC address
 (`%IX3.2`, `%QD12`) and type, the simulation's signal behind it, IEC 61131-3 declarations to paste, and the findings
 (a signal the line lacks, a value narrowed into a smaller type, an output two channels write); `--check` prints the
-findings only and exits 1 on an error. `python -m studio.fieldbus.st_export examples/fieldbus_line --channel plc -o plc.st`
+findings only and exits 1 on an error. `python -m robotnode.fieldbus.st_export examples/fieldbus_line --channel plc -o plc.st`
 writes the code of the PLC on one channel as SIMATIC AX structured text, as plc_simulator's ax_export does (in
 NAMESPACE Fieldbus.plc): a STRUCT per device and the images Inputs and Outputs, `DeserializeFromBytes` / `SerializeToBytes` at the layout's offsets (GetBit / SetBit, System.Serialization),
 the port, node, sizes and fingerprints as constants (`--vectors` adds AxUnit golden-vector tests, `--check` fails when the
@@ -419,7 +419,7 @@ equipment gives it (inputs: what it reads; outputs: what it writes, greyed out w
 set a signal's type and its name on the channel. Sizes, fingerprints and the findings follow as you go; "Open I/O
 map" opens the report. "Save and restart" writes `fieldbus.yaml`, sets the project's controllers (the gateway on the
 file, a plc_mock per channel with a program; the project file is written only when they change) and restarts them.
-Under "PLC code" a code generator (`studio/fieldbus/codegen.py`: SIMATIC AX now, more to add there) makes the
+Under "PLC code" a code generator (`robotnode/fieldbus/codegen.py`: SIMATIC AX now, more to add there) makes the
 selected channel's code (the PLC on that channel): Preview shows it there, and it follows your changes; Download, or
 Save to project.
 
@@ -429,12 +429,12 @@ chute it empties under names of its own); a PLC of your own can connect to a por
 at 200 parcels (4 ms Euler steps, as long_line): at 1x with the gateway and the PLC the cycle uses 45-50 % of its
 budget on w1 when the loop is full (peaks near 80 %). A sensor is read only while a parcel is near it and a motor's parts move only when it moves, so idle
 equipment costs almost nothing; the rest is MuJoCo's contacts.
-`python -m studio.fieldbus.plc_mock examples/fieldbus_line --config fieldbus.yaml --channel plc --print-layout`
+`python -m robotnode.fieldbus.plc_mock examples/fieldbus_line --config fieldbus.yaml --channel plc --print-layout`
 prints the channel's offset and PLC type of each signal for the PLC's side. A `my_plc.py` has `step(plc)` with `plc.inputs["eye_1"]["count"]`, `plc.outputs["belt_in"]["run"]
 = False`. The PLC copies the inputs' clock into its outputs: at 1x its answer is applied at the next scan (4.0 ms of
 simulated time, every scan, measured through fastmq, TCP and a Python PLC). The same frames and layouts connect two
 programs without the simulator: a robot cell as a TCP server with its `Robot` channel (start, program, target in;
-ready, busy, task done, joints, tool out), a PLC as its client (`studio/fieldbus/tcp.py`, `devices.py`).
+ready, busy, task done, joints, tool out), a PLC as its client (`robotnode/fieldbus/tcp.py`, `devices.py`).
 
 ### Projects, workspaces and the robot library
 
