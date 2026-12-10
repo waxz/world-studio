@@ -245,12 +245,18 @@ function renderFieldbusOut() {
     ch ? fbTable("inputs", pv && pv.inputs) : null, ch ? fbTable("outputs", pv && pv.outputs) : null,
     ch && g ? h("div", { class: "fb-grp", style: "margin-top:10px" }, `PLC code · channel ${ch.name}`) : null,
     ch && g ? h("div", { class: "row-actions" },
-      h("select", { title: "the generator", onchange: (e) => { FB.gen = e.target.value; renderFieldbusOut(); } },
+      h("select", { title: "the generator", onchange: (e) => { FB.gen = e.target.value; FB.code = null; renderFieldbusOut(); } },
         ...gens.map((x) => h("option", { value: x.id, selected: x.id === g.id }, x.label))),
       h("input", { class: "text", type: "text", value: FB.ns[ch.name] || "", placeholder: `namespace (Fieldbus.${ch.name})`, style: "width:170px",
         onchange: (e) => { FB.ns[ch.name] = e.target.value.trim(); } }),
+      h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not), shown below", onclick: () => fbPreview(ch.name, g.id) }, FB.code && FB.code.key === ch.name + g.id ? "Refresh" : "Preview"),
+      h("button", { class: "btn small", disabled: bad, title: "the code to the clipboard", onclick: () => fbCopy(ch.name, g.id) }, "Copy"),
       h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not)", onclick: () => fbGenerate(ch.name, g.id) }, `Download ${ch.name}${g.suffix}`)) : null,
-    ch && g ? h("div", { class: "hint" }, g.description) : null);
+    ch && g ? h("div", { class: "hint" }, g.description) : null,
+    ch && g && FB.code && FB.code.key === ch.name + g.id ? h("div", { class: "code-box" },
+      h("div", { class: "code-head" }, h("span", { class: "hint" }, `${FB.code.name} · ${FB.code.text.split("\n").length} lines`), h("span", { style: "flex:1" }),
+        h("button", { class: "btn small ghost", onclick: () => fbCopy(ch.name, g.id) }, "Copy"), h("button", { class: "btn small ghost", onclick: () => { FB.code = null; renderFieldbusOut(); } }, "Hide")),
+      h("pre", { class: "fb-file mono code-pre" }, FB.code.text)) : null);
 }
 
 function renderFieldbusLive() {
@@ -280,6 +286,26 @@ async function fbReport() {
   if (r.ok) window.open(URL.createObjectURL(new Blob([r.html], { type: "text/html" })), "_blank");
 }
 
+async function fbCode(channel, generator) {   // the generated code of what is here: kept for the preview
+  const r = await act("fieldbus_generate", { channel, generator, namespace: FB.ns[channel] || "", model: FB.model, file: FB.file });
+  return r.ok ? r : null;
+}
+async function fbPreview(channel, generator) {
+  const r = await fbCode(channel, generator);
+  if (r) { FB.code = { key: channel + generator, name: r.name, text: r.text }; renderFieldbusOut(); }
+}
+async function fbCopy(channel, generator) {
+  const r = FB.code && FB.code.key === channel + generator ? FB.code : await fbCode(channel, generator);   // the preview's own text: no wait before the copy
+  if (!r) return;
+  const n = `${r.name}: ${r.text.split("\n").length} lines copied`;
+  try { await navigator.clipboard.writeText(r.text); toast("info", n); return; } catch (e) { /* no permission: the old way */ }
+  const t = h("textarea", { style: "position:fixed;opacity:0" }, r.text);
+  document.body.append(t); t.select();
+  const ok = document.execCommand && document.execCommand("copy");
+  t.remove();
+  if (ok) toast("info", n); else toast("error", "the clipboard refused it: Preview, then select the code");
+}
+
 async function fbGenerate(channel, generator) {
   const r = await act("fieldbus_generate", { channel, generator, namespace: FB.ns[channel] || "", model: FB.model, file: FB.file });
   if (r.ok) { fbDownload(r.name, r.text); toast("info", `${r.name}: ${r.text.split("\n").length} lines`); }
@@ -306,9 +332,7 @@ function fbGatewayRender(N) {
     FBG.sig = sig;
     const perf = (g.command.match(/--perf-log (\S+)/) || [])[1];
     box.replaceChildren(
-      h("div", { class: "gw-run" }, h("span", {}, h("b", {}, "gateway"), status(g), nodeButton(g, true)),
-        ...clients.map((n) => h("span", { title: n.command }, h("b", {}, n.name), status(n), nodeButton(n, true),
-          h("span", { class: "hint" }, n.auto ? "autostarts" : "by hand")))),
+      h("div", { class: "hint" }, "the gateway and its clients start and stop in the Tasks tab (Nodes)"),
       h("div", { id: "fb-gw-table" }), h("div", { id: "fb-gw-demo", class: "gw-demo" }),
       h("div", { class: "gw-charts" },
         h("div", { class: "gw-chart" }, h("div", { class: "hint" }, "output images a second, per channel (3 min)"), h("canvas", { id: "fb-gw-c1" })),

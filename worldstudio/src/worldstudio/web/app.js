@@ -2,7 +2,7 @@
 // The helpers (h, the token on every fetch, api, toasts, the splitter) are copied from robot_studio's studio/web/app.js.
 "use strict";
 
-const S = { state: null, live: null, tab: "dashboard", type: "all", rtype: "all", group: "line", search: "", collapsed: new Set(), dragging: false };
+const S = { state: null, live: null, tab: "dashboard", type: "all", rtype: "all", group: "line", search: "", collapsed: new Set(), dragging: false, detTab: "control" };
 // optional parts are written `cond ? part : null`: replaceChildren would show them as the text "null" (as the studio's)
 const _replaceChildren = Element.prototype.replaceChildren;
 Element.prototype.replaceChildren = function (...kids) {
@@ -376,19 +376,30 @@ function jointRow(j, k) {
     h("span", { class: "jn" }, j.name), range, out);
 }
 
+// a detail card with two faces: what it does now (Control) and where it is and what it is made of (Design)
+function detSwitch(control, design) {
+  const cp = h("div", { class: "dt-pane" }, ...control), dp = h("div", { class: "dt-pane" }, ...design);
+  const keys = ["control", "design"], btns = keys.map((k) => h("button", { onclick: () => { S.detTab = k; apply(); } }, k === "control" ? "Control" : "Design"));
+  const apply = () => {
+    cp.classList.toggle("hidden", S.detTab === "design"); dp.classList.toggle("hidden", S.detTab !== "design");
+    btns.forEach((b, i) => b.classList.toggle("active", (S.detTab === "design") === (keys[i] === "design")));
+  };
+  apply();
+  return [h("span", { class: "seg small dt-seg" }, ...btns), cp, dp];
+}
+
 function poseCard() {
   const s = st();
   return h("div", {},
     h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "pose"), h("span", { class: "d-title" }, s.robot.name),
       h("span", { class: "hint" }, s.offline ? "no state from the robot: the robot shows the sliders"
         : s.preview ? "the preview (orange, see-through): the robot stays where it is" : "the robot as it is: a slider starts a preview")),
-    ...s.robot.joints.map((j, k) => jointRow(j, k)),
+    ...detSwitch([...s.robot.joints.map((j, k) => jointRow(j, k)),
     h("div", { class: "sel-actions" },
       s.preview && !s.offline ? h("button", { class: "btn small primary", onclick: () => act("preview_go"), title: "a home task to these joints" }, "Move the robot there") : null,
       s.preview ? h("button", { class: "btn small", onclick: () => act("preview", { on: false }) }, "Clear the preview") : null,
       h("button", { class: "btn small", onclick: () => act("initial") }, "Initial pose"),
-      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot")),
-    baseEditor(s.robot));
+      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot"))], [baseEditor(s.robot)]));
 }
 
 function renderDetails() {
@@ -423,11 +434,10 @@ function renderDetails() {
     if (!a) return d.replaceChildren(poseCard());
     d.replaceChildren(
       h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "asset"), h("span", { class: "d-title" }, a.name), h("span", { class: "hint" }, `${a.asset} · ${a.category}`)),
-      kv(["kind", a.kind], ["parts", a.parts]),
-      ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
-      h("div", { class: "section-title" }, "live"),
-      typeof buildDevice === "function" ? buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }) : null,
-      assetEditor(a));
+      ...detSwitch([kv(["kind", a.kind], ["parts", a.parts]),
+        ...a.sensors.map((w) => h("div", { class: "sensor-live", "data-sensor": w.name }, sensorLine(w))),
+        typeof buildDevice === "function" ? buildDevice(a, { ...((S.state.world.library || []).find((x) => x.name === a.asset) || {}).params, ...a.params }) : null],
+        [assetEditor(a)]));
     if (typeof updateDevices === "function") updateDevices();
     return;
   }
@@ -515,7 +525,7 @@ function assetEditor(a) {
   const libEntry = lib.find((x) => x.name === a.asset);
   const params = libEntry ? { ...libEntry.params, ...a.params } : a.params;
   const setParam = (k, v) => { const p = { ...a.params, [k]: v }; upd({ params: p }); };
-  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place and edit ", h("span", { class: "hint" }, "or drag its gizmo in the 3D view")),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag its gizmo in the 3D view"),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: a.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", { title: "the automation line (or cell) it belongs to; Explore groups by it (empty: by position)" }, "line"),
@@ -543,7 +553,7 @@ function objectEditor(o) {
     h("span", { class: "ax" }, "xyz"[i]),
     h("input", { class: "num", type: "number", step, value: +(v * scale).toFixed(4), onchange: (ev) => { const nv = vals.map((x) => x * scale); nv[i] = +ev.target.value; onset(nv.map((x) => x / scale)); } })]).flat());
   const sizeLabels = { box: ["x", "y", "z"], cylinder: ["radius", "height"], sphere: ["radius"] }[o.shape];
-  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place and edit ", h("span", { class: "hint" }, "or drag its gizmo in the 3D view")),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag its gizmo in the 3D view"),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: o.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", {}, "shape"), h("span", { class: "seg small" }, ...Object.keys(s.world.shapes).map((sh) =>
@@ -561,7 +571,7 @@ function objectEditor(o) {
 }
 
 function baseEditor(r) {   // where a robot stands (its base, the world frame)
-  return h("div", { class: "editor" }, h("div", { class: "section-title" }, "place ", h("span", { class: "hint" }, "its base in the world frame, m; a runner takes it when it starts again")),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "its base in the world frame, m; a runner takes it when it starts again"),
     h("div", { class: "xyz" }, ...r.base_pos.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
       h("input", { class: "num tiny", type: "number", step: 0.05, value: +v.toFixed(4),
         onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat()),
@@ -804,6 +814,7 @@ function openTab(name) {
   if (name === "explore") { renderTree(); renderDetails(); }
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
+  if (name === "tasks" && typeof tkNodes === "function") tkNodes();
   if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
   if (typeof planShow === "function") planShow();

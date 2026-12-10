@@ -258,18 +258,24 @@
 
     <section id="tab-tasks" class="tabpane">
       <div class="card">
-        <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
-        <div id="tk-nodes" class="tp-run"></div>
-        <div id="tk-control" class="tk-control"></div>
+        <div class="card-title">Nodes <span id="tk-nodes-count" class="hint"></span></div>
+        <div id="tk-allnodes" class="switcher-list"></div>
+        <pre id="tk-nodes-log" class="fb-file mono hidden"></pre>
       </div>
       <div class="card">
-        <div class="card-title">Tasks <span class="hint">what the robot's nodes say: the newest first</span></div>
+        <div class="card-title">Tasks <span class="hint">what the nodes say: the newest first</span></div>
         <div class="row-actions">
           <span class="seg small" id="tk-filter"><button data-f="active" class="active">Active</button><button data-f="all">All</button></span>
           <button id="tk-clear" class="btn small ghost" title="hide the tasks that ended (they stay on the nodes)">Clear ended</button>
           <span id="tk-counts" class="hint" style="margin-left:auto"></span>
         </div>
         <div id="tk-table"></div>
+      </div>
+      <div class="dg-group"><div class="dg-title">Robot control <span class="hint">tasks for the robot chosen: its controller and runner</span></div>
+      <div class="card">
+        <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
+        <div id="tk-nodes" class="tp-run"></div>
+        <div id="tk-control" class="tk-control"></div>
       </div>
       <div class="card">
         <div class="card-title ctl-title">Control <span id="tk-running" class="running-ind"></span>
@@ -390,6 +396,7 @@
         <div id="tk-ed-record" class="ik-grid hidden">
           <span class="k">duration</span><span><input id="rc-dur" class="num tiny" type="number" step="1" min="0" value=""> s <span class="hint">(empty: until stopped) · the recording: Monitor</span></span>
         </div>
+      </div>
       </div>
     </section>
 

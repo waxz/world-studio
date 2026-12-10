@@ -65,6 +65,7 @@ function renderNodes(N) {
   pill.title = N.nodes.map((n) => `${n.name}: ${n.running ? "running" : n.error || (n.code !== null ? `ended (${n.code})` : "not started")}`).join("\n")
     || "the project's nodes: none running";
   if (!$("#nodes-panel").classList.contains("hidden")) nodesList(N);
+  if (S.tab === "tasks") tkNodes(N);
   tcpIndicator(N);
   if (typeof projectLive === "function") projectLive(N);
   if (typeof fbGatewayRender === "function" && S.tab === "fieldbus") fbGatewayRender(N);
@@ -107,7 +108,17 @@ function tcpIndicator(N) {
 
 function nodesList(N) {
   $("#nodes-head").textContent = N.project || "";
-  const box = $("#nodes-list");
+  nodesFill(N, $("#nodes-list"), "#nodes-log");
+}
+// the Tasks tab's: the same table for every node of the project (the cell, the line, the gateway, the PLC, the controllers)
+function tkNodes(N) {
+  N = N || (S.live && S.live.nodes) || (st() && st().studio && st().studio.nodes);
+  const box = $("#tk-allnodes");
+  if (!box || !N) return;
+  $("#tk-nodes-count").textContent = N.nodes.length ? `${N.running}/${N.nodes.length} running` : "";
+  nodesFill(N, box, "#tk-nodes-log");
+}
+function nodesFill(N, box, logSel) {
   const sig = N.nodes.map((n) => `${n.name}:${n.running}:${n.code}:${n.error}:${n.auto}`).join("|");
   if (box.dataset.sig === sig) {  // the same nodes, the same states: only their last lines (the buttons stay clickable)
     N.nodes.forEach((n, k) => { const m = box.children[k] && box.children[k].querySelector(".mono"); if (m) m.textContent = n.last || n.command; });
@@ -122,7 +133,7 @@ function nodesList(N) {
       h("input", { type: "checkbox", checked: n.auto, onchange: (ev) => act("nodes_auto", { name: n.name, on: ev.target.checked }) }), "auto"),
     h("span", { class: "mono hint", title: n.command }, n.last || n.command),
     nodeButton(n),
-    h("button", { class: "btn small ghost", onclick: () => nodesLog(n.name) }, "log"))) : [h("div", { class: "hint" }, "No nodes: ▶ Run starts the project's.")]));
+    h("button", { class: "btn small ghost", onclick: () => nodesLog(n.name, logSel) }, "log"))) : [h("div", { class: "hint" }, "No nodes: ▶ Run starts the project's.")]));
 }
 function nodeButton(n, label = false) {   // ▶ or ■ for one node
   if (n.error) return h("span", {});
@@ -131,10 +142,10 @@ function nodeButton(n, label = false) {   // ▶ or ■ for one node
     : h("button", { class: "btn small", title: `start ${n.name}`, onclick: () => act("nodes_start", { names: [n.name] }) }, label ? `▶ Start ${n.name}` : "▶");
 }
 
-async function nodesLog(name) {
+async function nodesLog(name, sel = "#nodes-log") {
   const r = await act("nodes_log", { name });
   if (!r.ok) return;
-  const pre = $("#nodes-log");
+  const pre = $(sel);
   pre.classList.remove("hidden");
   pre.textContent = `${name}\n` + (r.lines.join("\n") || "(no output yet)");
   pre.scrollTop = pre.scrollHeight;
