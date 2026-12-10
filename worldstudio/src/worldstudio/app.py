@@ -527,7 +527,7 @@ class WorldApp:
                     self.view_perf = {"fps": round(view[0] / (t - view[2]), 1), "frame_ms": round(1e3 * view[1] / view[0], 2),
                                       "budget": round(view[1] / view[0] * fps, 3)}
                     view[:] = [0, 0.0, t]
-                if t - last_live > 0.2:
+                if t - last_live > 0.2 and self._subs:   # nobody watching: nothing is built
                     last_live = t
                     self.emit({"type": "live", **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),

@@ -23,8 +23,14 @@ function h(tag, attrs = {}, ...kids) {
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  if (typeof attrs.onclick === "function" && !INTERACTIVE.has(tag) && !el.hasAttribute("role")) {   // a clickable div or span: a button for the keyboard too
+    el.setAttribute("role", "button");
+    if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+    el.addEventListener("keydown", (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === el) { ev.preventDefault(); el.click(); } });
+  }
   return el;
 }
+const INTERACTIVE = new Set(["button", "a", "input", "select", "textarea", "label", "summary", "option"]);
 
 // The server takes a POST to /api/ only with this page's token (web.py): every fetch of ours carries it.
 const TOKEN = document.querySelector('meta[name="studio-token"]')?.content || "";
@@ -847,6 +853,20 @@ function foldKey(box) {
 function wireFolds() {
   const saved = foldStore();
   for (const box of $$(".tabpane .card, .tabpane .dg-group")) if (saved[foldKey(box)]) box.classList.add("collapsed");
+  const sync = () => {   // each fold title: a button that says whether its block is open
+    for (const t of $$(".tabpane .card > .card-title, .tabpane .dg-group > .dg-title")) {
+      const box = t.parentElement;
+      if (box.classList.contains("no-collapse")) continue;
+      if (!t.hasAttribute("tabindex")) { t.setAttribute("tabindex", "0"); t.setAttribute("role", "button"); }
+      t.setAttribute("aria-expanded", box.classList.contains("collapsed") ? "false" : "true");
+    }
+  };
+  sync();
+  let pending = false;
+  new MutationObserver(() => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; sync(); }); } }).observe(document.querySelector("aside#panel") || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches(".card-title[role=button], .dg-title[role=button]")) { ev.preventDefault(); ev.target.click(); }
+  });
   document.addEventListener("click", (ev) => {
     const t = ev.target.closest(".card-title, .dg-title");
     if (!t || ev.target.closest("button, input, select, a, label")) return;

@@ -14,6 +14,8 @@ import time
 import numpy as np
 
 NAMES = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")
+MAX_ROWS = 150_000   # steps a recording keeps: about ten minutes at 250 a second
+MAX_RECS = 60        # recordings a robot keeps
 
 
 class Recordings:
@@ -56,14 +58,21 @@ class Recordings:
                     rec = self.recs[str(tid)] = self._new(tid)
                 phases = (f.layout.meta or {}).get("phases") or []
                 ph = int(np.asarray(f["phase"]).ravel()[0])
-                rec["rows"].append((float(f.t), float(np.asarray(f["tr"]).ravel()[0]),
-                                    phases[ph] if ph < len(phases) else str(ph), *(o.take(f, x) for x in NAMES)))
+                name = phases[ph] if ph < len(phases) else str(ph)
+                rec["rows"].append((float(f.t), float(np.asarray(f["tr"]).ravel()[0]), name, *(o.take(f, x) for x in NAMES)))
+                rec["phase_set"].add(name)
+                if len(rec["rows"]) > MAX_ROWS + MAX_ROWS // 10:  # a long recording keeps its latest MAX_ROWS steps
+                    del rec["rows"][: len(rec["rows"]) - MAX_ROWS]
+                    rec["truncated"] = True
+            if len(self.recs) > MAX_RECS:  # the oldest recordings go
+                for k in sorted(self.recs, key=lambda k: self.recs[k]["started"])[: len(self.recs) - MAX_RECS]:
+                    del self.recs[k]
         return len(frames)
 
     @staticmethod
     def _new(tid: int) -> dict:
         return {"id": str(tid), "task": tid, "name": f"task {tid}", "rows": [], "started": time.time(), "slice": None,
-                "source": "task", "signals": {}, "signal_names": []}
+                "source": "task", "signals": {}, "signal_names": [], "phase_set": set(), "truncated": False}
 
     def _get(self, rid: str) -> dict:
         rec = self.recs.get(str(rid))
@@ -76,7 +85,7 @@ class Recordings:
             out = []
             for rec in sorted(self.recs.values(), key=lambda r: -r["started"]):
                 rows = rec["rows"]
-                phases = sorted({x[2] for x in rows})
+                phases = sorted(rec["phase_set"]) if "phase_set" in rec else sorted({x[2] for x in rows})
                 kind = "record" if "record" in phases else "replay" if rows else ""
                 tau_ok = bool(rows) and bool(np.all(np.isfinite(np.array([x[5] for x in rows[-50:]]))))
                 last = rows[-1] if rows else None

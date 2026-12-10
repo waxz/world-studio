@@ -550,3 +550,31 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .simbar .viewgrp .seg button { padding: 0 5px; }
 .simbar .simtime { font-size: 12px; }
 .simbar #run-pill { font-size: 11px; }
+
+/* audit: contrast of text on a filled control follows the theme (white on the light blue failed), switches take the keyboard */
+:root { --on-fill: #fff; }
+:root[data-theme="dark"] { --on-fill: #0b1220; --on-warn: #f2d9a0; --on-info: #bcd8f5; --code-bg: #262b32; --brand-text: #7cc0f8; }
+.btn.primary, .btn.primary:hover, .btn.primary:disabled, .btn.primary:disabled:hover, .btn.danger:hover, .btn.danger-solid,
+.chip.active, .chip.active::before, .cat-chips .chip.active, .fchips.kinds .chip.active, .panel-btn.on, .step-n,
+.toast, .count, .rchip .stop:hover { color: var(--on-fill); }
+:root:not([data-theme="dark"]) .btn.playing, :root:not([data-theme="dark"]) .btn.playing:hover { background: #b45309; border-color: #b45309; }
+.switch input { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.switch { position: relative; }
+.switch input:focus-visible + span { box-shadow: var(--ring); }
+.card-title[role=button], .dg-title[role=button] { cursor: pointer; }
+.card-title[role=button]:focus-visible, .dg-title[role=button]:focus-visible, [role=button]:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; border-radius: var(--r-sm); }
+/* the dark theme: the light fills of the older rules */
+:root[data-theme="dark"] .joint-ctl, :root[data-theme="dark"] .tile, :root[data-theme="dark"] table.t th,
+:root[data-theme="dark"] .details, :root[data-theme="dark"] .row.robot, :root[data-theme="dark"] .file-browser,
+:root[data-theme="dark"] .ls-view, :root[data-theme="dark"] .parcels-card, :root[data-theme="dark"] .plan { background: var(--code-bg); }
+:root[data-theme="dark"] .ctrl-doc, :root[data-theme="dark"] .el-note { color: var(--muted); background: var(--code-bg); }
+:root[data-theme="dark"] .alert.warning { color: var(--on-warn); }
+:root[data-theme="dark"] .alert.info { color: var(--on-info); }
+:root[data-theme="dark"] .ly-prompt, :root[data-theme="dark"] .callout.active b { color: var(--brand-text); }
+:root[data-theme="dark"] { --faint: #a0a9b6; }
+:root:not([data-theme="dark"]) { --faint: #5f6775; }
+/* the tab badges: a small number again, not a bare dot; the tabs a touch taller */
+.tabs .tab { min-height: 30px; }
+.tabs .tab .count { top: 0; right: -1px; width: auto; min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; border-radius: 7px; }
+@media (max-width: 520px) { .kpi-grid, .display-grid { grid-template-columns: repeat(2, 1fr); } .node-row { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }

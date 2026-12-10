@@ -22,6 +22,7 @@ Copied from robot_studio's studio/web.py (2026-12-08), the parts that are not th
 
 from __future__ import annotations
 
+import gzip
 import hmac
 import ipaddress
 import json
@@ -37,6 +38,23 @@ from pathlib import Path
 
 STATIC = Path(__file__).with_name("web")
 MAX_JSON = 40 << 20  # bytes a POST body: a DXF floor plan comes base64 in one (layout_upload)
+
+
+
+_STATIC_CACHE: dict[str, tuple] = {}  # path -> (bytes, gzipped bytes, etag): read again when the file changes
+_COMPRESSIBLE = ("text/html", "text/css", "text/javascript", "application/javascript", "application/json", "image/svg+xml")
+
+
+def _finite(text: str) -> float:  # 1e999 is an Infinity too
+    v = float(text)
+    if v != v or v in (float("inf"), float("-inf")):
+        raise ValueError(f"{text} is not a finite number")
+    return v
+
+
+def _no_constant(name: str):
+    """JSON's NaN and Infinity are not numbers a robot may be sent: a request with one is refused."""
+    raise ValueError(f"{name} is not a number: a request carries finite numbers only")
 
 
 class WorldWeb:
@@ -342,7 +360,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         n = self._length(MAX_JSON)
-        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+        return json.loads(self.rfile.read(n) or b"{}", parse_constant=_no_constant, parse_float=_finite) if n else {}
 
     # ---- GET ---------------------------------------------------------------------------------------------------------
     def do_GET(self):
@@ -463,7 +481,33 @@ class _Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript",):
             ctype += "; charset=utf-8"
-        self._send(200, p.read_bytes(), ctype)
+        st = p.stat()
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if self.headers.get("If-None-Match") == etag:  # unchanged: the browser keeps its copy
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        body, gz = _STATIC_CACHE.get(str(p), (None, None))[0:2] if _STATIC_CACHE.get(str(p), (None, None, None))[2] == etag else (None, None)
+        if body is None:
+            body = p.read_bytes()
+            gz = gzip.compress(body, 6) if len(body) > 1024 and ctype.split(";")[0] in _COMPRESSIBLE else None
+            _STATIC_CACHE[str(p)] = (body, gz, etag)
+        use_gz = gz is not None and "gzip" in self.headers.get("Accept-Encoding", "")
+        out = gz if use_gz else body
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(out)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")  # revalidate each time: an edit shows at once, an unchanged file is a 304
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        self.end_headers()
+        self.wfile.write(out)
 
     def _events(self) -> None:
         q = self.app.subscribe()
