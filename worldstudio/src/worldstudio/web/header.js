@@ -8,16 +8,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // the simulation's pace and speed: into the Dashboard's Simulation card
   const sim = $1("#sim-stats"), card = $1("#db-sim");
   if (sim && card) card.appendChild(sim);
-  // the quick control (Hold, Home, Stop) from the Tasks tab: beside the robot chips
-  const quick = $1("#tab-tasks .quick"), row = $1("#robotrow");
-  if (quick && row) row.appendChild(quick);
-  // the 3D view's tools (path, Rec, Plots) join the view buttons in one row
-  const bar = $1(".viewbar"), tools = $1(".toolbar"), pills = $1("#clear-pills");
-  if (bar && tools) {
-    const kids = [...tools.children].filter((e) => !e.classList.contains("sep"));
-    for (const k of kids) bar.insertBefore(k, pills);
-    tools.remove();
-  }
 });
 
 document.addEventListener("DOMContentLoaded", () => {

@@ -115,7 +115,6 @@ function tkNodes(N) {
   N = N || (S.live && S.live.nodes) || (st() && st().studio && st().studio.nodes);
   const box = $("#tk-allnodes");
   if (!box || !N) return;
-  $("#tk-nodes-count").textContent = N.nodes.length ? `${N.running}/${N.nodes.length} running` : "";
   nodesFill(N, box, "#tk-nodes-log");
 }
 function nodesFill(N, box, logSel) {
@@ -164,12 +163,6 @@ function wireStudio() {
   $("#nodes-run").addEventListener("click", async () => { const r = await act("nodes_start"); if (r.ok) toast("info", `started: ${r.nodes.join(", ") || "nothing (the ones that autostart are running)"}`); });
   $("#nodes-stop").addEventListener("click", () => { if (confirm("Stop all the project's nodes?")) act("nodes_stop"); });
   $("#tcp-pill").addEventListener("click", () => openTab("fieldbus"));
-  $("#nodes-pill").addEventListener("click", () => {
-    const p = $("#nodes-panel");
-    p.classList.toggle("hidden");
-    $("#nodes-log").classList.add("hidden");
-    if (!p.classList.contains("hidden") && st().studio) nodesList((S.live && S.live.nodes) || st().studio.nodes);
-  });
   $("#nodes-close").addEventListener("click", () => $("#nodes-panel").classList.add("hidden"));
 }
 

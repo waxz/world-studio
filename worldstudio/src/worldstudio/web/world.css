@@ -292,7 +292,7 @@ table.t td .btn { min-height: var(--ctl-xs); padding: 0 8px; }
 .robotrow .quick { display: inline-flex; gap: 4px; padding-right: 12px; flex: none; }
 .robotrow .quick .btn { min-height: var(--ctl-sm); }
 .simbar { padding: 4px 12px; flex-wrap: wrap; gap: 4px 8px; }
-.simbar .studio-run { margin-left: auto; border-right: 0; padding-right: 0; }
+
 .simbar #run-pill { white-space: nowrap; }
 .viewbar { flex-wrap: wrap; gap: 6px 8px; padding: 5px 12px; }
 .viewbar #clear-pills { margin-left: auto; font-size: 12px; }
@@ -499,3 +499,13 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .code-pre { margin: 0; max-height: 340px; overflow: auto; padding: 8px 10px; font-size: 11.5px; line-height: 1.45; white-space: pre; border: 0; border-radius: 0; }
 #tk-allnodes .node-row { display: grid; grid-template-columns: minmax(70px, auto) auto auto 1fr auto auto; gap: 6px 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
 #tk-allnodes .node-row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* the header keeps the link, the robots and the view: the node controls are the Tasks tab's, the path and recording Diagnose's */
+.studio-run { border: 0; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.toolbar.in-diag { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.dm-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(120px, 1.2fr) auto; gap: 4px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.dm-row .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row .nm small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.dm-row .val { font-size: 12px; color: var(--muted); }
+.dm-row canvas { grid-column: 1 / -1; width: 100%; height: 70px; border: 1px solid var(--line); border-radius: 4px; }
+.dm-row canvas.hidden { display: none; }

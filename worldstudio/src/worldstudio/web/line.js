@@ -61,4 +61,5 @@ function lineLive(L) {
   st().line = L;
   if (typeof updateDevices === "function") queueMicrotask(updateDevices);
   renderLineLive();
+  if (typeof dmLive === "function") dmLive(L);
 }

@@ -77,12 +77,6 @@
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
       <span id="run-pill" class="pill neutral hidden"></span>
-      <span id="studio-run" class="studio-run hidden">
-          <button id="nodes-pill" class="btn small ghost" title="the project's nodes (the cell or runners, the line, the fieldbus, the controllers): click for each one's output"></button>
-          <button id="tcp-pill" class="btn small ghost tcp-pill hidden"></button>
-          <button id="nodes-run" class="btn small primary" title="start the project's nodes that autostart (each one's ▶ in the nodes' list: the others)">▶ Run</button>
-          <button id="nodes-stop" class="btn small danger" title="stop all the project's nodes">■ Stop all</button>
-      </span>
       <span id="sim-stats" class="sim-stats" title="the simulation's pace (robotnode/perf.py)">
         <span id="sim-which" class="hint"></span>
         <span class="seg small hidden" id="sim-speed" title="the real-time scale asked of the line (or the cell): 1 real time; max: as fast as it goes">
@@ -101,13 +95,6 @@
       <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
       <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
       <span id="clear-pills" class="clear-pills"></span>
-    </div>
-    <div class="toolbar">
-      <label class="switch mini" title="the end-effector's path in 3D, as measured (the robot chosen)"><input type="checkbox" id="tp-trail" checked><span></span>path</label>
-      <button id="tp-clear" class="btn small ghost" title="clear the path">✕</button>
-      <span class="sep"></span>
-      <button id="q-rec" class="btn small" title="a record task on the robot chosen: what Monitor's Record says to keep">● Rec</button>
-      <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
     </div>
     <nav class="tabs" role="tablist" aria-label="Studio tabs">
       <button data-tab="dashboard" class="tab active" title="the cell at a glance: throughput, what is in flight, whether the simulation keeps real time, nodes, robots, alerts">Dashboard <span id="tab-db" class="count"></span></button>
@@ -219,6 +206,15 @@
     </section>
 
     <section id="tab-diag" class="tabpane">
+      <div class="dg-group"><div class="dg-title">Path and recording <span class="hint">the end-effector's path in 3D, a recording task, the live plots over the 3D view</span></div>
+    <div class="toolbar in-diag">
+      <label class="switch mini" title="the end-effector's path in 3D, as measured (the robot chosen)"><input type="checkbox" id="tp-trail" checked><span></span>path</label>
+      <button id="tp-clear" class="btn small ghost" title="clear the path">✕</button>
+      <span class="sep"></span>
+      <button id="q-rec" class="btn small" title="a record task on the robot chosen: what Monitor's Record says to keep">● Rec</button>
+      <button id="q-live" class="btn small" title="the live plots over the 3D view, whichever tab is open">📈 Plots</button>
+    </div>
+      </div>
       <div class="dg-group"><div class="dg-title">Checks <span class="hint">the model verified: mass, inertia, limits, gravity, collisions</span></div>
       <div class="card">
         <div class="card-title">Verify <span class="hint">the model as the simulators build it, on Pinocchio and Coal; no simulator</span></div>
@@ -259,6 +255,12 @@
     <section id="tab-tasks" class="tabpane">
       <div class="card">
         <div class="card-title">Nodes <span id="tk-nodes-count" class="hint"></span></div>
+        <span id="studio-run" class="studio-run hidden">
+          <button id="nodes-pill" class="btn small ghost" title="the project's nodes (the cell or runners, the line, the fieldbus, the controllers)"></button>
+          <button id="tcp-pill" class="btn small ghost tcp-pill hidden"></button>
+          <button id="nodes-run" class="btn small primary" title="start the project's nodes that autostart (each one's ▶ in the nodes' list: the others)">▶ Run</button>
+          <button id="nodes-stop" class="btn small danger" title="stop all the project's nodes">■ Stop all</button>
+      </span>
         <div id="tk-allnodes" class="switcher-list"></div>
         <pre id="tk-nodes-log" class="fb-file mono hidden"></pre>
       </div>
@@ -426,6 +428,10 @@
 
     <section id="tab-monitor" class="tabpane">
       <div class="card">
+        <div class="card-title">Devices <span class="hint">the line's, live as in Explore; a plot when its switch is on</span></div>
+        <div id="dm-list"></div>
+      </div>
+      <div class="card">
         <div class="card-title">Record <span id="mn-rec-who" class="hint"></span></div>
         <div class="ik-grid">
           <span class="k">keep</span>
@@ -476,6 +482,7 @@
 <script src="/static/tasks.js"></script>
 <script src="/static/monitor.js"></script>
 <script src="/static/line.js"></script>
+<script src="/static/devmon.js"></script>
 <script src="/static/device.js"></script>
 <script src="/static/studio.js"></script>
 <script src="/static/project.js"></script>

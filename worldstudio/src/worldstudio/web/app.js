@@ -815,6 +815,7 @@ function openTab(name) {
   if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
   if (name === "monitor" && typeof renderMonitor === "function") { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "tasks" && typeof tkNodes === "function") tkNodes();
+  if (name === "monitor" && typeof dmRender === "function") dmRender();
   if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
   if (typeof planShow === "function") planShow();
