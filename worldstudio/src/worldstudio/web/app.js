@@ -777,7 +777,7 @@ async function loadState() {
   if (!S.state) for (const r of s.robots.slice(1)) S.collapsed.add("robot:" + r.name);  // the other robots folded at first
   const robotChanged = S.state && S.state.selected !== s.selected;
   const selKey = (x) => (x && x.selection ? `${x.selection.kind}:${x.selection.robot || ""}/${x.selection.name}` : "");
-  const picked = S.state && selKey(S.state) !== selKey(s) && s.selection && !["explore", "design"].includes(S.tab);  // chosen in the 3D view
+  const picked = S.state && selKey(S.state) !== selKey(s) && s.selection && !["explore", "design", "layout"].includes(S.tab);  // chosen in the 3D view
   S.state = s;
   S.live = null;
   if (robotChanged && typeof robotSwitched === "function") robotSwitched();

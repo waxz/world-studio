@@ -245,6 +245,61 @@ function plTrack(p, r, on, last, g, ortho) {
   return null;
 }
 
+// ---------- placing a free-standing part: its place, its direction, then a confirmation (a preview all along) ----------
+const PLC = { pos: null, yaw: 0, fixed: false, fp: {} };   // pos: the chosen place; yaw (rad); fixed: the direction chosen too
+const PLC_FREE = (t) => t && t.mode === "place" && !["belt", "roller", "diverter", "wheel_sorter", "curved_belt", "curved_roller", "ir_sensor", "laser_banner", "source"].includes(t.kind);
+function plcActive() { const t = serverTool(), f = PLC_FREE(t) ? t : null; if (!f && PLC.pos) { PLC.pos = null; PLC.fixed = false; } return f; }
+function plcReset() { PLC.pos = null; PLC.fixed = false; renderLayoutTool(); planDraw(); }
+function plcHint() {
+  if (!plcActive()) return "";
+  return !PLC.pos ? "its place: click (the preview follows the pointer)" : !PLC.fixed ? "its direction: move the pointer, click to fix it (Left/Right: 15°)" : "Enter or Place it: put it there · turn it with the buttons · Esc: back";
+}
+async function plcFootprint(asset) {
+  if (!(asset in PLC.fp)) { PLC.fp[asset] = []; const r = await act("layout_footprint", { asset }); PLC.fp[asset] = r.ok ? r.outlines : []; planDraw(); }
+}
+function plcTurn(deg) { if (!PLC.pos) return; PLC.yaw += deg * Math.PI / 180; PLC.fixed = true; renderLayoutTool(); planDraw(); }
+function plcPoint(hit) {   // a click while placing a free-standing part
+  if (!PLC.pos) { PLC.pos = hit.point; PLC.fixed = false; renderLayoutTool(); planDraw(); return; }
+  if (!PLC.fixed) { PLC.yaw = plcYawTo(hit.point); PLC.fixed = true; renderLayoutTool(); planDraw(); return; }
+  plcConfirm();
+}
+function plcYawTo(q) {
+  const dx = q[0] - PLC.pos[0], dy = q[1] - PLC.pos[1];
+  if (Math.hypot(dx, dy) < 0.05) return PLC.yaw;
+  const a = Math.atan2(dy, dx), s = Math.PI / 12;
+  return Math.round(a / s) * s;
+}
+async function plcConfirm() {
+  const t = plcActive();
+  if (!t || !PLC.pos || !PLC.fixed) return;
+  const [x, y] = PLC.pos, yaw = ((PLC.yaw * 180 / Math.PI) % 360 + 360) % 360;
+  PLC.pos = null; PLC.fixed = false;
+  await act("layout_tool", { mode: "place", asset: t.asset, yaw_deg: yaw });
+  await act("layout_point", { x, y, snap: "free", radius: 0 });
+  PLC.yaw = yaw * Math.PI / 180;   // the next one starts turned the same way
+  renderLayoutTool(); planDraw();
+}
+function plcGhost(g, hit) {   // the preview: the part's outline at the place and direction, an arrow for its direction
+  const t = plcActive();
+  if (!t) return;
+  plcFootprint(t.asset);
+  const pos = PLC.pos || hit.point, yaw = PLC.pos && !PLC.fixed ? plcYawTo(hit.point) : PLC.yaw;
+  if (PLC.pos && !PLC.fixed) PLC.yaw = yaw;
+  const c = Math.cos(yaw), s = Math.sin(yaw), W = (p) => plW2S(pos[0] + p[0] * c - p[1] * s, pos[1] + p[0] * s + p[1] * c);
+  g.save();
+  g.lineWidth = 2; g.strokeStyle = PLC.fixed ? "#22b35a" : D("#7cc0f8", "#2563eb"); g.fillStyle = PLC.fixed ? "rgba(34,179,90,.18)" : "rgba(63,160,240,.15)";
+  for (const poly of PLC.fp[t.asset] || []) {
+    if (poly.length < 2) continue;
+    g.beginPath(); poly.forEach((p, i) => { const q = W(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); g.stroke();
+  }
+  const o = plW2S(pos[0], pos[1]), len = Math.max(0.5, ...(PLC.fp[t.asset] || []).flat().map((p) => Math.hypot(p[0], p[1]))) * 0.9, e = W([len, 0]);
+  g.beginPath(); g.moveTo(o[0], o[1]); g.lineTo(e[0], e[1]); g.stroke();
+  const ang = Math.atan2(e[1] - o[1], e[0] - o[0]);
+  g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(e[0] - 10 * Math.cos(ang - 0.4), e[1] - 10 * Math.sin(ang - 0.4)); g.lineTo(e[0] - 10 * Math.cos(ang + 0.4), e[1] - 10 * Math.sin(ang + 0.4)); g.closePath(); g.fillStyle = g.strokeStyle; g.fill();
+  plText(g, `${(((yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)}°  ${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}`, o[0] + 10, o[1] - 10, g.strokeStyle, 12, "left");
+  g.restore();
+}
+
 // ---------- the browser's tools: the sketches' ----------
 function ctHint() {
   const n = CT.points.length, m = CT.mode, sel = CT.sel.size;
@@ -387,6 +442,7 @@ function ctInput(text) {   // the command line for the browser's tools
 }
 // the keys' actions, for both kinds of tools (layout.js calls them)
 function toolEsc() {
+  if (plcActive() && PLC.pos) { PLC.fixed ? (PLC.fixed = false) : (PLC.pos = null); renderLayoutTool(); planDraw(); return; }
   if (CT) {
     if ((CT.mode === "erase" || CT.mode === "length") && CT.sel.size) { CT.sel = new Map(); CT.note = ""; CT.result = null; renderLayoutTool(); planDraw(); return; }
     if (CT.points.length) { CT.points = []; CT.chain = []; CT.start = null; CT.total = 0; CT.result = null; CT.note = "cancelled"; renderLayoutTool(); planDraw(); return; }
@@ -395,6 +451,7 @@ function toolEsc() {
   if (serverTool()) act("layout_cancel");
 }
 function toolEnter() {
+  if (plcActive() && PLC.fixed) { plcConfirm(); return; }
   if (CT) {
     if (CT.mode === "erase") { ctEraseChosen(); return; }
     if (CT.points.length || CT.chain.length) { CT.points = []; CT.chain = []; CT.start = null; renderLayoutTool(); planDraw(); return; }
@@ -584,6 +641,7 @@ function plToolLayer(g) {
       }
       g.stroke(); g.restore();
     }
+    plcGhost(g, hit);
     const pv = plPreview(hit.point);
     const strokeSegs = (segs, color, w, dash) => {
       if (!segs.length) return;
@@ -725,6 +783,7 @@ function wirePlan() {
     if (CT && CT.mode === "erase") { PL.down = [sx, sy]; c.setPointerCapture(e.pointerId); return; }
     const hit = PL.hit || plSnap(plS2W(sx, sy));
     if (CT) ctPoint(hit);
+    else if (plcActive()) plcPoint(hit);
     else if (serverTool()) act("layout_point", { x: hit.point[0], y: hit.point[1], snap: hit.snap, radius: PL.pickPx / PL.k });
     else { const [x, y] = plS2W(sx, sy), name = plAssetAt(x, y); act("select", name ? { kind: "asset", name } : {}); }
   });

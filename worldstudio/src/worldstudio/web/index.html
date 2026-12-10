@@ -179,6 +179,7 @@
         <div class="row-actions">
           <span id="ly-rect-opts" class="ly-inline hidden"><span class="hint" title="the angle a two-corner rectangle is turned by (or type a, then the angle)">turned</span><input id="ly-rect-angle" class="num tiny" type="number" step="15" value="0"><span class="hint">&deg;</span>
             <span class="chips" id="ly-rect-chips"></span></span>
+          <span id="ly-plc-opts" class="ly-inline hidden"><button id="ly-plc-l" class="btn small ghost" title="turn it 15° left (Left arrow)">&#x27F2; 15&deg;</button><button id="ly-plc-r" class="btn small ghost" title="turn it 15° right (Right arrow)">&#x27F3; 15&deg;</button><button id="ly-plc-flip" class="btn small ghost" title="turn it round">180&deg;</button></span>
           <input id="ly-input" class="text mono" type="text" placeholder="x,y · @dx,dy · length<angle · a length or radius · Enter" spellcheck="false" style="flex:1;min-width:180px">
           <button id="ly-finish" class="btn small" title="end the chain (Enter, Space)">Done ⏎</button>
           <button id="ly-undo-pt" class="btn small ghost" title="take the last point or segment back (U)">Undo U</button>
@@ -194,7 +195,6 @@
         <div id="ly-assets" class="asset-grid"></div>
         <div id="ly-asset-desc" class="ly-asset-desc hint"></div>
         <div class="row-actions">
-          <span class="hint">yaw</span><input id="ly-yaw" class="num tiny" type="number" step="15" value="0"><span class="hint">&deg;</span>
           <button id="ly-place" class="btn small primary" title="a conveyor: its start, its end &middot; a curve: centre, start, end &middot; a sensor or a source: on a conveyor (P)">Place <kbd>P</kbd></button>
           <button id="ly-along" class="btn small" title="a conveyor along a line (or an arc) of the sketch or a drawing: click it">Along a line</button>
           <button id="ly-walls" class="btn small" title="a wall (1 m high, 0.1 m thick: a box object, Design) on every line of the active sketch, at its height">Walls from sketch</button>
@@ -206,7 +206,7 @@
         
         <div id="ly-sketches" class="sk-list"></div>
         <details class="ly-lib" id="ly-lib-box"><summary class="hint">Library <span id="ly-lib-count" class="count"></span> &middot; keep a sketch to reuse it in any project of the workspace</summary>
-          <div class="row-actions"><button id="ly-lib-save" class="btn small" title="keep the active sketch in the library under its name">Save active sketch</button><span id="ly-lib-dir" class="hint mono"></span></div>
+          <div class="row-actions"><button id="ly-sk-load" class="btn small" title="load a sketch file (.json, one sketch or several) from the computer">Load file&hellip;</button><button id="ly-sk-export" class="btn small" title="download the active sketch as a .json file">Export file</button><input id="ly-sk-file" type="file" accept=".json,application/json" multiple class="hidden"><button id="ly-lib-save" class="btn small" title="keep the active sketch in the library under its name">Save active sketch</button><span id="ly-lib-dir" class="hint mono"></span></div>
           <div id="ly-lib" class="sk-list"></div>
         </details>
       </div>

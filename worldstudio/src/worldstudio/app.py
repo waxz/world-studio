@@ -1095,6 +1095,16 @@ class WorldApp:
         L = self.layout
         if name.startswith("lib_"):
             return self._sketch_lib(name[4:], data)
+        if name == "footprint":  # a library part's outline on the floor at the origin, for the placement preview
+            from robotnode.assets import WorldAsset, resolve
+            from worldstudio.layout import _footprint
+
+            try:
+                wa = WorldAsset(name="_preview", asset=str(data["asset"]), pos=np.zeros(3), rpy=np.zeros(3))
+                outlines = [np.round(h, 4).tolist() for h in (_footprint(p) for p in resolve(wa)["parts"]) if h is not None]
+            except Exception:  # a part without a shape of its own: no preview outline
+                outlines = []
+            return {"outlines": outlines}
         if name == "tool":
             return {"tool": L.start(str(data["mode"]), data.get("asset"), float(data.get("yaw_deg") or 0.0),
                                     data.get("index"))}

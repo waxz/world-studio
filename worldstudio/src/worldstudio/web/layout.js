@@ -64,7 +64,8 @@ function renderLayoutTool() {   // the command bar: the browser's tool (a sketch
     const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE" : t.mode === "angle" ? "MEASURE ANGLE" : t.mode === "length" ? "MEASURE LENGTH"
       : t.mode === "drawing" ? "PLACE DRAWING" : t.mode === "rect3" ? "RECT BY 3 POINTS" : t.mode === "rect" && t.angle ? `RECT ${t.angle}°` : t.mode.toUpperCase();
     $("#ly-mode").textContent = name;
-    $("#ly-hint").textContent = t.hint;
+    $("#ly-hint").textContent = (typeof plcHint === "function" && plcHint()) || t.hint;
+    $("#ly-plc-opts").classList.toggle("hidden", !(typeof PLC !== "undefined" && PLC.pos));
     const res = $("#ly-result"), r = CT && CT.result;
     res.classList.toggle("hidden", !r);
     if (r) { res.textContent = r.value; res.title = r.label; res.dataset.label = r.label; }
@@ -74,7 +75,7 @@ function renderLayoutTool() {   // the command bar: the browser's tool (a sketch
     $("#ly-close").disabled = !(t.segments >= 2);
     $("#ly-undo-pt").disabled = !(t.points.length || t.segments);
     const n = t.sel ? t.sel.size : 0;
-    $("#ly-finish").textContent = t.mode === "erase" ? `Erase ${n} ⏎` : "Done ⏎";
+    $("#ly-finish").textContent = t.mode === "erase" ? `Erase ${n} ⏎` : typeof PLC !== "undefined" && PLC.fixed ? "Place it ⏎" : "Done ⏎";
     $("#ly-finish").classList.toggle("danger", t.mode === "erase");
     $("#ly-finish").disabled = t.mode === "erase" && !n;
   }
@@ -136,6 +137,30 @@ async function lyLibLoad() {
     h("button", { class: "btn small ghost", title: "remove it from the library", onclick: async () => { if (confirm(`Remove ${x.name} from the library?`)) { await act("layout_lib_delete", { name: x.name }); lyLibLoad(); } } }, "✕")))
     : [h("div", { class: "hint" }, "Empty: draw a sketch, then Save active sketch.")]));
 }
+async function lyLoadFiles(files) {   // sketch files: {name, z, lines, arcs} (or a list of them, or {sketches: [...]})
+  let n = 0;
+  for (const f of files) {
+    let x;
+    try { x = JSON.parse(await f.text()); } catch (e) { toast("error", `${f.name}: not a JSON file`); continue; }
+    const list = Array.isArray(x) ? x : x.sketches ? x.sketches : [x];
+    for (const k of list) {
+      if (!Array.isArray(k.lines) && !Array.isArray(k.arcs)) { toast("error", `${f.name}: no lines or arcs in it`); continue; }
+      let name = k.name || f.name.replace(/\.json$/i, ""), j = 2;
+      const base = name;
+      while (SK.list.some((o) => o.name === name)) name = `${base}_${j++}`;
+      skCommit(() => { SK.list.push({ name, z: +k.z || 0, visible: true, lines: (k.lines || []).filter((l) => l.length === 4), arcs: (k.arcs || []).filter((a) => a.length === 5) }); SK.active = SK.list.length - 1; });
+      n++;
+    }
+  }
+  if (n) { if (typeof planFit === "function") planFit(); toast("info", `loaded ${n} sketch${n === 1 ? "" : "es"}`); }
+}
+function lyExportActive() {
+  const x = skActive();
+  if (!x) return;
+  const blob = new Blob([JSON.stringify({ name: x.name, z: x.z, lines: x.lines, arcs: x.arcs }, null, 1)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `${x.name}.json` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 async function lyLibSave() {
   const x = skActive();
   if (!x || (!x.lines.length && !x.arcs.length)) { toast("error", "the active sketch is empty"); return; }
@@ -159,7 +184,7 @@ function lyUndo(redo = false) {   // the sketches' own steps first (made here); 
   if (skUndo(redo)) { renderLayout(); return; }
   act(redo ? "redo" : "undo");
 }
-const lyStartKey = (mode) => mode === "place" ? lyStart("place", { asset: $("#ly-asset").value, yaw_deg: +$("#ly-yaw").value || 0 }) : lyStart(mode);
+const lyStartKey = (mode) => mode === "place" ? lyStart("place", { asset: $("#ly-asset").value, yaw_deg: 0 }) : lyStart(mode);
 const lySnaps = (body) => act("layout_snaps", body);
 function lyFocusInput() { if (S.tab === "layout") $("#ly-input").focus(); }
 function lyToggle(which) {
@@ -178,6 +203,7 @@ function lyKeys(ev) {
   const fkeys = { F3: "on", F8: "ortho", F9: "grid", F10: "polar", F11: "align" };
   if (fkeys[ev.key] && (t || onLayout)) { ev.preventDefault(); lyToggle(fkeys[ev.key]); return; }
   if (ev.key === "Escape" && t) { ev.preventDefault(); toolEsc(); return; }
+  if (onLayout && !typing && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") && typeof plcActive === "function" && plcActive() && PLC.pos) { ev.preventDefault(); plcTurn(ev.key === "ArrowLeft" ? 15 : -15); return; }
   const mod = ev.ctrlKey || ev.metaKey || ev.altKey;
   if (typing && !inCmd) return;
   if (inCmd) {
@@ -385,6 +411,12 @@ function lyCropRender() {
 function wireLayout() {
   $("#ly-place").addEventListener("click", () => lyStartKey("place"));
   $("#ly-lib-save").addEventListener("click", lyLibSave);
+  $("#ly-sk-load").addEventListener("click", () => $("#ly-sk-file").click());
+  $("#ly-sk-file").addEventListener("change", async (ev) => { await lyLoadFiles([...ev.target.files]); ev.target.value = ""; });
+  $("#ly-sk-export").addEventListener("click", lyExportActive);
+  $("#ly-plc-l").addEventListener("click", () => plcTurn(15));
+  $("#ly-plc-r").addEventListener("click", () => plcTurn(-15));
+  $("#ly-plc-flip").addEventListener("click", () => plcTurn(180));
   $("#ly-lib-box").addEventListener("toggle", (ev) => { if (ev.target.open) lyLibLoad(); });
   $("#ly-along").addEventListener("click", () => lyStart("along", { asset: $("#ly-asset").value }));
   $$("#ly-sketch button").forEach((b) => b.addEventListener("click", () => lyStart(b.dataset.m)));
