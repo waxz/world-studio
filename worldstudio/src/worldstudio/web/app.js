@@ -843,6 +843,10 @@ function openTab(name) {
   if (S.tab === "tasks" && name !== "tasks" && typeof RP !== "undefined" && RP.robot) {
     act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
   }
+  if (S.tab === "layout" && name !== "layout") {   // leaving Layout ends a placement (or a drawing tool) that was still waiting for clicks
+    if (typeof serverTool === "function" && serverTool()) act("layout_stop");
+    if (typeof CT !== "undefined" && CT && typeof ctStop === "function") ctStop();
+  }
   $$(".tab").forEach((x) => {
     x.classList.toggle("active", x.dataset.tab === name);
     x.setAttribute("aria-selected", x.dataset.tab === name ? "true" : "false");

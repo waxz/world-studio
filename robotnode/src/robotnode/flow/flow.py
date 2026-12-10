@@ -325,6 +325,8 @@ class Unit:
                 out.update(stacked=len(self.stack), stack_full=self.stack_full)
         if self.kind in ("ir_sensor", "laser_banner"):
             out.update(blocked=any(self.beam_state), beams=list(self.beam_state), edges=self.edges)
+            if self.kind == "laser_banner":
+                out.update(mount=self.p["mount"])
         if self.kind == "laser_banner" and self.p["mount"] == "top":
             out.update(measured=self.measure)
         if self.kind == "control_panel":

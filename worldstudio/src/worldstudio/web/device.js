@@ -30,7 +30,12 @@ const LINE_KINDS = new Set(["belt", "roller", "curved_belt", "curved_roller", "d
 function lineStale() {
   const L = (S.live && S.live.line) || (st() && st().line);
   if (!L || !L.up || !st() || !st().world) return [];
-  return st().world.assets.filter((a) => LINE_KINDS.has(a.kind) && !(L.units || {})[a.name]).map((a) => a.name);
+  // missing from the line, or there with another mounting (a banner turned from side to top is a different set of beams)
+  return st().world.assets.filter((a) => {
+    if (!LINE_KINDS.has(a.kind)) return false;
+    const u = (L.units || {})[a.name];
+    return !u || (a.kind === "laser_banner" && u.mount !== undefined && u.mount !== ((a.params || {}).mount || "side"));
+  }).map((a) => a.name);
 }
 
 function buildDevice(a, params) {
