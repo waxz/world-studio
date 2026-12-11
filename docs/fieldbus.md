@@ -174,7 +174,9 @@ while the turnaround (gateway plus network, about 1 ms) is shorter than the PLC'
 **What the round trip measures depends on who writes `clock/ack_ns`.** The gateway times an input image from its sending to
 the output that names it. If the communication task writes the acknowledgement, the round trip is only the link (the
 fast communication task's scans); if the control program writes it (the image it acted on), the round trip is the whole
-reaction: link plus the wait for the control scan. The demo does the latter; the ping-pong is the link on its own.
+reaction: link plus the wait for the control scan. The demo chooses with `AckFromControl` (`tests/plant-demo/src/config.st`,
+FALSE by default: the communication task writes it and the card shows the TCP loop alone; TRUE: the control program); the
+ping-pong is the link on its own either way.
 
 **Your own debug fields.** The suggested fields are only a start: the `debug` device takes any names and types. In the
 Fieldbus tab, open `debug` and use "your own fields" (type, name, a count for an array, add); or write it in the config:
@@ -202,8 +204,22 @@ verdict line says when this is the case. It points at the gateway only when `bus
 Measured on SIMATIC AX's PLCSIM on a Windows PC, the gateway in WSL behind a Windows port forward (the PLC at
 192.168.10.20 to 192.168.10.11:5101, forwarded to the gateway). A real CPU will differ (see the end).
 
-**Result.** The round trip with the control reaction included (`clock/ack_ns` written by the control program) went from
-about 32 ms to about **4 to 5 ms** (p50; p95 about 5 to 6 ms), the PLC's ping-pong from about 30 ms to 2 to 4 ms:
+**Result.** Two numbers, chosen by who writes `clock/ack_ns` (the demo's `AckFromControl`):
+- **The TCP loop alone** (the communication task writes it): from about 32 ms to **2.96 / 4.5 / 6.93 ms** (p50 / p95 /
+  max) with a 1 ms communication task, the PLC's ping-pong from about 30 ms to 4.0 ms (least 2.01 ms).
+- **The whole reaction** (the control program writes it): the TCP loop plus the wait for the control scan (half the
+  control interval on average) plus its run time: 4.0 to 4.7 ms with a 2 ms control task and a short program, about 13.6
+  ms with a 4 ms task whose scan overran (below).
+
+**Conclusion: the TCP loop is within about 0.5 to 0.9 ms of its limit on PLCSIM.** The medians fit a line,
+round trip = about 0.5 ms + 1.5 x the communication task's interval (10 ms: 14.9, 5 ms: 8.3, 2 ms: 3.6, 1 ms: 2.9; the
+line gives 16, 8.3, 3.6, 2.0). The intercept is the network, the gateway and the CPU's hand-over; the slope is a scan to
+read the image plus about half a scan before the send leaves; the ping-pong's least value is exactly two scans. At 1 ms
+the line is 0.9 ms below the measurement: the communication program's own run time (0.7 ms of the 1 ms scan) counts in
+full there, because the output leaves only at the end of the scan. That run time is the one part that can still be
+cut (by about 0.3 ms), and it would also free CPU for the control. A shorter task is not available on PLCSIM: the
+communication scan already takes 35 to 65% of the CPU. Below about 1.5 to 2 ms is not reachable with TCP in a cyclic
+task here; the tail (p95 4.5, max 6.9 ms) is PLCSIM and Windows jitter. A real CPU will differ.
 
 | setup | round trip p50 / p95 / max | ping-pong |
 |---|---|---|
@@ -213,7 +229,8 @@ about 32 ms to about **4 to 5 ms** (p50; p95 about 5 to 6 ms), the PLC's ping-po
 | one 2 ms task, everything in it | 3.6 / 5.4 / 6.6 ms | 4 ms |
 | two tasks (control 5 ms, communication 2 ms), whichever state PLCSIM settled into | 7 to 8 / 9.6 to 12 ms | 4 or 6 ms |
 | the same with `--ack-frames`, control 5 or 2 ms | 7.3 to 7.8 / 9 to 10 ms | 4 or 6 ms |
-| communication task 1 ms, control 2 ms, `--ack-frames` | **4.0 to 4.7 / 4.9 to 5.9 / 5.6 to 20 ms** | 3 to 4 ms (min 1.95) |
+| communication task 1 ms, control 2 ms, `--ack-frames` (control acknowledges) | 4.0 to 4.7 / 4.9 to 5.9 / 5.6 to 20 ms | 3 to 4 ms (min 1.95) |
+| communication task 1 ms above the control (10 ms), `--ack-frames`, `AckFromControl` FALSE | **2.96 / 4.5 / 6.93 ms** | 4.0 ms (min 2.01) |
 
 **What sets the number.** The round trip is about the ping-pong (the link) plus the wait for the control scan:
 1. **The scan.** The CPU hands TCP data to the program at scan boundaries, in both directions. A ping that leaves at the
@@ -252,19 +269,36 @@ states apart. At 1 ms it costs 1 ms, at 2 ms it costs 2 ms. Restart PLCSIM until
 compare designs over several starts, not one screenshot.
 
 **Limits (what this setup cannot do)**
-- About **3.5 to 4 ms** for the whole reaction is the floor of this design: a communication scan to read the event
-  (0.5 ms at 1 ms), the control scan (half its interval, 1 ms at 2 ms), the program (0.6 ms), the send leg, the gateway
-  and the acknowledgement (about 2 ms). We are at 4.0 to 4.7 ms; more tuning is worth under a millisecond each (control
-  at 1 ms, the control inside the communication task) and costs CPU or ties the control's run time to the link.
+- **The TCP loop** is limited to about 2.0 to 2.5 ms with the communication program trimmed, 2.5 to 2.9 ms as it is
+  (see the conclusion above); we measure 2.96 ms. What is left to gain: the communication scan's run time (0.7 ms, about
+  0.3 ms of it), a send only when something changed (about 4 times less gateway and PLC load, no change in latency), a
+  500/s image stream (about 1 ms less between an event and its image, which the card does not count). Not worth it: gateway
+  or port-forward tuning.
+- **The whole reaction** adds the control's cycle and scan: about half the control interval plus its wall-clock scan
+  time plus the TCP loop (a 2 ms control task with a 0.4 ms program: 4.0 to 4.7 ms). It cannot be shorter than the
+  control's own cycle, whatever the link does.
 - The **tail** (10 to 20 ms in a window) comes from Windows timing and cannot be tuned away on PLCSIM.
 - **Equal priority, no preemption.** The communication scan waits for a control scan that runs. The link is only as
   steady as the control program is short: its *execution* time (not its interval) is added to the communication
-  task's jitter. A 6 ms control scan makes 6 ms late communication scans. Measure it with the demo's test knob
-  `ControlLoad_us` (`tests/plant-demo/src/config.st`: the control program busy-waits that many microseconds a scan;
-  read the ping-pong p95 and max, the "PLC scan period" tile and the PLC's longest cycle). If the real program is long:
-  slice it (the library's `JobScheduler`), or give the communication task a higher priority and hand `Tags` and
-  `Out` over through a double buffer with a sequence counter (the tasks would no longer be atomic to each other);
-  measure first, PLCSIM may not preempt between priorities.
+  task's jitter. Measured with the demo's test knob `ControlLoad_us` (`tests/plant-demo/src/config.st`: the control
+  program busy-waits that many microseconds a scan; Comm 1 ms, Main 10 ms, equal priority): a 6 ms load made the round
+  trip 31 / 46 / 58 ms (p50 / p95 / max; 4.7 / 5.9 / 20 without), the ping-pong median 9 ms (one control period), the
+  PLC's output rate 177/s instead of about 970/s, because about 70% of the time is the control's and the
+  communication task runs in 3 ms windows between 7 ms holes. A 20 ms load at a 2 ms interval: 176 ms, the
+  communication scan period 21 ms. What counts is the share of *time* the control takes, not the share of scans.
+  If the real program is long: slice it (the library's `JobScheduler`), or put the communication task at the higher
+  priority (in SIMATIC AX a higher `Priority` value is the higher priority, range 1 to 20). The demo does the latter
+  (its `config.st`: Comm 2, Main 1): the programs hand each other snapshots guarded by a sequence counter, one clock
+  instance per task; see `docs/fieldbus-latency.md` in the AX repo. Result on PLCSIM (6 ms load, Main 10 ms): the link is
+  fully protected (output 951 to 986/s, scan period 1.01 ms, ping-pong 4.0 ms), but the round trip stays at 33 / 45 /
+  53 ms: the communication task needs 0.33 to 0.65 ms of every 1 ms scan on PLCSIM, so the control's 6 ms of CPU take
+  about 18 ms of wall time and overrun the 10 ms task (the card's control cycle reads 20.67 ms). The limit is then the
+  CPU's budget: the communication share plus the control's share must stay under 100%, and the control's reaction is
+  its cycle and its wall-clock scan time, whatever the link does. A 2 ms communication task halves the communication
+  share. Measured (control load / `Main` interval, Comm above control): 6 ms / 10 ms: control cycle 20.7 ms, round
+  trip 33 / 45 / 53 ms; 2 ms / 4 ms: control cycle 7.1 ms, round trip 13.6 / 19 / 23 to 25 ms; in both the link
+  stayed at ping-pong 4.0 ms and about 1000 outputs a second (at equal priority and 6 ms / 10 ms: 9.0 ms and 177/s).
+  On PLCSIM with a 1 ms communication task the CPU left for the control is roughly 35 to 45%.
 - The gateway (Python) is about **15% busy** at 1000 images a second plus the ACK frames; a 1 ms client needs it.
 
 **For a real program**
