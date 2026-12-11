@@ -66,9 +66,32 @@ function renderNodes(N) {
     || "the project's nodes: none running";
   if (!$("#nodes-panel").classList.contains("hidden")) nodesList(N);
   if (S.tab === "tasks") tkNodes(N);
+  restartNote(N);
   tcpIndicator(N);
   if (typeof projectLive === "function") projectLive(N);
   if (typeof fbGatewayRender === "function" && S.tab === "fieldbus") fbGatewayRender(N);
+}
+
+// ---------- restart needed: a file a running node read has changed since it started ----------
+const RESTART = { sig: "" };
+function restartNote(N) {
+  const btn = $("#restart-note"), files = N.stale || [], sig = files.join("|");
+  btn.classList.toggle("hidden", !files.length);
+  if (!files.length) { RESTART.sig = ""; return; }
+  const who = (N.restart || []).join(", ");
+  btn.textContent = `↻ restart needed: ${files.join(", ")}`;
+  btn.title = `${files.join(", ")} changed since ${who} started: they run with the old one. Click: restart all the nodes.`;
+  if (sig !== RESTART.sig) {                       // said once when it appears (and again when other files changed)
+    RESTART.sig = sig;
+    toast("info", `restart needed: ${files.join(", ")} changed (${who} run the old one) - ↻ Restart all`);
+  }
+}
+async function restartAll() {
+  const N = (S.live && S.live.nodes) || (st() && st().studio && st().studio.nodes) || { nodes: [] };
+  const running = N.nodes.filter((n) => n.running).length;
+  if (running && !confirm(`Restart all ${running} running nodes (the simulation, the line, the gateway, the PLCs, the controllers)? A PLC connected over TCP reconnects by itself.`)) return;
+  const r = await act("nodes_restart");
+  if (r.ok) toast("ok", `restarted: ${r.nodes.join(", ") || "nothing to start"}`);
 }
 
 // ---------- the TCP indicator: the gateway's [stats] ----------
@@ -162,6 +185,8 @@ function wireStudio() {
   $("#sw-close").addEventListener("click", () => $("#switcher").classList.add("hidden"));
   $("#nodes-run").addEventListener("click", async () => { const r = await act("nodes_start"); if (r.ok) toast("info", `started: ${r.nodes.join(", ") || "nothing (the ones that autostart are running)"}`); });
   $("#nodes-stop").addEventListener("click", () => { if (confirm("Stop all the project's nodes?")) act("nodes_stop"); });
+  $("#nodes-restart").addEventListener("click", restartAll);
+  $("#restart-note").addEventListener("click", restartAll);
   $("#tcp-pill").addEventListener("click", () => openTab("fieldbus"));
   $("#nodes-close").addEventListener("click", () => $("#nodes-panel").classList.add("hidden"));
 }

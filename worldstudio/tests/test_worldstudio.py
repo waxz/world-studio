@@ -1140,3 +1140,51 @@ def test_nodes_autostart_tasks_and_stats(tmp_path):
     (bad / "project.yaml").write_text("project: {name: bad}\nnodes:\n  gateway: {autostart: false}\n")
     with pytest.raises(ValueError, match="not a node of this project"):
         plan(load_project(bad))
+
+
+def test_nodes_restart_and_stale_files(tmp_path):
+    """A file a running node read changing marks a restart as needed (state()["stale"]); a restart starts the
+    running nodes again with new processes (the stale mark goes), a restart of all also starts the autostart
+    node that is not running, and a named restart is only those."""
+    import os
+    import sys as _sys
+    import time as _time
+
+    from robotnode.project import load_project
+    from worldstudio.nodes import Nodes
+
+    (tmp_path / "ticker.py").write_text("import time\nprint('up', flush=True)\ntime.sleep(60)\n")
+    (tmp_path / "project.yaml").write_text(
+        "project: {name: restart}\nnodes:\n  one: {run: ticker.py, autostart: true}\n  two: {run: ticker.py, autostart: true}\n"
+        "  three: {run: ticker.py}\n")
+    project = load_project(tmp_path)
+    os.environ.setdefault("WORLDSTUDIO_SIM_PY", _sys.executable)
+    nodes = Nodes(log=lambda *a: None)
+
+    def st():
+        return {n["name"]: n for n in nodes.state()["nodes"]}
+
+    try:
+        assert sorted(nodes.start(project)) == ["one", "two"]
+        assert nodes.state()["stale"] == [] and nodes.state()["restart"] == []
+        pids = {k: v["pid"] for k, v in st().items()}
+        f = tmp_path / "project.yaml"
+        later = f.stat().st_mtime + 5
+        os.utime(f, (later, later))                                    # the project file changed after they started
+        s = nodes.state()
+        assert s["stale"] == ["project.yaml"] and sorted(s["restart"]) == ["one", "two"]
+        assert st()["three"]["stale"] == []                            # a node not running read nothing
+        assert nodes.restart(["one"]) == ["one"]                       # only the named one
+        assert st()["one"]["running"] and st()["one"]["pid"] != pids["one"] and st()["two"]["pid"] == pids["two"]
+        assert nodes.state()["restart"] == ["two"]
+        nodes.stop(["two"])
+        nodes.start(names=["three"])
+        assert sorted(nodes.restart()) == ["one", "three", "two"]      # all: the running ones and the autostart one
+        t = _time.time() + 5
+        while _time.time() < t and not all(v["running"] for v in st().values()):
+            _time.sleep(0.05)
+        assert all(v["running"] for v in st().values()) and nodes.state()["stale"] == []
+        with pytest.raises(ValueError, match="no node"):
+            nodes.restart(["nope"])
+    finally:
+        nodes.stop()

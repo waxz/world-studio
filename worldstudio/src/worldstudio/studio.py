@@ -8,6 +8,7 @@ project's nodes that autostart (unless --no-run: then none; each can still be st
     workspace_new {name, workspace?}   a new project folder (a ground), opened
     nodes_start {names?}               the open project's nodes: these, or the ones that autostart (Run)
     nodes_stop {names?}                these, or all
+    nodes_restart {names?}             these stopped and started again, or all (the autostart ones too): they read their files afresh
     nodes_auto {name, on}              whether it starts with the project (the project file's nodes: block)
     nodes_log {name}                   -> {lines}: a node's output (its last lines)
     nodes_stats {name, since?}         -> {history: [[time, stats]]}: its performance lines (the gateway's)
@@ -110,6 +111,9 @@ class Studio:
             return {"nodes": self.nodes.start(self.app.project, names)}
         if name == "nodes_stop":
             return {"nodes": self.nodes.stop(names)}
+        if name == "nodes_restart":
+            self.nodes.start(self.app.project, [])       # the project loaded (a no-op when it is)
+            return {"nodes": self.nodes.restart(names)}
         if name == "nodes_auto":
             self.nodes.set_auto(str(data["name"]), bool(data["on"]))
             return {}

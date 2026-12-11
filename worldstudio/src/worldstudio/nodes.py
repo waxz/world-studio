@@ -126,6 +126,40 @@ def plan(project) -> list[dict]:
     return out
 
 
+def watched(project) -> list[Path]:
+    """The files a running node read at its start: a change to one needs a restart. The project file, the fieldbus
+    config, the PLC programs and the robots' configs."""
+    from robotnode.cell import plan as cell_plan
+
+    out = []
+    if getattr(project, "path", None):
+        out.append(Path(project.path))
+    try:
+        p = cell_plan(project, robots=[], line=False) if not project.cell else cell_plan(project)
+        if p.get("fieldbus_config"):
+            out.append(Path(p["fieldbus_config"]))
+        out += [Path(x) for x in p["plcs"].values()]
+        out += [Path(x) for x in p["configs"].values()]
+    except (ValueError, KeyError, OSError):
+        pass                                    # a project that does not plan: its project file alone
+    seen, files = set(), []
+    for f in out:
+        if f not in seen:
+            seen.add(f)
+            files.append(f)
+    return files
+
+
+def _mtimes(files: list[Path]) -> dict:
+    out = {}
+    for f in files:
+        try:
+            out[f] = f.stat().st_mtime
+        except OSError:
+            out[f] = None
+    return out
+
+
 class Node:
     def __init__(self, spec: dict, python: str | None, env: dict, cwd: Path):
         self.name, self.spec = spec["name"], spec
@@ -138,6 +172,15 @@ class Node:
         self.started = self.ended = None
         self.error = None if python else f"no Python for it ({'ISAAC_PY' if spec['python'] == 'isaac' else 'WORLDSTUDIO_SIM_PY'})"
         self._python, self._env, self._cwd = python, env, cwd
+        self.watch: list[Path] = []                       # the files it reads (Nodes.load sets them)
+        self._seen: dict = {}                             # their modification times when it started
+
+    def stale_files(self) -> list[str]:
+        """The files that changed since this node started (a running node: it read the old ones)."""
+        if not self.running:
+            return []
+        now = _mtimes(list(self._seen))
+        return [f.name for f, m in self._seen.items() if now[f] != m]
 
     @property
     def running(self) -> bool:
@@ -152,6 +195,7 @@ class Node:
         if self.proc is not None:
             self.lines.append(f"[studio] started again ({time.strftime('%H:%M:%S')})")
         self.stats, self.ended = None, None
+        self._seen = _mtimes(self.watch)
         env = dict(self._env)
         if self.spec["python"] == "isaac":
             env["OMNI_KIT_ACCEPT_EULA"] = "YES"
@@ -195,6 +239,7 @@ class Node:
                 "pid": None if self.proc is None else self.proc.pid, "started": self.started,
                 "command": " ".join(self.spec["argv"]), "last": self.lines[-1] if self.lines else "",
                 "auto": self.auto, "task": self.spec.get("task", False), "delay": self.spec["delay"],
+                "stale": self.stale_files(),
                 "stats": self.stats if fresh else None, "rss_mb": _rss_mb(self.proc.pid) if running else None}
 
 
@@ -228,6 +273,9 @@ class Nodes:
                        "isaac": _python("ISAAC_PY")}
             cwd = Path(project.path).parent
             self.nodes = [Node(s, pythons[s["python"]], env, cwd) for s in plan(project)]
+            files = watched(project)
+            for n in self.nodes:
+                n.watch = files
 
     def start(self, project=None, names: list[str] | None = None) -> list[str]:
         """Nodes started: these names now (their delays skipped), or (none named) the ones that autostart, each after
@@ -244,17 +292,40 @@ class Nodes:
                     n.start()
             else:
                 todo = [n for n in self.nodes if n.auto and not n.running]
-                for n in todo:
-                    if n.spec["delay"] > 0:
-                        t = threading.Timer(n.spec["delay"], n.start)
-                        t.daemon = True
-                        self._timers.append(t)
-                        t.start()
-                    else:
-                        n.start()
+                self._launch(todo)
             if todo:
                 name = self.project.name if self.project is not None else ""
                 self.log(f"[nodes] {name}: started {', '.join(n.name for n in todo)}")
+            return [n.name for n in todo]
+
+    def _launch(self, todo: list) -> None:
+        """Start nodes, each after its delay (the PLC after the gateway, the controllers after the line)."""
+        for n in todo:
+            if n.spec["delay"] > 0:
+                t = threading.Timer(n.spec["delay"], n.start)
+                t.daemon = True
+                self._timers.append(t)
+                t.start()
+            else:
+                n.start()
+
+    def restart(self, names: list[str] | None = None) -> list[str]:
+        """These nodes stopped and started again (none named: all of them). Their names. A restart of all also starts
+        the nodes that autostart and are not running, and cancels the starts still waiting for their delay. Each
+        starts after its delay, so the gateway is up before its PLC. They read their files afresh."""
+        with self.lock:
+            if names is not None:
+                unknown = set(names) - {n.name for n in self.nodes}
+                if unknown:
+                    raise ValueError(f"no node {', '.join(sorted(unknown))}")
+            was = [n.name for n in self.nodes if n.running and (names is None or n.name in names)]
+            self.stop(None if names is None else was)
+            todo = [n for n in self.nodes if n.name in was or (names is None and n.auto)]
+            if names is not None:
+                todo = [n for n in self.nodes if n.name in names]
+            self._launch(todo)
+            if todo:
+                self.log(f"[nodes] restarted {', '.join(n.name for n in todo)}")
             return [n.name for n in todo]
 
     def stop(self, names: list[str] | None = None) -> list[str]:
@@ -299,8 +370,11 @@ class Nodes:
     def state(self) -> dict:
         with self.lock:
             nodes = [n.state() for n in self.nodes]
+        stale = sorted({f for n in nodes for f in n["stale"]})
         return {"project": None if self.project is None else str(self.project.path), "nodes": nodes,
-                "running": sum(1 for n in nodes if n["running"]), "auto": sum(1 for n in nodes if n["auto"])}
+                "running": sum(1 for n in nodes if n["running"]), "auto": sum(1 for n in nodes if n["auto"]),
+                "stale": stale,       # files changed since a running node started: the nodes read the old ones
+                "restart": [n["name"] for n in nodes if n["stale"]]}
 
     def log_of(self, name: str) -> list[str]:
         with self.lock:

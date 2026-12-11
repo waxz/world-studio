@@ -70,6 +70,7 @@
       <div id="sw-ws" class="hint"></div>
       <div id="sw-list" class="switcher-list"></div>
     </div>
+    <div id="conn-panel" class="switcher conn-panel hidden"></div>
     <div id="nodes-panel" class="switcher hidden">
       <div class="switcher-head"><b>Nodes</b> <span id="nodes-head" class="hint"></span><span style="flex:1"></span>
         <button id="nodes-close" class="btn small ghost">✕</button></div>
@@ -79,6 +80,7 @@
     <div class="simbar" id="linkbar">
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
+      <button id="conn-pill" class="btn small ghost tcp-pill wait" title="this page's link to the studio">link …</button>
       <button id="estop" class="btn small estop" title="stop every drive and every running task, and latch">E-stop</button>
       <button id="line-restart" class="btn small hidden" title="save the project, then stop and start the node that runs the line: it reads the world afresh">↻ Restart line</button>
       <span id="run-pill" class="pill neutral hidden"></span>
@@ -264,7 +266,9 @@
         <span id="studio-run" class="studio-run hidden">
           <button id="nodes-pill" class="btn small ghost" title="the project's nodes (the cell or runners, the line, the fieldbus, the controllers)"></button>
           <button id="tcp-pill" class="btn small ghost tcp-pill hidden"></button>
+          <button id="restart-note" class="btn small warn hidden" title=""></button>
           <button id="nodes-run" class="btn small primary" title="start the project's nodes that autostart (each one's ▶ in the nodes' list: the others)">▶ Run</button>
+          <button id="nodes-restart" class="btn small" title="stop every running node and start them again (the simulator, the line, the gateway, the PLCs, the controllers): they read their files afresh">↻ Restart all</button>
           <button id="nodes-stop" class="btn small danger" title="stop all the project's nodes">■ Stop all</button>
       </span>
         <div id="tk-allnodes" class="switcher-list"></div>
@@ -499,6 +503,7 @@
 <script src="/static/devmon.js"></script>
 <script src="/static/device.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/conn.js"></script>
 <script src="/static/project.js"></script>
 <script src="/static/cad.js"></script>
 <script src="/static/plan.js"></script>

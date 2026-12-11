@@ -605,3 +605,7 @@ pre.fb-code { max-height: 420px; overflow: auto; white-space: pre; font-size: 12
 .panel-live { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
 .lamp-item { display: inline-flex; align-items: center; }
 .panel-btn.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.conn-panel { max-width: 460px; }
+.conn-row { display: flex; gap: 12px; justify-content: space-between; padding: 3px 12px; font-size: 12px; }
+.conn-row .mono { text-align: right; }

@@ -826,6 +826,7 @@ $("#viser").addEventListener("load", () => { try { $("#viser").contentDocument.a
 
 let stateTimer = null;
 function onEvent(ev) {
+  if (typeof connSeen === "function") connSeen(ev);   // conn.js: the link's statistic
   if (ev.type === "state") {  // something changed: read it once (several close together are one read)
     clearTimeout(stateTimer);
     stateTimer = setTimeout(loadState, 30);
