@@ -20,6 +20,9 @@ worldstudio/run.sh project robotnode/examples/long_line   # the long line (no ro
 
 ## Workspaces and projects
 
+How a project runs as a whole (why the `cell` node has to run, what each config file says and when it is read, the
+edit-run cycle, Windows and WSL): [docs/project-workflow.md](../docs/project-workflow.md).
+
 The studio is started on a **workspace**, a folder of projects (`workspace.py`; each project a folder with a
 `project.yaml`, robotnode/project.py): `python -m worldstudio WORKSPACE` opens the project last opened there (else the
 first), `python -m worldstudio WORKSPACE/PROJECT` that one (its parent the workspace), `--new NAME` a new one. In the
@@ -41,6 +44,9 @@ when the project has a fieldbus (below). `--no-run`: the studio starts none (eac
 nodes:
   gateway: {autostart: true}            # a node the project plans: autostarts unless autostart: false
   plc plc: {autostart: false}           #   (also delay: s, args: [...] added to its command, python: sim | isaac)
+  controller ur5e: {enabled: false}     # enabled: false: not run, not listed (a PLC outside does the control: no Python
+                                        #   controller, no PLC stand-in; leave `plc:` out of the fieldbus block, and an
+                                        #   override of a node the project does not plan now is ignored, said in the log)
   belt demo: {run: robotnode.fieldbus.demo_client, args: [--channel, demo], autostart: false}
                                         # a task of its own: a module (-m) or a .py beside the project; by hand
                                         # unless autostart: true (a fieldbus module or a .py gets the project first)

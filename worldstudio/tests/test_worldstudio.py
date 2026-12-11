@@ -1137,9 +1137,13 @@ def test_nodes_autostart_tasks_and_stats(tmp_path):
     assert not any(n["running"] for n in nodes.state()["nodes"])
     bad = tmp_path / "bad"
     bad.mkdir()
-    (bad / "project.yaml").write_text("project: {name: bad}\nnodes:\n  gateway: {autostart: false}\n")
-    with pytest.raises(ValueError, match="not a node of this project"):
+    (bad / "project.yaml").write_text("project: {name: bad}\nnodes:\n  gatewy: {autostart: false}\n")
+    with pytest.raises(ValueError, match="not a node of this project"):   # a typo is still an error
         plan(load_project(bad))
+    (bad / "project.yaml").write_text("project: {name: bad}\nnodes:\n  gateway: {autostart: false}\n  plc plc: {enabled: false}\n")
+    notes = []
+    assert plan(load_project(bad), notes) == []                          # nodes the project does not plan now: ignored, said
+    assert len(notes) == 1 and "does not plan this node" in notes[0]
 
 
 def test_nodes_restart_and_stale_files(tmp_path):
@@ -1188,3 +1192,34 @@ def test_nodes_restart_and_stale_files(tmp_path):
             nodes.restart(["nope"])
     finally:
         nodes.stop()
+
+
+def test_planned_nodes_can_be_switched_off_or_missing(tmp_path):
+    """A project that needs no Python controller or PLC stand-in (a PLC outside does the control): a node can be
+    enabled: false, a PLC program that is not there plans no stand-in, an override of a node the project does not
+    plan now is kept but ignored; the notes say each."""
+    import shutil
+
+    from robotnode.project import load_project
+    from worldstudio.nodes import plan
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2] / "robotnode" / "examples"
+    proj = tmp_path / "two_arm_cell"
+    shutil.copytree(root / "two_arm_cell", proj, ignore=shutil.ignore_patterns("logs", "__pycache__"))
+    shutil.copytree(root / "robots", tmp_path / "robots")
+    text = (proj / "project.yaml").read_text()
+    text = text.replace("    # plc: {plc: cell_plc_tcp.py}", "    plc: {plc: cell_plc_tcp.py}")
+    (proj / "project.yaml").write_text(text)
+    notes = []
+    names = [x["name"] for x in plan(load_project(proj), notes)]
+    assert "plc plc" in names and "controller ur5e" in names
+    (proj / "cell_plc_tcp.py").unlink()                                   # the program is not there: no stand-in
+    notes = []
+    names = [x["name"] for x in plan(load_project(proj), notes)]
+    assert "plc plc" not in names and any("is not there" in m for m in notes) and any("plc plc: the project does not" in m or "nodes.plc plc" in m for m in notes)
+    text = (proj / "project.yaml").read_text().replace("controller ur5e: {autostart: false}", "controller ur5e: {enabled: false}")
+    (proj / "project.yaml").write_text(text)
+    notes = []
+    names = [x["name"] for x in plan(load_project(proj), notes)]
+    assert "controller ur5e" not in names and "controller crx10ia" in names and "gateway" in names
+    assert any("controller ur5e: enabled: false" in m for m in notes)

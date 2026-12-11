@@ -13,6 +13,7 @@
     nodes:                          # the studio's tasks for it (worldstudio/nodes.py): which start with the project
       gateway: {autostart: true}    # a node the project plans (the cell, runners, line, gateway, plc stand-ins,
       plc plc: {autostart: false}   #   controllers): started with it unless autostart: false; Run starts these
+      controller ur5e: {enabled: false}   # enabled: false: not run at all (not listed): a PLC outside does the control
       belt demo:                    # a task of your own: a module (-m) or a .py beside the project, by hand unless
         run: robotnode.fieldbus.demo_client   # autostart: true; args, delay (s after the others), python (sim, isaac)
         args: [--channel, demo]
@@ -119,11 +120,11 @@ def load_project(path: str | Path) -> Project:
                    dict(d.get("cell") or {}), nodes_of(d.get("nodes") or {}, path.name))
 
 
-NODE_KEYS = {"autostart", "run", "args", "delay", "python"}
+NODE_KEYS = {"autostart", "run", "args", "delay", "python", "enabled"}
 
 
 def nodes_of(d, where: str = "project") -> dict:
-    """The nodes: block checked: {name: {autostart: bool, run: str, args: [str], delay: s, python: sim | isaac}}."""
+    """The nodes: block checked: {name: {autostart: bool, enabled: bool, run: str, args: [str], delay: s, python: sim | isaac}}."""
     if not isinstance(d, dict):
         raise ValueError(f"{where}: nodes: a mapping of node names")
     out = {}

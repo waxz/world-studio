@@ -6,6 +6,8 @@ an I/O image is packed, and how to use the structured text the studio generates 
 gateway), `inner.py` (the line's side of it), `plc_mock.py`, `st_export.py`, `report.py`. Modules below are named as
 `robotnode.fieldbus.<module>`.
 
+Which nodes must run, which file configures what, and the edit-run cycle: [project-workflow.md](project-workflow.md).
+
 ```
  robotnode line ──> inner.py ──fastmq──> gateway.py ──TCP :5001──> PLC        (channel "plc")
  (MuJoCo)       <── (the line's   <────────  (a node of    <─TCP :5002── panel      (channel "unloader")

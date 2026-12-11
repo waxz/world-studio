@@ -57,8 +57,14 @@ def environment() -> dict:
     return env
 
 
-def plan(project) -> list[dict]:
-    """What the project runs: [{"name", "argv" (after the python), "python": sim | isaac, "delay"}]."""
+PLANNED = ("cell", "line", "gateway", "runner ", "controller ", "plc ")   # the names a project's plan gives (the nodes: block's overrides)
+
+
+def plan(project, notes: list | None = None) -> list[dict]:
+    """What the project runs: [{"name", "argv" (after the python), "python": sim | isaac, "delay"}]. notes: gets what
+    was left out and why (an override of a node the project does not plan now, a PLC program that is not there,
+    enabled: false), so a project can have no Python controller or PLC stand-in at all (a PLC outside does the control)."""
+    note = notes.append if notes is not None else (lambda _m: None)
     from robotnode.cell import plan as cell_plan
 
     pf = str(project.path)
@@ -85,12 +91,23 @@ def plan(project) -> list[dict]:
         perf = Path(pf).parent / "logs" / "gateway_perf.csv"  # its performance, a row a channel a second
         out.append({"name": "gateway", "argv": ["-m", "robotnode.fieldbus.gateway", pf, "--stats", "--perf-log", str(perf)]})
         for ch, prog in p["plcs"].items():
+            if not Path(prog).is_file():
+                note(f"plc {ch}: {prog} is not there, so no PLC stand-in (a PLC outside connects to the channel's port)")
+                continue
             out.append({"name": f"plc {ch}", "argv": ["-m", "robotnode.fieldbus.plc_mock", "--config", p["fieldbus_config"],
                                                       "--channel", ch, "--program", prog], "delay": PLC_DELAY})
     for n, cfg in cfgs.items():
         out.append({"name": f"controller {n}", "argv": ["-m", "robotnode", "controller", str(cfg.path), "--project", pf],
                     "delay": CONTROLLER_DELAY})
     own = dict(getattr(project, "nodes", None) or {})
+    for name in [n for n, o in own.items() if o.get("enabled") is False and not o.get("run")]:   # a planned node switched off
+        own.pop(name)
+        if any(x["name"] == name for x in out):
+            out = [x for x in out if x["name"] != name]
+            note(f"{name}: enabled: false, not run")
+    for name in [n for n, o in own.items() if not o.get("run") and n.startswith(PLANNED) and not any(x["name"] == n for x in out)]:
+        own.pop(name)                     # an override of a node the project does not plan now (its PLC program is not set, its robot is gone)
+        note(f"nodes.{name}: the project does not plan this node now (kept in the file for when it does)")
     for x in out:  # the project's say on its planned nodes: autostart, delay, more args
         o = own.pop(x["name"], {})
         if o.get("run"):
@@ -107,6 +124,9 @@ def plan(project) -> list[dict]:
         if not run:
             raise ValueError(f"nodes.{name}: not a node of this project ({', '.join(x['name'] for x in out) or 'none'}); "
                              "a task of its own needs run: (a module, or a .py beside the project)")
+        if o.get("enabled") is False:
+            note(f"{name}: enabled: false, not run")
+            continue
         if run.endswith(".py"):
             home = Path(pf).parent.resolve()
             f = (home / Path(run).expanduser()).resolve()   # a script of the project: inside its folder (or the one it names beside it)
@@ -260,6 +280,7 @@ class Nodes:
         self.log = log
         self.nodes: list[Node] = []
         self.project = None
+        self.notes: list[str] = []                      # what the plan left out and why (plan(): its notes)
         self.lock = threading.RLock()
         self._timers: list[threading.Timer] = []
 
@@ -272,7 +293,10 @@ class Nodes:
             pythons = {"sim": _python("WORLDSTUDIO_SIM_PY", os.environ.get("SIM_PY", ""), "~/.venv-robotnode/bin/python"),
                        "isaac": _python("ISAAC_PY")}
             cwd = Path(project.path).parent
-            self.nodes = [Node(s, pythons[s["python"]], env, cwd) for s in plan(project)]
+            self.notes = []
+            self.nodes = [Node(s, pythons[s["python"]], env, cwd) for s in plan(project, self.notes)]
+            for m in self.notes:
+                self.log(f"[nodes] {m}")
             files = watched(project)
             for n in self.nodes:
                 n.watch = files
@@ -373,6 +397,7 @@ class Nodes:
         stale = sorted({f for n in nodes for f in n["stale"]})
         return {"project": None if self.project is None else str(self.project.path), "nodes": nodes,
                 "running": sum(1 for n in nodes if n["running"]), "auto": sum(1 for n in nodes if n["auto"]),
+                "notes": list(self.notes),
                 "stale": stale,       # files changed since a running node started: the nodes read the old ones
                 "restart": [n["name"] for n in nodes if n["stale"]]}
 
