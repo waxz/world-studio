@@ -106,6 +106,8 @@ function renderTop() {
   $("#tab-dirty").textContent = s.config.dirty ? "•" : "";
   $("#tab-dirty").className = "count" + (s.config.dirty ? " warn" : "");
   $("#btn-save").classList.toggle("primary", !!s.config.dirty);
+  for (const b of document.querySelectorAll("#mode-seg button")) { const on = b.dataset.mode === (s.mode || "play"); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+  document.body.classList.toggle("mode-play", s.mode === "play");
   const rep = s.report;
   const ti = $("#tab-issues");
   ti.textContent = rep ? (rep.errors || rep.warnings || "") : "";
@@ -823,6 +825,8 @@ function escClears(ev) {
 }
 document.addEventListener("keydown", escClears);
 $("#viser").addEventListener("load", () => { try { $("#viser").contentDocument.addEventListener("keydown", escClears); } catch (e) { /* another origin */ } });
+
+for (const b of document.querySelectorAll("#mode-seg button")) b.addEventListener("click", async () => { await act("set_mode", { mode: b.dataset.mode }); await loadState(); });
 
 let stateTimer = null;
 function onEvent(ev) {

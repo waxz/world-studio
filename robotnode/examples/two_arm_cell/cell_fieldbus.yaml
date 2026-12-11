@@ -1,30 +1,30 @@
-# The two-arm cell's fieldbus (robotnode/fieldbus/tcp.py: the format): the gateway's channels, one TCP port each, the
-# fields its client reads in its input image and writes in its output image, in that order.
-#   python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml        (its line: fieldbus: config: this file)
-#   python -m robotnode.fieldbus.plc_mock --config examples/cell_fieldbus.yaml --channel plc --program examples/cell_plc_tcp.py
-#   python -m robotnode.fieldbus.demo_client examples/two_arm_cell --channel demo          (the belt demo: a TCP client)
-#   python -m robotnode.fieldbus.st_export examples/cell_fieldbus.yaml --channel plc -o plc_io.st   (the PLC's side, ST)
-#   python -m robotnode.fieldbus.report examples/two_arm_cell.yaml                                  (the I/O map, HTML)
-# Every field of the line, to cut down: python -m robotnode.fieldbus.gateway examples/two_arm_cell.yaml --write-config all.yaml
+# The fieldbus gateway's channels (robotnode/fieldbus/tcp.py: the format), written by worldstudio's Fieldbus tab.
+# One TCP port per channel; the fields its client reads (inputs) and writes (outputs). A field is
+# "TYPE name" (the simulation's field of that name) or "TYPE name = field"; {from: device} names a device,
+# type: its data type in the PLC's code (PhotoEye, Conveyor ...).
 host: 127.0.0.1
 endian: LE
 channels:
-  plc:                                  # the infeed's PLC (cell_plc_tcp.py): it indexes the UR5e's belt at eye_1
+  plc:
     port: 5101
     node: 1
     inputs:
-      eye_1: {type: PhotoEye, fields: [BIT blocked, DWORD count]}
-      curtain: {type: LaserBanner, fields: [BIT blocked]}
       infeed: {type: Conveyor, fields: [BIT running, REAL speed]}
       bin_out: {type: Chute, fields: [DWORD count]}
+      eye_1: {type: PhotoEye, fields: [BIT blocked, DWORD count]}
+      curtain: {type: LaserBanner, fields: [BIT blocked]}
+      control_panel_1: {type: ControlPanel, fields: [BIT start, BIT stop, BIT reset]}
       clock: {type: Clock, fields: [LWORD t_ns, DWORD scan]}
+      debug: {type: Debug, fields: [DWORD pong]}
     outputs:
       infeed: {type: Conveyor, fields: [BIT run, REAL speed]}
       parcels_in: {type: Source, fields: [BIT on]}
-      clock: {type: Clock, fields: [LWORD ack_ns, DWORD scan]}   # the inputs' clock copied back: the round trip logged
-  demo:                                 # the belt demo (robotnode/fieldbus/demo_client.py, the project's "belt demo"
-    port: 5102                          #   task, started by hand): it runs, speeds up, stops and reverses the CRX's
-    node: 2                             #   feed conveyor; any TCP client of this port may drive it instead
+      control_panel_1: {type: ControlPanel, fields: [BIT running, BIT fault]}
+      clock: {type: Clock, fields: [LWORD ack_ns, DWORD scan]}
+      debug: {type: Debug, fields: [DWORD cycle_us, DWORD cycle_max_us, DWORD exchange_us, DWORD cycles, DWORD state, DWORD fault, DWORD dbg0, DWORD dbg1, DWORD dbg2, DWORD dbg3, DWORD ping, DWORD ping_rtt_us, DWORD ping_rtt_max_us, DWORD ping_skipped, DWORD ping_seq, DWORD send_us, DWORD send_max_us, DWORD rx_wait_scans, DWORD rx_late_hits, REAL real0, REAL real1]}
+  demo:
+    port: 5102
+    node: 2
     inputs:
       crx_feed: {type: Conveyor, fields: [BIT running, BIT moving, REAL speed, REAL speed_set]}
       eye_2: {type: PhotoEye, fields: [BIT blocked, DWORD count]}

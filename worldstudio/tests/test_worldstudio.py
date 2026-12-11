@@ -157,6 +157,30 @@ def test_app_designs_the_world(world_app):
     assert len(app.cfg.world.objects) == n and app.selection is None
 
 
+def test_play_mode_clicks_work_devices_and_choose_nothing(world_app):
+    app, _ = world_app
+    assert app.state()["mode"] == "play"                    # the default
+    app.action("set_mode", {"mode": "edit"})
+    app._picked("object", app.cfg.world.objects[0].name) if app.cfg.world.objects else None
+    app.action("set_mode", {"mode": "play"})
+    assert app.state()["mode"] == "play"
+    app.selection = None
+    sent = []
+    app.line = type("L", (), {"send": lambda self, k, d: sent.append((k, d))})()
+    app._picked("asset", "anything")                       # play: a click chooses nothing
+    app._picked_robot(next(iter(app.robots)), "x")
+    assert app.selection is None
+    app._pressed("panel_1", "start")                        # play: the first click presses (edit would choose the panel)
+    assert sent == [("command", {"element": "panel_1", "press": "start"})]
+    app.action("set_mode", {"mode": "edit"})
+    sent.clear()
+    app._pressed("panel_1", "start")
+    assert not sent                                         # edit: the first click only chooses
+    with pytest.raises(ValueError):
+        app.action("set_mode", {"mode": "fly"})
+    app.line = None
+
+
 def test_app_ik_and_target(world_app):
     app, _ = world_app
     p, _ = app.kin.tip_pose(app.q_shown)

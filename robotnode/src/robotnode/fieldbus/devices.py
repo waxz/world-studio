@@ -129,6 +129,33 @@ register(Kind("Robot", ("robot",),
 CLOCK_FIELDS = {"t_ns": "simulated time, ns (it goes back when the simulation restarts)",
                 "scan": "the scan count (inputs); copied back (outputs) for the round trip",
                 "ack_ns": "the inputs' t_ns copied back: the simulator logs the round trip"}
+DEBUG = "debug"   # a device of the PLC's own: no counterpart in the simulation (the gateway keeps what the PLC writes)
+DEBUG_FIELDS = {"cycle_us": "us: the PLC program's cycle time (its scan period: gw.ScanPeriod.Last / 1000)",
+                "cycle_max_us": "us: the longest cycle since the PLC started", "exchange_us": "us: the PLC's own round trip "
+                "(an output image sent -> the next input image back: gw.LoopLatency.Last / 1000)", "cycles": "the program's cycle "
+                "counter", "state": "the fieldbus client's state (FieldbusState)", "fault": "the fieldbus client's fault "
+                "(FieldbusFault)", "dbg0": "free for the program", "dbg1": "free for the program", "dbg2": "free for the program",
+                "dbg3": "free for the program",
+                "ping": "the ping index: the program counts it up each scan; the gateway echoes the newest it has seen in the "
+                "inputs' debug/pong (the PLC times that: ping_rtt_us)",
+                "ping_rtt_us": "us: the ping-pong time the program measured on its own clock: the newest ping index whose echo (pong) "
+                "came back this scan: sent -> echo read",
+                "ping_rtt_max_us": "us: the same for the oldest index whose echo is read only now (indexes between two reads were not "
+                "the newest echo of any image the program read): their wait to be read, longer than the newest's",
+                "ping_skipped": "ping indexes whose echo was never the newest the program read (a count since the start)",
+                "ping_seq": "the ping index ping_rtt_us was measured for (a new value = a new measurement)",
+                "send_us": "us: the TCP send job of the last output frame, started -> reported done (as seen at a scan: a whole number "
+                "of calls at the least); the time the CPU's send takes",
+                "send_max_us": "us: the longest send_us since the program started",
+                "rx_wait_scans": "scans from the TCP receive job being started again (in the scan that took data) to its next data: "
+                "1 = data comes at the next scan; 2 or more = it is handed over late",
+                "rx_late_hits": "times a receive call at the END of the scan (after the program) found data that arrived during the scan: "
+                "0 = the CPU hands received data over only at the scan's start; more than 0 = as it arrives",
+                "real0": "free for the program (REAL)", "real1": "free for the program (REAL)"}
+DEBUG_OUT = [Spec("DWORD", n) if not n.startswith("real") else Spec("REAL", n) for n in DEBUG_FIELDS]
+DEBUG_IN_FIELDS = {"pong": "the newest ping index the gateway has seen in this channel's outputs (debug/ping), echoed back in every "
+                           "input image: with the PLC's own clock it times the loop PLC -> gateway -> PLC"}
+DEBUG_IN = [Spec("DWORD", n) for n in DEBUG_IN_FIELDS]
 CLOCK_IN = [Spec("LWORD", "t_ns"), Spec("DWORD", "scan")]
 CLOCK_OUT = [Spec("LWORD", "ack_ns"), Spec("DWORD", "scan")]
 

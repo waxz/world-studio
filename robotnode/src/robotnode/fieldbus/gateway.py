@@ -28,8 +28,9 @@ An output image is taken only from a client whose LAYOUT_CHECK on that connectio
 (a channel of a config), and from one client a channel: the first that writes, until it disconnects.
 
 Its performance, every second (Gateway.report): per channel the clients, the input images sent to them and the output
-images taken a second, the round trip (an input image sent -> the output image whose clock/ack_ns is that image's
-clock/t_ns: the client's cycle and the network, both ways), the age of the newest output image, frames a slow client
+images taken a second, the round trip (rtt_ms: every input image sent -> the first output image that answers it or a
+newer one, by its clock/ack_ns: what an event in the simulation waits for, the client's cycle and the network both ways;
+rtt_ack_ms: only the image each output names, the newest the client had: always the freshest, so lower), the age of the newest output image, frames a slow client
 did not get (dropped: a newer one replaced it), refused and rejected images, watchdog trips (its writer silent) and
 safe states on a disconnect (left: its writer gone, as a client that stops does); the simulation's images
 a second. --stats prints it as a line "[stats] {json}" (the studio reads it: the TCP indicator, the Fieldbus tab),
@@ -42,6 +43,7 @@ import argparse
 import collections
 import csv
 import json
+import os
 import sys
 import threading
 import time
@@ -60,8 +62,8 @@ class Router:
         owner: dict[str, str] = {}
         for s in specs:
             for dst in s.targets.values():
-                if dst.startswith("clock/"):  # each channel's clock is its own (its round trip); the first one's goes on
-                    continue
+                if dst.startswith(("clock/", "debug/")):  # each channel's clock is its own (its round trip); the first one's
+                    continue                               #   goes on; the debug device is the PLC's own: no counterpart
                 if dst in owner:
                     raise ValueError(f"the simulation's {dst} is an output of channels {owner[dst]} and {s.name}")
                 owner[dst] = s.name
@@ -105,6 +107,8 @@ class Router:
                         if clock_of != c:
                             continue  # another channel's clock: the gateway's round trip only
                     j = sim.get(src.get(f.path, f.path))
+                    if j is None and f.device == "debug":
+                        continue  # the PLC's own debug values: kept for the studio, not given to the simulation
                     if j is None:
                         notes.append(f"channel {s.name}: its {what} {f.path} is the simulation's "
                                      f"{src.get(f.path, f.path)}, which it does not have (left 0)")
@@ -113,8 +117,9 @@ class Router:
         self.out, self._t = None, None
         return notes
 
-    def inputs(self, image: bytes) -> list[bytes | None]:
-        """The simulation's input image -> each channel's (None: no layout yet)."""
+    def inputs(self, image: bytes, extra: dict | None = None) -> list[bytes | None]:
+        """The simulation's input image -> each channel's (None: no layout yet). extra[c]: values the gateway itself
+        puts in channel c's image, by path (the debug/pong echo)."""
         vals = self.sim_in.flat(image)
         t = vals[self._t_at] if self._t_at is not None else None
         if self.out is None or (t is not None and self._t is not None and t < self._t):
@@ -128,6 +133,10 @@ class Router:
             v = [0] * len(lay[0].fields)
             for i, j in self._ins[c]:
                 v[i] = vals[j]
+            for path, val in ((extra or {}).get(c) or {}).items():
+                for i, f in enumerate(lay[0].fields):
+                    if f.path == path:
+                        v[i] = val
             out.append(lay[0].pack_flat(v))
         return out
 
@@ -178,10 +187,22 @@ class Router:
 
 class Gateway:
     def __init__(self, specs: list[ChannelSpec], speeds: dict[str, float] | None = None, verbose: bool = True,
-                 line: str = "line"):
+                 line: str = "line", echo_now: bool | None = None, ack_frames: bool | None = None):
         from robotnode.fieldbus import link as rl
 
         self.verbose = verbose
+        # echo_now (a debugging aid for measuring the PLC's link: --echo-ping, or ROBOTNODE_ECHO_PING=1): answer a
+        # ping at once, in an extra input image (the newest one with debug/pong set), instead of waiting up to one image
+        # interval for the next simulation image. The program sees one more image per ping; the control data is the same.
+        self.echo_now = bool(os.environ.get("ROBOTNODE_ECHO_PING")) if echo_now is None else echo_now
+        self.echoes = 0
+        # ack_frames (--ack-frames, or ROBOTNODE_ACK_FRAMES=1): answer every accepted output image with a 1-byte ACK frame
+        # at once. A TCP stack that holds a small segment until the previous one is acknowledged (Nagle) sends the PLC's
+        # next frame only when the acknowledgement comes, and it comes with the next data the other way: without this, the
+        # next input image, every few ms, so the PLC's frames leave in pairs. The program counts the frame as an unknown
+        # type and ignores it.
+        self.ack_frames = bool(os.environ.get("ROBOTNODE_ACK_FRAMES")) if ack_frames is None else ack_frames
+        self.acks = 0
         self.router = Router(specs, speeds)
         self._lock = threading.Lock()
         self.stats = {"images_in": 0, "images_out": 0, "rejected": 0, "refused": 0, "watchdog": 0}
@@ -189,12 +210,24 @@ class Gateway:
         self._armed, self._writer = [False] * n, [None] * n  # a client wrote the channel's outputs; which one
         self._checked: list[set[int]] = [set() for _ in specs]  # the clients whose LAYOUT_CHECK matched
         self._refusals: dict[tuple[int, int], int] = {}  # (channel, client): its output images refused
+        self._refuse_why: list[str] = [""] * n          # why the newest output image of each channel was refused
         self._io_at: list[tuple[float, int | None]] = [(0.0, None)] * n  # its last image: wall clock, simulated ns
         # the performance (report()): per channel, counted since the start; the window: since the last report
         self.chan = [{"in": 0, "out": 0, "refused": 0, "rejected": 0, "watchdog": 0, "left": 0} for _ in specs]
         self._sent_t = [collections.OrderedDict() for _ in specs]  # input image's clock t_ns -> when it was sent
-        self._rtt: list[list[float]] = [[] for _ in specs]  # ms, this window
+        self._rtt: list[list[float]] = [[] for _ in specs]  # ms, this window: every image's wait for an answer (event to effect)
+        self._rtt_ack: list[list[float]] = [[] for _ in specs]  # ms, this window: the image the output names (the newest the client had)
         self._out_wall = [0.0] * n  # when the newest output image came
+        self._last_in: list[bytes | None] = [None] * n   # each channel's newest input image (to the clients) and output image
+        self._last_out: list[bytes | None] = [None] * n  #   (from its writer), decoded once a second for report()'s io
+        self._check: list[dict | None] = [None] * n   # each channel's newest LAYOUT_CHECK: what the client sent, the verdict
+        self._ping_seq = [None] * n                   # the debug/ping_seq of the last ping-pong measurement taken from each channel
+        self._pingq: list[list[float]] = [[] for _ in specs]   # ms: the PLC's ping-pong measurements this window
+        self._arr_at: list[float | None] = [None] * n          # when each channel's last output image arrived (perf_counter)
+        self._cycq: list[list[float]] = [[] for _ in specs]    # ms: the PLC's own scan period (debug/cycle_us) of each image
+        self._gapq: list[list[float]] = [[] for _ in specs]    # ms: the spacing between the writer's output images this window
+        self._ping: list[int | None] = [None] * n   # each channel's newest debug/ping from its writer (echoed as debug/pong)
+        self._busy = 0.0      # s spent handling frames and images since the last report: the gateway's own load
         self._win = {"t": time.monotonic(), "sim": 0, "chan": [dict(x) for x in self.chan]}
         self._started = time.time()
         self.last_report: dict | None = None
@@ -229,6 +262,7 @@ class Gateway:
     def _gone(self, c: int, conn: int) -> None:
         self._say(f"{self.router.specs[c].name}: client {conn} disconnected")
         self._checked[c].discard(conn)
+        self._arr_at[c] = None
         self._refusals.pop((c, conn), None)
         if self._armed[c] and self._writer[c] == conn:
             self._trip(c, f"its client {conn} disconnected", left=True)
@@ -279,16 +313,45 @@ class Gateway:
 
     # ---- TCP -> simulator ------------------------------------------------------------------------------------------
     def _from_client(self, c: int, f: tcp.Frame) -> None:
+        t0 = time.perf_counter()
+        try:
+            self._handle(c, f)
+        finally:
+            self._busy += time.perf_counter() - t0
+
+    def _echo(self, c: int) -> None:
+        """The newest input image again with debug/pong = the ping just received, sent to the channel's clients now."""
+        lay, img, p, srv = self.router.layouts[c], self._last_in[c], self._ping[c], self.servers[c]
+        if lay is None or img is None or p is None or not srv.clients or "debug/pong" not in lay[0]._by_path:
+            return
+        v = lay[0].flat(img)
+        for i, f in enumerate(lay[0].fields):
+            if f.path == "debug/pong":
+                v[i] = p
+        srv.send(lay[0].pack_flat(v), tcp.IO, 0)   # not counted as an image sent, and not in _sent_t (it has the old clock)
+        self.echoes += 1
+
+    def _handle(self, c: int, f: tcp.Frame) -> None:
         srv, spec = self.servers[c], self.router.specs[c]
         if f.type == tcp.IO:
             refused = self._refuse(c, f)
             if refused:
                 self.stats["refused"] += 1
                 self.chan[c]["refused"] += 1
+                self._refuse_why[c] = f"client {f.conn} (node {f.node}): {refused}"
                 k = self._refusals[(c, f.conn)] = self._refusals.get((c, f.conn), 0) + 1
                 if k in (1, 10, 100) or k % 1000 == 0:  # told per connection, not every frame
                     self._say(f"{spec.name}: client {f.conn} (node {f.node}): output image refused: {refused}")
                     srv.send_to(f.conn, f"output image refused: {refused}".encode(), tcp.TEXT, latest=False)
+                if k == 100 and refused.startswith("no matching LAYOUT_CHECK"):
+                    # A client that writes on and on without a check on this connection believes its session is still good
+                    # (a gateway restarted under it, a proxy kept its side): it will never check by itself. Dropping the
+                    # connection makes it reconnect and start with the check.
+                    p = srv.peer(f.conn)
+                    if p is not None:
+                        self._say(f"{spec.name}: client {f.conn} (node {f.node}) keeps writing without a layout check: "
+                                  "connection dropped, it reconnects and checks")
+                        p.close()
                 return
             with self._lock:
                 img = self.router.outputs(c, f.payload)
@@ -308,12 +371,43 @@ class Gateway:
                 return
             self.stats["images_out"] += 1
             self.chan[c]["out"] += 1
+            self._last_out[c] = f.payload
+            if self.ack_frames:
+                srv.send_to(f.conn, b"\x01", tcp.ACK, latest=True)
+                self.acks += 1
+            now_a = time.perf_counter()    # the spacing of the writer's images as they reach the gateway: even, or in bursts
+            if self._arr_at[c] is not None and now_a - self._arr_at[c] < 1.0:
+                self._gapq[c].append((now_a - self._arr_at[c]) * 1e3)
+            self._arr_at[c] = now_a
+            if lay is not None and "debug/cycle_us" in lay[1]._by_path:   # the scan period the PLC measured, one per image
+                self._cycq[c].append(lay[1].read(f.payload, "debug/cycle_us") / 1000.0)
+            if lay is not None and "debug/ping" in lay[1]._by_path:   # echoed in the inputs' debug/pong: the PLC times the loop
+                self._ping[c] = lay[1].read(f.payload, "debug/ping")
+                if self.echo_now:
+                    self._echo(c)
+            if lay is not None and "debug/ping_seq" in lay[1]._by_path and "debug/ping_rtt_us" in lay[1]._by_path:
+                seq = lay[1].read(f.payload, "debug/ping_seq")   # one measurement per new sequence number, not one per image
+                if seq and seq != self._ping_seq[c]:
+                    self._ping_seq[c] = seq
+                    self._pingq[c].append(lay[1].read(f.payload, "debug/ping_rtt_us") / 1000.0)
             now = time.monotonic()
             self._out_wall[c] = now
             if lay is not None and "clock/ack_ns" in lay[1]._by_path:  # the round trip: the image it answers
-                sent = self._sent_t[c].pop(lay[1].read(f.payload, "clock/ack_ns"), None)
+                ack = lay[1].read(f.payload, "clock/ack_ns")
+                q = self._sent_t[c]
+                sent = q.pop(ack, None)
                 if sent is not None:
+                    self._rtt_ack[c].append((now - sent) * 1e3)
                     self._rtt[c].append((now - sent) * 1e3)
+                # The client reads only the newest image each scan, so an output answers the one it names and every
+                # older image too (the ones it skipped): each of them waited from its sending until now. Counting
+                # every image, not only the named ones, is what an event in the simulation (at any moment) waits for;
+                # the named ones alone are always the freshest and read low.
+                while q:
+                    k = next(iter(q))
+                    if k > ack:
+                        break
+                    self._rtt[c].append((now - q.popitem(last=False)[1]) * 1e3)
         elif f.type == tcp.LAYOUT_CHECK:
             (fi, si, fo, so), _ = tcp.read_check(f.payload, spec.endian)
             lay = self.router.layouts[c]
@@ -323,6 +417,9 @@ class Gateway:
             ins, outs = lay
             ok = (fi, si, fo, so) == (ins.fingerprint, ins.size, outs.fingerprint, outs.size)
             (self._checked[c].add if ok else self._checked[c].discard)(f.conn)
+            self._check[c] = {"client": f.conn, "ok": ok, "at": round(time.time(), 1),
+                              "sent": {"inputs": f"{fi:08X}/{si}", "outputs": f"{fo:08X}/{so}"},
+                              "channel": {"inputs": f"{ins.fingerprint:08X}/{ins.size}", "outputs": f"{outs.fingerprint:08X}/{outs.size}"}}
             srv.send_to(f.conn, tcp.check_layouts(ins, outs, spec.endian, 1 if ok else 0), tcp.LAYOUT_CHECK, latest=False)
             self._say(f"{spec.name}: client {f.conn} (node {f.node}): layout check " + ("ok" if ok else
                       f"MISMATCH (its inputs {fi:08X}/{si} B, outputs {fo:08X}/{so} B; the channel's "
@@ -362,19 +459,25 @@ class Gateway:
             elif m[:1] == IMAGE_MSG:
                 image = m[1:]
         if image is not None and self.router.sim_in is not None and len(image) == self.router.sim_in.size:
+            t0 = time.perf_counter()
             with self._lock:
-                imgs = self.router.inputs(image)
+                imgs = self.router.inputs(image, {c: {"debug/pong": p} for c, p in enumerate(self._ping) if p is not None})
             now, t = time.monotonic(), self.router._t
             for c, (srv, img) in enumerate(zip(self.servers, imgs)):
+                if img is not None:
+                    self._last_in[c] = img
                 if img is not None and srv.clients:
                     srv.send(img, tcp.IO, 0)
                     self.chan[c]["in"] += 1
                     if t is not None:
                         q = self._sent_t[c]
+                        if q and t < next(reversed(q)):   # the simulation's clock went back (a restart): the old ones never come
+                            q.clear()
                         q[t] = now
                         while len(q) > 4096:
                             q.popitem(last=False)
             self.stats["images_in"] += 1
+            self._busy += time.perf_counter() - t0
         self._watch()
         return len(msgs)
 
@@ -431,25 +534,62 @@ class Gateway:
                         ch["out_age_ms"], ch["dropped"], ch["refused"], ch["rejected"], ch["watchdog"], ch["left"]])
         f.flush()
 
+    IO_FIELDS = 400   # most fields of one side that report() carries (a channel of the whole line has thousands)
+
+    def _layout_info(self, c: int) -> dict | None:
+        """Channel c's two images: bytes, fields and fingerprint (what a PLC's LAYOUT_CHECK carries)."""
+        lay = self.router.layouts[c]
+        if lay is None:
+            return None
+        return {side: {"bytes": x.size, "fields": len(x.fields), "fingerprint": f"{x.fingerprint:08X}"}
+                for side, x in zip(("inputs", "outputs"), lay)}
+
+    def _io_values(self, c: int) -> dict | None:
+        """Channel c's newest input image (what its clients read) and output image (what its writer wrote), decoded:
+        {"inputs": {path: value}, "outputs": {path: value}} (the first IO_FIELDS of each side)."""
+        lay = self.router.layouts[c]
+        if lay is None:
+            return None
+        out = {}
+        for side, x, img in (("inputs", lay[0], self._last_in[c]), ("outputs", lay[1], self._last_out[c])):
+            try:
+                vals = x.flat(img) if img is not None and len(img) == x.size else None
+            except Exception:  # noqa: BLE001  (a bad image: the side is left out, not the report)
+                vals = None
+            out[side] = None if vals is None else {f.path: (round(v, 4) if isinstance(v, float) else v)
+                                                   for f, v in list(zip(x.fields, vals))[: self.IO_FIELDS]}
+        return out
+
     def report(self) -> dict:
         """The performance since the last report (rates a second) and since the start (counts)."""
         now = time.monotonic()
         dt = max(now - self._win["t"], 1e-6)
         sim = self.stats["images_in"]
+        busy, self._busy = self._busy, 0.0
         out = {"time": round(time.time(), 3), "uptime_s": round(time.time() - self._started, 1),
+               "busy_pct": round(100.0 * busy / dt, 1),   # the share of the time spent handling frames: the gateway's load
                "sim_t_s": None if self.router._t is None else round(self.router._t * 1e-9, 3),
                "sim_hz": round((sim - self._win["sim"]) / dt, 1), "layout": self.router.sim_in is not None,
                "channels": []}
         for c, (spec, srv) in enumerate(zip(self.router.specs, self.servers)):
             k, w = self.chan[c], self._win["chan"][c]
             rtt, self._rtt[c] = sorted(self._rtt[c]), []
+            rtta, self._rtt_ack[c] = sorted(self._rtt_ack[c]), []
+            pq, self._pingq[c] = sorted(self._pingq[c]), []
+            gq, self._gapq[c] = sorted(self._gapq[c]), []
+            cq, self._cycq[c] = sorted(self._cycq[c]), []
+            qc = (lambda p: round(cq[min(len(cq) - 1, int(p * len(cq)))], 2)) if cq else (lambda p: None)
+            qg = (lambda p: round(gq[min(len(gq) - 1, int(p * len(gq)))], 2)) if gq else (lambda p: None)
+            qp = (lambda p: round(pq[min(len(pq) - 1, int(p * len(pq)))], 2)) if pq else (lambda p: None)
             q = (lambda p: round(rtt[min(len(rtt) - 1, int(p * len(rtt)))], 2)) if rtt else (lambda p: None)
+            qa = (lambda p: round(rtta[min(len(rtta) - 1, int(p * len(rtta)))], 2)) if rtta else (lambda p: None)
             peers = []
             for conn in srv.clients:
                 pr = srv.peer(conn)
                 if pr is not None:
                     peers.append({"id": conn, "address": f"{pr.address[0]}:{pr.address[1]}" if pr.address else "?",
                                   "sent": pr.sent, "received": pr.received, "dropped": pr.dropped,
+                                  "reads": pr.reads, "multi": pr.multi,
                                   "checked": conn in self._checked[c], "writer": conn == self._writer[c]})
             writer = self._writer[c] if self._writer[c] in srv.clients else None
             out["channels"].append({
@@ -457,9 +597,21 @@ class Gateway:
                 "armed": self._armed[c], "in_hz": round((k["in"] - w["in"]) / dt, 1),
                 "out_hz": round((k["out"] - w["out"]) / dt, 1),
                 "rtt_ms": {"p50": q(0.5), "p95": q(0.95), "max": round(rtt[-1], 2) if rtt else None, "n": len(rtt)},
+                "refuse_why": self._refuse_why[c],
+                "ack_frames": {"on": self.ack_frames, "sent": self.acks},
+                # the PLC's own scan period (debug/cycle_us, start to start, on its clock) over the window's images
+                "cycle_ms": {"min": qc(0.0), "p50": qc(0.5), "p95": qc(0.95), "max": round(cq[-1], 2) if cq else None, "n": len(cq)},
+                # the spacing of the writer's output images at the gateway (ms): the PLC's TCP module sends evenly, or in
+                # bursts (short = the share of gaps under a quarter of the median: images arriving back to back)
+                "arrive_ms": {"min": qg(0.0), "p50": qg(0.5), "p95": qg(0.95), "max": round(gq[-1], 2) if gq else None,
+                              "n": len(gq),
+                              "short": round(sum(1 for g in gq if g < 0.25 * gq[len(gq) // 2]) / len(gq), 3) if gq else None},
+                "ping_ms": {"echo_now": self.echo_now, "echoes": self.echoes, "min": qp(0.0), "p50": qp(0.5), "p95": qp(0.95), "max": round(pq[-1], 2) if pq else None, "n": len(pq)},
+                "rtt_ack_ms": {"p50": qa(0.5), "p95": qa(0.95), "max": round(rtta[-1], 2) if rtta else None, "n": len(rtta)},
                 "out_age_ms": round((now - self._out_wall[c]) * 1e3, 1) if self._out_wall[c] else None,
                 "dropped": sum(x["dropped"] for x in peers), "refused": k["refused"], "rejected": k["rejected"],
-                "watchdog": k["watchdog"], "left": k["left"], "peers": peers})
+                "watchdog": k["watchdog"], "left": k["left"], "peers": peers,
+                "layout": self._layout_info(c), "io": self._io_values(c), "check": self._check[c]})
         self._win = {"t": now, "sim": sim, "chan": [dict(x) for x in self.chan]}
         self.last_report = out
         return out
@@ -495,6 +647,12 @@ def main(argv=None) -> int:
                                                            "line, and exit")
     ap.add_argument("--stats", action="store_true", help="print the performance every second as '[stats] {json}' "
                                                          "(the studio's TCP indicator)")
+    ap.add_argument("--echo-ping", action="store_true", help="answer the PLC's debug/ping at once in an extra input image "
+                                                             "(a measuring aid; also ROBOTNODE_ECHO_PING=1)")
+    ap.add_argument("--ack-frames", action="store_true", help="answer every accepted output image with a 1-byte ACK frame "
+                                                              "(frees a PLC's Nagle-held next frame; also ROBOTNODE_ACK_FRAMES=1)")
+    ap.add_argument("--no-echo-ping", action="store_true", help="force the immediate echo off (ROBOTNODE_ECHO_PING=1 in the "
+                                                                "environment would turn it on)")
     ap.add_argument("--perf-log", metavar="CSV", help="append the performance to this CSV file, a row a channel a second")
     a = ap.parse_args(argv)
     proj = _project_file(a.project)
@@ -527,7 +685,8 @@ def main(argv=None) -> int:
 
         speeds = project_speeds(project)
     try:
-        g = Gateway(specs, speeds, line=a.line)
+        g = Gateway(specs, speeds, line=a.line, echo_now=False if a.no_echo_ping else (True if a.echo_ping else None),
+                ack_frames=True if a.ack_frames else None)
     except OSError as e:
         busy = ", ".join(f"{s.name} {s.host}:{s.port}" for s in specs)
         print(f"[fieldbus] cannot listen ({busy}): {e}", file=sys.stderr, flush=True)

@@ -29,7 +29,7 @@ def catalog(project) -> dict:
     """The line's devices and every signal they have: {"devices": [{id, kind, equipment, doc, inputs, outputs}]} with
     fields as [type, name, count, what it is]; inputs are what a client reads (feedback), outputs what it writes
     (commands). kind: the fieldbus kind (devices.KINDS: PhotoEye, Conveyor ...), equipment: the project's kind."""
-    from robotnode.fieldbus.devices import CLOCK_FIELDS, KINDS, channel_of_project
+    from robotnode.fieldbus.devices import CLOCK_FIELDS, DEBUG, DEBUG_FIELDS, DEBUG_IN, DEBUG_IN_FIELDS, DEBUG_OUT, KINDS, channel_of_project
 
     line = channel_of_project(project)
     outs = {d: specs for d, _k, specs in line.outputs.devices}
@@ -42,6 +42,11 @@ def catalog(project) -> dict:
         devs.append({"id": d, "kind": kind, "equipment": equipment.get(d, ""),
                      "doc": k.doc if k else "the simulation's clock: its time in, the round trip out" if d == "clock" else "",
                      "inputs": [row(s) for s in specs], "outputs": [row(s) for s in outs.get(d, [])]})
+    devs.append({"id": DEBUG, "kind": "Debug", "equipment": "",
+                 "inputs": [[s.type, s.name, s.count, DEBUG_IN_FIELDS.get(s.name, "")] for s in DEBUG_IN],
+                 "outputs": [[s.type, s.name, s.count, DEBUG_FIELDS.get(s.name, "")] for s in DEBUG_OUT],
+                 "doc": "debug values the PLC writes (its cycle time, counters, free fields): not the simulation's; the Fieldbus "
+                        "card shows them live and charts the cycle time"})
     return {"devices": devs, "types": list(tcp.TYPES)}
 
 
@@ -65,6 +70,7 @@ def with_types(model: dict, project) -> dict:
     Conveyor, Source, Robot, Clock ...), so the file the tab writes names every device's type."""
     kinds = {d["id"]: d["kind"] for d in catalog(project)["devices"]}
     kinds.setdefault("clock", "Clock")
+    kinds.setdefault("debug", "Debug")
     for c in model.get("channels") or []:
         for side in ("inputs", "outputs"):
             for d in c.get(side) or []:

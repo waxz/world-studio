@@ -14,6 +14,7 @@
     <iframe id="viser" title="3D view"></iframe>
     <div id="plan" class="plan hidden"><canvas id="plan-canvas" tabindex="0" title="the floor plan: wheel zoom · middle or right drag pan · Home fit"></canvas></div>
     <div id="plan-switch" class="plan-switch hidden">
+      <span class="seg small" id="mode-seg" title="Edit: a click in the 3D view chooses a device or robot and opens its card. Play: a click works the device (a panel's button) and chooses nothing."><button data-mode="edit" class="active" aria-pressed="true">Edit</button><button data-mode="play" aria-pressed="false">Play</button></span>
       <span class="seg small pl-only"><button id="plan-2d" title="the floor plan, top-down: draw and place here (snaps live)">2D plan</button><button id="plan-3d" title="the 3D view">3D</button></span>
       <span class="viewgrp v3d" title="the 3D view: where the camera looks from, and at what">
         <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>

@@ -54,7 +54,7 @@ MAGIC = b"\x12\x34\x56\x78"
 HEADER = 10
 TRAILER = 4
 MAX_PAYLOAD = 65536
-IO, LAYOUT_CHECK, TEXT, LAYOUT_JSON, HOLD = 1, 7, 9, 12, 13
+IO, LAYOUT_CHECK, TEXT, LAYOUT_JSON, HOLD, ACK = 1, 7, 9, 12, 13, 14   # ACK: a 1-byte frame, the gateway's "seen" (--ack-frames)
 RECV_TIMEOUT = 1.0
 MAX_CLIENTS = 32  # per port; a new one past it closes the one silent longest
 WATCHDOG = 0.5  # s: a channel's default (both wall clock and simulated time; a paused simulation never trips it)
@@ -139,6 +139,7 @@ class _Peer:
         self._pending: dict = {}
         self.closed = False
         self.sent = self.received = self.dropped = 0
+        self.reads = self.multi = 0      # reads that brought frames, and those that brought two or more at once
         self.last_rx = time.monotonic()  # when it last sent anything: the idlest goes when the server is full
         self.parser = StreamParser(endian)
         self._threads = [threading.Thread(target=self._rx, daemon=True), threading.Thread(target=self._tx, daemon=True)]
@@ -191,7 +192,12 @@ class _Peer:
             if not data:
                 break
             self.last_rx = time.monotonic()
-            for f in self.parser.feed(data, self.conn):
+            frames = self.parser.feed(data, self.conn)
+            if frames:
+                self.reads += 1
+                if len(frames) > 1:
+                    self.multi += 1      # two frames in one read: the sender's TCP joined them (Nagle) or they queued up here
+            for f in frames:
                 self.received += 1
                 try:
                     self._on_frame(f)

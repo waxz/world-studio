@@ -147,6 +147,10 @@ def test_the_whole_chain(tmp_path, monkeypatch):
         plc_ch, demo_ch = r["channels"]
         assert plc_ch["writer"] is not None and demo_ch["writer"] is not None and r["layout"]
         assert plc_ch["rtt_ms"]["n"] > 0 and demo_ch["rtt_ms"]["n"] > 0 and demo_ch["out_hz"] > 0
+        assert 0 <= r["busy_pct"] < 100                                  # the gateway's own load
+        io = plc_ch["io"]                                                # the newest images, decoded
+        assert io["inputs"] and io["outputs"] and any(k.startswith("clock/") for k in io["inputs"])
+        assert plc_ch["layout"]["inputs"]["bytes"] == specs[0].inputs.size and len(plc_ch["layout"]["outputs"]["fingerprint"]) == 8
         assert demo.k >= 1 and demo.latency_ms is not None
         assert round(abs(node.flow.state()["units"]["crx_feed"]["set"]), 3) in (0.3, 0.6)  # the demo's set point reached the line
         demo.stop = True
@@ -178,3 +182,164 @@ def test_the_whole_chain(tmp_path, monkeypatch):
         time.sleep(0.5)  # the gateway's thread ended (it holds its topics until then)
         for k in ("inputs", "outputs"):  # the test's topics, out of shared memory
             fastmq.unlink(link.topic("line", k))
+
+
+def test_debug_device_is_the_plcs_own(tmp_path):
+    """A `debug` device in a channel's outputs (the PLC's cycle time, counters, free fields): it packs into the image
+    and the generated PLC code, the router gives it no counterpart in the simulation and no note, the checker does not
+    call it an error, the editor keeps it, and the gateway reports what the PLC wrote."""
+    import yaml
+
+    from robotnode.fieldbus import editor, load, tcp
+    from robotnode.fieldbus.codegen import GENERATORS
+    from robotnode.fieldbus.devices import channel_of_project
+    from robotnode.fieldbus.gateway import Gateway, Router
+    from robotnode.fieldbus.report import analyse
+
+    doc = yaml.safe_load(CONFIG.read_text())
+    doc["channels"]["plc"]["outputs"]["debug"] = {"type": "Debug", "fields": ["DWORD cycle_us", "DWORD cycles", "REAL real0", "DWORD ping", "DWORD ping_rtt_us", "DWORD ping_seq"]}
+    doc["channels"]["plc"]["inputs"]["debug"] = {"type": "Debug", "fields": ["DWORD pong"]}   # the gateway's echo of the ping
+    specs = tcp.channels(doc)
+    plc = specs[0]
+    assert [f.path for f in plc.outputs.fields if f.device == "debug"] == ["debug/cycle_us", "debug/cycles", "debug/ping", "debug/ping_rtt_us", "debug/ping_seq", "debug/real0"]
+    project = load(CELL)
+    assert not [i for i in analyse(project, [plc])["issues"] if i[0] == "error"]
+    st = GENERATORS["ax"].generate(plc, "fb.yaml", {"namespace": "", "max_payload": 4096})
+    assert "cycle_us" in st and "real0" in st
+    whole = channel_of_project(project)
+    router = Router(specs)
+    notes = router.set_layout({"inputs": whole.inputs.describe(), "outputs": whole.outputs.describe()})
+    assert not [n for n in notes if "debug" in n]                         # no counterpart in the simulation: no note
+    assert not [n for n in router.set_layout({"inputs": whole.inputs.describe(), "outputs": whole.outputs.describe()}) if "debug" in n]
+    cat = {d["id"]: d for d in editor.catalog(project)["devices"]}
+    assert cat["debug"]["kind"] == "Debug" and any(r[1] == "cycle_us" for r in cat["debug"]["outputs"]) and [r[1] for r in cat["debug"]["inputs"]] == ["pong"]
+    assert "cycle_us" in editor.text_of_model(editor.model_of_doc(doc))   # the tab keeps it
+    # what the PLC wrote shows in the gateway's report
+    port = _free_port()
+    doc["channels"]["plc"]["port"], doc["channels"]["demo"]["port"] = port, _free_port()
+    g = Gateway(tcp.channels(doc), verbose=False, line="dbgtest")
+    try:
+        g.router.set_layout({"inputs": whole.inputs.describe(), "outputs": whole.outputs.describe()})
+        out = g.router.layouts[0][1]
+        values = {f.path: 0 for f in out.fields}
+        values["debug/cycle_us"], values["debug/cycles"], values["debug/real0"] = 20900, 7, 1.5
+        g._last_out[0] = out.pack_flat([values[f.path] for f in out.fields])
+        io = g.report()["channels"][0]["io"]["outputs"]
+        assert io["debug/cycle_us"] == 20900 and io["debug/cycles"] == 7 and io["debug/real0"] == 1.5
+        # a client built for another layout: its LAYOUT_CHECK and the verdict are in the report (the card says why)
+        ins, outs = g.router.layouts[0]
+        old = tcp.check_layouts(ins, outs)[:8] + (outs.fingerprint ^ 0xFFFF).to_bytes(4, "little") + (outs.size - 8).to_bytes(4, "little")
+        g._from_client(0, tcp.Frame(1, tcp.LAYOUT_CHECK, old, 77))
+        ck = g.report()["channels"][0]["check"]
+        assert ck["ok"] is False and ck["sent"]["outputs"] != ck["channel"]["outputs"] and ck["sent"]["inputs"] == ck["channel"]["inputs"]
+        g._from_client(0, tcp.Frame(1, tcp.LAYOUT_CHECK, tcp.check_layouts(ins, outs), 77))
+        assert g.report()["channels"][0]["check"]["ok"] is True
+        # the round trip: an output names the newest image the client had; the images it skipped waited too
+        import collections
+        now = time.monotonic()
+        g._sent_t[0] = collections.OrderedDict({100: now - 0.030, 200: now - 0.026, 300: now - 0.022, 400: now - 0.018})
+        g.router.outputs = lambda c, p: b"x"                                    # (no simulation here: the output is not applied)
+        g._sim_w = type("W", (), {"send_json": lambda self, i: None, "close": lambda self: None})()
+        vals = {f.path: 0 for f in outs.fields}
+        vals["clock/ack_ns"] = 300
+        vals["debug/ping"] = 42
+        g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        rep = g.report()["channels"][0]
+        assert rep["rtt_ms"]["n"] == 3 and rep["rtt_ack_ms"]["n"] == 1          # 100, 200, 300 answered; 300 is the named one
+        assert rep["rtt_ms"]["max"] > rep["rtt_ack_ms"]["max"] > 20             # the skipped ones waited longer
+        assert list(g._sent_t[0]) == [400]                                      # the newer one still waits
+        for seq, rtt_us in ((7, 12000), (7, 12000), (8, 30000), (9, 20000)):     # a measurement per new sequence number, not per image
+            vals["debug/ping_seq"], vals["debug/ping_rtt_us"] = seq, rtt_us
+            g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        rep = g.report()["channels"][0]
+        ar = rep["arrive_ms"]                                                    # the spacing of the writer's images at the gateway
+        assert ar["n"] == 4 and 0 <= ar["min"] <= ar["p50"] <= ar["p95"] <= ar["max"] < 1000 and 0 <= ar["short"] <= 1
+        pm = rep["ping_ms"]
+        assert pm["n"] == 3 and pm["min"] == 12.0 and pm["p50"] == 20.0 and pm["max"] == 30.0
+        assert g._ping[0] == 42                                                  # the ping index the PLC wrote ...
+        ins0 = g.router.layouts[0][0]
+        img = g.router.inputs(whole.inputs.pack_flat([0] * len(whole.inputs.fields)), {0: {"debug/pong": g._ping[0]}})[0]
+        assert ins0.read(img, "debug/pong") == 42                                # ... echoed in the next input image
+        assert ins0.read(g.router.inputs(whole.inputs.pack_flat([0] * len(whole.inputs.fields)))[0], "debug/pong") == 0
+        # echo_now: a ping is answered at once, in an extra image (the newest one, with the pong), not counted as an image
+        sent = []
+        real = g.servers[0]
+        g.servers[0] = type("S", (), {"clients": {1: None}, "send": lambda self, img, t, c: sent.append(img),
+                                      "__getattr__": lambda self, n: getattr(real, n)})()
+        g._last_in[0] = ins0.pack_flat([0] * len(ins0.fields))
+        g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        assert sent == [] and g.report()["channels"][0]["ping_ms"]["echo_now"] is False   # off by default
+        g.echo_now = True
+        vals["debug/ping"] = 43
+        g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        assert len(sent) == 1 and ins0.read(sent[0], "debug/pong") == 43 and g.echoes == 1
+        assert g.report()["channels"][0]["ping_ms"]["echo_now"] is True
+        g.servers[0] = real
+        # ack_frames: every accepted output image is answered with a 1-byte ACK frame to its sender (off by default)
+        acks = []
+        g.servers[0] = type("S", (), {"send_to": lambda self, conn, p, t, node=0, latest=True: acks.append((conn, p, t)) or True,
+                                      "__getattr__": lambda self, n: getattr(real, n)})()
+        g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        assert acks == [] and g.report()["channels"][0]["ack_frames"] == {"on": False, "sent": 0}
+        g.ack_frames = True
+        g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 77))
+        assert acks == [(77, b"\x01", tcp.ACK)] and g.report()["channels"][0]["ack_frames"] == {"on": True, "sent": 1}
+        g.servers[0] = real
+        # a client that writes on without a LAYOUT_CHECK on its connection (its session outlived the gateway's) is dropped
+        closed = []
+        peer = type("P", (), {"close": lambda self: closed.append(1)})()
+        g.servers[0] = type("S", (), {"peer": lambda self, c: peer if c == 99 else real.peer(c), "send_to": lambda *a, **k: True,
+                                      "__getattr__": lambda self, n: getattr(real, n)})()
+        for _ in range(101):
+            g._from_client(0, tcp.Frame(g.router.specs[0].node, tcp.IO, outs.pack_flat([vals[f.path] for f in outs.fields]), 99))
+        assert closed == [1] and g.report()["channels"][0]["refused"] >= 101
+        g.servers[0] = real
+    finally:
+        g.close()
+
+
+def test_debug_device_takes_any_field_and_type(tmp_path):
+    """The debug device is the PLC's: any names and types (BIT, LREAL, a WORD array, ...), through the editor's model,
+    the packed image, the generated PLC code, the checker and the gateway's decoded values."""
+    import yaml
+
+    from robotnode.fieldbus import editor, load, tcp
+    from robotnode.fieldbus.codegen import GENERATORS
+    from robotnode.fieldbus.devices import channel_of_project
+    from robotnode.fieldbus.gateway import Gateway
+    from robotnode.fieldbus.report import analyse
+
+    fields = ["BIT busy", "LREAL load_avg", "WORD temps[3]", "DWORD cycle_us", "BYTE mode", "INT delta"]
+    doc = yaml.safe_load(CONFIG.read_text())
+    doc["channels"]["plc"]["outputs"]["debug"] = {"type": "Debug", "fields": fields}
+    doc["channels"]["plc"]["inputs"]["debug"] = {"type": "Debug", "fields": ["DWORD pong", "LREAL gw_load", "WORD slots[2]"]}   # inputs too
+    model = editor.model_of_doc(doc)
+    dbg = next(d for d in model["channels"][0]["outputs"] if d["from"] == "debug")
+    assert [(f["type"], f["name"], f["count"]) for f in dbg["fields"]] == [
+        ("BIT", "busy", None), ("LREAL", "load_avg", None), ("WORD", "temps", 3), ("DWORD", "cycle_us", None), ("BYTE", "mode", None), ("INT", "delta", None)]
+    again = yaml.safe_load(editor.text_of_model(model))
+    assert again["channels"]["plc"]["outputs"]["debug"]["fields"] == fields   # the editor writes them back as they were
+    specs = tcp.channels(again)
+    project = load(CELL)
+    assert not [i for i in analyse(project, specs)["issues"] if i[0] == "error"]
+    st = GENERATORS["ax"].generate(specs[0], "fb.yaml", {"namespace": "", "max_payload": 4096})
+    assert "temps : ARRAY[0..2] OF WORD" in st.replace("  ", " ") or "temps" in st
+    whole = channel_of_project(project)
+    doc2 = again
+    doc2["channels"]["plc"]["port"], doc2["channels"]["demo"]["port"] = _free_port(), _free_port()
+    g = Gateway(tcp.channels(doc2), verbose=False, line="dbgany")
+    try:
+        g.router.set_layout({"inputs": whole.inputs.describe(), "outputs": whole.outputs.describe()})
+        out = g.router.layouts[0][1]
+        want = {"debug/busy": True, "debug/load_avg": 0.375, "debug/temps[0]": 11, "debug/temps[1]": 22, "debug/temps[2]": 33,
+                "debug/cycle_us": 10100, "debug/mode": 4, "debug/delta": -5}
+        vals = [want.get(f.path, 0) for f in out.fields]
+        g._last_out[0] = out.pack_flat(vals)
+        io = g.report()["channels"][0]["io"]["outputs"]
+        for k, v in want.items():
+            assert io[k] == v, (k, io.get(k), v)
+        ins0 = g.router.layouts[0][0]
+        img = g.router.inputs(whole.inputs.pack_flat([0] * len(whole.inputs.fields)), {0: {"debug/pong": 9}})[0]
+        assert ins0.read(img, "debug/pong") == 9 and ins0.read(img, "debug/gw_load") == 0 and ins0.read(img, "debug/slots[1]") == 0
+    finally:
+        g.close()

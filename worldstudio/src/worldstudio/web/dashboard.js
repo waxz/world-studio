@@ -4,7 +4,8 @@
 // It reads the live data the other tabs use (S.live) and never acts; refreshed once a second while the tab is open.
 "use strict";
 
-const DB = { timer: null };
+const DB = { timer: null, cleared: new Set(JSON.parse(sessionStorage.getItem("ws.clearedWarnings") || "[]")), showCleared: false };
+const dbSaveCleared = () => sessionStorage.setItem("ws.clearedWarnings", JSON.stringify([...DB.cleared]));
 const dbNum = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? "–" : Number(v).toFixed(d));
 
 function dbData() {
@@ -51,7 +52,9 @@ function dbTile(label, value, unit, tone, hint) {
 function renderDashboard() {
   const root = $("#db-root");
   if (!root) return;
-  const { nodes, kindRows, tasks, durs, errors, warnings, p, mem } = dbData();
+  const { nodes, kindRows, tasks, durs, errors, warnings: allWarnings, p, mem } = dbData();
+  DB.cleared = new Set([...DB.cleared].filter((t) => allWarnings.includes(t)));   // one that no longer applies is forgotten: if it comes back, it shows again
+  const warnings = DB.showCleared ? allWarnings : allWarnings.filter((t) => !DB.cleared.has(t)), hidden = allWarnings.length - allWarnings.filter((t) => !DB.cleared.has(t)).length;
   const running = tasks.filter((t) => t.state === "running" || t.state === "pending").length;
   const done = tasks.filter((t) => t.state === "done").length;
   const avg = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null;
@@ -68,10 +71,14 @@ function renderDashboard() {
   const sec = (title, ...kids) => h("section", { class: "card db-card" }, h("div", { class: "card-title" }, title), ...kids);
   const th = (...t) => h("thead", {}, h("tr", {}, ...t.map((x) => h("th", {}, x))));
   const alertRows = [...errors.map((t) => ["bad", t]), ...warnings.map((t) => ["mid", t])].slice(0, 8)
-    .map(([k, t]) => h("li", { class: "db-alert " + k }, h("span", { class: "db-dot" }), t));
+    .map(([k, t]) => h("li", { class: "db-alert " + k + (k === "mid" && DB.cleared.has(t) ? " cleared" : "") }, h("span", { class: "db-dot" }), t));
+  const live = allWarnings.filter((t) => !DB.cleared.has(t));
+  const clearBar = live.length || hidden ? h("div", { class: "db-clear" },
+    live.length ? h("button", { class: "btn small", title: "hide the warnings now listed (not the errors): one that goes away and comes back shows again", onclick: () => { for (const t of live) DB.cleared.add(t); dbSaveCleared(); renderDashboard(); } }, `Clear ${live.length} warning${live.length > 1 ? "s" : ""}`) : null,
+    hidden ? h("button", { class: "btn small ghost", onclick: () => { DB.showCleared = !DB.showCleared; renderDashboard(); } }, DB.showCleared ? "hide the cleared" : `${hidden} cleared · show`) : null) : null;
   root.replaceChildren(
     h("div", { class: "kpi-grid" }, ...tiles),
-    alertRows.length ? sec(`Attention (${errors.length + warnings.length})`, h("ul", { class: "db-alerts" }, ...alertRows)) : null,
+    alertRows.length || clearBar ? sec(`Attention (${errors.length + live.length})`, alertRows.length ? h("ul", { class: "db-alerts" }, ...alertRows) : h("div", { class: "hint" }, "no warnings (the cleared ones are hidden)"), clearBar) : null,
     kindRows.length ? sec("Tasks by kind", h("table", { class: "db-table" }, th("Kind", "Runs", "Running", "Done", "Failed", "Avg s", "Last s"),
       h("tbody", {}, ...kindRows.map((k) => h("tr", { class: k.failed ? "full" : "" }, h("td", {}, k.kind),
         h("td", { class: "num" }, String(k.runs)), h("td", { class: "num" }, String(k.running)), h("td", { class: "num" }, String(k.done)),
@@ -83,7 +90,7 @@ function renderDashboard() {
         h("td", { class: "num" }, dbNum(n.rss_mb, 0))))))) : null,
     !nodes.length && !kindRows.length ? h("div", { class: "hint" }, "Nothing running yet: press ▶ Run in the status bar to start the project's nodes.") : null);
   const tc = $("#tab-db");
-  if (tc) { const n = errors.length || warnings.length; tc.textContent = n ? String(n) : ""; tc.className = "count " + (errors.length ? "err" : "warn"); }
+  if (tc) { const n = errors.length + live.length; tc.textContent = n ? String(n) : ""; tc.className = "count " + (errors.length ? "err" : "warn"); }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

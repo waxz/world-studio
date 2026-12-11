@@ -32,3 +32,16 @@ def test_magic_and_header_sizes():
 def test_frame_types():
     from robotnode.fieldbus import tcp
     assert {n: getattr(tcp, n) for n in GOLDEN["types"]} == GOLDEN["types"]
+
+
+def test_generated_contract_frame_types_match_the_golden_file():
+    """The PLC's generated FieldbusContract carries the frame types: they must be the golden file's."""
+    import re
+    from robotnode.fieldbus import tcp
+    from robotnode.fieldbus.codegen import GENERATORS
+
+    config = Path(__file__).resolve().parents[1] / "examples" / "two_arm_cell" / "cell_fieldbus.yaml"
+    plc = {c.name: c for c in tcp.channels(config)}["plc"]
+    st = GENERATORS["ax"].generate(plc, config.name, {"namespace": "", "max_payload": 4096})
+    found = {m.group(1): int(m.group(2)) for m in re.finditer(r"FRAME_(\w+) : BYTE := BYTE#(\d+);", st)}
+    assert found == GOLDEN["types"]

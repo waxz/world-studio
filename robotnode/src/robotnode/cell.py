@@ -163,6 +163,9 @@ class Cell:
             self.line.on_speed = lambda s: setattr(self, "speed", s)
         speed, wall0, k0, kend = None, 0.0, self.k, None if duration is None else self.k + round(duration / self.dt)
         clock, busy, n = time.perf_counter, 0.0, 0
+        # The pace is kept once a scan (the line publishes its image in the scan): a fixed 4 steps made two scans per pace
+        # at a 2 ms step (a 4 ms scan): the images left in pairs, about 1 ms apart, then a gap of about 7 ms.
+        pace = self.line.scan_steps if self.line is not None else 4
         try:
             while kend is None or self.k < kend:
                 if self.speed != speed:
@@ -185,7 +188,7 @@ class Cell:
                             r.board.set_perf(snap)
                         if report is not None:
                             report(snap)
-                if speed > 0 and self.k % 4 == 0:
+                if speed > 0 and self.k % pace == 0:
                     wait = wall0 + (self.k - k0) * self.dt / speed - time.monotonic()
                     if wait > 0:
                         time.sleep(wait)

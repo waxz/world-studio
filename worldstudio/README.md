@@ -18,6 +18,43 @@ worldstudio/run.sh project            # the studio on the examples workspace, th
 worldstudio/run.sh project robotnode/examples/long_line   # the long line (no robots: parcels and belts)
 ```
 
+**Which project or workspace opens.** `run.sh project [PATH] [studio options]`: PATH is a project folder (one with a
+`project.yaml`; its parent is the workspace, so its neighbours open from the project name in the top bar), a
+workspace folder (a folder of projects: the one opened last there, else the first, opens), or a `project.yaml` file.
+Without a PATH the example `robotnode/examples/two_arm_cell` opens. A relative PATH is taken from where you run the
+script; `~` and `..` work. The options after PATH go to the studio unchanged (`--no-run`: start no nodes; `--allowed-host
+NAME`; `--no-link`; `--verify`). A project's own file paths (`cell_fieldbus.yaml`, PLC programs, the robots' configs)
+are relative to its `project.yaml`, wherever the script runs from.
+
+**Who may open the page, and the access key.** On `127.0.0.1` (the default) the page needs no sign-in for you on that
+machine. Anything else needs the **access key**, which the script takes from the environment:
+
+| setting | what it does |
+|---|---|
+| `HOST` (default `127.0.0.1`), `PORT` (default `8090`) | where the studio listens. `HOST=0.0.0.0` lets other machines in; it needs a key. From a Windows browser on a studio in WSL, `localhost:PORT` normally works through WSL's own forwarding |
+| `ACCESS_KEY` | the sign-in key (`--access-key`). With none set and a non-loopback `HOST` or an allowed domain, the studio makes a random one and prints it at start. Use a long random key for anything reachable from outside (`python -c "import secrets; print(secrets.token_urlsafe(24))"`); do not commit it |
+| `--allowed-host NAME` (after the path; repeat for each name) | a domain name that may be used for the page. Without it a request whose `Host` is a domain is refused (403 *unknown Host*): the check that stops a web page from reaching a local studio by rebinding its own domain to `127.0.0.1` |
+
+Behind a **Cloudflare Tunnel** (or any reverse proxy) with a domain of your own:
+
+```bash
+cd ~/dev/world-studio
+HOST=127.0.0.1 PORT=8092 ACCESS_KEY='<long random key>' ./worldstudio/run.sh project robotnode/examples/two_arm_cell \
+  --allowed-host studio.example.com
+```
+
+- The tunnel's service (origin) is **plain HTTP**: `http://127.0.0.1:8092`. An `https://` origin fails, because the
+  studio does not speak TLS; Cloudflare ends the HTTPS at its edge. Run `cloudflared` on the same machine as the studio
+  (inside WSL for a studio in WSL: a Windows `cloudflared` reaches it through WSL's port forwarder, which can stall).
+- Through the proxy every request counts as remote (the proxy's `CF-Connecting-IP`/`X-Forwarded-*` headers), so the key
+  is always asked, and the session cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, valid 30 days. The 3D view's
+  websocket goes through the studio, so one hostname and one port are enough.
+- The studio can start nodes and move robots: put the hostname behind Cloudflare Access (or another login) as well, so
+  the key is not the only gate. The host check stays on: it protects the no-sign-in path from this machine, which
+  the key does not.
+- `run.sh` in a working copy may set `ACCESS_KEY` itself near its top; check that line before exposing a port, since
+  a value written there wins over the environment.
+
 ## Workspaces and projects
 
 How a project runs as a whole (why the `cell` node has to run, what each config file says and when it is read, the

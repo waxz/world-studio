@@ -117,6 +117,179 @@ and `watchdog` (the default for every channel), and `channels:`, each with a req
 `"REAL steer[6] = sorter_1/steer"`: a field, its array length, and the simulation's signal it is taken from or given
 to). Two channels may not both write the same simulation output; a channel of the whole line is the only channel.
 
+**Reading the numbers** (the Fieldbus tab's Gateway card, the `[stats]` line, `logs/gateway_perf.csv`):
+
+| number | meaning |
+|---|---|
+| to the client (`in_hz`) | input images sent a second: the simulation's scan rate (250 with a 4 ms scan). A client that is slower than this does not queue them: it reads the newest, and the frames it missed are counted as *dropped* |
+| from the client (`out_hz`) | output images the writer sent a second: **the client's own cycle** (1000 / out_hz ms between writes) |
+| round trip p50 / p95 / max (`rtt_ms`) | the wait of **every** input image for the output that answers it or a newer one (`clock/ack_ns` ≥ its `clock/t_ns`): what an event in the simulation waits for. The PLC reads only the newest image each scan, so the images it skips wait for the next read |
+| newest only (`rtt_ack_ms`) | only the image each output names (the newest the client had): always the freshest, so lower than the round trip; the difference is the skipped images' extra wait |
+| newest output | age of the newest output image; over 200 ms with a writer connected means it stalled (the watchdog is 0.5 s) |
+| gateway busy (`busy_pct`) | the share of the time the gateway spends handling frames and images, the rest it waits: its own load |
+| problems | dropped (slow client), refused (no layout check, or a second writer), rejected (wrong size), watchdog trips, safe states on a disconnect |
+| Inputs / Outputs (`io`) | the channel's two images: bytes, fields, fingerprint, and the newest values the clients read and wrote |
+
+**A debug device from the PLC.** Tick the `debug` device (outputs) of a channel in the Fieldbus tab: fixed fields
+`cycle_us`, `cycle_max_us`, `exchange_us`, `cycles`, `state`, `fault`, `dbg0..dbg3` (DWORD) and `real0`, `real1`
+(REAL). It is the PLC's own: the gateway gives it no counterpart in the simulation (no note, no checker error) and
+reports what the PLC wrote in the channel's `io.outputs`; the card shows it as "what the PLC reports" and charts
+`debug/cycle_us` (the PLC's real cycle time). Regenerate the PLC code, then in the program:
+
+```
+Out.debug.cycle_us := TO_UDINT(gw.ScanPeriod.Last / 1000);      // ns -> us
+Out.debug.cycle_max_us := TO_UDINT(gw.ScanPeriod.Max / 1000);
+Out.debug.exchange_us := TO_UDINT(gw.LoopLatency.Last / 1000);
+```
+
+**Ping-pong: the loop timed on the PLC's own clock.** The debug device has an output `ping` and `ping_rtt_us` and an
+input `pong`. The program counts `Out.debug.ping` up each scan and remembers when it sent each index; the gateway
+puts the newest `ping` it has seen from the channel's writer into every input image as `debug/pong`; when the PLC
+reads a `pong` it sends `now - sent_at[pong]` as `Out.debug.ping_rtt_us`. That is the loop PLC → gateway → PLC with
+no clock to synchronise (the echo rides the next simulation image, so it includes up to one image interval, 4 ms at
+250/s). `tests/plant-demo/src/plant_demo_main.st` is the example. The card shows it as "ping-pong" and uses it in the
+round trip's bar.
+
+The program reads only the newest image, so an echo can jump by several indexes; it matches every index since the last
+echo from its history of send times (`ping_rtt_us` the newest, `ping_rtt_max_us` the oldest, `ping_skipped`, and
+`ping_seq` so the gateway takes one sample per measurement; the card shows min / p50 / p95 / max of the window).
+
+**Frames arriving in pairs (Nagle).** A PLC's TCP stack may hold a small segment until the previous one is acknowledged;
+the acknowledgement travels with the next data the other way, which is the next input image, every few ms. The PLC's
+frames then leave in pairs: the card's "arrival burst" and "frames per read" are high (about 50% and 90%), while the PLC's
+own scan period is even. `--ack-frames` (project file: `gateway: {autostart: true, args: [--ack-frames]}`) answers every
+accepted output image with a 1-byte `ACK` frame (type 14) at once: the acknowledgement rides on it and nothing is held.
+The program counts the frame as an unknown type and ignores it. It costs one small frame per PLC image and only helps
+while the turnaround (gateway plus network, about 1 ms) is shorter than the PLC's scan. Off by default.
+
+**Finding where the ping-pong time goes** (measuring aids, to be removed from a real program):
+- `send_us` / `send_max_us`: the time the PLC's TCP send job takes for an output frame, started → reported done
+  (`FieldbusClient.SendLatencyUs()`; it is seen at scans, so it is a whole number of calls). If it is most of the
+  ping-pong's fixed part, the CPU's (or PLCSIM's) send is the limit.
+- The gateway's **immediate echo** (`--echo-ping`, or `ROBOTNODE_ECHO_PING=1`): each ping is answered at once in an
+  extra input image (the newest one with `debug/pong` set), not with the next simulation image, so the ping-pong has
+  no image wait (0 to 4 ms) in it. The program sees one more image per ping (the card's "immediate echo" tile says
+  it is on). Compare the ping-pong with it on and off: the difference is the image wait, the rest is the path.
+
+**What the round trip measures depends on who writes `clock/ack_ns`.** The gateway times an input image from its sending to
+the output that names it. If the communication task writes the acknowledgement, the round trip is only the link (the
+fast communication task's scans); if the control program writes it (the image it acted on), the round trip is the whole
+reaction: link plus the wait for the control scan. The demo does the latter; the ping-pong is the link on its own.
+
+**Your own debug fields.** The suggested fields are only a start: the `debug` device takes any names and types. In the
+Fieldbus tab, open `debug` and use "your own fields" (type, name, a count for an array, add); or write it in the config:
+
+```yaml
+outputs:
+  debug: {type: Debug, fields: [BIT busy, LREAL load_avg, "WORD temps[3]", DWORD my_counter]}
+```
+
+Regenerate the PLC code (the fields become members of `Out.debug`) and the gateway shows each value by its name in the
+card and in `io.outputs` (`debug/temps[1]`, ...). Only the fields called `cycle_us`, `cycle_max_us` and `exchange_us`
+are shown in ms and charted. A new or changed field changes the layout fingerprint, so restart the gateway and rebuild
+the PLC together.
+
+**Who sets the pace.** The gateway answers an output image as soon as it arrives: with a client at 200 cycles a second
+the round trip was p50 2.7 ms, p95 5.4 ms, the gateway about 3% busy. So a round trip that is about one **client
+cycle** (a PLC writing 48 times a second, 21 ms apart, a round trip of 24 ms) is the client's pace, not the
+gateway's. For a PLC the cycle is its task interval times the scans one exchange needs: the OUC blocks are
+edge-triggered (a request and its done are separate scans), so one exchange takes about two scans: a 10 ms task
+gives about 20 ms, 48 images a second. A shorter task interval (or fewer scans per exchange) speeds it up; the card's
+verdict line says when this is the case. It points at the gateway only when `busy_pct` is high.
+
+### Latency: what limits the round trip, what we tried, where it ends
+
+Measured on SIMATIC AX's PLCSIM on a Windows PC, the gateway in WSL behind a Windows port forward (the PLC at
+192.168.10.20 to 192.168.10.11:5101, forwarded to the gateway). A real CPU will differ (see the end).
+
+**Result.** The round trip with the control reaction included (`clock/ack_ns` written by the control program) went from
+about 32 ms to about **4 to 5 ms** (p50; p95 about 5 to 6 ms), the PLC's ping-pong from about 30 ms to 2 to 4 ms:
+
+| setup | round trip p50 / p95 / max | ping-pong |
+|---|---|---|
+| one 10 ms task, receive job started once per scan | 31.9 ms | 30.7 ms |
+| the same, the receive job started again in the scan that took data | about 15 / 19 / 19 ms | 20 ms (2 scans) |
+| one 5 ms task | 8.3 / 10.6 / 13.6 ms | 10 ms |
+| one 2 ms task, everything in it | 3.6 / 5.4 / 6.6 ms | 4 ms |
+| two tasks (control 5 ms, communication 2 ms), whichever state PLCSIM settled into | 7 to 8 / 9.6 to 12 ms | 4 or 6 ms |
+| the same with `--ack-frames`, control 5 or 2 ms | 7.3 to 7.8 / 9 to 10 ms | 4 or 6 ms |
+| communication task 1 ms, control 2 ms, `--ack-frames` | **4.0 to 4.7 / 4.9 to 5.9 / 5.6 to 20 ms** | 3 to 4 ms (min 1.95) |
+
+**What sets the number.** The round trip is about the ping-pong (the link) plus the wait for the control scan:
+1. **The scan.** The CPU hands TCP data to the program at scan boundaries, in both directions. A ping that leaves at the
+   end of scan *k* is read at *k+2* at the earliest, so the ping-pong is at least **two communication scans**
+   (1.95 ms at 1 ms, 3.9 at 2 ms, 20 at 10 ms) and sometimes three.
+2. **The control task.** An event waits half the control interval on average, plus the program's run time. If the
+   communication task writes `clock/ack_ns` the round trip shows only the link; the demo writes it from the control
+   program, so the card shows the real reaction.
+3. **The simulation's image stream.** The line publishes an image every 4 ms (250/s). The PLC reads the newest each
+   scan; the age of the data it sees is 0 to 4 ms whatever the PLC does.
+4. **The PLC's TCP stack (Nagle).** A small segment is held until the previous one is acknowledged, and Windows
+   acknowledges with the next data the other way (the next input image, every few ms). The PLC's frames then reach the
+   gateway in pairs ("arrival burst" about 50%, "frames per read" about 90% joined) though its scans are even.
+5. **Jitter of the PC.** PLCSIM runs on Windows: now and then a scan, a send job or a whole second is late (a 10 to
+   20 ms max in a window of thousands of scans). That is the tail.
+
+**What we tried, and what came of it**
+
+| change | effect | kept |
+|---|---|---|
+| the receive job started again in the scan that took data (`FastReceive`) | ping-pong 30 to 20 ms at a 10 ms task: the PLC's own loop 20 to 10 ms | yes |
+| the send flushed at the end of the scan (`Flush` after `QueueSend`), not at the start of the next | one scan less on the way out | yes |
+| a shorter task: 10, 5, 2, 1 ms | the ping-pong follows: 2 scans each (20, 10, 4, 2 to 3 ms) | 1 ms for communication |
+| two tasks: all gateway traffic in a fast task, the control slower | the link no longer depends on the control interval | yes, if the control program is short (below) |
+| the control program writes `clock/ack_ns` | the card measures the real reaction (it did not make it faster) | yes |
+| the simulation's pacing (`cell.py` slept every 4 steps, the scan is every 2 at a 2 ms step) | input images evenly 4 ms apart, not 1 and 7 ms in pairs: p95 down about 3 ms | yes |
+| `--ack-frames` (a 1-byte `ACK` frame per accepted output image) | frees Nagle: arrival burst 50% to 0 to 1%; the round trip about 0.7 ms lower (one run each, not separable from the 4/6 ms state) | an option, off by default |
+| immediate echo (`--echo-ping`) | the same cure for the pairs, but one image more per ping and more load; no gain | a measuring aid only |
+| `PollReceiveTwice` (a second receive call at the end of the scan) | showed that the CPU hands data over as it arrives; no gain | off |
+| other task priorities | worse in the one run tried (the values were not recorded) | equal priority |
+| the localhost relay, the gateway's reader, the port forward | tested with an even 2 ms stream: none of them bunches frames | not a cause |
+
+**What is still not understood.** The ping-pong settles into 2 scans or 3 scans from one PLCSIM start to the next with
+the same code (4 or 6 ms at a 2 ms task; 2 or 3 ms at 1 ms). The receive-wait and late-hit tiles do not tell the two
+states apart. At 1 ms it costs 1 ms, at 2 ms it costs 2 ms. Restart PLCSIM until it lands in the fast state, or
+compare designs over several starts, not one screenshot.
+
+**Limits (what this setup cannot do)**
+- About **3.5 to 4 ms** for the whole reaction is the floor of this design: a communication scan to read the event
+  (0.5 ms at 1 ms), the control scan (half its interval, 1 ms at 2 ms), the program (0.6 ms), the send leg, the gateway
+  and the acknowledgement (about 2 ms). We are at 4.0 to 4.7 ms; more tuning is worth under a millisecond each (control
+  at 1 ms, the control inside the communication task) and costs CPU or ties the control's run time to the link.
+- The **tail** (10 to 20 ms in a window) comes from Windows timing and cannot be tuned away on PLCSIM.
+- **Equal priority, no preemption.** The communication scan waits for a control scan that runs. The link is only as
+  steady as the control program is short: its *execution* time (not its interval) is added to the communication
+  task's jitter. A 6 ms control scan makes 6 ms late communication scans. Measure it with the demo's test knob
+  `ControlLoad_us` (`tests/plant-demo/src/config.st`: the control program busy-waits that many microseconds a scan;
+  read the ping-pong p95 and max, the "PLC scan period" tile and the PLC's longest cycle). If the real program is long:
+  slice it (the library's `JobScheduler`), or give the communication task a higher priority and hand `Tags` and
+  `Out` over through a double buffer with a sequence counter (the tasks would no longer be atomic to each other);
+  measure first, PLCSIM may not preempt between priorities.
+- The gateway (Python) is about **15% busy** at 1000 images a second plus the ACK frames; a 1 ms client needs it.
+
+**For a real program**
+- Keep: the two tasks (communication short, control as long as it needs, equal priority while the control runs under
+  about a millisecond), `FastReceive`, the flush at the end of the scan, `--ack-frames` if the frames come in pairs
+  (check "arrival burst" and "frames per read" first).
+- Take out: the echo, `PollReceiveTwice`, and the measuring fields (`rx_wait_scans`, `rx_late_hits`, `send_us`, the
+  ping-pong history) once the real CPU has been measured; they cost scan time.
+- Measure again on the real CPU: its communication handling is not PLCSIM's (the 2/3-scan state, the pairs and the
+  tail may all differ).
+
+**The Round trip card's tiles** (every one has a tooltip):
+
+| tile | meaning |
+|---|---|
+| p50 / p95 / max, newest only, in PLC scans | the round trip of every image / of the image each output names / the p50 in scans of the PLC's loop |
+| ping-pong, ping-pong min | the PLC's loop PLC to gateway to PLC on its own clock: median and the least of the window (2 scans is the floor) |
+| TCP send job | the PLC's TCP send job, started to done (a whole number of scans) |
+| receive wait, late receive hits | scans from the receive job being satisfied to its next data (1: read at the next scan); data found by a second receive call at the end of a scan (`PollReceiveTwice`, off in the demo, so 0) |
+| PLC scan period | the communication program's own scan period over the window's images (min, p50, p95, max in the tooltip): an even stream near the task interval means the PLC is not catching up |
+| arrival spacing, arrival burst | the spacing of the PLC's output images at the gateway; the share that follow the previous one by less than a quarter of the median |
+| frames per read | the share of the gateway's reads from the PLC that brought two or more frames (Nagle, or a queue at the receiver) |
+| ack frames, immediate echo | whether `--ack-frames` / `--echo-ping` are on (and how many frames were sent) |
+| PLC's own loop | `debug/exchange_us`: the output sent to the next input image back (not the scan period) |
+
 **The inner link** (messages over fastmq between `inner.py` and the gateway, each one byte of kind then the body):
 
 | direction | kind | body |

@@ -609,3 +609,40 @@ pre.fb-code { max-height: 420px; overflow: auto; white-space: pre; font-size: 12
 .conn-panel { max-width: 460px; }
 .conn-row { display: flex; gap: 12px; justify-content: space-between; padding: 3px 12px; font-size: 12px; }
 .conn-row .mono { text-align: right; }
+
+.gw-chan { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.gw-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+.gw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.gw-tile { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.gw-tile.warn { border-color: var(--warn-line); background: var(--warn-soft); }
+.gw-k { font-size: 11px; color: var(--muted, #64748b); }
+.gw-v { font-size: 13px; font-family: var(--mono); overflow-wrap: anywhere; }
+.gw-verdict { margin: 6px 0; font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--ok-soft); }
+.gw-verdict.warn, .gw-verdict.wait { background: var(--warn-soft); } .gw-verdict.bad { background: var(--err-soft); }
+.gw-io { margin-top: 4px; } .gw-io summary { cursor: pointer; font-size: 12px; }
+.gw-io-body { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 4px 12px; font-size: 12px; max-height: 260px; overflow: auto; }
+.gw-dev { display: flex; flex-wrap: wrap; gap: 2px 12px; } .gw-devname { font-weight: 600; min-width: 110px; }
+.gw-bit { color: #94a3b8; } .gw-bit.on { color: var(--ok); }
+.gw-ptable { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+.gw-ptable th { text-align: left; font-weight: 600; padding: 3px 6px; border-bottom: 1px solid #ddd; }
+.gw-ptable td { vertical-align: top; padding: 5px 6px; border-bottom: 1px solid #eee; }
+.gw-ptable ol { margin: 0; padding-left: 16px; }
+.gw-compact td { padding: 2px 6px; vertical-align: middle; }   /* one line a counter */
+.gw-compact .gw-steps summary { cursor: pointer; color: #5b6472; font-size: 11px; }
+.gw-compact .gw-steps ol { margin: 2px 0 2px 0; }
+.gw-p-bad td:first-child { box-shadow: inset 3px 0 #c0392b; }
+.gw-p-warn td:first-child { box-shadow: inset 3px 0 #d4a017; }
+.gw-problems summary { cursor: pointer; margin: 6px 0; }
+body.mode-play #viewer::after { content: "Play: click a device to work it"; position: absolute; left: 12px; bottom: 12px; padding: 3px 10px; border-radius: 6px; background: #16a34a; color: #fff; font-size: 12px; pointer-events: none; }
+.db-clear { display: flex; gap: 8px; margin-top: 8px; }
+.db-alert.cleared { opacity: 0.5; text-decoration: line-through; }
+.gw-old { color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; padding: 2px 8px; margin-bottom: 4px; font-size: 12px; }
+.gw-rtt { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.gw-rtt-nums { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; }
+.gw-rtt-n .gw-v { font-size: 15px; }
+.gw-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: #f3f4f6; }
+.gw-seg { height: 100%; }
+.gw-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; }
+.gw-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.gw-legend small { color: #6b7280; }
+.gw-rtt-adv { margin-top: 6px; }

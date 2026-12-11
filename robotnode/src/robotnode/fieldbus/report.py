@@ -78,7 +78,9 @@ def analyse(project, specs: list[tcp.ChannelSpec]) -> dict:
                 sp = src.get(f.path, f.path)
                 sf = sim[d].get(sp)
                 level, note = "ok", ""
-                if sf is None:
+                if sf is None and f.device == "debug":   # the PLC's own debug values: no counterpart, nothing to hold
+                    note = "the PLC's own: kept by the gateway for the studio, not the simulation's"
+                elif sf is None:
                     other = "outputs" if d == "inputs" else "inputs"
                     level = "error"
                     note = (f"the line has no {d[:-1]} {sp}" + (f" (it is one of its {other}: the other direction)"

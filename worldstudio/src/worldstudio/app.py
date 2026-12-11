@@ -368,6 +368,7 @@ class WorldApp:
         if not self.robots and self._extent() is not None:  # no robots: the camera over the floor plan, the line
             self.scene.frame_extent(self._extent())
         self.selection: dict | None = None
+        self.ui_mode = "play"  # "play" (the default): a click in the 3D view works the device (a panel's button), it chooses nothing; "edit": it chooses
         self.studio = None  # the studio on a workspace (studio.py), when started on one
         self.dirty = False
         self.message = ""
@@ -466,7 +467,7 @@ class WorldApp:
                 "report": None, "verifying": False, "target": {}, "plan_error": None}
 
     def state(self) -> dict:
-        return {**self._state(), "estop": self.estop}
+        return {**self._state(), "estop": self.estop, "mode": self.ui_mode}
 
     def _state(self) -> dict:
         with self.lock:
@@ -626,6 +627,13 @@ class WorldApp:
             return self._estop(True)
         if name == "estop_reset":
             return self._estop(False)
+        if name == "set_mode":
+            mode = str(data.get("mode"))
+            if mode not in ("edit", "play"):
+                raise ValueError("mode: edit or play")
+            self.ui_mode = mode
+            self.changed()
+            return {"mode": mode}
         if self.estop and self._moves(name, data):
             raise RuntimeError("E-stop is latched: reset it (E-stop button) before anything moves a robot")
         if name.startswith(("workspace_", "nodes_")):  # the studio's (studio.py): projects, their nodes
@@ -1234,7 +1242,7 @@ class WorldApp:
 
     def _picked(self, kind: str, name: str) -> None:
         """An asset or object clicked in the 3D view: chosen (not while a layout tool takes the clicks)."""
-        if getattr(self, "layout", None) is not None and self.layout.tool is not None:
+        if self.ui_mode == "play" or (getattr(self, "layout", None) is not None and self.layout.tool is not None):
             return
         with self.lock:
             self._a_select(kind, name)
@@ -1244,14 +1252,17 @@ class WorldApp:
         """A panel's button clicked in the 3D view: the first click chooses the panel, the next ones press the button
         (a stray click on a running line's e-stop must not stop it)."""
         sel = self.selection
-        if sel and sel.get("kind") == "asset" and sel.get("name") == asset and self.line is not None:
+        if self.ui_mode == "play":   # play: a click presses the button at once, nothing is chosen
+            if self.line is not None:
+                self.line.send("command", {"element": asset, "press": button})
+        elif sel and sel.get("kind") == "asset" and sel.get("name") == asset and self.line is not None:
             self.line.send("command", {"element": asset, "press": button})
         else:
             self._picked("asset", asset)
 
     def _picked_robot(self, robot: str, path: str) -> None:
         """A robot clicked in the 3D view: the link under the click (the scene node's path names it), else the robot."""
-        if getattr(self, "layout", None) is not None and self.layout.tool is not None:
+        if self.ui_mode == "play" or (getattr(self, "layout", None) is not None and self.layout.tool is not None):
             return
         rv = self.robots.get(robot)
         if rv is None:
