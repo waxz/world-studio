@@ -339,7 +339,7 @@ class Scene:
             raise ValueError(f"two robots named {name}")
         s = self.server.scene
         base = s.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)))
-        urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/model",
+        urdf = ViserUrdf(self.server, _urdf_source(Path(cfg.robot.urdf)), root_node_name=f"{self.root(name)}/model",
                          load_collision_meshes=True)
         urdf.show_visual = self.display["visual"]
         urdf.show_collision = self.display["collision"]
@@ -481,7 +481,19 @@ class Scene:
         self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=(220, 38, 38),
                                                                thickness=0.006)]
 
-    GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4)}
+    def sample_cloud(self, name: str, pts, colors, size: float = 0.01) -> None:
+        """Points in a robot's base frame (the load test's sampled tool positions), coloured; None: removed."""
+        r = self.robots[name]
+        old = r.get("cloud")
+        if old is not None:
+            old.remove()
+            r["cloud"] = None
+        if pts is None or len(pts) == 0:
+            return
+        r["cloud"] = self.server.scene.add_point_cloud(f"{self.root(name)}/loadtest_cloud", points=np.asarray(pts, np.float32),
+                                                       colors=np.asarray(colors, np.uint8), point_size=size, point_shape="circle")
+
+    GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45)}
 
     def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
         """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a
@@ -508,6 +520,20 @@ class Scene:
         if np.all(np.isfinite(q)):
             g["q"][g["index"]] = q
             g["urdf"].update_cfg(g["q"])
+
+    def set_hidden(self, on: bool) -> None:
+        """The robots, the world and the floor out of the view (or back) with a switch each: their frames' visibility, so
+        nothing is rebuilt or re-sent mesh by mesh (the CAD parts are looked at, then the simulator again, quickly)."""
+        on = bool(on)
+        for r in self.robots.values():
+            r["base"].visible = not on
+        for h in self.objects.values():
+            h.visible = not on and self.display["world"]
+        for hs in getattr(self, "asset_nodes", {}).values():
+            hs[0].visible = not on and self.display["world"]
+        for h in getattr(self, "beam_nodes", {}).values():
+            h.visible = not on and self.display["world"]
+        self.ground.visible = not on and self.display["world"] and self.world.ground
 
     def set_display(self, **kw) -> dict:
         for k, v in kw.items():
@@ -580,3 +606,30 @@ class Scene:
 
     def close(self) -> None:
         self.server.stop()
+
+
+def _urdf_source(path: Path):
+    """The URDF for the viewer. A visual or collision named like a link (`<visual name="base_link">` on base_link) makes the viewer
+    replace the link's frame with the mesh, and the joints above it then cannot move ("removed FrameHandle"): such names are
+    given a suffix in a copy read from memory (the file is not touched; meshes are found beside the original)."""
+    import io
+    import xml.etree.ElementTree as ET
+    from functools import partial
+
+    try:
+        root = ET.parse(path).getroot()
+        links = {l.get("name") for l in root.findall("link")}
+        hit = False
+        for l in root.findall("link"):
+            for tag in ("visual", "collision"):
+                for v in l.findall(tag):
+                    if v.get("name") in links:
+                        v.set("name", f"{v.get('name')}_{tag}")
+                        hit = True
+        if not hit:
+            return path
+        import yourdfpy
+        return yourdfpy.URDF.load(io.StringIO(ET.tostring(root, encoding="unicode")), load_collision_meshes=True,
+                                  filename_handler=partial(yourdfpy.filename_handler_magic, dir=path.parent))
+    except Exception:  # noqa: BLE001 - whatever the file is, the viewer reads it as before
+        return path

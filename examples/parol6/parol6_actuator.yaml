@@ -1,0 +1,22 @@
+# The PAROL6's drives as the simulator models them (robotnode.actuator's ActuatorSpec): NEMA17 steppers through belts and planetary
+# gears, as an implicit position servo limited to what each motor and gearing give. From the manual (docs.source-robotics.com
+# PAROL-docs/1.1, drives-and-ratios and operating-temperatures). The torque limits are worked out from the motor data:
+#   effort_limit (peak, while moving)  = motor_torque x current x ratio x efficiency
+#   rated_torque (continuous, holding) = effort_limit x hold
+# motor_torque: the NEMA17's holding torque at its rated current, N m (65, 65, 45, 45, 45, 16 N cm); current: the firmware moves a
+# motor at 85 % of its maximum current (taken as the rated current: an assumption); hold: the holding current as a share of that
+# (70 / 80 / 80 / 80 / 80 / 88 %); ratio: 6.4, 20, 18.095, 4, 4, 10; efficiency of belts and gears 0.8 (an assumption). Low-speed
+# values: a stepper's torque falls with speed. To try another motor or reduction, change them here (or in the Control tab's
+# Drives card, which shows the effect at once), then restart the runner. The gains are not identified on the real arm.
+name: parol6 steppers (implicit PD, the gearing's torque limits)
+kind: implicit
+kp: [60, 200, 120, 30, 30, 10]          # N m/rad
+kd: [4, 12, 8, 1.5, 1.5, 0.5]           # N m s/rad
+motor_torque: [0.65, 0.65, 0.45, 0.45, 0.45, 0.16]   # N m, holding torque at the rated current
+current: 0.85                                         # of the rated current, while moving
+hold: [0.70, 0.80, 0.80, 0.80, 0.80, 0.88]            # of the moving current, while holding
+ratio: [6.4, 20.0, 18.095, 4.0, 4.0, 10.0]
+efficiency: 0.8
+armature: 0.0
+damping: 0.0
+friction: 0.0

@@ -1,0 +1,288 @@
+{
+ "spec": {
+  "urdf": "model/rebot_b601_rs.urdf",
+  "tip": "gripper_end",
+  "payload": {
+   "mass": 2.5,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "safety_factor": 1.5,
+  "motion": {
+   "speed": {
+    "joint[1-3]": 1.0,
+    "joint[4-6]": 1.5,
+    "*": 0.05
+   },
+   "speed_fraction": 0.3,
+   "accel": {
+    "joint[1-3]": 3,
+    "*": 5
+   }
+  },
+  "materials": {
+   "default": "aluminium 6061"
+  },
+  "shell": "auto",
+  "motors": {
+   "included_in_links": true,
+   "catalog": {
+    "rs06-9": {
+     "peak_torque": 36,
+     "rated_torque": 11,
+     "max_speed": 10.5,
+     "mass": 0.62,
+     "efficiency": 1.0
+    },
+    "rs00-10": {
+     "peak_torque": 14,
+     "rated_torque": 5,
+     "max_speed": 10.5,
+     "mass": 0.31,
+     "efficiency": 1.0
+    }
+   },
+   "joints": {
+    "joint1": {
+     "motor": "rs06-9"
+    },
+    "joint2": {
+     "motor": "rs06-9"
+    },
+    "joint3": {
+     "motor": "rs06-9"
+    },
+    "joint4": {
+     "motor": "rs00-10"
+    },
+    "joint5": {
+     "motor": "rs00-10"
+    },
+    "joint6": {
+     "motor": "rs00-10"
+    }
+   }
+  }
+ },
+ "warnings": [],
+ "mass": {
+  "rows": [
+   {
+    "link": "link1",
+    "joint": "joint1",
+    "structure": 0.4658,
+    "drives": 0
+   },
+   {
+    "link": "link2",
+    "joint": "joint2",
+    "structure": 1.9641,
+    "drives": 0
+   },
+   {
+    "link": "link3",
+    "joint": "joint3",
+    "structure": 1.0273,
+    "drives": 0
+   },
+   {
+    "link": "link4",
+    "joint": "joint4",
+    "structure": 0.6781,
+    "drives": 0
+   },
+   {
+    "link": "link5",
+    "joint": "joint5",
+    "structure": 0.5341,
+    "drives": 0
+   },
+   {
+    "link": "link6",
+    "joint": "joint6",
+    "structure": 0.5678,
+    "drives": 0
+   },
+   {
+    "link": "gripper_left",
+    "joint": "gripper_joint1",
+    "structure": 0.0559,
+    "drives": 0
+   },
+   {
+    "link": "gripper_right",
+    "joint": "gripper_joint2",
+    "structure": 0.0559,
+    "drives": 0
+   }
+  ],
+  "base": 1.2013,
+  "payload": 2.5,
+  "total": 9.0503
+ },
+ "budget": {
+  "joints": [
+   {
+    "joint": "joint1",
+    "link": "link1",
+    "static": 9.882395188905592e-15,
+    "dynamic": 16.357823985625203,
+    "peak": 16.357823985625203,
+    "rms": 1.3588283713738363,
+    "urdf_effort": 36.0,
+    "cap_peak": 36.0,
+    "cap_cont": 11.0,
+    "speed": 1.0,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 2.2007817196001005,
+    "cont_margin": 8.095209249184654,
+    "hold_margin": 1113090479557939.6,
+    "speed_margin": 10.5,
+    "urdf_margin": 2.2007817196001005
+   },
+   {
+    "joint": "joint2",
+    "link": "link2",
+    "static": 32.74112218895287,
+    "dynamic": 49.30933823497058,
+    "peak": 49.30933823497058,
+    "rms": 18.273741551543186,
+    "urdf_effort": 36.0,
+    "cap_peak": 36.0,
+    "cap_cont": 11.0,
+    "speed": 1.0,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 0.7300848335958504,
+    "cont_margin": 0.6019566364651288,
+    "hold_margin": 0.33596893644993914,
+    "speed_margin": 10.5,
+    "urdf_margin": 0.7300848335958504
+   },
+   {
+    "joint": "joint3",
+    "link": "link3",
+    "static": 19.236261338765388,
+    "dynamic": 31.567275835404025,
+    "peak": 31.567275835404025,
+    "rms": 16.12277887110564,
+    "urdf_effort": 36.0,
+    "cap_peak": 36.0,
+    "cap_cont": 11.0,
+    "speed": 1.0,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 1.1404214981270093,
+    "cont_margin": 0.6822645207715151,
+    "hold_margin": 0.5718366893795797,
+    "speed_margin": 10.5,
+    "urdf_margin": 1.1404214981270093
+   },
+   {
+    "joint": "joint4",
+    "link": "link4",
+    "static": 8.066023659870755,
+    "dynamic": 14.336655335881192,
+    "peak": 14.336655335881192,
+    "rms": 6.459786868034423,
+    "urdf_effort": 14.0,
+    "cap_peak": 14.0,
+    "cap_cont": 5.0,
+    "speed": 1.5,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 0.9765178608263934,
+    "cont_margin": 0.7740193449325665,
+    "hold_margin": 0.619884122690525,
+    "speed_margin": 7.0,
+    "urdf_margin": 0.9765178608263934
+   },
+   {
+    "joint": "joint5",
+    "link": "link5",
+    "static": 4.643528420001457,
+    "dynamic": 7.882136095291396,
+    "peak": 7.882136095291396,
+    "rms": 1.107488743433881,
+    "urdf_effort": 14.0,
+    "cap_peak": 14.0,
+    "cap_cont": 5.0,
+    "speed": 1.5,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 1.7761682659048823,
+    "cont_margin": 4.51471857356942,
+    "hold_margin": 1.0767673949109655,
+    "speed_margin": 7.0,
+    "urdf_margin": 1.7761682659048823
+   },
+   {
+    "joint": "joint6",
+    "link": "link6",
+    "static": 1.2673620305081796,
+    "dynamic": 1.6674051077120646,
+    "peak": 1.6674051077120646,
+    "rms": 0.42600696023659385,
+    "urdf_effort": 14.0,
+    "cap_peak": 14.0,
+    "cap_cont": 5.0,
+    "speed": 1.5,
+    "cap_speed": 10.5,
+    "gear": 1.0,
+    "peak_margin": 8.396279905373532,
+    "cont_margin": 11.73689743759849,
+    "hold_margin": 3.9452026174360992,
+    "speed_margin": 7.0,
+    "urdf_margin": 8.396279905373532
+   },
+   {
+    "joint": "gripper_joint1",
+    "link": "gripper_left",
+    "static": 0.5483786586435926,
+    "dynamic": 1.0579661895149086,
+    "peak": 1.0579661895149086,
+    "rms": 0.30644068552061887,
+    "urdf_effort": 500.0,
+    "cap_peak": NaN,
+    "cap_cont": NaN,
+    "speed": 0.05,
+    "cap_speed": NaN,
+    "gear": 1.0,
+    "peak_margin": NaN,
+    "cont_margin": NaN,
+    "hold_margin": NaN,
+    "speed_margin": NaN,
+    "urdf_margin": 472.60489508578394
+   },
+   {
+    "joint": "gripper_joint2",
+    "link": "gripper_right",
+    "static": 25.07336339204715,
+    "dynamic": 49.53117993263888,
+    "peak": 49.53117993263888,
+    "rms": 14.0439756790977,
+    "urdf_effort": 500.0,
+    "cap_peak": NaN,
+    "cap_cont": NaN,
+    "speed": 0.05,
+    "cap_speed": NaN,
+    "gear": 1.0,
+    "peak_margin": NaN,
+    "cont_margin": NaN,
+    "hold_margin": NaN,
+    "speed_margin": NaN,
+    "urdf_margin": 10.094651503961485
+   }
+  ]
+ },
+ "capacity": {
+  "motor": {
+   "motor": 1.4892578125,
+   "joint": "joint2"
+  }
+ }
+}

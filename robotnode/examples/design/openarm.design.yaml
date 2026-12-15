@@ -1,0 +1,37 @@
+# Design check of the OpenArm 2.0 left arm (enactic/openarm_description, Apache-2.0): its real link meshes
+# (examples/robots/openarm_v2/meshes/visual/*.dae), its URDF's masses and inertias, its DAMIAO motors.
+#   worldstudio/run.sh design robotnode/examples/design/openarm.design.yaml        (or the studio's Design tab)
+#
+# From the OpenArm 2.0 documentation (docs.openarm.dev, hardware/openarm-2.0): payload 4.1 kg nominal and 6.0 kg peak,
+# the end effector included; the motors' torque (output side, after the gearing), speed and weight below.
+# ASSUMED (check them): the links' material (the arm's parts are MISUMI MEVIY ones, CNC aluminium Al6061 and sheet-metal
+# stainless SUS304: one material per link is a simplification), the motion limits, the payload's centre.
+urdf: ../../../examples/robots/openarm_v2/openarm_v2_left.urdf
+geometry: visual                      # the real meshes: the collision ones are simplified shapes
+payload: {mass: 3.3, com: [0.0, 0.0, -0.10]}   # kg in link 7's frame: 4.1 kg nominal less the hand (0.53) and its fingers (0.24)
+safety_factor: 2.0
+motion:
+  speed_fraction: 0.15                # of the URDF's velocity limits, which are the motors' no-load speeds: the check drives every
+                                      # joint at this speed at once, so the shoulder's 16.8 rad/s at 0.5 asks for torques no task needs
+  accel: [6, 6, 8, 8, 15, 15, 15]     # rad/s^2 per joint
+materials:
+  default: aluminium 6061-T6
+  links: {link2: stainless 304, link4: stainless 304}   # sheet-metal parts (OpenArm 1.0's bill of materials says SUS304 for these brackets)
+shell: auto                           # a link's wall: the one that weighs what the URDF says (the motors are inside the mass)
+motors:
+  included_in_links: true             # the URDF's masses hold the motors
+  catalog:                            # the documentation's detailed specifications: Nm after the gearing, rad/s, kg
+    DM-J8009P-2EC: {peak_torque: 40, rated_torque: 20, max_speed: 16.76, mass: 0.896, efficiency: 1.0}
+    DM-J4340-2EC:  {peak_torque: 27, rated_torque: 9,  max_speed: 5.45,  mass: 0.362, efficiency: 1.0}
+    DM-J4310-2EC:  {peak_torque: 7,  rated_torque: 3,  max_speed: 20.9,  mass: 0.300, efficiency: 1.0}
+  joints:
+    joint1: {motor: DM-J8009P-2EC}
+    joint2: {motor: DM-J8009P-2EC}
+    joint3: {motor: DM-J4340-2EC}
+    joint4: {motor: DM-J4340-2EC}
+    joint5: {motor: DM-J4310-2EC}
+    joint6: {motor: DM-J4310-2EC}
+    joint7: {motor: DM-J4310-2EC}
+fem: {max_elems: 40000, cases: 2}
+sweep:
+  link4: [solid, 4, 3, 2]             # mm of wall: the forearm's weight against its strength

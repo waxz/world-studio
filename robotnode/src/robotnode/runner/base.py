@@ -43,6 +43,7 @@ class Runner:
         self.hits: list[dict] = []  # a hit: pair, from t, to t, closest m
         self._hit = None  # the hit going on
         self.tripped = False
+        self.trip_task = 0  # the task row that says the collision check holds the robot (until a reset)
         from robotnode.tasks import RequestInbox, TaskBoard
 
         self.requests = RequestInbox(cfg, bus)  # tasks: the runner serves disturb (robotnode/tasks.py)
@@ -100,6 +101,9 @@ class Runner:
         if hold and not self.tripped:
             self.tripped = True
             self.hold_q = q.copy()
+            self.trip_task = (self.trip_task or 1_000_000_000) + 1  # (an id no request uses) a task row of its own, so the studio can show why the arm does not move
+            self.board.add({"id": self.trip_task, "kind": "collision", "params": {"pair": [a, b]}}, t, "running",
+                            f"holding: {a} - {b} {dist * 1e3:.1f} mm apart (margin {margin * 1e3:g} mm); commands ignored until a reset")
 
     def _target(self, q: np.ndarray):
         now = time.monotonic()
@@ -120,7 +124,44 @@ class Runner:
         fill = lambda a, d: np.where(np.isfinite(a), a, d)  # noqa: E731
         return c.q, fill(c.dq, 0.0), fill(c.tau_ff, 0.0), fill(c.kp, self.kp), fill(c.kd, self.kd)
 
-    # ---- tasks: disturb ------------------------------------------------------------------------------------------
+    # ---- tasks: reset, disturb -------------------------------------------------------------------------------------
+    def _reset(self, req: dict, t: float, p: dict) -> None:
+        """Put the joints back (all to the initial pose, or the named ones, or to p["q"]), speeds zero; clear the collision
+        hold and the forces. The cause of a freeze is in the result: a collision hold (the pair), or none."""
+        try:
+            if not hasattr(self.robot, "set_state"):
+                raise ValueError(f"the {self.cfg.runner.kind} runner cannot put the joints anywhere (only a simulator can)")
+            joints = list(self.cfg.robot.joints)
+            _, q, _, _ = self.robot.state()
+            q = np.asarray(q, float).copy()
+            to = np.asarray(self.cfg.robot.initial if p.get("q") is None else p["q"], float)
+            if to.shape != q.shape or not np.all(np.isfinite(to)):
+                raise ValueError(f"q: {len(joints)} angles")
+            names = p.get("joints")
+            pick = list(range(len(joints))) if not names else [joints.index(str(n)) for n in names]
+            q[pick] = to[pick]
+        except (ValueError, KeyError) as e:
+            self.board.refuse(req, t, f"refused: {e}")
+            self.log(f"[task] {req['id']} reset refused: {e}")
+            return
+        cause = None
+        if self.tripped:
+            cause = " - ".join(self._hit["pair"]) if self._hit else "collision"
+        self.robot.set_state(q)
+        self.disturb.clear()
+        if getattr(self.robot, "set_wrenches", None) is not None:
+            self.robot.set_wrenches({})
+            self._wrenched = False
+        self.tripped, self._hit, self.held, self.cmd = False, None, False, None
+        if self.guard is not None:
+            self.guard.check(q)  # the pose the joints are in now
+        if self.trip_task:
+            self.board.end(self.trip_task, t, "done", "cleared by a reset")
+        self.board.add(req, t, "done", f"{len(pick)} joint(s) put back" + (f"; the collision hold ({cause}) cleared" if cause else "; no collision hold was on"))
+        self.board.end(req["id"], t, "done", self.board.tasks[req["id"]]["message"], cleared=cause or "")
+        self.log(f"[task] {req['id']} reset: {[joints[i] for i in pick]} to {np.round(q[pick], 4).tolist()} rad"
+                 + (f"; the collision hold ({cause}) cleared" if cause else ""))
+
     def _tasks(self, t: float) -> None:
         from robotnode.tasks import KINDS
 
@@ -129,10 +170,14 @@ class Runner:
                 if req["id"] in self.disturb:
                     self.disturb.pop(req["id"])
                     self.board.end(req["id"], t, "stopped", "stopped")
+                    self.log(f"[task] {req['id']} stopped")
                 continue
             if KINDS.get(req["kind"], {}).get("node") != "runner":
                 continue
             p = req["params"]
+            if req["kind"] == "reset":
+                self._reset(req, t, p)
+                continue
             try:
                 if not hasattr(self.robot, "set_wrenches"):
                     raise ValueError(f"the {self.cfg.runner.kind} runner applies no external force")

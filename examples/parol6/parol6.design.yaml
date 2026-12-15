@@ -1,0 +1,46 @@
+# Design check of the PAROL6 (Source Robotics, a 3D-printed 6-axis desktop arm): the mass and torque budget, the payload the
+# motors and the printed links carry. Run (after tools/build_parol6.py has made model/):
+#   python -m worldstudio design-check examples/parol6/parol6.design.yaml --out examples/parol6/report.md
+# or in the studio: worldstudio/run.sh project examples/parol6, Design tab.
+#
+# Where the numbers come from (docs.source-robotics.com/PAROL-docs/1.1/03-technical-data: specifications, drives-and-ratios,
+# operating-temperatures):
+#   motors   NEMA17 steppers (holding torque): J1 65 N cm, J2 65, J3 45, J4 45, J5 45, J6 16
+#   ratios   J1 belt 6.4:1, J2 planetary 20:1, J3 planetary 20:1 with a 38:42 belt (18.095:1), J4 belt 4:1, J5 belt 4:1, J6 planetary 10:1
+#   current  the firmware moves a motor at 85 % of its maximum current and holds it at 70 % (J1), 80 % (J2-J5), 88 % (J6) of that; the
+#            torque follows the current. Taking the maximum current as the motor's rated one, a joint's peak torque is
+#            holding torque x 0.85 x ratio, and its continuous (holding) torque that x the hold multiplier (the numbers below, motor
+#            side: the efficiency 0.8 of belts and planetary gears, an assumption, takes them to the joint). Low-speed values:
+#            a stepper's torque falls with its speed.
+#   speed    the Python API's maximum joint speeds 132, 70, 99, 141, 141, 152 deg/s
+#   payload  1 kg near the base, 0.5 kg over the whole workspace, carried at the standard pneumatic gripper's TCP (434 mm out);
+#            the arm weighs 5.5 kg (the URDF's masses add up to 6.3 kg with the gripper: the manual's figure may leave something out)
+# The URDF's link masses (robot_descriptions, with the gripper's 195 g estimated) already hold the motors. The printed links are
+# modelled in PETG across the layers (the weak direction); `shell: auto` thins the solid to the mass the URDF says, which stands for
+# the print's walls and infill.
+urdf: model/parol6_print.urdf
+tip: tcp                                          # the gripper's TCP: the payload hangs there
+payload: {mass: 0.5, com: [0.0, 0.0, 0.0]}        # kg, in the tip link's frame: the rated payload over the whole workspace
+safety_factor: 2.0                                # yield / stress asked of every link (a printed part creeps and has voids)
+motion:
+  speed_fraction: 0.3                             # of the URDF's joint velocity limits
+  accel: [2, 2, 2, 3, 3, 3]                       # rad/s^2 per joint: a slow pick and place
+materials:
+  default: PETG (printed, across layers)
+shell: auto
+motors:
+  included_in_links: true
+  catalog:
+    j1-nema17-6.4:    {peak_torque: 3.536, rated_torque: 2.475, max_speed: 2.304, mass: 0.28, efficiency: 0.8}   # 0.65 N m x 0.85 x 6.4
+    j2-nema17-20:     {peak_torque: 11.05, rated_torque: 8.84,  max_speed: 1.222, mass: 0.28, efficiency: 0.8}   # 0.65 N m x 0.85 x 20
+    j3-nema17-18.1:   {peak_torque: 6.921, rated_torque: 5.537, max_speed: 1.728, mass: 0.28, efficiency: 0.8}   # 0.45 N m x 0.85 x 18.095
+    j4-nema17-4:      {peak_torque: 1.53,  rated_torque: 1.224, max_speed: 2.461, mass: 0.28, efficiency: 0.8}   # 0.45 N m x 0.85 x 4
+    j6-nema17-10:     {peak_torque: 1.36,  rated_torque: 1.197, max_speed: 2.653, mass: 0.2,  efficiency: 0.8}   # 0.16 N m x 0.85 x 10 (hold 0.88)
+  joints:
+    base_joint: {motor: j1-nema17-6.4}
+    shoulder_joint: {motor: j2-nema17-20}
+    elbow_joint: {motor: j3-nema17-18.1}
+    wrist_1_joint: {motor: j4-nema17-4}
+    wrist_2_joint: {motor: j4-nema17-4}
+    wrist_3_joint: {motor: j6-nema17-10}
+fem: {max_elems: 60000, cases: 2}

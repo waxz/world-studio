@@ -1,0 +1,32 @@
+# Design check of the FANUC CRX-10iA (examples/robots/fanuc_crx10ia): the mass and torque budget, the strength of each
+# link, and what a lighter link buys. Open it in the studio's Design tab, or:
+#   worldstudio/run.sh design                       (this file; the report: reports/crx10ia.md and .json)
+#
+# The URDF's link masses are FANUC's (they include the drives); the drive modules below are ILLUSTRATIVE (sized to the
+# URDF's effort limits, not FANUC's data): replace them with the real motor and gearbox datasheets. The material is
+# a typical cast aluminium; the figures are handbook values.
+urdf: ../../../examples/robots/fanuc_crx10ia/crx10ia.urdf    # from this folder
+payload: {mass: 10.0, com: [0.2, 0.0, 0.0]}      # kg, in the last link's frame (the CRX-10iA's rated payload)
+safety_factor: 2.0                               # yield / stress asked of every link
+motion:
+  speed_fraction: 0.5                            # of the URDF's joint velocity limits (all joints at once: a bound)
+  accel: [4, 4, 6, 10, 10, 10]                   # rad/s^2 per joint: the peak the process asks
+materials:
+  default: aluminium A356-T6 (cast)              # per link: links: {J2_link: steel S355}; your own: catalog: {name: {E, nu, rho, yield}}
+shell: auto                                      # a link's wall: the one that weighs what the URDF says (solid, or a number: mm)
+motors:
+  included_in_links: true                        # the URDF's masses already hold the drives
+  catalog:
+    module-400: {peak_torque: 400, rated_torque: 180, max_speed: 2.1, mass: 7.0, efficiency: 1.0}   # output side: gear 1
+    module-200: {peak_torque: 200, rated_torque: 90,  max_speed: 3.2, mass: 4.0, efficiency: 1.0}
+    module-60:  {peak_torque: 60,  rated_torque: 27,  max_speed: 3.2, mass: 1.6, efficiency: 1.0}
+  joints:
+    J1: {motor: module-400}
+    J2: {motor: module-400}
+    J3: {motor: module-200}
+    J4: {motor: module-60}
+    J5: {motor: module-60}
+    J6: {motor: module-60}
+fem: {max_elems: 60000, cases: 2}
+sweep:
+  J4_link: [solid, 10, 8, 6, 4]                  # mm of wall: the forearm's weight against its strength

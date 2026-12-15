@@ -1,6 +1,7 @@
 """worldstudio: verify on the UR5e example, the link (Live, Driver) on robotnode's in-process bus, and the page (viser)
 built and stepped without a browser."""
 
+import re
 import sys
 import time
 from pathlib import Path
@@ -526,6 +527,14 @@ def test_replay_task_record_slice_export(two_robots):
     lines = body.decode().strip().split("\n")
     assert len(lines) == 1 + 11 and lines[0].startswith("x,t,tr,phase,q.shoulder_pan_joint")  # 0.02 .. 0.06 s
     assert len(app.export({"robot": "ur5e", "id": str(tid), "format": "csv", "all": "1"})[0].decode().strip().split("\n")) == 32
+    # the data picked: some columns of some joints (the Control tab's Record card)
+    pick = app.export({"robot": "ur5e", "id": str(tid), "format": "csv", "all": "1", "cols": "q,tau", "joints": "elbow_joint,wrist_1_joint", "signals": ""})[0]
+    pl = pick.decode().strip().split("\n")
+    assert pl[0] == "x,t,tr,phase,q.elbow_joint,q.wrist_1_joint,tau.elbow_joint,tau.wrist_1_joint" and len(pl) == 32
+    pj = _json.loads(app.export({"robot": "ur5e", "id": str(tid), "format": "json", "cols": "dq_cmd", "joints": "elbow_joint", "signals": ""})[0])
+    assert pj["joints"] == ["elbow_joint"] and "q" not in pj and len(pj["dq_cmd"][0]) == 1
+    with pytest.raises(ValueError):
+        app.export({"robot": "ur5e", "id": str(tid), "format": "csv", "cols": "", "signals": ""})
     nid = app.action("monitor_save_slice", {"robot": "ur5e", "id": str(tid)})["id"]
     d2 = app.action("monitor_data", {"robot": "ur5e", "id": nid})
     assert d2["samples"] == 11 and d2["x"][0] == 0.0
@@ -935,7 +944,7 @@ def test_workspace_projects_and_switching(tmp_path):
     shutil.copytree(ex, w, ignore=shutil.ignore_patterns("recordings", "__pycache__"))
     (tmp_path / "examples").symlink_to(repo / "examples")
     found = {p["rel"]: p for p in ws.scan([w])}
-    assert set(found) == {"two_arm_cell", "long_line"}
+    assert {"two_arm_cell", "long_line"} <= set(found)
     assert found["two_arm_cell"]["robots"] == 2 and found["two_arm_cell"]["cell"] and found["long_line"]["robots"] == 0
     t = ws.resolve(w / "long_line")
     assert t.workspaces == [w.resolve()] and t.project == (w / "long_line/project.yaml").resolve()
@@ -1144,11 +1153,11 @@ def test_nodes_autostart_tasks_and_stats(tmp_path):
             _time.sleep(0.1)
         st = {n["name"]: n for n in nodes.state()["nodes"]}
         assert st["ticker"]["running"] and st["ticker"]["stats"]["k"] >= 0
-        assert not any(ln.startswith("[stats]") for ln in nodes.log_of("ticker")) and "ticking" in nodes.log_of("ticker")
+        assert not any(ln.startswith("[stats]") for ln in nodes.log_of("ticker")) and any(ln.endswith(" ticking") and re.match(r"\d\d:\d\d:\d\d\.\d{3} ", ln) for ln in nodes.log_of("ticker"))
         assert nodes.stop(["ticker"]) == ["ticker"]
         st = {n["name"]: n for n in nodes.state()["nodes"]}
         assert not st["ticker"]["running"] and st["early"]["running"] and st["ticker"]["stats"] is None
-        assert "bye" in nodes.log_of("ticker")  # stopped by SIGTERM: it could clean up
+        assert any(ln.endswith(" bye") for ln in nodes.log_of("ticker"))  # stopped by SIGTERM: it could clean up
         nodes.start(names=["ticker"])  # again
         assert {n["name"]: n for n in nodes.state()["nodes"]}["ticker"]["running"]
         nodes.set_auto("ticker", True)
@@ -1247,3 +1256,158 @@ def test_planned_nodes_can_be_switched_off_or_missing(tmp_path):
     names = [x["name"] for x in plan(load_project(proj), notes)]
     assert "controller ur5e" not in names and "controller crx10ia" in names and "gateway" in names
     assert any("controller ur5e: enabled: false" in m for m in notes)
+
+
+def test_designed_robot_import(tmp_path):
+    """The Model tab's URDF import: what SolidCraft's URDF export looks like (a root base_link with a fixed joint to the real
+    base, meshes beside the URDF, effort and velocity from joint.dynamics) becomes robots/NAME/, a config and a project."""
+    import base64
+    import struct
+
+    from worldstudio import solidcraft as sc
+
+    def stl(x0, x1, y0, y1, z0, z1):  # a binary STL box in metres, 12 triangles
+        v = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+        quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        tris = [t for q in quads for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))]
+        body = b"".join(struct.pack("<12fH", 0, 0, 0, *v[a], *v[b], *v[c], 0) for a, b, c in tris)
+        return b"\0" * 80 + struct.pack("<I", len(tris)) + body
+
+    def link(name, mass, mesh):
+        return (f'<link name="{name}"><inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="{mass}"/>'
+                '<inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>'
+                f'<visual><origin xyz="0 0 0"/><geometry><mesh filename="{mesh}"/></geometry></visual>'
+                f'<collision><origin xyz="0 0 0"/><geometry><mesh filename="{mesh}"/></geometry></collision></link>')
+
+    def joint(name, kind, parent, child, xyz, eff=150, vel=3.14):
+        lim = f'<limit lower="-1.5" upper="1.5" effort="{eff}" velocity="{vel}"/>' if kind != "fixed" else ""
+        return (f'<joint name="{name}" type="{kind}"><origin xyz="{xyz}" rpy="0 0 0"/><parent link="{parent}"/><child link="{child}"/>'
+                f'<axis xyz="0 0 1"/>{lim}</joint>')
+
+    urdf = ('<robot name="arm">' + '<link name="base_link"/>' + link("base", 2, "arm-base.stl") + link("l1", 1, "arm-l1.stl")
+            + link("l2", 0.5, "arm-l2.stl") + joint("base_fixed", "fixed", "base_link", "base", "0 0 0")
+            + joint("shoulder", "revolute", "base", "l1", "0 0 0.1") + joint("elbow", "revolute", "l1", "l2", "0 0 0.3", 28) + "</robot>")
+    files = [{"name": "arm.urdf", "data": base64.b64encode(urdf.encode()).decode()}]
+    for n, box in (("arm-base.stl", (-.1, .1, -.1, .1, 0, .1)), ("arm-l1.stl", (-.04, .04, -.04, .04, .1, .4)), ("arm-l2.stl", (-.03, .03, -.03, .03, .4, .65))):
+        files.append({"name": n, "data": base64.b64encode(stl(*box)).decode()})
+
+    out = sc.import_robot(tmp_path, "My Arm", files)
+    assert out["joints"] == ["shoulder", "elbow"] and out["tip"] == "l2" and out["links"] == 4 and abs(out["mass"] - 3.5) < 1e-9
+    assert out["warnings"] == []
+    assert (tmp_path / "robots" / out["robot"] / "arm.urdf").is_file() and (tmp_path / "robots" / out["robot"] / "arm-l2.stl").is_file()
+    cfg = load(Path(out["config"]))  # the generated config is a valid robotnode config
+    assert cfg.robot.joints == ["shoulder", "elbow"] and cfg.robot.tip == "l2"
+    from worldstudio.workspace import scan  # the project holds it
+    assert any(p["name"] == "My Arm" for p in scan([tmp_path]))
+    assert "robots:" in Path(out["project"]).read_text() and f"{out['robot']}.yaml" in Path(out["project"]).read_text()
+
+    # refused: a path in a name, a mesh the URDF names but the export did not bring, no moving joint, no URDF
+    for bad in ([{"name": "../x.urdf", "data": files[0]["data"]}], files[:1] + files[1:2], []):
+        with pytest.raises(ValueError):
+            sc.import_robot(tmp_path, "bad", bad)
+    fixed = urdf.replace('type="revolute"', 'type="fixed"')
+    with pytest.raises(ValueError, match="no joint that moves"):
+        sc.import_robot(tmp_path, "bad", [{"name": "arm.urdf", "data": base64.b64encode(fixed.encode()).decode()}] + files[1:])
+
+    # a URDF without effort and velocity: the editor's defaults, a warning for each joint
+    dflt = urdf.replace('effort="150" velocity="3.14"', 'effort="1000" velocity="10"').replace('effort="28" velocity="3.14"', 'effort="1000" velocity="10"')
+    out2 = sc.import_robot(tmp_path, "Default Arm", [{"name": "arm.urdf", "data": base64.b64encode(dflt.encode()).decode()}] + files[1:])
+    assert len(out2["warnings"]) == 2 and "joint.dynamics" in out2["warnings"][0]
+
+
+def test_solidcraft_crx10ia_project():
+    """examples/solidcraft: the recipe is the one the generator writes, the SolidCraft CRX-10iA agrees with the reference URDF
+    (kinematics, mass data), and the side-by-side project loads."""
+    import importlib.util
+    import json
+
+    root = Path(__file__).resolve().parents[2] / "examples" / "solidcraft"
+
+    def load(name):
+        spec = importlib.util.spec_from_file_location(name, root / "build" / f"{name}.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, str(root / "build"))
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path.remove(str(root / "build"))
+        return mod
+
+    build = load("crx10ia_build")
+    assert build.recipe() == json.loads((root / "build" / "crx10ia.build.json").read_text(encoding="utf-8"))  # committed = generated
+    assert load("compare_crx10ia").main() == 0  # also rewrites reports/crx10ia_compare.md: unchanged when it agrees
+
+    from robotnode.config import load as load_config
+    from robotnode.project import load_project
+
+    proj = load_project(root / "crx10ia_compare" / "project.yaml")
+    assert [load_config(r.config).robot.name for r in proj.robots] == ["crx10ia", "crx10ia_sc"]
+
+
+def test_design_check_solvers_agree_with_beam_theory(monkeypatch):
+    """The brick element and every installed solver backend: a cantilever's tip deflection against beam theory."""
+    import numpy as np
+    import pytest
+
+    pytest.importorskip("trimesh")
+    pytest.importorskip("scipy")
+    from worldstudio import design_check as dc
+    import trimesh
+
+    mat = dc.MATERIALS["aluminium 6061-T6"]
+    h, L, b, F = 0.0125, 0.5, 0.05, 100.0
+    nL, nb = round(L / h), round(b / h)
+    m = trimesh.creation.box(((nL - 0.2) * h, (nb - 0.2) * h, (nb - 0.2) * h))
+    m.apply_translation((nL * h / 2, 0, 0))
+    ran = []
+    for name in dc.LinkFEM.SOLVERS:
+        monkeypatch.setenv("WORLDSTUDIO_FEM_SOLVER", name)
+        vox = dc.voxelize([m], h)
+        fem = dc.LinkFEM(vox, mat, mat["rho"], np.zeros(3), 0.0)
+        fem.support = np.flatnonzero(fem.xyz[:, 0] < fem.xyz[:, 0].min() + 1e-9)
+        fem.free = np.setdiff1d(np.arange(fem.ndof), (3 * fem.support[:, None] + np.arange(3)).ravel())
+        tip = np.flatnonzero(fem.xyz[:, 0] > fem.xyz[:, 0].max() - 1e-9)
+        f = np.zeros(fem.ndof)
+        f[3 * tip + 2] = -F / len(tip)
+        try:
+            r = fem.solve(f)
+        except RuntimeError:  # this backend is not installed here
+            continue
+        fem.release()
+        Lg, bg = vox.occ.shape[0] * h, vox.occ.shape[1] * h
+        exact = F * Lg ** 3 / (3 * mat["E"] * bg ** 4 / 12)
+        assert abs(-r["u"].reshape(-1, 3)[tip, 2].mean() / exact - 1) < 0.02
+        assert r["residual"] < 1e-6
+        ran.append(name)
+    assert ran, "no solver backend worked"
+
+
+def test_design_web_settings_are_checked(tmp_path):
+    """The Design tab's server side: the page's settings become a spec of known keys, numbers checked, the model inside the workspace."""
+    import pytest
+
+    from worldstudio import design_web as dw
+
+    ws = tmp_path / "ws"
+    (ws / "design").mkdir(parents=True)
+    urdf = ws / "arm.urdf"
+    urdf.write_text(
+        '<robot name="arm"><link name="b"><inertial><mass value="2"/></inertial></link><link name="l1"><inertial><mass value="1.5"/></inertial></link>'
+        '<joint name="j1" type="revolute"><parent link="b"/><child link="l1"/><limit lower="-1" upper="1" effort="20" velocity="2"/></joint></robot>')
+    info = dw.inspect_urdf(urdf)
+    assert [j["name"] for j in info["joints"]] == ["j1"] and info["mass"] == 3.5 and info["joints"][0]["child"] == "l1"
+    roots, mats = [ws.resolve()], {"steel S355": {}}
+    folder = ws / "design"
+    spec = dw.clean_spec({"urdf": str(urdf), "payload": {"mass": "2", "com": [0, 0, 0.1]}, "materials": {"default": "steel S355", "bogus_key": 1},
+                          "shell": "solid", "sweep": {"l1": ["solid", 8]}, "evil": "x"}, folder, roots, mats)
+    assert spec["urdf"] == "../arm.urdf" and spec["payload"]["mass"] == 2.0 and spec["shell"] is None and "evil" not in spec
+    assert spec["sweep"] == {"l1": ["solid", 8.0]}
+    with pytest.raises(ValueError):
+        dw.clean_spec({"urdf": str(urdf), "safety_factor": "abc"}, folder, roots, mats)
+    with pytest.raises(ValueError):
+        dw.clean_spec({"urdf": str(urdf), "materials": {"default": "unobtainium"}}, folder, roots, mats)
+    other = tmp_path / "other.urdf"
+    other.write_text("<robot/>")
+    with pytest.raises(PermissionError):
+        dw.clean_spec({"urdf": str(other)}, folder, roots, mats)
+    assert dw._finite({"a": float("inf"), "b": [float("nan"), 1.0]}) == {"a": None, "b": [None, 1.0]}

@@ -180,11 +180,17 @@ def _mtimes(files: list[Path]) -> dict:
     return out
 
 
+def _stamp(t: float) -> str:
+    """The clock time of a log line, to the millisecond (a node that takes long to start shows where the time went)."""
+    return time.strftime("%H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}"
+
+
 class Node:
     def __init__(self, spec: dict, python: str | None, env: dict, cwd: Path):
         self.name, self.spec = spec["name"], spec
         self.auto = bool(spec.get("auto", True))
         self.lines: collections.deque[str] = collections.deque(maxlen=400)
+        self.restarted = False
         self.stats: dict | None = None
         self.stats_at = 0.0
         self.history: collections.deque = collections.deque(maxlen=900)  # (time, stats): 15 min at one a second
@@ -208,12 +214,10 @@ class Node:
 
     def start(self) -> None:
         if self._python is None:
-            self.lines.append(f"[studio] {self.error}")
+            self.lines.append(f"{_stamp(time.time())} [studio] {self.error}")
             return
         if self.running:
             return
-        if self.proc is not None:
-            self.lines.append(f"[studio] started again ({time.strftime('%H:%M:%S')})")
         self.stats, self.ended = None, None
         self._seen = _mtimes(self.watch)
         env = dict(self._env)
@@ -222,6 +226,9 @@ class Node:
         self.proc = subprocess.Popen([self._python, *self.spec["argv"]], env=env, cwd=self._cwd, text=True,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         self.started = time.time()
+        self.lines.append(f"{_stamp(self.started)} [studio] {'started again' if self.restarted else 'started'}"
+                          f" (pid {self.proc.pid}; the node's own output follows)")
+        self.restarted = True
         threading.Thread(target=self._read, name=f"node {self.name}", daemon=True).start()
 
     def _read(self) -> None:
@@ -236,14 +243,14 @@ class Node:
                 self.stats, self.stats_at = st, time.time()
                 self.history.append((round(self.stats_at, 2), st))
                 continue
-            self.lines.append(line)
+            self.lines.append(f"{_stamp(time.time())} {line}")  # when each line came: a slow start shows where it waits
         proc.wait()
         self.ended = time.time()
 
     def stop(self) -> None:
         if self.proc is None or self.proc.poll() is not None:
             return
-        self.lines.append(f"[studio] stopping ({time.strftime('%H:%M:%S')})")
+        self.lines.append(f"{_stamp(time.time())} [studio] stopping")
         self.proc.send_signal(signal.SIGTERM)
         try:
             self.proc.wait(STOP_WAIT)

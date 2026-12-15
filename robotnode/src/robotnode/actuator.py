@@ -68,7 +68,21 @@ class ActuatorSpec(_Strict):
     kind: Literal["pd_dc_motor", "implicit"] = "pd_dc_motor"
     kp: PerJoint = 85.0  # N m/rad
     kd: PerJoint = 0.6  # N m s/rad
-    effort_limit: PerJoint | None = None  # N m; None: the URDF's effort limit
+    effort_limit: PerJoint | None = None  # N m; None: the URDF's effort limit (the peak torque the drive can give)
+    rated_torque: PerJoint | None = None  # N m; the continuous (rated) torque; None: not known (only the checks read it)
+    # The limits from the motor, when effort_limit / rated_torque are not given:
+    #   peak  = motor_torque x current x ratio x efficiency     (effort_limit)
+    #   rated = peak x hold                                     (rated_torque)
+    motor_torque: PerJoint | None = None  # N m; the motor's holding torque at its rated current
+    # or, the motor's own two ratings (before the gearing: the rotor's torque):
+    #   peak  = motor_peak x current x ratio x efficiency
+    #   rated = motor_rated x ratio x efficiency            (the continuous torque of the motor, holding included)
+    motor_peak: PerJoint | None = None  # N m; the motor's peak (stall, short) torque
+    motor_rated: PerJoint | None = None  # N m; the motor's rated (continuous) torque
+    current: PerJoint = 1.0  # the driver's moving current, as a share of the motor's rated current (the torque follows it)
+    hold: PerJoint = 1.0  # the holding current, as a share of the moving current
+    ratio: PerJoint | None = None  # the reduction (gearbox x belt) from motor to joint
+    efficiency: PerJoint = 1.0  # of the gearing: the share of motor torque x ratio that reaches the joint
     saturation: PerJoint | None = None  # stall torque of the torque-speed line, N m; None: a flat effort limit
     velocity_limit: PerJoint | None = None  # no-load speed of the torque-speed line, rad/s; None: the URDF's velocity
     delay_steps: int = 0  # the torque is applied this many steps after it is computed
@@ -109,7 +123,37 @@ def actuator_arrays(act: ActuatorSpec, joints: list[str], urdf_effort: np.ndarra
         if missing:
             raise ValueError(f"{f} has no values for {', '.join(missing)}")
     out = {k: per_joint(a[k], joints) for k in ("kp", "kd", "armature", "damping", "friction", "encoder_bias")}
-    out["effort_limit"] = urdf_effort.copy() if a["effort_limit"] is None else per_joint(a["effort_limit"], joints)
+    mt, ra, mp, mr = a.get("motor_torque"), a.get("ratio"), a.get("motor_peak"), a.get("motor_rated")
+    if mt is not None and mp is not None:
+        raise ValueError("motor_torque (one rating and a hold share) or motor_peak / motor_rated (two ratings): not both")
+    if mr is not None and mp is None:
+        raise ValueError("motor_rated goes with motor_peak")
+    out["motor_torque"] = per_joint(mt, joints, np.nan)
+    out["ratio"] = per_joint(ra, joints, np.nan)
+    out["current"], out["hold"], out["efficiency"] = (per_joint(a[k], joints, 1.0) for k in ("current", "hold", "efficiency"))
+    if (mt is None and mp is None) != (ra is None):
+        raise ValueError("motor_torque (or motor_peak) and ratio go together: the joint's torque limit is worked out from both")
+    if mp is not None:
+        out["motor_peak"] = per_joint(mp, joints, np.nan)
+        out["motor_rated"] = per_joint(mr, joints, np.nan)
+        from_motor = out["motor_peak"] * out["current"] * out["ratio"] * out["efficiency"]
+        rated_motor = out["motor_rated"] * out["ratio"] * out["efficiency"]
+    else:  # the one-rating form, put as two ratings (what the Drives card shows)
+        out["motor_peak"] = out["motor_torque"].copy()
+        out["motor_rated"] = out["motor_torque"] * out["current"] * out["hold"]
+        from_motor = out["motor_torque"] * out["current"] * out["ratio"] * out["efficiency"]  # NaN where the motor is not given
+        rated_motor = None  # peak x hold, below (the peak may be given)
+    has_motor = mt is not None or mp is not None
+    if a["effort_limit"] is not None:
+        out["effort_limit"] = per_joint(a["effort_limit"], joints)
+    elif has_motor:
+        out["effort_limit"] = from_motor
+    else:
+        out["effort_limit"] = urdf_effort.copy()
+    if rated_motor is None and has_motor:
+        rated_motor = out["effort_limit"] * out["hold"]
+    out["rated_torque"] = (per_joint(a["rated_torque"], joints) if a["rated_torque"] is not None
+                           else rated_motor if has_motor else np.full(len(joints), np.nan))
     out["velocity_limit"] = urdf_velocity.copy() if a["velocity_limit"] is None else per_joint(a["velocity_limit"], joints)
     out["saturation"] = (np.full(len(joints), np.inf) if a["saturation"] is None else per_joint(a["saturation"], joints))
     out["delay_steps"] = int(a["delay_steps"])

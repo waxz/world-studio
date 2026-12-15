@@ -42,6 +42,9 @@ KINDS = {
     "forward": {"node": "controller", "exclusive": True},
     "record": {"node": "controller", "exclusive": False},
     "disturb": {"node": "runner", "exclusive": False},
+    # reset (the runner): the joints put back (q: radians in the encoder's angles, joints: which; none: the config's initial
+    # pose, all of them), the speeds zero, a collision hold cleared. A simulation only: a real arm cannot be put anywhere.
+    "reset": {"node": "runner", "exclusive": False},
 }
 STATES = ("pending", "running", "done", "stopped", "error")
 START, STOP = 1, 2

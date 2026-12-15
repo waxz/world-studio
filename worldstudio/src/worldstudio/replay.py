@@ -23,10 +23,9 @@ def preview(t, q, limit: int = 600):
     return t[idx], q[idx]
 
 
-def export(d: dict, fmt: str) -> tuple[bytes, str, str]:
-    """(bytes, content type, file name) of a recording: csv, json or npz."""
+def export(d: dict, fmt: str, names: tuple = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")) -> tuple[bytes, str, str]:
+    """(bytes, content type, file name) of a recording: csv, json or npz; csv with the columns `names` (per joint)."""
     stem = f"{d['robot']}_{d.get('recording', d['task'])}"
-    names = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")
     if fmt == "csv":
         sn = d.get("signal_names") or []
         head = ["x", "t", "tr", "phase"] + [f"{n}.{j}" for n in names for j in d["joints"]] + list(sn)

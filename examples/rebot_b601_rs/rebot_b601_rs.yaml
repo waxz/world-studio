@@ -1,0 +1,43 @@
+# reBot Arm B601-RS (Seeed Studio, reBot-DevArm): a 6-axis desktop arm with a rack-and-pinion gripper. Model: Seeed's URDF (joints,
+# measured masses), made into model/ by tools/build_rebot.py. Specification and its check: README.md, tools/check_rebot_specs.py.
+robot:
+  name: rebot_b601_rs
+  urdf: model/rebot_b601_rs.urdf
+  joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+  tip: gripper_end
+  initial: [0.0, 1.0, 1.6, 0.4, 0.0, 0.0]
+  base_pos: [0.0, 0.0, 0.0]
+link:
+  state: rebot_rs_state
+  command: rebot_rs_command
+  status: rebot_rs_status
+  target: rebot_rs_target
+  joint_target: rebot_rs_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2
+  actuator: rebot_b601_rs_actuator.yaml
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.001
+    on_hit: hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [300, 450, 300, 60, 60, 30]
+  kd: [15, 22, 15, 3, 3, 1.5]
+  feedforward: true
+  max_speed: 1.0
+  max_acc: 3.0
+  max_jerk: 30.0
+  max_lin_speed: 0.15
+  max_lin_acc: 0.6
+  max_lin_jerk: 3.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0

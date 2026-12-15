@@ -1,0 +1,47 @@
+# The robot designed in the Model tab (crx10ia_sc): the task controller holds it until asked (the Tasks and Control tabs), MuJoCo
+# simulates it. Written by worldstudio from the URDF SolidCraft exported; edit it like any config (robotnode/README.md).
+robot:
+  name: crx10ia_sc
+  urdf: crx10ia_sc/crx10ia_sc.urdf
+  joints: [J1, J2, J3, J4, J5, J6]
+  tip: J6_link
+  initial: [0, 0, 0, 0, 0, 0]
+link:
+  state: crx10ia_sc_state
+  command: crx10ia_sc_command
+  status: crx10ia_sc_status
+  target: crx10ia_sc_target
+  joint_target: crx10ia_sc_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2
+  actuator:
+    kind: implicit          # the simulator's joint drive; gains from each joint's effort limit (13 x effort, kd = kp / 20)
+    kp: [4000, 4000, 2600, 780, 780, 780]
+    kd: [200, 200, 130, 39, 39, 39]
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: log             # a designed robot's neighbouring links often overlap: log, then choose hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [4000, 4000, 2600, 780, 780, 780]
+  kd: [200, 200, 130, 39, 39, 39]
+  feedforward: true
+  max_speed: 1.0
+  max_acc: 3.0
+  max_jerk: 30.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

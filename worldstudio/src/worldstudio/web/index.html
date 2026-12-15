@@ -27,7 +27,8 @@
     <div id="live-float" class="float hidden" title="">
       <div class="float-head" id="live-head" title="drag to move; the corner resizes">
         <b>Live</b> <span id="mn-who" class="hint"></span>
-        <span id="mn-link" class="hint"></span>
+        <span id="mn-link" class="hint"></span> <span id="live-warn" class="live-warn"></span>
+        <button id="live-max" class="btn small ghost" title="fill the 3D view, or back">⤢</button>
         <button id="live-min" class="btn small ghost" title="fold or unfold">▁</button>
         <button id="live-close" class="btn small ghost" title="close (the toolbar's Plots opens it)">✕</button>
       </div>
@@ -106,8 +107,11 @@
       <button data-tab="explore" class="tab" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
       <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
+      <button data-tab="model" class="tab" title="3D modelling: SolidCraft's editor (parametric CAD) over the page; the designs are kept in the project's models folder">Model</button>
+      <button data-tab="design" class="tab" title="check a robot design: the mass and torque budget, the strength of each link (finite elements), what a lighter link costs; settings, run, report">Design</button>
       <button data-tab="diag" class="tab" title="the robot's health: checks (verify the model), the data link, kinematics (tool frame, Jacobian, inverse kinematics)">Diagnose <span id="tab-issues" class="count"></span> <span id="tab-link" class="count"></span></button>
-      <button data-tab="tasks" class="tab" title="tasks for a robot's nodes: control (hold, home, teleop, replay: one at a time) and alongside (disturb, record); what they say back">Tasks <span id="tab-tk" class="count"></span></button>
+      <button data-tab="tasks" class="tab" title="the project's nodes (start, stop) and the tasks they run, as each node says they go; the robot's controls are in Control">Tasks <span id="tab-tk" class="count"></span></button>
+      <button data-tab="control" class="tab" title="a robot's controller and runner: choose the robot, then control (hold, home, teleop, replay: one at a time) and alongside (disturb, record)">Control</button>
       <button data-tab="fieldbus" class="tab" title="the line on a PLC's fieldbus: the channels' I/O images (offsets, addresses), the PLC's side generated (structured text), the I/O map">Fieldbus <span id="tab-fb" class="count"></span></button>
       <button data-tab="monitor" class="tab" title="the joints live (commanded and measured angle, speed, torque); recordings: slice and export">Monitor <span id="tab-mn" class="count"></span></button>
     </nav>
@@ -284,7 +288,19 @@
         </div>
         <div id="tk-table"></div>
       </div>
-      <div class="dg-group"><div class="dg-title">Robot control <span class="hint">tasks for the robot chosen: its controller and runner</span></div>
+    </section>
+
+
+    <section id="tab-control" class="tabpane">
+      <div class="card no-collapse">
+        <div class="card-title">Robot <span class="hint">the robot to control: the same choice as the robot bar above the tabs</span>
+          <span class="quick"><button id="ctl-fold-all" class="btn small ghost" title="fold every card of this tab">▴ Fold all</button><button id="ctl-unfold-all" class="btn small ghost" title="open every card of this tab">▾ Open all</button></span></div>
+        <div class="robotbar" id="ctl-robots"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Model <span id="ctl-model-who" class="hint"></span></div>
+        <div id="ctl-model"></div>
+      </div>
       <div class="card">
         <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
         <div id="tk-nodes" class="tp-run"></div>
@@ -391,13 +407,13 @@
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Alongside <span class="hint">tasks that run beside the control task</span></div>
+        <div class="card-title ctl-title">Alongside <span id="tk-side-running" class="running-ind"></span>
+          <span class="quick">
+            <button class="btn small danger" id="tk-side-stop" title="stop the tasks running alongside (the control task goes on)">■ Stop</button>
+          </span></div>
+        <div class="hint" style="margin:-4px 0 6px">tasks that run beside the control task: they do not stop it, and it does not stop them. Disturb: a force and a torque on a link (the runner). Recording has its own card below.</div>
         <div class="row-actions">
-          <span class="seg" id="tk-side">
-            <button data-side="disturb" class="active" title="a force and a torque on a link (the runner)">Disturb</button>
-            <button data-side="record" title="every control step recorded (the controller): see Monitor">Record</button>
-          </span>
-          <button id="tk-side-start" class="btn small primary" style="margin-left:auto">Start</button>
+          <button id="tk-side-start" class="btn small primary" style="margin-left:auto">Start disturb</button>
         </div>
         <div id="tk-ed-disturb" class="ik-grid">
           <span class="k">link</span><select id="ds-link" title="the force acts at the link's centre of mass"></select>
@@ -406,13 +422,52 @@
           <span class="k">duration</span><span><input id="ds-dur" class="num tiny" type="number" step="0.5" min="0" value="1"> s <span class="hint">(empty or 0: until stopped)</span> · ramp
             <input id="ds-ramp" class="num tiny" type="number" step="0.05" min="0" value="0.05"> s</span>
         </div>
-        <div id="tk-ed-record" class="ik-grid hidden">
-          <span class="k">duration</span><span><input id="rc-dur" class="num tiny" type="number" step="1" min="0" value=""> s <span class="hint">(empty: until stopped) · the recording: Monitor</span></span>
+      </div>
+      <div class="card" id="cr-live-card">
+        <div class="card-title ctl-title">Load check <span class="hint">the command, the feedback and the torque against the limits, now</span>
+          <span class="quick"><button id="cr-reset" class="btn small" title="forget the largest torques seen (the 'max torque' column) and start again">Reset peaks</button>
+            <button id="cr-resetj" class="btn small danger" title="put the joints back to the initial pose (a simulator only), clear a collision hold and any disturbance, then hold there">Reset joints</button>
+            <button id="cr-plots" class="btn small" title="the live plots of every joint's command and feedback, with the limits and the warnings">Live plots</button></span></div>
+        <div id="cr-bn" class="cr-bn"></div>
+        <div class="tscroll"><table class="t" id="cr-live"></table></div>
+      </div>
+      <div class="card" id="lt-card">
+        <div class="card-title">Load test <span class="hint">the torque along a path: standing at each sample, and moving</span></div>
+        <div id="lt-body"></div>
+      </div>
+      <div class="card" id="cr-drive">
+        <div class="card-title">Drives <span class="hint">change the motor torque, current or reduction: does the bottleneck go?</span></div>
+        <div id="cr-drive-body"></div>
+      </div>
+      <div class="card" id="cr-card">
+        <div class="card-title ctl-title">Record <span id="cr-who" class="hint"></span>
+          <span class="quick"><button id="cr-rec" class="btn small" title="a record task: every control step, by the controller">&#9679; Record</button></span></div>
+        <div class="ik-grid">
+          <span class="k">keep</span><span id="cr-channels" class="chips"></span>
+          <span class="k">for</span><span class="seg small" id="cr-dur" title="how long a recording runs"><button data-d="">until stopped</button><button data-d="5">5 s</button><button data-d="10">10 s</button><button data-d="30">30 s</button></span>
+        </div>
+        <div class="section-title">Recording <span class="hint">pick one, slice it, choose the data, export</span></div>
+        <div id="cr-none" class="empty">No recordings yet: Record, or run a replay task.</div>
+        <div id="cr-sel" class="hidden">
+          <div class="ik-grid">
+            <span class="k">recording</span><select id="cr-pick" class="text"></select>
+            <span class="k">slice</span><span>from <input id="cr-t0" class="num tiny" type="number" step="0.01" min="0"> to
+              <input id="cr-t1" class="num tiny" type="number" step="0.01" min="0"> s <button id="cr-all" class="btn small ghost">All</button>
+              <span id="cr-info" class="hint"></span> <span class="hint">&middot; drag over a plot in Monitor to pick it by eye</span></span>
+            <span class="k">feedback</span><span id="cr-fb" class="chips"></span>
+            <span class="k">command</span><span id="cr-cmd" class="chips"></span>
+            <span class="k">joints</span><span id="cr-joints" class="chips"></span>
+            <span class="k">signals</span><span id="cr-sigs" class="chips"></span>
+          </div>
+          <div class="row-actions">
+            <span id="cr-what" class="hint"></span>
+            <span style="margin-left:auto"></span>
+            <a id="cr-csv" class="btn small">CSV</a><a id="cr-json" class="btn small">JSON</a><a id="cr-npz" class="btn small">NPZ</a>
+            <button id="cr-monitor" class="btn small ghost" title="the plots, closer looks and saving a slice">Monitor</button>
+          </div>
         </div>
       </div>
-      </div>
     </section>
-
 
     <section id="tab-fieldbus" class="tabpane">
       <div class="card">
@@ -442,6 +497,62 @@
       <div class="card"><div class="card-title">The line's side <span class="hint">the inner controller (robotnode line): the gateway, the PLC's outputs, the round trip</span></div><div id="fb-log"></div></div>
     </section>
 
+    <section id="tab-model" class="tabpane">
+      <div class="card no-collapse">
+        <div class="card-title ctl-title">Model <span class="hint">3D parts: sketches, extrude, revolve, fillet, assemblies, STEP / STL / glTF / URDF / MJCF out</span>
+          <span class="quick">
+            <button id="md-new" class="btn small" title="an empty design in the editor">New</button>
+            <button id="md-open" class="btn small primary" title="the editor over the page: SolidCraft, parametric CAD">Open editor</button>
+          </span></div>
+        <div id="md-status" class="hint"></div>
+        <div id="md-say" class="hint"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Designs <span class="hint">this project's models folder: click to open in the editor</span></div>
+        <div id="md-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Export <span class="hint">to a file</span></div>
+        <div class="hint">In the editor: File, Export (STEP, STL, 3MF, glTF, OBJ, URDF, MJCF), then the browser's download. A design's own file (Save here) keeps its timeline and parameters.</div>
+      </div>
+    </section>
+    <section id="tab-design" class="tabpane">
+      <!-- the URDF design check (Design check, 1-4, Run, Report) is hidden for now: it is not part of the CAD strength study; remove the hidden attribute and style to bring it back -->
+      <div class="card no-collapse" hidden style="display:none">
+        <div class="card-title ctl-title">Design check <span class="hint">a robot from CAD (URDF): do its motors, links and weight work together</span>
+          <span class="quick">
+            <button id="ds-new" class="btn small" title="empty settings">New</button>
+            <button id="ds-save" class="btn small" title="keep the settings as a file of the design folder">Save</button>
+            <button id="ds-delete" class="btn small danger" title="delete this check and its report">Delete</button>
+          </span></div>
+        <div id="ds-list"></div>
+        <div class="hint">Kept in <span id="ds-dir" class="mono"></span>. <span id="ds-solvers"></span></div>
+        <div id="ds-say" class="hint"></div>
+      </div>
+      <div class="card" hidden style="display:none"><div class="card-title">1 · Model <span class="hint">the robot, its payload, the safety factor</span></div><div id="ds-model"></div></div>
+      <div class="card" hidden style="display:none"><div class="card-title">2 · Materials <span class="hint">what the links are made of; the strength of a link is its yield over its stress</span></div><div id="ds-mat"></div></div>
+      <div class="card" hidden style="display:none"><div class="card-title">3 · Load test <span class="hint">how hard the arm is driven, how finely the links are meshed, the lighter-link sweep</span></div><div id="ds-load"></div></div>
+      <div class="card" hidden style="display:none"><div class="card-title">4 · Motors <span class="hint">the drives at each joint: their torque, speed and mass</span></div><div id="ds-motors"></div></div>
+      <div class="card" id="ds-parts-card">
+        <div class="card-title ctl-title"><button id="ds-src" class="btn small hidden" style="order:2;margin-left:auto"></button>CAD parts <span class="hint">a STEP or STL file: its parts, shown in the 3D view, chosen there by a click or here; the part's strength check comes next</span></div>
+        <div id="ds-cad"></div>
+      </div>
+      <!-- the robot builder (a URDF from the parts) is off for now: remove hidden and style to bring it back -->
+      <div class="card" id="ds-rb-card" hidden style="display:none">
+        <div class="card-title">Robot model (URDF) from the parts <span class="hint">no URDF, only a STEP or STL: links, joints, mass and inertia from the CAD</span></div>
+        <div id="ds-rb"></div>
+      </div>
+      <div class="card no-collapse" hidden style="display:none">
+        <div class="card-title ctl-title">Run <span class="hint">saves the settings, then checks in a process of its own: minutes for the strength, seconds without it</span>
+          <span class="quick">
+            <button id="ds-run" class="btn small primary" title="budget, strength of every link, the sweep">Run the check</button>
+            <button id="ds-budget" class="btn small" title="the mass and torque budget only: seconds">Budget only</button>
+            <button id="ds-cancel" class="btn small danger hidden">Cancel</button>
+          </span></div>
+        <div id="ds-job"></div>
+      </div>
+      <div class="card no-collapse" hidden style="display:none"><div class="card-title">Report</div><div id="ds-report"></div></div>
+    </section>
     <section id="tab-monitor" class="tabpane">
       <div class="card">
         <div class="card-title">Devices <span class="hint">the robots' joints and sensors, the line's devices: live as in Explore; a plot when its switch is on</span></div>
@@ -478,6 +589,7 @@
             <span class="hint" style="margin-left:auto">export the slice</span>
             <a id="mn-csv" class="btn small">CSV</a><a id="mn-json" class="btn small">JSON</a><a id="mn-npz" class="btn small">NPZ</a>
           </div>
+          <div id="rp-safety" class="safety"></div>
           <div id="rp-legend" class="tp-legend"></div>
           <div id="rp-rplots" class="tp-plots"></div>
           <div id="rp-sigplots" class="sig-plots"></div>
@@ -485,6 +597,17 @@
       </div>
     </section>
   </aside>
+</div>
+<div id="md-editor" class="hidden">
+  <div class="md-head">
+    <b>Model</b> <span class="hint">SolidCraft</span>
+    <input id="md-name" class="text" type="text" placeholder="design name" style="width:220px" title="the design's file in the project's models folder">
+    <button id="md-save" class="btn small primary" title="keep the design in the project's models folder (Ctrl+S)">Save</button>
+    <button id="md-robot" class="btn small" title="the design as a robot: URDF and meshes into the workspace, a project of its own that opens in the studio (the design needs components and joints)">Robot to the studio</button>
+    <span id="md-say2" class="hint"></span>
+    <button id="md-close" class="btn small ghost" style="margin-left:auto" title="back to the studio: the design stays open in the editor">✕ Back to the studio</button>
+  </div>
+  <iframe id="md-frame" title="SolidCraft" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
 </div>
 <div id="zoom" class="zmodal hidden">
   <div class="zmodal-box">
@@ -500,6 +623,13 @@
 <script src="/static/replay.js"></script>
 <script src="/static/tasks.js"></script>
 <script src="/static/monitor.js"></script>
+<script src="/static/safety.js"></script>
+<script src="/static/loadtest.js"></script>
+<script src="/static/model.js"></script>
+<script src="/static/design.js"></script>
+  <script src="/static/study.js"></script>
+  <script src="/static/pose.js"></script>
+  <script src="/static/robot_builder.js"></script>
 <script src="/static/line.js"></script>
 <script src="/static/devmon.js"></script>
 <script src="/static/device.js"></script>

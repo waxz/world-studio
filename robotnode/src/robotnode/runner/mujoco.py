@@ -254,6 +254,14 @@ class MujocoRobot:
         tau = d.actuator_force[self.act] + d.qfrc_applied[self.da] if self.implicit else self.tau
         return float(d.time), d.qpos[self.qa] - self.shift, d.qvel[self.da].copy(), np.array(tau, float)
 
+    def set_state(self, q: np.ndarray) -> None:
+        """The joints put at q (the encoder's angles), at rest: a reset, not a motion."""
+        self.d.qpos[self.qa] = np.asarray(q, float) + self.shift
+        self.d.qvel[self.da] = 0.0
+        if self.motor is not None and hasattr(self.motor, "reset"):
+            self.motor.reset()
+        self.mj.mj_forward(self.m, self.d)
+
     def sensors(self) -> np.ndarray:
         """The config's sensors now, in cfg.sensor_channels() order: the robot's (MuJoCo's: the site's frame;
         force_torque: from the link to its parent), then the world's beams (mj_ray against every geom)."""

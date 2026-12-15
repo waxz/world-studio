@@ -252,4 +252,24 @@ class Monitor:
         if robot not in self.recordings:
             raise ValueError(f"no robot {robot}")
         d = self.recordings[robot].data(str(query["id"]), sliced=query.get("all") not in ("1", "true"))
-        return export(d, query.get("format", "csv"))
+        names = ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff")
+        if "cols" in query or "joints" in query or "signals" in query:  # the data picked: columns, joints, signal groups
+            lst = lambda k: [x for x in str(query.get(k, "")).split(",") if x]  # noqa: E731
+            if "cols" in query:
+                names = tuple(n for n in names if n in lst("cols"))
+            if "joints" in query:
+                keep = [i for i, j in enumerate(d["joints"]) if j in lst("joints")]
+                d["joints"] = [d["joints"][i] for i in keep]
+                for n in ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff"):
+                    d[n] = d[n][:, keep]
+            if "signals" in query and d.get("signal_names"):
+                groups = lst("signals")
+                keep = [i for i, n in enumerate(d["signal_names"]) if n.split(".")[0] in groups]
+                d["signal_names"] = [d["signal_names"][i] for i in keep]
+                d["signals"] = d["signals"][:, keep]
+            for n in ("q", "dq", "tau", "q_cmd", "dq_cmd", "tau_ff"):
+                if n not in names:
+                    d.pop(n, None)
+            if not names and not d.get("signal_names"):
+                raise ValueError("nothing picked to export")
+        return export(d, query.get("format", "csv"), names)

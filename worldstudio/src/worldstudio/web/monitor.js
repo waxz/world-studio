@@ -179,7 +179,7 @@ function attachSlice(c) {  // drag over a plot: the slice
 
 function buildRecPlots(d) {
   const r = st().teleop.robots.find((x) => x.name === mnRobotName());
-  $("#rp-legend").replaceChildren(h("span", {}, svgLine(SERIES.meas, false), "measured"), h("span", {}, svgLine(SERIES.cmd, true), "commanded (torque: feed-forward)"),
+  $("#rp-legend").replaceChildren(h("span", {}, svgLine(SERIES.meas, false), "measured"), h("span", {}, svgLine(SERIES.cmd, true), "commanded (torque: kp·error + kd·rate + feed-forward)"),
     h("span", { class: "hint" }, "the slice shaded: drag over a plot to set it; ⤢ a closer look"));
   const kids = [h("span"), ...["position", "velocity", "torque"].map((x) => h("span", { class: "hd" }, x))];
   d.joints.forEach((j, i) => {
@@ -225,15 +225,37 @@ function shade(c, band) {
   g.fillRect(m.X(band[0]), 0, Math.max(m.X(band[1]) - m.X(band[0]), 1), c.clientHeight);
 }
 
+// the torque the drive is asked for: kp (q* - q) + kd (dq* - dq) + the feed-forward, with the actuator's gains (an implicit
+// actuator's are fixed). The feed-forward alone is the controller's model (gravity): it does not know a load pushing on the arm.
+function demandPts(i, pr) {
+  const d = MN.data, R = typeof robotCard === "function" ? robotCard(mnRobotName()) : null, a = R && R.actuator && R.actuator.joints && R.actuator.joints[i];
+  if (!a || pr || !Number.isFinite(a.kp) || !Number.isFinite(a.kd)) return null;
+  const pts = [];
+  d.x.forEach((t, n) => {
+    const q = d.q[n] && d.q[n][i], qc = d.q_cmd[n] && d.q_cmd[n][i], dq = d.dq[n] && d.dq[n][i], dc = d.dq_cmd[n] && d.dq_cmd[n][i], ff = d.tau_ff[n] && d.tau_ff[n][i];
+    if ([q, qc].some((v) => v === null || v === undefined || Number.isNaN(v))) return;
+    pts.push([t, a.kp * (qc - q) + a.kd * ((dc ?? 0) - (dq ?? 0)) + (ff ?? 0)]);
+  });
+  return pts;
+}
+
+// the drive limit of a joint's torque as two dashed lines (±), so a peak in the table can be seen against it in the plot
+function effortMarks(i, q, pr) {
+  const lim = q === "tau" && !pr && typeof sfLimits === "function" && MN.data ? sfLimits(mnRobotName(), MN.data.joints.length)[i] : null;
+  return lim && lim.effort ? [{ y: lim.effort, label: `limit ${+lim.effort.toFixed(2)}`, color: "#dc2626" }, { y: -lim.effort, label: `-${+lim.effort.toFixed(2)}`, color: "#dc2626" }] : [];
+}
+
 function drawRec() {
   const d = MN.data, x = mnRec();
   if (!d || !x || S.tab !== "monitor") return;
+  if (typeof renderSafety === "function") renderSafety();
   const ink = inkNow(), X = d.x, t0 = X[0], t1 = X[X.length - 1];
   const band = MN.drag ? [Math.min(MN.drag.x0, MN.drag.x1), Math.max(MN.drag.x0, MN.drag.x1)] : x.slice;
   const saved = TP.hoverT; TP.hoverT = null;
   for (const c of document.querySelectorAll("#rp-rplots canvas")) {
     const i = +c.dataset.rj, q = c.dataset.rq, pr = c.dataset.pr === "1", k = recK(q, pr);
-    drawChart(c, [{ pts: pick(X, d[CMD_OF[q]], k, i), color: SERIES.cmd, dash: true }, { pts: pick(X, d[q], k, i), color: SERIES.meas, dash: false }], t0, t1, recUnit(q, pr), ink);
+    const dem = q === "tau" ? demandPts(i, pr) : null;
+    drawChart(c, [{ pts: dem || pick(X, d[CMD_OF[q]], k, i), color: SERIES.cmd, dash: true }, { pts: pick(X, d[q], k, i), color: SERIES.meas, dash: false }], t0, t1, recUnit(q, pr), ink, effortMarks(i, q, pr));
     shade(c, band);
   }
   for (const c of document.querySelectorAll("#rp-sigplots canvas")) {
@@ -250,9 +272,16 @@ const ZM = { charts: [], t0: null, t1: null, drag: null, hover: null };
 
 function zoomJoint(i) {
   const d = MN.data, r = st().teleop.robots.find((x) => x.name === mnRobotName()), pr = r && r.prismatic[i];
+  const lim = !pr && typeof sfLimits === "function" ? sfLimits(mnRobotName(), d.joints.length)[i] : null;
+  const urdfEff = (() => { try { const R = robotCard(mnRobotName()); return R && R.joints[i] && R.joints[i].effort > 0 ? R.joints[i].effort : null; } catch (e) { return null; } })();
   openZoom(`${mnRec().name} · ${d.joints[i]}`, ["q", "dq", "tau"].map((q) => ({ label: QTITLE[q], unit: recUnit(q, pr),
-    series: () => [{ name: q === "tau" ? "feed-forward" : "commanded", pts: pick(MN.data.x, MN.data[CMD_OF[q]], recK(q, pr), i), color: SERIES.cmd, dash: true },
-      { name: "measured", pts: pick(MN.data.x, MN.data[q], recK(q, pr), i), color: SERIES.meas, dash: false }] })));
+    limit: q === "tau" && lim && lim.effort ? lim.effort : null, urdf: q === "tau" ? urdfEff : null,
+    series: () => {
+      const dem = q === "tau" ? demandPts(i, pr) : null, ff = pick(MN.data.x, MN.data[CMD_OF[q]], recK(q, pr), i);
+      return [...(dem ? [{ name: "commanded", pts: dem, color: SERIES.cmd, dash: true }, { name: "feed-forward", pts: ff, color: "#9ca3af", dash: true }]
+        : [{ name: q === "tau" ? "feed-forward" : "commanded", pts: ff, color: SERIES.cmd, dash: true }]),
+        { name: "measured", pts: pick(MN.data.x, MN.data[q], recK(q, pr), i), color: SERIES.meas, dash: false }];
+    } })));
 }
 
 function zoomSignals(g) {
@@ -268,7 +297,7 @@ function openZoom(title, charts) {
   $("#zoom-body").replaceChildren(...charts.flatMap((ch, k) => {
     const c = h("canvas", { "data-z": k, style: `height:${h0}px` });
     c.addEventListener("mousedown", (ev) => { ZM.drag = { c, a: xAt(c, ev), b: xAt(c, ev) }; });
-    c.addEventListener("mousemove", (ev) => { const t = xAt(c, ev); ZM.hover = t; if (ZM.drag) ZM.drag.b = t; drawZoom(); zoomTip(ev, t); });
+    c.addEventListener("mousemove", (ev) => { const t = xAt(c, ev); ZM.hover = t; if (ZM.drag) ZM.drag.b = t; drawZoom(); zoomTip(ev, t, k); });
     c.addEventListener("mouseleave", () => { ZM.hover = null; $("#zoom-tip")?.remove(); drawZoom(); });
     c.addEventListener("dblclick", () => { ZM.t0 = ZM.t1 = null; drawZoom(); });
     return [h("div", { class: "hd" }, `${ch.label}${ch.unit ? ` (${ch.unit})` : ""}`), c];
@@ -285,36 +314,41 @@ function drawZoom() {
   for (const c of $$("#zoom-body canvas")) {
     const ch = ZM.charts[+c.dataset.z];
     const series = ch.series().map((s) => ({ ...s, pts: s.pts.filter((p) => p[0] >= t0 && p[0] <= t1) }));
-    drawChart(c, series, t0, t1, ch.unit, ink);
+    const marks = ch.limit ? [{ y: ch.limit, label: `drive limit ${+ch.limit.toFixed(2)} ${ch.unit}`, color: "#dc2626" }, { y: -ch.limit, label: `-${+ch.limit.toFixed(2)}`, color: "#dc2626" }] : [];
+    drawChart(c, series, t0, t1, ch.unit, ink, marks);
     shade(c, ZM.drag ? [Math.min(ZM.drag.a, ZM.drag.b), Math.max(ZM.drag.a, ZM.drag.b)] : mnRec() && mnRec().slice);
   }
   TP.hoverT = saved;
 }
 
-function zoomTip(ev, t) {
-  const X = MN.data.x;
-  let k = 0, best = Infinity;
-  for (let n = 0; n < X.length; n++) { const dd = Math.abs(X[n] - t); if (dd < best) { best = dd; k = n; } }
+// the tooltip of the plot under the cursor only: the time, then a line a curve (its value and unit); a torque also as a share of the drive limit
+function zoomTip(ev, t, k) {
+  const ch = ZM.charts[k], X = MN.data.x;
+  let n = 0, best = Infinity;
+  for (let m = 0; m < X.length; m++) { const dd = Math.abs(X[m] - t); if (dd < best) { best = dd; n = m; } }
+  const near = (s) => { let p = null, bd = Infinity; for (const pp of s.pts) { const d = Math.abs(pp[0] - X[n]); if (d < bd) { bd = d; p = pp; } } return p; };
+  const dec = (v) => (Math.abs(v) >= 100 ? 1 : Math.abs(v) >= 10 ? 2 : 3);
   let tip = $("#zoom-tip");
-  if (!tip) { tip = h("div", { id: "zoom-tip", class: "tp-tip" }); document.body.append(tip); }
-  tip.replaceChildren(h("div", {}, h("b", {}, `t ${X[k].toFixed(3)} s`)), ...ZM.charts.flatMap((ch) => ch.series().map((s) => {
-    const p = s.pts.find((pp) => pp[0] === X[k]);
-    return h("div", {}, h("span", { class: "sw" + (s.dash ? " dash" : ""), style: `border-color:${s.color}` }), `${ch.label} ${s.name === ch.label ? "" : s.name + " "}${p ? p[1].toFixed(4) : "–"} ${ch.unit}`);
-  })));
-  tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (ev.clientY + 12) + "px";
+  if (!tip) { tip = h("div", { id: "zoom-tip", class: "tp-tip tp-tip2" }); document.body.append(tip); }
+  tip.replaceChildren(h("div", { class: "tt-t" }, `${X[n].toFixed(3)} s`), ...ch.series().map((s) => {
+    const p = near(s);
+    return h("div", { class: "tt-r" }, h("span", { class: "sw" + (s.dash ? " dash" : ""), style: `border-color:${s.color}` }), h("span", { class: "tt-n" }, s.name),
+      h("b", {}, p ? `${p[1].toFixed(dec(p[1]))} ${ch.unit}` : "–"), ch.limit && p ? h("span", { class: "tt-p" }, `${Math.round(Math.abs(p[1]) / ch.limit * 100)} %`) : null);
+  }), ch.limit ? h("div", { class: "tt-f" }, `of the drive limit ${+ch.limit.toFixed(2)} ${ch.unit}`) : null);
+  tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = Math.max(4, ev.clientY - tip.offsetHeight - 10) + "px";
 }
 
 async function setSlice(t0, t1) {
   const x = mnRec();
   if (!x) return;
   const res = await act("monitor_slice", { robot: mnRobotName(), id: x.id, t0, t1 });
-  if (res.ok) { x.slice = res.slice; renderSelected(); drawRec(); }
+  if (res.ok) { x.slice = res.slice; renderSelected(); drawRec(); renderCtlRecord(true); }
 }
 
 function recordingsLive(R) {
   if (!R || !st() || !st().monitor) return;
   for (const [n, v] of Object.entries(R)) if (st().monitor.robots[n]) st().monitor.robots[n].recordings = v.recordings;
-  if (S.tab === "monitor") renderMonitorLive(); else renderQuickRec();
+  if (S.tab === "monitor") renderMonitorLive(); else { renderQuickRec(); renderCtlRecord(); }
 }
 
 function openRecording(robot, id) {
@@ -322,7 +356,213 @@ function openRecording(robot, id) {
   selectRobot(robot).then(() => { st().monitor.selected = robot; renderMonitor(); selectRec(id); });
 }
 
-// ---- the live window over the 3D view: moved by its head, sized by its corner, folded, closed; kept ----
+// ---- the Control tab's Record card: record, the command and feedback now, a recording sliced and exported by pick ----
+const CR = { fb: new Set(["q", "dq", "tau"]), cmd: new Set(["q_cmd", "dq_cmd", "tau_ff"]), hide: new Set(), sigs: null, sigsOf: "", cells: [], liveAt: 0 };
+const CR_FB = [["q", "position"], ["dq", "velocity"], ["tau", "torque"]];
+const CR_CMD = [["q_cmd", "position"], ["dq_cmd", "velocity"], ["tau_ff", "feed-forward torque"]];
+
+function crChips(box, items, set, label) {  // chips that switch items of a Set on and off
+  box.replaceChildren(...items.map(([k, txt]) => h("span", { class: "chip" + (set.has(k) ? " active" : ""), title: set.has(k) ? `leave ${label || txt} out` : `keep ${label || txt}`,
+    onclick: () => { set.has(k) ? set.delete(k) : set.add(k); renderCtlRecord(true); } }, txt)));
+}
+
+function crHref(fmt) {
+  const x = mnRec();
+  if (!x) return "#";
+  const R = mnState().robots[mnRobotName()], joints = R ? R.joints.filter((j) => !CR.hide.has(j)) : [];
+  const q = new URLSearchParams({ robot: mnRobotName(), id: x.id, format: fmt,
+    cols: [...CR_FB, ...CR_CMD].map((c) => c[0]).filter((c) => CR.fb.has(c) || CR.cmd.has(c)).join(","), joints: joints.join(","),
+    ...(CR.sigs ? { signals: [...CR.sigs].join(",") } : {}) });
+  return "/api/export?" + q.toString();
+}
+
+function renderCtlRecord(force) {
+  const M = mnState(), box = $("#cr-card");
+  if (!M || !box || S.tab !== "control") return;
+  const name = mnRobotName(), R = M.robots[name];
+  if (!R) return;
+  plotsFor(name);  // the live data of this robot (the live plots' feed)
+  $("#cr-who").textContent = `${name} · every control step, by its controller`;
+  // keep and duration, the record button
+  const rt = recordTask(), b = $("#cr-rec"), ss = sensorsOf(name);
+  b.textContent = rt ? `■ Stop${rt.progress !== null && rt.progress !== undefined ? ` ${Math.round(rt.progress * 100)}%` : ""}` : MN.recDur ? `● Record ${MN.recDur} s` : "● Record";
+  b.classList.toggle("danger", !!rt);
+  for (const x of $$("#cr-dur button")) { x.classList.toggle("active", x.dataset.d === MN.recDur); x.disabled = !!rt; }
+  const chSig = name + [...MN.channels].join() + ss.length + R.joints.length;
+  if (force || $("#cr-channels").dataset.sig !== chSig) {
+    $("#cr-channels").dataset.sig = chSig;
+    $("#cr-channels").replaceChildren(...CHANNELS.map(([c, label]) => {
+      const off = c === "sensors" && !ss.length;
+      return h("span", { class: "chip" + (MN.channels.has(c) && !off ? " active" : "") + (off ? " off" : ""),
+        title: off ? "no sensors in this robot's config (sensors:)" : `keep the ${label}`,
+        onclick: () => { if (off) return; MN.channels.has(c) ? MN.channels.delete(c) : MN.channels.add(c);
+          localStorage.setItem("ws.channels", JSON.stringify([...MN.channels])); $("#cr-channels").dataset.sig = ""; $("#mn-channels").dataset.sig = ""; renderCtlRecord(); renderQuickRec(); } }, label);
+    }));
+  }
+  // the live table: a row per joint
+  const live = $("#cr-live"), lsig = name + R.joints.join();
+  if (live.dataset.sig !== lsig) {
+    live.dataset.sig = lsig;
+    const u = (j, q) => { const p = R.prismatic[j]; return q === "tau" ? (p ? "N" : "N m") : (p ? "mm" : "°") + (q === "dq" ? "/s" : ""); };
+    const head = ["joint", ...CR_CMD.map(([k, t]) => `cmd ${t.replace("feed-forward ", "ff ")}`), ...CR_FB.map(([, t]) => `meas ${t}`), "pos margin", "speed", "torque / rated", "torque / peak", "max / rated", "max / peak"];
+    const tips = { "pos margin": "what is left of the joint's range to the nearest limit", speed: "the measured speed, of the limit", "torque / rated": "the measured torque, of the rated (continuous) torque: a joint held above 100 % heats up",
+      "torque / peak": "the measured torque, of the peak torque the drive can give for a moment: above 100 % the drive clips and the joint sags",
+      "max / rated": "the largest torque since Reset peaks, of the rated torque", "max / peak": "the largest torque since Reset peaks, of the peak torque" };
+    CR.cells = R.joints.map(() => Array.from({ length: 12 }, () => h("td", { class: "mono" }, "–")));
+    CR.max = R.joints.map(() => 0);
+    live.replaceChildren(h("tr", {}, ...head.map((x) => h("th", { title: tips[x] || "" }, x))),
+      ...R.joints.map((j, i) => h("tr", {}, h("td", {}, j), ...CR.cells[i])));
+    live.title = "angles in °, speed in °/s, torque in N m (prismatic joints: mm, mm/s, N)";
+  }
+  driveBuild(R, name);
+  crLive();
+  // the recording picked
+  const recs = mnRecs(), x = mnRec();
+  $("#cr-none").classList.toggle("hidden", !!recs.length);
+  $("#cr-sel").classList.toggle("hidden", !recs.length);
+  if (!recs.length) return;
+  if (!x) { MN.rec = recs[0].id; MN.data = null; MN.loadedSamples = null; return renderCtlRecord(true); }
+  const pick = $("#cr-pick"), psig = name + "|" + recs.map((r) => r.id + r.name).join(",");
+  if (pick.dataset.sig !== psig) {
+    pick.dataset.sig = psig;
+    pick.replaceChildren(...recs.map((r) => h("option", { value: r.id }, `${r.name} · ${r.kind || "…"} · ${new Date(r.started * 1000).toLocaleTimeString()}`)));
+    pick.onchange = (e) => selectRec(e.target.value);
+  }
+  pick.value = x.id;
+  const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
+  fill("#cr-t0", x.slice ? x.slice[0].toFixed(3) : "");
+  fill("#cr-t1", x.slice ? x.slice[1].toFixed(3) : "");
+  $("#cr-info").textContent = x.slice ? `${(x.slice[1] - x.slice[0]).toFixed(3)} s of ${x.duration.toFixed(2)} s` : `all ${x.duration.toFixed(2)} s · ${x.samples} samples`;
+  if (MN.loadedSamples !== x.samples) loadRecSoon();  // the signals' names come with the data
+  const groups = MN.data ? [...new Set(Object.keys(MN.data.signals || {}).map(sigGroup))] : [];
+  if (CR.sigsOf !== x.id) { CR.sigsOf = x.id; CR.sigs = null; }
+  if (CR.sigs === null && groups.length) CR.sigs = new Set(groups);
+  const kept = new Set(x.channels || []);
+  const fbItems = CR_FB.filter(([c]) => (c === "q" ? kept.has("position") : c === "dq" ? kept.has("velocity") : kept.has("torque") && x.torque));
+  const cmdItems = kept.has("command") || !x.channels ? CR_CMD : [];
+  const csig = [x.id, [...CR.fb], [...CR.cmd], [...CR.hide], [...(CR.sigs || [])], groups.join(), fbItems.length, cmdItems.length, R.joints.join()].join("|");
+  if (force || box.dataset.csig !== csig) {
+    box.dataset.csig = csig;
+    crChips($("#cr-fb"), fbItems.length ? fbItems : CR_FB, CR.fb, "this feedback");
+    crChips($("#cr-cmd"), cmdItems.length ? cmdItems : CR_CMD, CR.cmd, "this command");
+    $("#cr-joints").replaceChildren(...R.joints.map((j) => h("span", { class: "chip" + (CR.hide.has(j) ? "" : " active"), title: CR.hide.has(j) ? "keep this joint" : "leave this joint out",
+      onclick: () => { CR.hide.has(j) ? CR.hide.delete(j) : CR.hide.add(j); renderCtlRecord(true); } }, j)),
+    h("span", { class: "chip", onclick: () => { CR.hide.clear(); renderCtlRecord(true); } }, "all"));
+    $("#cr-sigs").replaceChildren(...(groups.length ? groups.map((g) => h("span", { class: "chip" + (CR.sigs && CR.sigs.has(g) ? " active" : ""), title: "the target, the goal or a sensor",
+      onclick: () => { CR.sigs.has(g) ? CR.sigs.delete(g) : CR.sigs.add(g); renderCtlRecord(true); } }, g)) : [h("span", { class: "hint" }, "none kept in this recording")]));
+    const nj = R.joints.filter((j) => !CR.hide.has(j)).length, nc = [...CR.fb, ...CR.cmd].length;
+    $("#cr-what").textContent = `${nj} of ${R.joints.length} joints × ${nc} quantities` + (CR.sigs && CR.sigs.size ? ` + ${CR.sigs.size} signal group${CR.sigs.size === 1 ? "" : "s"}` : "") + (x.slice ? " · the slice" : " · all of it");
+  }
+  for (const [id, fmt] of [["#cr-csv", "csv"], ["#cr-json", "json"], ["#cr-npz", "npz"]]) $(id).href = crHref(fmt);
+}
+
+// ---- the Drives card: the motor, current and reduction of each joint, changed here to see what the torque bottleneck does ----
+function driveBuild(R, name) {
+  const body = $("#cr-drive-body");
+  if (!body) return;
+  const n = R.joints.length, sig = name + R.joints.join();
+  if (body.dataset.sig === sig) return;
+  body.dataset.sig = sig;
+  const num = (j, k, w) => h("input", { class: "num tiny", type: "number", step: "any", min: "0", style: `width:${w}em`, "data-dj": j, "data-dk": k,
+    onchange: (ev) => driveSet(name, j, k, ev.target.value) });
+  const head = ["joint", "motor peak N m", "motor rated N m", "current ×", "ratio", "efficiency", "→ peak N m", "→ rated N m", "max seen N m"];
+  CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k, i) => num(j, k, i === 0 || i === 1 || i === 3 ? 4.5 : 3.5)), peak: h("td", { class: "mono" }), rated: h("td", { class: "mono" }), seen: h("td", { class: "mono" }), tag: h("span", { class: "hint" }) }));
+  body.replaceChildren(
+    h("div", { class: "hint" }, "A joint's torque limits come from its motor: output peak = motor peak torque × current × ratio × efficiency, output rated = motor rated torque × ratio × efficiency (the motor's two ratings at the rotor, before the gearing: an integrated actuator's quoted output torque ÷ its ratio). Change a value to see the checks (the table below, the live plots, the bottleneck) against the new limits; the torque the load needs stays the same. Reset to go back to the actuator file's values."),
+    h("div", { class: "tscroll" }, h("table", { class: "t", id: "cr-drive-t" },
+      h("tr", {}, ...head.map((x) => h("th", {}, x))),
+      ...CR.drv.map((d) => h("tr", {}, h("td", {}, d.name, " ", d.tag), ...d.inputs.map((i) => h("td", {}, i)), d.peak, d.rated, d.seen)))),
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small", onclick: () => { delete DRV.over[name]; localStorage.setItem("ws.drive", JSON.stringify(DRV.over)); driveFill(name); drawPlots(true); crLive(); } }, "Reset to the file"),
+      h("button", { class: "btn small", title: "the values as the actuator file's lines: put them in it and restart the runner to change the simulation", onclick: () => driveYaml(name) }, "As YAML"),
+      h("span", { class: "hint" }, "the simulation itself clips the drive at the file's peak torque: edit the actuator file and restart the runner to change that")),
+    h("pre", { id: "cr-drive-yaml", class: "hidden mono" }));
+  driveFill(name);
+}
+
+function driveFill(name) {
+  (CR.drv || []).forEach((d, j) => {
+    const p = driveParams(name, j);
+    DRIVE_KEYS.forEach((k, i) => { const el = d.inputs[i]; if (document.activeElement !== el) el.value = p[k] === null ? "" : String(+p[k].toFixed(4)); el.classList.toggle("changed", p.changed.includes(k)); });
+    const seen = (CR.max && CR.max[j]) || 0;
+    d.peak.textContent = p.peak === null ? "–" : p.peak.toFixed(2);
+    d.rated.textContent = p.rated === null ? "–" : p.rated.toFixed(2);
+    d.seen.textContent = seen ? seen.toFixed(2) : "–";
+    d.tag.textContent = p.changed.length ? "✎" : "";
+    d.tag.title = p.changed.length ? `changed: ${p.changed.join(", ")}` : "";
+    d.seen.className = "mono" + (p.rated && seen > p.rated ? " sf-bad" : p.rated && seen > 0.8 * p.rated ? " sf-warn" : "");
+  });
+}
+
+function driveSet(name, j, k, v) {
+  const o = (DRV.over[name] = DRV.over[name] || {}), x = v === "" ? null : Number(v);
+  (o[j] = o[j] || {})[k] = Number.isFinite(x) ? x : null;
+  localStorage.setItem("ws.drive", JSON.stringify(DRV.over));
+  driveFill(name); drawPlots(true); CR.liveAt = 0; crLive();
+}
+
+function driveYaml(name) {
+  const R = robotCard(name), P = R.joints.map((_, j) => driveParams(name, j)), f = (k) => `[${P.map((p) => (p[k] === null ? "null" : +p[k].toFixed(4))).join(", ")}]`;
+  const t = ["motor_peak: " + f("motor_peak"), "motor_rated: " + f("motor_rated"), "current: " + f("current"), "ratio: " + f("ratio"), "efficiency: " + f("efficiency"),
+    `# joint order: ${R.joints.join(", ")}`, `# gives peak ${P.map((p) => (p.peak === null ? "-" : p.peak.toFixed(2))).join(", ")} N m, rated ${P.map((p) => (p.rated === null ? "-" : p.rated.toFixed(2))).join(", ")} N m`].join("\n");
+  const pre = $("#cr-drive-yaml");
+  pre.textContent = t; pre.classList.remove("hidden");
+  if (navigator.clipboard) navigator.clipboard.writeText(pre.textContent).catch(() => {});
+}
+
+function crLive() {  // the newest command and feedback of each joint (5 times a second)
+  if (S.tab !== "control" || !CR.cells.length) return;
+  const now = performance.now();
+  if (now - CR.liveAt < 200) return;
+  CR.liveAt = now;
+  const r = plotRobot();
+  if (!r || r.name !== mnRobotName() || r.joints.length !== CR.cells.length) return;
+  const n = r.joints.length, s = TP.states[TP.states.length - 1], c = TP.cmds[TP.cmds.length - 1];
+  const txt = (row, off, j, q) => { if (!row) return "–"; const v = row[1 + off * n + j]; return v === null || v === undefined || Number.isNaN(v) ? "–" : (v * q.k(r.prismatic[j])).toFixed(q.key === "pos" ? 2 : 3); };
+  const lim = typeof sfLimits === "function" ? sfLimits(r.name, n) : [], th = SF.th;
+  let worst = null;
+  for (let j = 0; j < n; j++) {
+    const cells = CR.cells[j];
+    QUANT.forEach((q, i) => { cells[i].textContent = txt(c, q.off, j, q); cells[3 + i].textContent = txt(s, q.off, j, q); });
+    // the safety columns: the newest state against the limits (the largest torque is kept until Reset peaks)
+    const L = lim[j] || {}, q = s ? s[1 + j] : NaN, dq = s ? s[1 + n + j] : NaN, tau = s ? s[1 + 2 * n + j] : NaN, set = (cell, text, lv, tip) => {
+      cell.textContent = text; cell.className = "mono" + (lv && lv !== "na" ? " sf-" + lv : ""); cell.title = tip || "";
+    };
+    const marg = L.real && Number.isFinite(q) ? Math.min(q - L.lower, L.upper - q) / (L.upper - L.lower) : null;
+    set(cells[6], marg === null ? "–" : `${(marg * 100).toFixed(0)} %`, marg === null ? "na" : marg <= 0 ? "bad" : marg * 100 <= th.pos ? "warn" : "ok", "of the joint's range left to the nearest limit");
+    const vf = L.velocity && Number.isFinite(dq) ? Math.abs(dq) / L.velocity : null;
+    set(cells[7], vf === null ? "–" : `${Math.round(vf * 100)} %`, liveLv(vf, th.vel / 100), "of the speed limit");
+    const tf = L.torque && Number.isFinite(tau) ? Math.abs(tau) / L.torque : null;   // against what the checks use: the rated torque where known, else the peak
+    const fr = L.rated && Number.isFinite(tau) ? Math.abs(tau) / L.rated : null, fp = L.effort && Number.isFinite(tau) ? Math.abs(tau) / L.effort : null;
+    const tip = (what, lim) => (Number.isFinite(tau) ? `${tau.toFixed(2)} N m of the ${what} ${+lim.toFixed(2)}` : "");
+    set(cells[8], fr === null ? "–" : `${Math.round(fr * 100)} %`, liveLv(fr, th.tau / 100), L.rated ? tip("rated torque", L.rated) : "this actuator has no rated torque (the Drives card can give it one)");
+    set(cells[9], fp === null ? "–" : `${Math.round(fp * 100)} %`, liveLv(fp, th.tau / 100), L.effort ? tip("peak torque", L.effort) : "no peak torque known");
+    if (Number.isFinite(tau)) CR.max[j] = Math.max(CR.max[j] || 0, Math.abs(tau));
+    const mr = L.rated && CR.max[j] ? CR.max[j] / L.rated : null, mp = L.effort && CR.max[j] ? CR.max[j] / L.effort : null;
+    set(cells[10], mr === null ? "–" : `${Math.round(mr * 100)} %`, liveLv(mr, th.tau / 100), `the largest torque since Reset peaks: ${(CR.max[j] || 0).toFixed(2)} N m`);
+    set(cells[11], mp === null ? "–" : `${Math.round(mp * 100)} %`, liveLv(mp, th.tau / 100), `the largest torque since Reset peaks: ${(CR.max[j] || 0).toFixed(2)} N m`);
+    if (tf !== null && (!worst || tf > worst.tf)) worst = { j, tf, L, tau };
+  }
+  if (typeof driveFill === "function" && CR.drv) driveFill(r.name);
+  // where the arm is closest to its limits now: the joint that gives out first
+  const bn = $("#cr-bn");
+  if (bn) {
+    // why the arm may stand still: a collision hold (the runner ignores every command), or joints at the end of their range
+    const trk = typeof tkRobot === "function" ? tkRobot() : null, hold = trk && trk.tasks.find((x) => x.kind === "collision" && x.state === "running");
+    const atLim = r.joints.filter((_, j) => lim[j] && lim[j].real && Number.isFinite(s && s[1 + j]) && Math.min(s[1 + j] - lim[j].lower, lim[j].upper - s[1 + j]) <= 0.01 * (lim[j].upper - lim[j].lower));
+    const why = [hold ? h("span", { class: "pill bad", title: hold.message }, "collision hold: " + hold.message.replace(/^holding: /, "").replace(/;.*/, "")) : null,
+      atLim.length ? h("span", { class: "pill mid", title: "at the end of its range: a command past it cannot move it" }, "at its limit: " + atLim.join(", ")) : null];
+    if (!worst) bn.replaceChildren(...why);
+    else {
+      const lv = liveLv(worst.tf, th.tau / 100), top = CR.max.reduce((m, v, i) => { const f = lim[i] && lim[i].torque ? v / lim[i].torque : 0; return f > m.v ? { v: f, i } : m; }, { v: 0, i: -1 });
+      bn.className = "cr-bn";
+      bn.replaceChildren(h("span", { class: "pill " + (lv === "bad" ? "bad" : lv === "warn" ? "mid" : "good"), title: "the joint nearest its torque limit now" }, `bottleneck now: ${r.joints[worst.j]} ${Math.round(worst.tf * 100)} %`),
+        ...why, top.i >= 0 ? h("span", { class: "hint" }, `largest since reset: ${r.joints[top.i]} ${Math.round(top.v * 100)} % of its ${lim[top.i] && lim[top.i].rated ? "rated" : "peak"} torque`) : null);
+    }
+  }
+}
+
+// ---- the live window over the 3D view: opened by the toolbar's Plots only; moved by its head, sized by its corner, folded, closed ----
 function liveFloat(show) {
   const f = $("#live-float");
   f.classList.toggle("hidden", !show);
@@ -333,9 +573,10 @@ function liveFloat(show) {
 
 function wireLiveFloat() {
   const f = $("#live-float"), head = $("#live-head");
-  const pos = JSON.parse(localStorage.getItem("ws.livepos") || "null");
+  let pos = JSON.parse(localStorage.getItem("ws.livepos2") || "null");
+  if (pos && (parseInt(pos.width) < 560 || (pos.height && parseInt(pos.height) < 380))) pos = null;   // too small to read: the default
   if (pos) { f.style.left = pos.left; f.style.top = pos.top; f.style.bottom = pos.top ? "auto" : ""; f.style.width = pos.width; f.style.height = pos.height; }
-  const keep = () => localStorage.setItem("ws.livepos", JSON.stringify({ left: f.style.left, top: f.style.top,
+  const keep = () => localStorage.setItem("ws.livepos2", JSON.stringify({ left: f.style.left, top: f.style.top,
     width: f.offsetWidth + "px", height: f.classList.contains("folded") ? (pos && pos.height) || "" : f.offsetHeight + "px" }));
   head.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button")) return;
@@ -349,9 +590,15 @@ function wireLiveFloat() {
   let rt = null;
   new ResizeObserver(() => { if (liveOn()) drawPlots(true); clearTimeout(rt); rt = setTimeout(keep, 300); }).observe(f);
   $("#live-close").addEventListener("click", () => liveFloat(false));
+  $("#live-max").addEventListener("click", () => {   // fill the 3D view, or go back to where it was
+    const big = f.classList.toggle("big");
+    if (big) { f.dataset.was = JSON.stringify({ l: f.style.left, t: f.style.top, w: f.style.width, h: f.style.height, b: f.style.bottom }); f.style.left = "8px"; f.style.top = "8px"; f.style.bottom = "auto"; f.style.width = "calc(100% - 16px)"; f.style.height = "calc(100% - 16px)"; }
+    else { const o = JSON.parse(f.dataset.was || "{}"); f.style.left = o.l || ""; f.style.top = o.t || ""; f.style.bottom = o.b || ""; f.style.width = o.w || ""; f.style.height = o.h || ""; }
+    if (liveOn()) drawPlots(true);
+  });
   $("#live-min").addEventListener("click", () => { f.classList.toggle("folded"); if (liveOn()) drawPlots(true); });
   $("#q-live").addEventListener("click", () => liveFloat(f.classList.contains("hidden")));
-  if (localStorage.getItem("ws.live") !== "0") liveFloat(true);
+  // never opened by itself: it covers the 3D view; the toolbar's Plots opens it (its place and size are kept)
 }
 
 function wireMonitor() {
@@ -370,6 +617,14 @@ function wireMonitor() {
     drawPlots(true);
   });
   $("#mn-rec").addEventListener("click", toggleRecord);
+  $("#cr-rec").addEventListener("click", toggleRecord);
+  $$("#cr-dur button").forEach((b) => b.addEventListener("click", () => { MN.recDur = b.dataset.d; renderCtlRecord(true); }));
+  for (const id of ["#cr-t0", "#cr-t1"]) $(id).addEventListener("change", () => {
+    const a = $("#cr-t0").value.trim(), b = $("#cr-t1").value.trim();
+    setSlice(a === "" ? null : +a, b === "" ? null : +b);
+  });
+  $("#cr-all").addEventListener("click", () => setSlice(null, null));
+  $("#cr-monitor").addEventListener("click", () => { const x = mnRec(); if (x) openRecording(mnRobotName(), x.id); });
   $("#q-rec").addEventListener("click", toggleRecord);
   window.addEventListener("mouseup", () => {
     if (ZM.drag) {  // the closer look: the range dragged over
@@ -383,6 +638,16 @@ function wireMonitor() {
     const a = Math.min(MN.drag.x0, MN.drag.x1), b = Math.max(MN.drag.x0, MN.drag.x1);
     MN.drag = null;
     if (b - a > 1e-3) setSlice(a, b); else drawRec();
+  });
+  $("#cr-reset").addEventListener("click", () => { CR.max = (CR.max || []).map(() => 0); CR.liveAt = 0; crLive(); });
+  $("#cr-plots").addEventListener("click", () => liveFloat(true));
+  $("#cr-resetj").addEventListener("click", async () => {   // the runner puts the joints back; then the controller holds there
+    const robot = (typeof tkState === "function" && tkState().selected) || null;
+    const res = await act("tasks_start", { robot, kind: "reset", params: {} });
+    if (!res.ok) return;
+    toast("info", "the joints put back; the arm is held there");
+    setTimeout(() => act("tasks_start", { robot, kind: "hold", params: {} }), 400);
+    CR.max = (CR.max || []).map(() => 0);
   });
   $("#zoom-close").addEventListener("click", () => { $("#zoom").classList.add("hidden"); $("#zoom-tip")?.remove(); });
   $("#zoom").addEventListener("click", (ev) => { if (ev.target.id === "zoom") $("#zoom-close").click(); });
@@ -417,7 +682,7 @@ function wireMonitor() {
 
 // the link line comes with the live events (app.js keeps the plot samples)
 const _plotsLive = plotsLive;
-plotsLive = function (ev) { if (ev) { MN.link = ev.link; if (S.tab === "monitor" || liveOn()) renderMonitorLive(); } _plotsLive(ev); };  // eslint-disable-line no-global-assign
+plotsLive = function (ev) { if (ev) { MN.link = ev.link; if (S.tab === "monitor" || liveOn()) renderMonitorLive(); } _plotsLive(ev); if (ev && S.tab === "control") crLive(); };  // eslint-disable-line no-global-assign
 
 wireMonitor();
 if (st()) renderMonitor();

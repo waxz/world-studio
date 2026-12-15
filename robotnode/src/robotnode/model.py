@@ -139,6 +139,8 @@ class RobotModel:
                 why = "same body"
             elif model.parents[ja] == jb or model.parents[jb] == ja:
                 why = "joined by a joint"
+            elif model.parents[ja] == model.parents[jb] and not ({model.names[ja], model.names[jb]} & set(self.names)):
+                why = "fingers of one gripper"   # two uncommanded joints on one body (a gripper's fingers) touch when it is closed
             else:
                 continue
             drop.append(k)

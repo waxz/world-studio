@@ -1,0 +1,7 @@
+project:
+  name: "crx10ia_sc"
+  description: ""
+robots:                     # robotnode configs, relative to this file
+  - ../robots/crx10ia_sc.yaml
+world:
+  ground: true

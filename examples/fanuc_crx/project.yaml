@@ -1,0 +1,16 @@
+# A design check with finite elements on the FANUC CRX-10iA: its mass and torque budget, the strength of its links and what a lighter
+# link buys (crx10ia.design.yaml, its report in reports/), and a strength study of an OpenArm link under its motor torque (studies/).
+# The Design tab lists the design files of this folder.
+#   worldstudio/run.sh project examples/fanuc_crx           the studio: Design tab
+#   python -m worldstudio design-check examples/fanuc_crx/crx10ia.design.yaml --out examples/fanuc_crx/reports/crx10ia.md
+# The study opens on the OpenArm's STEP file (OpenArm_2.0.STEP: not in the repository, see examples/robots/openarm_v2): put it in a
+# cad/ folder of the workspace or in WORLDSTUDIO_CAD. The same check on the PAROL6: examples/design_check.
+project:
+  name: FEA design check, CRX-10iA
+  description: the CRX-10iA's mass and torque budget, the strength of its links, a lighter forearm; an OpenArm link study (Design tab)
+robots:
+  - {config: ../../robotnode/examples/robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # base_link on the ground (the URDF's root is 0.75 m below)
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.5, 0.6, 0.04], pos: [0.75, 0, 0.3], color: [0.45, 0.5, 0.42]}

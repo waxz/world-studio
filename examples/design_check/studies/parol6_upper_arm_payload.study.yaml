@@ -1,0 +1,101 @@
+# A World Studio strength study: import it on the same model (Design tab, Export / import).
+format: worldstudio-study
+version: 1
+title: 'PAROL6 upper arm: payload limit at full reach'
+note: 'The printed upper arm plate of the PAROL6 (PETG, across the layers, 28 MPa) with the arm stretched out level (shoulder and elbow at 90
+  degrees, 434 mm to the pneumatic gripper''s TCP): the J2 shaft socket is fixed, the J3 bearing seat carries the weight of the forearm, wrist
+  and tool and the payload with its moment. Own weight, forearm and 1 kg of payload are three cases; the limit is how many times the payload case
+  (1 kg) the part takes at a safety factor of 2 (the Arm statics panel under the joints, and parol6.design.yaml, give what the motors allow: motor
+  torque at the firmware''s moving current, 85 % of the holding torque). The part is the printed plate itself (the STL of the hardware repository,
+  placed in the URDF''s link frame), taken as solid: a real print with 20 % infill is weaker. Open it on examples/parol6/model/parol6_print.urdf
+  (tools/build_parol6.py makes it).'
+model: parol6_print.urdf
+part:
+  name: upper_arm
+  bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+  vol_cm3: 0.0
+study:
+  gravity: {'on': true, factor: 1, dir: -z, case: 0}
+  material: PETG (printed, across layers)
+  h_mm: 3
+  refine: 0
+  criterion: principal
+  cases: [Own weight, 'Forearm, wrist and gripper beyond the elbow', 'Payload, per kilogram']
+  combos:
+  - name: Rated payload 0.5 kg
+    factors: [1, 1, 0.5]
+  - name: Payload 1 kg
+    factors: [1, 1, 1]
+  members: []
+  tie_tol_mm: 0
+  target_sf: 2
+  limit_case: 2
+  supports:
+  - {label: J2 shaft socket (fixed), type: fixed, axial: fixed, tangential: fixed}
+  loads:
+  - axisMode: faces
+    axisDir: +z
+    label: Arm beyond the elbow (weight and moment) in the J3 bearing seat
+    type: remote
+    dir: custom
+    force: [0.0, 0.0, -19.458]
+    moment: [-0.125, 2.118, 0.0]
+    at: &id001 [203.4, -0.0, 110.5]
+    case: 1
+  - axisMode: faces
+    axisDir: +z
+    label: Payload 1 kg at the gripper's TCP, in the J3 bearing seat
+    type: remote
+    dir: custom
+    force: [0.0, 0.0, -9.81]
+    moment: [0.0, 2.348, 0.0]
+    at: *id001
+    case: 2
+  picks:
+    support:
+    - [26.0434513092041, 50.999996185302734, 122.20988464355469, 329.86700439453125]
+    - [11.710843086242676, 51.0, 113.12272644042969, 329.8669128417969]
+    - [20.797990798950195, 51.0, 98.79012298583984, 329.866943359375]
+    - [35.13059997558594, 50.999996185302734, 107.87727355957031, 329.8670959472656]
+    load0:
+    - [203.1104736328125, 51.157752990722656, 110.54804229736328, 3150.772216796875]
+    - [204.4142303466797, 50.5, 110.3433837890625, 793.4849243164062]
+    load1:
+    - [203.1104736328125, 51.157752990722656, 110.54804229736328, 3150.772216796875]
+    - [204.4142303466797, 50.5, 110.3433837890625, 793.4849243164062]
+  points: {}
+  pick_parts:
+    support:
+      name: upper_arm
+      bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+      vol_cm3: 0.0
+    load0:
+      name: upper_arm
+      bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+      vol_cm3: 0.0
+    load1:
+      name: upper_arm
+      bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+      vol_cm3: 0.0
+  arm:
+    payload_kg: 0.5
+    com_mm: [0, 0, 0]
+    tip: tcp
+    eff: 0.8
+    actuators:
+      base_joint: {motor_ncm: 55.25, ratio: 6.4}
+      shoulder_joint: {motor_ncm: 55.25, ratio: 20}
+      elbow_joint: {motor_ncm: 38.25, ratio: 18.095}
+      wrist_1_joint: {motor_ncm: 38.25, ratio: 4}
+      wrist_2_joint: {motor_ncm: 38.25, ratio: 4}
+      wrist_3_joint: {motor_ncm: 13.6, ratio: 10}
+view:
+  shown:
+  - name: upper_arm
+    bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+    vol_cm3: 0.0
+  selected:
+  - name: upper_arm
+    bbox_mm: [-1.2, 37.0, 80.5, 233.4, 65.0, 157.7]
+    vol_cm3: 0.0
+  pose: {base_joint: 0.0, wrist_1_joint: 0.0, wrist_2_joint: 0.0, wrist_3_joint: 0.0, shoulder_joint: 1.5708, elbow_joint: 1.5708}

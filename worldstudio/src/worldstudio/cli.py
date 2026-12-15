@@ -29,6 +29,10 @@ import worldstudio  # noqa: F401  (the sibling packages on the path)
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "design-check":
+        from worldstudio.design_check import main as design_main
+
+        return design_main(argv[1:])
     if argv and argv[0] == "verify":
         ap = argparse.ArgumentParser(prog="worldstudio verify", description="Verify a robotnode config's model.")
         ap.add_argument("config")

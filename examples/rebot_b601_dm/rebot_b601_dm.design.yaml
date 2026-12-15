@@ -1,0 +1,29 @@
+# Design check of the reBot Arm B601-DM (Seeed Studio reBot-DevArm): the mass and torque budget and the payload the motors allow.
+#   python -m worldstudio design-check examples/rebot_b601_dm/rebot_b601_dm.design.yaml --out examples/rebot_b601_dm/report.md
+# Where the numbers come from: the repository's README (payload 1.5 kg, reach 767 mm, supply 24 V), its BOM (the motors) and the URDF (measured
+# masses and centres of mass: the motors are inside the links' masses). Motor ratings: dealers' listings of the maker's datasheets
+# max_speed is the rated speed (DM4340P 36 rpm, DM4310 120 rpm, RS06 and RS00 100 rpm), not the no-load speed.
+# (peak and rated at the joint output, the gearing inside the actuator): not verified against the PDF. See README.md.
+urdf: model/rebot_b601_dm.urdf
+tip: end_link
+payload: {mass: 1.5, com: [0.0, 0.0, 0.0]}      # kg at the gripper's tip frame: the published payload
+safety_factor: 1.5
+motion:
+  speed: {"joint[1-3]": 1.0, "joint[4-6]": 1.5, "*": 0.05}   # rad/s (m/s for the fingers): a moderate pace; the URDF's limits are placeholders
+  speed_fraction: 0.3
+  accel: {"joint[1-3]": 3, "*": 5}
+materials:
+  default: aluminium 6061
+shell: auto
+motors:
+  included_in_links: true
+  catalog:
+    dm4340p-40: {peak_torque: 27, rated_torque: 9, max_speed: 3.8, mass: 0.36, efficiency: 1.0}     # joints 1-3 (the output torques already include the gearing)
+    dm4310-10: {peak_torque: 7, rated_torque: 3, max_speed: 12.6, mass: 0.19, efficiency: 1.0}     # joints 4-6
+  joints:
+    joint1: {motor: dm4340p-40}
+    joint2: {motor: dm4340p-40}
+    joint3: {motor: dm4340p-40}
+    joint4: {motor: dm4310-10}
+    joint5: {motor: dm4310-10}
+    joint6: {motor: dm4310-10}

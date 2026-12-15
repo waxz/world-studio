@@ -390,6 +390,14 @@ class _Handler(BaseHTTPRequestHandler):
                 b'<meta charset="utf-8">', b'<meta charset="utf-8">\n  <meta name="studio-token" content="'
                 + self.token.encode() + b'">', 1)
             return self._send(200, page, "text/html; charset=utf-8")
+        if path == "/solidcraft":  # the Model tab's editor: SolidCraft's web build, hosted here (solidcraft.py)
+            self.send_response(301)
+            self.send_header("Location", "/solidcraft/" + ("?" + self.path.split("?", 1)[1] if "?" in self.path else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path.startswith("/solidcraft/"):
+            return self._site_file(path[len("/solidcraft/"):])
         if path.startswith("/static/"):
             p = (STATIC / path[len("/static/"):]).resolve()
             if STATIC.resolve() not in p.parents:
@@ -478,6 +486,49 @@ class _Handler(BaseHTTPRequestHandler):
         pipe(upstream, client)
         upstream.close()
         self.close_connection = True
+
+    def _site_file(self, rel: str) -> None:
+        """A file of SolidCraft's site, streamed in chunks (its wasm is 248 MB: no whole read, no cache, no gzip)."""
+        from urllib.parse import unquote
+
+        from worldstudio.solidcraft import site_dir
+
+        root = site_dir().resolve()
+        p = (root / (unquote(rel) or "index.html")).resolve()
+        if p.is_dir():
+            p = p / "index.html"
+        if root not in p.parents:
+            return self._send(403, b"forbidden", "text/plain")
+        if not p.is_file():
+            msg = b"not found" if root.is_dir() else b"SolidCraft is not installed: python tools/get_solidcraft.py"
+            return self._send(404, msg, "text/plain")
+        ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        if p.suffix == ".wasm":
+            ctype = "application/wasm"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "text/javascript"):
+            ctype += "; charset=utf-8"
+        st = p.stat()
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(st.st_size))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        self.end_headers()
+        try:
+            with p.open("rb") as f:
+                while chunk := f.read(1 << 20):
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def _file(self, p: Path) -> None:
         if not p.exists() or not p.is_file():

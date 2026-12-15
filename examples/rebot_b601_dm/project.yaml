@@ -1,0 +1,13 @@
+# The reBot Arm B601-DM on a bench (Seeed Studio reBot-DevArm): its model, the motors' torque budget (rebot_b601_dm.design.yaml) and what
+# the drives allow. First make model/ from Seeed's repository:
+#   python tools/build_rebot.py --src /path/to/reBot-DevArm --arm dm        (see README.md)
+#   worldstudio/run.sh project examples/rebot_b601_dm                      the studio: Control tab, Design tab
+project:
+  name: reBot Arm B601-DM
+  description: "Seeed's 6-axis desktop arm with Damiao actuators: model, motor torque budget and payload check"
+robots:
+  - {config: rebot_b601_dm.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [1.2, 1.2, 0.04], pos: [0.2, 0, 0.0], color: [0.45, 0.5, 0.42]}

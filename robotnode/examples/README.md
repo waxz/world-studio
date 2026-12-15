@@ -26,6 +26,11 @@ examples/                    this workspace
     line_fieldbus.yaml       the fieldbus's channel loop (TCP 5201): every belt, the source, the lap eye, the chute
     line_plc_tcp.py          the loop's PLC program (robotnode's PLC stand-in, the node "plc loop"): the belts run,
                              the source feeds only while every belt moves, about 150 parcels kept on the loop
+  fea_crx10ia/               a project to check a robot's design: the CRX-10iA on the ground, a bench
+    project.yaml             its robot and world; the check itself is the studio's Design tab
+  design/                    the Design tab's settings (not a project): NAME.design.yaml, the reports in reports/
+    crx10ia.design.yaml      the CRX-10iA's check: model, payload, material, load test, motors, a lighter-forearm sweep
+    reports/                 what a run wrote (NAME.md for reading, NAME.json for the page)
 ```
 
 The URDFs are the repository's (`../../examples/robots/...`, from a config in `robots/`: `../../../examples/robots/`).
@@ -36,6 +41,8 @@ The URDFs are the repository's (`../../examples/robots/...`, from a config in `r
 worldstudio/run.sh project                                    # the studio on this workspace, two_arm_cell open
 worldstudio/run.sh project robotnode/examples/long_line       # the long line open
 python -m worldstudio robotnode/examples                      # (run.sh's: the last project opened here)
+worldstudio/run.sh project robotnode/examples/fea_crx10ia     # the design check: open the Design tab, Run
+worldstudio/run.sh design                                     # the same check in the terminal (--no-fem: the budget only)
 ```
 
 The project's name in the studio's top bar opens the switcher (this workspace's projects, *+ New*). The studio runs

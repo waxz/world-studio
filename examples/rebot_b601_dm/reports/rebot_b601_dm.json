@@ -1,0 +1,263 @@
+{
+ "spec": {
+  "urdf": "model/rebot_b601_dm.urdf",
+  "tip": "end_link",
+  "payload": {
+   "mass": 1.5,
+   "com": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "safety_factor": 1.5,
+  "motion": {
+   "speed": {
+    "joint[1-3]": 1.0,
+    "joint[4-6]": 1.5,
+    "*": 0.05
+   },
+   "speed_fraction": 0.3,
+   "accel": {
+    "joint[1-3]": 3,
+    "*": 5
+   }
+  },
+  "materials": {
+   "default": "aluminium 6061"
+  },
+  "shell": "auto",
+  "motors": {
+   "included_in_links": true,
+   "catalog": {
+    "dm4340p-40": {
+     "peak_torque": 27,
+     "rated_torque": 9,
+     "max_speed": 3.8,
+     "mass": 0.36,
+     "efficiency": 1.0
+    },
+    "dm4310-10": {
+     "peak_torque": 7,
+     "rated_torque": 3,
+     "max_speed": 12.6,
+     "mass": 0.19,
+     "efficiency": 1.0
+    }
+   },
+   "joints": {
+    "joint1": {
+     "motor": "dm4340p-40"
+    },
+    "joint2": {
+     "motor": "dm4340p-40"
+    },
+    "joint3": {
+     "motor": "dm4340p-40"
+    },
+    "joint4": {
+     "motor": "dm4310-10"
+    },
+    "joint5": {
+     "motor": "dm4310-10"
+    },
+    "joint6": {
+     "motor": "dm4310-10"
+    }
+   }
+  }
+ },
+ "warnings": [],
+ "mass": {
+  "rows": [
+   {
+    "link": "link1",
+    "joint": "joint1",
+    "structure": 0.1613,
+    "drives": 0
+   },
+   {
+    "link": "link2",
+    "joint": "joint2",
+    "structure": 1.3266,
+    "drives": 0
+   },
+   {
+    "link": "link3",
+    "joint": "joint3",
+    "structure": 0.8353,
+    "drives": 0
+   },
+   {
+    "link": "link4",
+    "joint": "joint4",
+    "structure": 0.52,
+    "drives": 0
+   },
+   {
+    "link": "link5",
+    "joint": "joint5",
+    "structure": 0.383,
+    "drives": 0
+   },
+   {
+    "link": "link6",
+    "joint": "joint6",
+    "structure": 0.7545,
+    "drives": 0
+   },
+   {
+    "link": "finger_left_link",
+    "joint": "finger_left",
+    "structure": 0.0559,
+    "drives": 0
+   }
+  ],
+  "base": 0.8925,
+  "payload": 1.5,
+  "total": 6.4291
+ },
+ "budget": {
+  "joints": [
+   {
+    "joint": "joint1",
+    "link": "link1",
+    "static": 6.88926882924136e-15,
+    "dynamic": 12.395966689474275,
+    "peak": 12.395966689474275,
+    "rms": 0.8970431014501916,
+    "urdf_effort": 27.0,
+    "cap_peak": 27.0,
+    "cap_cont": 9.0,
+    "speed": 1.0,
+    "cap_speed": 3.8,
+    "gear": 1.0,
+    "peak_margin": 2.178127827894728,
+    "cont_margin": 10.032962725481397,
+    "hold_margin": 1306379562632203.5,
+    "speed_margin": 3.8,
+    "urdf_margin": 2.178127827894728
+   },
+   {
+    "joint": "joint2",
+    "link": "link2",
+    "static": 26.92409961949781,
+    "dynamic": 40.878000078846505,
+    "peak": 40.878000078846505,
+    "rms": 13.206239557997813,
+    "urdf_effort": 27.0,
+    "cap_peak": 27.0,
+    "cap_cont": 9.0,
+    "speed": 1.0,
+    "cap_speed": 3.8,
+    "gear": 1.0,
+    "peak_margin": 0.6605019802319518,
+    "cont_margin": 0.681496042872365,
+    "hold_margin": 0.33427301663534215,
+    "speed_margin": 3.8,
+    "urdf_margin": 0.6605019802319518
+   },
+   {
+    "joint": "joint3",
+    "link": "link3",
+    "static": 14.843796759882444,
+    "dynamic": 23.62084338901465,
+    "peak": 23.62084338901465,
+    "rms": 12.195863971622112,
+    "urdf_effort": 27.0,
+    "cap_peak": 27.0,
+    "cap_cont": 9.0,
+    "speed": 1.0,
+    "cap_speed": 3.8,
+    "gear": 1.0,
+    "peak_margin": 1.1430582539045535,
+    "cont_margin": 0.7379550986253707,
+    "hold_margin": 0.606313879500414,
+    "speed_margin": 3.8,
+    "urdf_margin": 1.1430582539045535
+   },
+   {
+    "joint": "joint4",
+    "link": "link4",
+    "static": 5.877170271012724,
+    "dynamic": 10.378857434629891,
+    "peak": 10.378857434629891,
+    "rms": 4.593653117283333,
+    "urdf_effort": 7.0,
+    "cap_peak": 7.0,
+    "cap_cont": 3.0,
+    "speed": 1.5,
+    "cap_speed": 12.6,
+    "gear": 1.0,
+    "peak_margin": 0.6744480347753827,
+    "cont_margin": 0.6530749979167315,
+    "hold_margin": 0.5104497337428775,
+    "speed_margin": 8.4,
+    "urdf_margin": 0.6744480347753827
+   },
+   {
+    "joint": "joint5",
+    "link": "link5",
+    "static": 3.452705273200406,
+    "dynamic": 5.922985441342937,
+    "peak": 5.922985441342937,
+    "rms": 0.8269970574587934,
+    "urdf_effort": 7.0,
+    "cap_peak": 7.0,
+    "cap_cont": 3.0,
+    "speed": 1.5,
+    "cap_speed": 12.6,
+    "gear": 1.0,
+    "peak_margin": 1.1818364352441948,
+    "cont_margin": 3.6275824356841566,
+    "hold_margin": 0.8688838932432882,
+    "speed_margin": 8.4,
+    "urdf_margin": 1.1818364352441948
+   },
+   {
+    "joint": "joint6",
+    "link": "link6",
+    "static": 0.7273198377381573,
+    "dynamic": 0.9974195742149937,
+    "peak": 0.9974195742149937,
+    "rms": 0.2528531836868954,
+    "urdf_effort": 7.0,
+    "cap_peak": 7.0,
+    "cap_cont": 3.0,
+    "speed": 1.5,
+    "cap_speed": 12.6,
+    "gear": 1.0,
+    "peak_margin": 7.018109711260941,
+    "cont_margin": 11.864592552312327,
+    "hold_margin": 4.124732812636455,
+    "speed_margin": 8.4,
+    "urdf_margin": 7.018109711260941
+   },
+   {
+    "joint": "finger_left",
+    "link": "finger_left_link",
+    "static": 14.714991648286329,
+    "dynamic": 31.507754393598734,
+    "peak": 31.507754393598734,
+    "rms": 7.877664023229462,
+    "urdf_effort": 8.0,
+    "cap_peak": NaN,
+    "cap_cont": NaN,
+    "speed": 0.05,
+    "cap_speed": NaN,
+    "gear": 1.0,
+    "peak_margin": NaN,
+    "cont_margin": NaN,
+    "hold_margin": NaN,
+    "speed_margin": NaN,
+    "urdf_margin": 0.2539057496787305
+   }
+  ]
+ },
+ "capacity": {
+  "motor": {
+   "motor": 0.6103515625,
+   "joint": "joint2"
+  }
+ }
+}

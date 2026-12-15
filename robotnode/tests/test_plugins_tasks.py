@@ -274,3 +274,47 @@ def test_disturb_task_in_mujoco():
     runner.run(duration=0.05, poll=node.poll)
     tab = _table(board)
     assert tab[bad]["state"] == "error" and "no body" in tab[bad]["message"]
+
+
+def test_reset_task_puts_the_joints_back_and_clears_a_collision_hold():
+    """The runner's reset task: the joints back at the initial pose at rest; a tripped collision hold is cleared."""
+    pytest.importorskip("mujoco")
+    from robotnode.tasks import TaskClient
+
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    bus, runner, node = _sim(cfg)
+    board = _board(bus, cfg, "runner")
+    client = TaskClient(cfg, bus)
+    runner.run(duration=0.3, poll=node.poll)
+    init = np.asarray(cfg.robot.initial, float)
+    runner.robot.set_state(init + 0.3)  # somewhere else, and a hold as if the check had tripped
+    runner.tripped, runner.hold_q = True, init + 0.3
+    r = client.start("reset")
+    runner.run(duration=0.05, poll=node.poll)
+    assert _table(board)[r]["state"] == "done"
+    assert not runner.tripped
+    np.testing.assert_allclose(runner.robot.state()[1], init, atol=0.02)
+    bad = client.start("reset", q=[0.0])  # the wrong number of angles
+    runner.run(duration=0.05, poll=node.poll)
+    assert _table(board)[bad]["state"] == "error"
+
+
+def test_a_long_disturbance_can_be_stopped():
+    pytest.importorskip("mujoco")
+    from robotnode.tasks import TaskClient
+
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    bus, runner, node = _sim(cfg)
+    board = _board(bus, cfg, "runner")
+    client = TaskClient(cfg, bus)
+    runner.run(duration=0.3, poll=node.poll)
+    a = client.start("disturb", link="wrist_3_link", force=[0, 0, -10], duration=100.0)
+    b = client.start("disturb", link="wrist_3_link", force=[0, 0, -10], duration=100.0)
+    runner.run(duration=0.3, poll=node.poll)
+    assert _table(board)[a]["state"] == "running"
+    client.stop(a)
+    client.stop(b)
+    runner.run(duration=0.3, poll=node.poll)
+    tab = _table(board)
+    assert tab[a]["state"] == "stopped" and tab[b]["state"] == "stopped", (tab[a], tab[b])
+    assert not runner.disturb

@@ -1,0 +1,15 @@
+# A design check with finite elements, on the PAROL6 (the model of examples/parol6, made by tools/build_parol6.py): the mass and torque
+# budget and the payload the motors and the printed links carry (parol6.design.yaml, its report in reports/), and the strength study of
+# the printed upper arm at full reach (studies/). The Design tab lists the design files of this folder.
+#   worldstudio/run.sh project examples/design_check        the studio: Design tab; the 3D view's FEA model / Simulator switch
+#   python -m worldstudio design-check examples/design_check/parol6.design.yaml --out examples/design_check/reports/parol6.md
+# The same check on another robot: examples/fanuc_crx (the FANUC CRX-10iA).
+project:
+  name: FEA design check, PAROL6
+  description: the PAROL6's mass and torque budget, the payload its motors and printed links carry, its upper arm under load (Design tab)
+robots:
+  - {config: ../parol6/parol6.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.6, 0.6, 0.04], pos: [0.1, 0, -0.0], color: [0.45, 0.5, 0.42]}

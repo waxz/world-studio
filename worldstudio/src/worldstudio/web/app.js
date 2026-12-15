@@ -120,22 +120,24 @@ function renderTop() {
 function renderRobotbar() {
   const s = st();
   const sig = s.selected + "|" + robotsAll().map((r) => { const c = ctlOf(r.name); return r.name + (c ? c.kind + c.id + c.state : ""); }).join(",");
-  const bar = $("#robotbar");
-  if (noRobot()) {
-    bar.dataset.sig = "";
-    bar.replaceChildren(h("span", { class: "hint" }, "no robots in this project" + (s.line ? ": parcels and belts (its line)" : "")));
-    return;
-  }
-  if (bar.dataset.sig !== sig) {
-    bar.dataset.sig = sig;
-    bar.replaceChildren(h("span", { class: "hint" }, "robot"), ...robotsAll().map((r) => {
-      const c = ctlOf(r.name), sel = r.name === s.selected;
-      return h("span", { class: "rchip" + (sel ? " active" : ""), title: `${r.name}: ${r.config.path}`, onclick: () => selectRobot(r.name) },
-        h("span", { class: "dot-lg off", "data-rdot": r.name }), r.name,
-        c ? h("span", { class: "pill " + (c.state === "running" ? "mid" : "neutral"), title: `${c.kind} task ${c.id}: ${c.state}` }, c.kind) : null,
-        c ? h("button", { class: "stop", title: `stop ${r.name}'s ${c.kind} task (the arm brought to rest and held)`,
-          onclick: (ev) => { ev.stopPropagation(); act("tasks_stop", { robot: r.name, id: c.id }); } }, "■") : null);
-    }));
+  for (const bar of [$("#robotbar"), $("#ctl-robots")]) {   // the bar above the tabs, and the Control tab's own choice
+    if (!bar) continue;
+    if (noRobot()) {
+      bar.dataset.sig = "";
+      bar.replaceChildren(h("span", { class: "hint" }, "no robots in this project" + (s.line ? ": parcels and belts (its line)" : "")));
+      continue;
+    }
+    if (bar.dataset.sig !== sig) {
+      bar.dataset.sig = sig;
+      bar.replaceChildren(h("span", { class: "hint" }, "robot"), ...robotsAll().map((r) => {
+        const c = ctlOf(r.name), sel = r.name === s.selected;
+        return h("span", { class: "rchip" + (sel ? " active" : ""), title: `${r.name}: ${r.config.path}`, onclick: () => selectRobot(r.name) },
+          h("span", { class: "dot-lg off", "data-rdot": r.name }), r.name,
+          c ? h("span", { class: "pill " + (c.state === "running" ? "mid" : "neutral"), title: `${c.kind} task ${c.id}: ${c.state}` }, c.kind) : null,
+          c ? h("button", { class: "stop", title: `stop ${r.name}'s ${c.kind} task (the arm brought to rest and held)`,
+            onclick: (ev) => { ev.stopPropagation(); act("tasks_stop", { robot: r.name, id: c.id }); } }, "■") : null);
+      }));
+    }
   }
   updateRobotDots();
 }
@@ -745,7 +747,7 @@ function renderChecks() {
 
 // ---------- state and events ----------
 // a project without robots (parcels and belts): the robot tabs hidden, the world's, the line's and the fieldbus's kept
-const ROBOT_TABS = ["diag"];   // Tasks and Monitor stay: Nodes and Devices are the project's (a line has nodes and devices, no robot)
+const ROBOT_TABS = ["diag", "control"];   // Tasks and Monitor stay: Nodes and Devices are the project's (a line has nodes and devices, no robot)
 const noRobot = () => !(st() && st().robot);
 function worldCard() {  // nothing chosen: the world at a glance, each row a way in
   const s = st(), w = s.world, assets = w.assets || [], objs = w.objects || [];
@@ -790,6 +792,7 @@ function renderAll() {
   if (typeof renderReplay === "function") renderReplay();
   if (typeof renderTasks === "function") renderTasks();
   if (typeof renderMonitor === "function") renderMonitor();
+  if (typeof ltRender === "function") ltRender();
   if (typeof renderLayout === "function") renderLayout();
   if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
 }
@@ -863,7 +866,7 @@ function onEvent(ev) {
 
 function openTab(name) {
   if (noRobot() && ROBOT_TABS.includes(name)) name = "explore";
-  if (S.tab === "tasks" && name !== "tasks" && typeof RP !== "undefined" && RP.robot) {
+  if (S.tab === "control" && name !== "control" && typeof RP !== "undefined" && RP.robot) {
     act("replay_ghost", { robot: RP.robot, q: null });  // the see-through robot belongs to the Replay tab
   }
   if (S.tab === "layout" && name !== "layout") {   // leaving Layout ends a placement (or a drawing tool) that was still waiting for clicks
@@ -879,12 +882,15 @@ function openTab(name) {
   S.tab = name;
   if (name === "dashboard" && typeof renderDashboard === "function") renderDashboard();
   if (name === "explore") { renderTree(); renderDetails(); }
-  if (name === "tasks" && typeof renderTasks === "function") { renderTasks(); renderTeleop(); drawPreview(); }
+  if ((name === "tasks" || name === "control") && typeof renderTasks === "function") renderTasks();
+  if (name === "control") { renderTeleop(); drawPreview(); if (typeof ltRender === "function") ltRender(); }
   if (name === "monitor" && typeof renderMonitor === "function" && !noRobot()) { renderMonitor(); drawPlots(true); drawRec(); }
   if (name === "tasks" && typeof tkNodes === "function") tkNodes();
   if (name === "monitor" && typeof dmRender === "function") dmRender();
   if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
+  if (name === "model" && typeof renderModelTab === "function") renderModelTab();
+  if (name === "design" && typeof renderDesignTab === "function") renderDesignTab();
   if (typeof planShow === "function") planShow();
 }
 
@@ -910,6 +916,19 @@ function wireFolds() {
   sync();
   let pending = false;
   new MutationObserver(() => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; sync(); }); } }).observe(document.querySelector("aside#panel") || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  for (const [id, to] of [["ctl-fold-all", true], ["ctl-unfold-all", false]]) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    b.addEventListener("click", () => {
+      const store = foldStore();
+      for (const c of b.closest(".tabpane").querySelectorAll(".card, .dg-group")) {
+        if (c.classList.contains("no-collapse")) continue;
+        c.classList.toggle("collapsed", to);
+        if (to) store[foldKey(c)] = 1; else delete store[foldKey(c)];
+      }
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
+    });
+  }
   document.addEventListener("keydown", (ev) => {
     if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches(".card-title[role=button], .dg-title[role=button]")) { ev.preventDefault(); ev.target.click(); }
   });
@@ -1219,12 +1238,36 @@ function drawPlots(now) {
   const css = getComputedStyle(document.documentElement);
   const ink = { grid: css.getPropertyValue("--line").trim() || "#e5e7eb", text: css.getPropertyValue("--muted").trim() || "#5b6472",
     cross: css.getPropertyValue("--line-hover").trim() || "#9ca3af" };
+  const lim = typeof sfLimits === "function" ? sfLimits(r.name, n) : [], stat = {}, warns = [];
   for (const c of $$("#tp-plots canvas")) {
     const j = +c.dataset.j, q = QUANT.find((x) => x.key === c.dataset.q), p = r.prismatic[j];
-    const k = q.k(p);
+    const k = q.k(p), L = lim[j] || {};
     const pick = (rows) => { const out = []; for (let i = firstAt(rows, t0); i < rows.length; i++) out.push([rows[i][0], col(rows[i], n, j, q) * k]); return out; };
-    drawChart(c, [{ pts: pick(TP.cmds), color: SERIES.cmd, dash: true }, { pts: pick(TP.states), color: SERIES.meas, dash: false }],
-      t0, t1, q.unit(p), ink);
+    // torque: the commanded curve is what the drive is asked for (PD + feed-forward), with the rated and the peak torque as limit lines
+    const dem = q.key === "tau" && !p && typeof liveDemand === "function" ? liveDemand(r.name, n, j, t0) : null;
+    const marks = [];
+    if (q.key === "tau" && !p) {
+      if (L.rated) marks.push({ y: L.rated, label: `rated ${+L.rated.toFixed(2)}`, color: "#d97706" }, { y: -L.rated, label: "", color: "#d97706" });
+      if (L.effort && L.effort !== L.rated) marks.push({ y: L.effort, label: `peak ${+L.effort.toFixed(2)}`, color: "#dc2626" }, { y: -L.effort, label: "", color: "#dc2626" });
+    }
+    drawChart(c, [{ pts: dem || pick(TP.cmds), color: SERIES.cmd, dash: true }, { pts: pick(TP.states), color: SERIES.meas, dash: false }],
+      t0, t1, q.unit(p), ink, marks);
+    // the safety warning: the plot's frame goes amber or red, with the why in its tooltip
+    const s = stat[j] || (stat[j] = typeof liveStatus === "function" ? liveStatus(n, j, t0, L) : null);
+    const lv = s ? s.st[q.key] : "na";
+    c.classList.toggle("pl-warn", lv === "warn"); c.classList.toggle("pl-bad", lv === "bad");
+    if (s && (lv === "warn" || lv === "bad")) {
+      const why = q.key === "tau" ? `torque ${s.tau.toFixed(2)} N m = ${Math.round(s.tauFrac * 100)} % of the ${L.rated ? "rated" : "peak"} torque`
+        : q.key === "vel" ? `speed ${Math.round(s.velFrac * 100)} % of the limit` : `${(s.margin * 100).toFixed(1)} % of the range left to a position limit`;
+      c.title = `${r.joints[j]}: ${why}`;
+      warns.push([lv, `${r.joints[j]} ${q.title}: ${why}`]);
+    } else c.title = "";
+  }
+  const w = $("#live-warn");
+  if (w) {
+    const bad = warns.filter((x) => x[0] === "bad"), any = bad.length ? bad : warns;
+    w.textContent = any.length ? `${bad.length ? "✕" : "!"} ${any[0][1]}${any.length > 1 ? ` (+${any.length - 1})` : ""}` : "";
+    w.className = "live-warn" + (bad.length ? " bad" : any.length ? " warn" : "");
   }
 }
 
@@ -1234,7 +1277,7 @@ function firstAt(rows, t0) {   // the first row at or after t0 (rows run in time
   return lo;
 }
 
-function drawChart(c, series, t0, t1, unit, ink) {
+function drawChart(c, series, t0, t1, unit, ink, marks = []) {
   const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
   if (!W || !H) return;
   if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
@@ -1244,6 +1287,7 @@ function drawChart(c, series, t0, t1, unit, ink) {
   let lo = Infinity, hi = -Infinity;
   for (const s of series) for (const [, y] of s.pts) { if (y < lo) lo = y; if (y > hi) hi = y; }
   if (!Number.isFinite(lo)) { lo = -1; hi = 1; }
+  for (const m of marks) { lo = Math.min(lo, m.y); hi = Math.max(hi, m.y); }  // a limit line is in the range, so it can be seen
   if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
   const L = 2, R = W - 2, Tp = 12, B = H - 3;
@@ -1257,6 +1301,13 @@ function drawChart(c, series, t0, t1, unit, ink) {
   g.fillText(`${(hi - pad).toFixed(Math.abs(hi) < 10 ? 2 : 1)} ${unit}`, L + 2, 1);
   g.textBaseline = "bottom";
   g.fillText(`${(lo + pad).toFixed(Math.abs(lo) < 10 ? 2 : 1)}`, L + 2, H - 1);
+  for (const m of marks) {  // a limit: a dashed line with its value
+    g.strokeStyle = m.color; g.fillStyle = m.color; g.lineWidth = 1; g.setLineDash([6, 4]);
+    g.beginPath(); g.moveTo(L, Math.round(Y(m.y)) + 0.5); g.lineTo(R, Math.round(Y(m.y)) + 0.5); g.stroke(); g.setLineDash([]);
+    g.textBaseline = m.y >= 0 ? "top" : "bottom"; g.textAlign = "right";
+    g.fillText(m.label, R - 4, m.y >= 0 ? Y(m.y) + 2 : Y(m.y) - 2); g.textAlign = "left";
+  }
+  g.fillStyle = ink.text;
   g.lineJoin = "round"; g.lineCap = "round";
   for (const s of series) {
     if (s.pts.length < 2) continue;
@@ -1269,6 +1320,13 @@ function drawChart(c, series, t0, t1, unit, ink) {
   if (TP.hoverT !== null && TP.hoverT >= t0 && TP.hoverT <= t1) {  // the crosshair, every chart at the same time
     g.strokeStyle = ink.cross; g.lineWidth = 1;
     g.beginPath(); g.moveTo(Math.round(X(TP.hoverT)) + 0.5, Tp - 4); g.lineTo(Math.round(X(TP.hoverT)) + 0.5, B); g.stroke();
+    for (const s of series) {  // a dot on each line where the cursor is, at the nearest sample
+      let best = null, bd = Infinity;
+      for (const p of s.pts) { const d = Math.abs(p[0] - TP.hoverT); if (d < bd) { bd = d; best = p; } }
+      if (!best) continue;
+      g.fillStyle = s.color; g.strokeStyle = ink.bg || "#fff"; g.lineWidth = 2;
+      g.beginPath(); g.arc(X(best[0]), Y(best[1]), 4, 0, 2 * Math.PI); g.fill(); g.stroke();
+    }
   }
 }
 
@@ -1301,7 +1359,7 @@ function teleopLive(ev) {
   if (!ev || !st()) return;
   Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
     joints: ev.joints, joint_goal: ev.joint_goal });
-  if (S.tab === "tasks") renderTeleopNow(st().teleop);
+  if (S.tab === "control") renderTeleopNow(st().teleop);
 }
 
 // the Monitor's live plots: its robot's samples, each once (monitor.py)

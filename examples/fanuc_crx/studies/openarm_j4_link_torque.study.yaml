@@ -1,0 +1,53 @@
+# A World Studio strength study: import it on the same model (Design tab, Export / import).
+format: worldstudio-study
+version: 1
+title: OpenArm J4 link under the J5 motor torque
+note: 'The link J4_A of the OpenArm, bonded to the round disk J4_B and to the J4 motor body between its two plates. The disk''s face is the fixed
+  base; the next joint''s (J5) motor bolts to the link''s end flange (the ring with the screw holes) and its torque is the load. Cases: own weight,
+  and the motor torque (rated 3 N·m). Combinations: rated, and peak (7 N·m = 2.33 x rated). Open it on OpenArm_2.0.STEP.'
+model: OpenArm_2.0.STEP
+part:
+  name: J4_A
+  bbox_mm: [-185.0, 448.5, -128.5, -120.0, 631.0, -66.5]
+  vol_cm3: 23.369
+study:
+  gravity: {'on': true, factor: 1, dir: -z, case: 0}
+  material: aluminium 6061-T6
+  h_mm: 3
+  refine: 2
+  criterion: vm
+  cases: [Own weight, 'Motor torque, rated 3 N·m']
+  combos:
+  - name: 'Rated: weight + 3 N·m'
+    factors: [1, 1]
+  - name: 'Peak: weight + 7 N·m'
+    factors: [1, 2.3333]
+  members:
+  - part:
+      name: J4_B
+      bbox_mm: [-130.8, 448.5, -123.5, -111.5, 505.5, -66.5]
+      vol_cm3: 19.414
+    material: aluminium 6061-T6
+  - part:
+      name: DM4340P_simplified
+      bbox_mm: [-181.0, 574.2, -123.5, -124.0, 630.8, -66.5]
+      vol_cm3: 139.871
+    material: aluminium 6061-T6
+  tie_tol_mm: 0
+  target_sf: 1.5
+  supports:
+  - {label: Disk base (fixed), type: fixed, axial: fixed, tangential: fixed}
+  loads:
+  - {axisMode: faces, axisDir: +z, label: J5 motor torque (screw-hole flange), type: torque, torque: 3, case: 1}
+  picks:
+    load0:
+    - [-138.6210174560547, 631.0, -103.79354095458984, 626.9686279296875]
+    - [-167.64634704589844, 631.0, -88.84791564941406, 573.2006225585938]
+    support:
+    - [-121.0, 477.0018615722656, -94.9959716796875, 1060.9676513671875]
+  points: {}
+  pick_parts:
+    support:
+      name: J4_B
+      bbox_mm: [-130.8, 448.5, -123.5, -111.5, 505.5, -66.5]
+      vol_cm3: 19.414

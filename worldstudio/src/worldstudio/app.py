@@ -272,6 +272,30 @@ class RobotView:
                          "target": cfg.link.target, "request": cfg.link.request, "tasks": cfg.link.tasks,
                          "joints": dict(cfg.link.joints), "state_copies": list(cfg.link.state_copies)}}
 
+    def actuator_state(self) -> dict:
+        """The runner's actuator as it runs (robotnode.actuator's actuator_arrays: a model file read in, the URDF's limits
+        where the config has none, runner.kp / kd over the gains), per joint, for the Control tab's Model card."""
+        cfg = self.cfg
+        try:
+            from robotnode.actuator import ActuatorSpec, actuator_arrays
+
+            spec = ActuatorSpec(**{"kind": "implicit", **(cfg.runner.actuator or {})})
+            js = [next(x for x in self.model.joints if x.name == n) for n in cfg.robot.joints]
+            fin = lambda x: float(x) if x is not None and np.isfinite(x) else np.inf  # noqa: E731
+            a = actuator_arrays(spec, list(cfg.robot.joints), np.array([fin(j.effort) for j in js]),
+                                np.array([fin(j.velocity) for j in js]), cfg.runner.actuator_folder or Path("."))
+            over = [k for k in ("kp", "kd") if getattr(cfg.runner, k) is not None]
+            for k in over:
+                a[k] = np.asarray(getattr(cfg.runner, k), float)
+        except Exception as e:  # a bad spec: the card says why (the runner would refuse it too)
+            return {"error": f"{type(e).__name__}: {e}"}
+        num = lambda x: None if not np.isfinite(x) else _f(x, 5)  # noqa: E731
+        return {"name": a["name"], "kind": a["kind"], "delay_steps": a["delay_steps"], "bias_convention": a["bias_convention"],
+                "from_file": spec.from_file, "gains_from_runner": over, "notes": list(a["notes"]),
+                "joints": [{"name": n, **{k: num(a[k][i]) for k in ("kp", "kd", "effort_limit", "rated_torque", "motor_torque", "motor_peak", "motor_rated", "current", "hold", "ratio", "efficiency", "velocity_limit", "saturation",
+                                                                     "armature", "damping", "friction", "encoder_bias")}}
+                           for i, n in enumerate(cfg.robot.joints)]}
+
     def robot_state(self) -> dict:
         """The robot's card: what the tabs show of it (Explore's tree too)."""
         cfg, m = self.cfg, self.model
@@ -280,7 +304,7 @@ class RobotView:
                 "tip": cfg.robot.tip, "base_pos": _v(cfg.robot.base_pos), "root": self.tree["root"],
                 "links": list(self.tree["links"].values()), "urdf_joints": list(self.tree["joints"].values()),
                 "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects),
-                "config": self.config_state(), "has_link": self.live is not None, "mode": self.mode,
+                "config": self.config_state(), "actuator": self.actuator_state(), "has_link": self.live is not None, "mode": self.mode,
                 "preview": self.preview, "offline": self.offline, "replays": dict(self.cfg.replays),
                 "sensors": [{"name": x.name, "kind": x.kind, "link": x.link} for x in self.cfg.sensors],
                 "drive": self.driver is not None, "drive_note": self.drive_note, "moved": self.moved,
@@ -351,6 +375,9 @@ class WorldApp:
         dragged = self.scene.on_teleop  # the teleop target dragged: a teleop task first (as the commands)
         self.scene.on_teleop = lambda name, pos, wxyz: self._teleop_dragged(dragged, name, pos, wxyz)
         self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
+        from worldstudio.loadtest import LoadTest
+
+        self.loadtest = LoadTest(self)
         self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
         self.line = None  # robotnode line (the conveyors moving parcels): its topics, when the project has a line
         if self.project.line and (bus is not None or any(lv is not None for _, lv in pairs) or not pairs):
@@ -495,7 +522,7 @@ class WorldApp:
                 "drive_note": rv.drive_note, "selection": self.selection, "display": dict(self.scene.display),
                 "report": card["report"], "verifying": rv.verifying, "target": dict(rv.target),
                 "plan_error": rv.plan_error, "message": self.message, "teleop": self.teleop.state(),
-                "replay": self.replay_state(), "tasks": self.tasks.state(), "monitor": self.monitor.state(),
+                "replay": self.replay_state(), "tasks": self.tasks.state(), "loadtest": self.loadtest.state(), "monitor": self.monitor.state(),
                 "line": None if self.line is None else self.line.snapshot(),
                 "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
                 "fieldbus": self.fieldbus.state(), "studio": self._studio_state(),
@@ -643,6 +670,12 @@ class WorldApp:
             if name.startswith("nodes_") and name not in ("nodes_log", "nodes_stats"):
                 self.changed()
             return out
+        if name.startswith("model_"):  # the Model tab: the project's designs (solidcraft.py)
+            return self._model(name, data)
+        if name.startswith("design_"):  # the Design tab: strength and torque checks of a robot (design_web.py)
+            from worldstudio import design_web
+
+            return design_web.handle(self, name, data)
         if name == "robot_select":
             with self.lock:
                 self._select_robot(str(data["robot"]))
@@ -689,6 +722,10 @@ class WorldApp:
             return {}
         if name.startswith("replay_"):  # the replay editor's helpers
             return self._replay_action(name[len("replay_"):], data)
+        if name.startswith("loadtest_"):
+            out = self.loadtest.action(name[len("loadtest_"):], data)
+            self.changed()
+            return out
         if name.startswith("tasks_"):
             out = self._tasks_action(name[len("tasks_"):], data)
             self.changed()
@@ -1132,6 +1169,43 @@ class WorldApp:
         studio = getattr(self, "studio", None)
         base = studio.workspaces[0] if studio is not None and getattr(studio, "workspaces", None) else Path(self.project.path or ".").parent
         return Path(base) / "sketches"
+
+    def _model(self, name: str, data: dict) -> dict:
+        """model_list / model_load / model_save / model_delete: the editor's designs (JSON texts) as files of the
+        models/ folder beside the sketches/ one."""
+        from worldstudio import solidcraft as sc
+
+        d = self._sketch_lib_dir().parent / "models"
+        if name == "model_list":
+            return {"available": sc.installed(), "version": sc.VERSION, "dir": str(d), "designs": sc.list_designs(d)}
+        if name == "model_save":
+            text = data.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("model_save: the design's text")
+            if len(text.encode("utf-8")) > sc.MAX_DESIGN:
+                raise ValueError("the design is over 16 MiB")
+            import json
+
+            json.loads(text)  # a design is JSON: nothing else is kept
+            d.mkdir(parents=True, exist_ok=True)
+            f = sc.design_file(d, data.get("name"))
+            f.write_text(text, encoding="utf-8")
+            return {"name": f.name[: -len(".sc.json")], "size": f.stat().st_size}
+        if name == "model_robot_import":  # a robot designed in the editor: its URDF and meshes into the workspace (a project of its own)
+            workspace = d.parent
+            if not workspace.is_dir():
+                raise RuntimeError("no workspace folder to write the robot into")
+            return sc.import_robot(workspace, str(data.get("name") or "robot"), list(data.get("files") or []))
+        f = sc.design_file(d, data.get("name"))
+        if name == "model_load":
+            if not f.is_file():
+                raise ValueError(f"no design {data.get('name')}")
+            return {"name": f.name[: -len(".sc.json")], "text": f.read_text(encoding="utf-8")}
+        if name == "model_delete":
+            if f.is_file():
+                f.unlink()
+            return {}
+        raise ValueError(f"unknown model action {name}")
 
     def _sketch_lib(self, name: str, data: dict) -> dict:
         import json

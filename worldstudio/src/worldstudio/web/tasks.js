@@ -1,7 +1,7 @@
-// World Studio: the Tasks tab. A robot's nodes take task requests (robotnode/tasks.py): control tasks, one at a time
+// World Studio: the Control tab (a robot's tasks) and the Tasks tab's table. A robot's nodes take task requests (robotnode/tasks.py): control tasks, one at a time
 // (hold, home, teleop, replay: a new one stops the one running) and tasks alongside (disturb on the runner, record on
 // the controller); their tables say how each goes. Uses app.js's helpers; the teleop controls (app.js) and the replay
-// editor (replay.js) live in this tab.
+// editor (replay.js) live in the Control tab.
 "use strict";
 
 const TK = { kind: "hold", side: "disturb", home: {}, filter: "active", cleared: {} };
@@ -23,9 +23,6 @@ function renderTasks() {
   $("#tk-who").textContent = `${T.selected}: its controller and runner`;
   for (const b of $$("#tk-kind button")) b.classList.toggle("active", b.dataset.kind === TK.kind);
   for (const k of ["hold", "home", "teleop", "replay"]) $(`#tk-ed-${k}`).classList.toggle("hidden", k !== TK.kind);
-  for (const b of $$("#tk-side button")) b.classList.toggle("active", b.dataset.side === TK.side);
-  $("#tk-ed-disturb").classList.toggle("hidden", TK.side !== "disturb");
-  $("#tk-ed-record").classList.toggle("hidden", TK.side !== "record");
   const ed = edState();
   if (ed) {
     if ($("#hm-joints").dataset.robot !== T.selected) buildHome();
@@ -36,6 +33,47 @@ function renderTasks() {
     }
   }
   renderTasksLive();
+  renderModel();
+}
+
+// the Model card: what the chosen robot is made of (its URDF) and how its joints are driven (the runner's actuator)
+function renderModel() {
+  const R = st() && st().robot, box = $("#ctl-model");
+  if (!R || !box) return;
+  const A = R.actuator || {};
+  const sig = JSON.stringify([R.name, R.urdf, R.mass, R.joints.map((j) => [j.name, j.lower, j.upper, j.effort, j.velocity]), A, R.config.runner, R.base_pos, R.tip]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  $("#ctl-model-who").textContent = R.name;
+  const num = (x, d = 4) => (x === null || x === undefined ? "–" : String(Number(Number(x).toPrecision(d))));
+  const table = (head, rows) => h("div", { class: "tscroll" }, h("table", { class: "t" },
+    h("tr", {}, ...head.map((x) => h("th", {}, x))), ...rows.map((r) => h("tr", {}, ...r.map((x, i) => h("td", { class: i ? "mono" : "" }, x))))));
+  const run = R.config.runner, file = String(R.urdf).split(/[\\/]/).pop();
+  const kids = [
+    h("div", { class: "section-title" }, "URDF"),
+    kv(["file", h("span", { title: R.urdf }, file)], ["root link", R.root], ["links / joints", `${R.links.length} / ${R.urdf_joints.length} (${R.joints.length} driven)`],
+      ["mass", `${fmt(R.mass, 3)} kg`], ["collision shapes", R.collision_shapes], ["tool frame", R.tip || "–"], ["base position", vec(R.base_pos, 3)]),
+    table(["joint", "type", "range", "URDF effort", "drive limit", "velocity"], R.joints.map((j, i) => {
+      const a = ((A && A.joints) || []).find((x) => x.name === j.name) || {}, dl = Number.isFinite(a.effort_limit) && a.effort_limit > 0 ? a.effort_limit : null;
+      return [j.name, j.kind, `${jfmt(j, j.lower)} … ${jfmt(j, j.upper)}${j.placeholder ? " ⚠" : ""}`,
+        j.effort === null ? "–" : `${num(j.effort)} N m`, dl === null ? "–" : `${num(dl)} N m${j.effort !== null && dl < j.effort ? " ◀" : ""}`, j.velocity === null ? "–" : `${num(j.velocity)} rad/s`];
+    })),
+    h("div", { class: "hint" }, "URDF effort: what the model file says (often a placeholder). Drive limit: what the actuator model lets the joint push (the motor's torque times its gearing); the lower of the two is what the safety check and the plots use (◀ where the drive limit is the lower)."),
+    h("div", { class: "section-title" }, "Actuator", h("span", { class: "hint" }, " the runner's drive model: "
+      + (A.kind === "pd_dc_motor" ? "explicit PD, a DC motor's torque-speed line, a torque delay" : A.kind === "implicit" ? "the simulator's joint drive (PD inside its solver)" : ""))),
+  ];
+  if (A.error) kids.push(h("div", { class: "hint err" }, `not resolved: ${A.error}`));
+  else {
+    kids.push(kv(["model", A.name || "–"], ["kind", A.kind], ["torque delay", `${A.delay_steps} step${A.delay_steps === 1 ? "" : "s"}`],
+      ["encoder bias", `${A.bias_convention}`], ["from file", A.from_file || "–"],
+      ["runner", `${run.kind} · dt ${num(run.dt)} s · speed ${num(run.speed)}`],
+      ["gains from", A.gains_from_runner.length ? `runner: ${A.gains_from_runner.join(", ")} (over the model's)` : "the model"]));
+    kids.push(table(["joint", "kp", "kd", "effort", "v max", "stall", "armature", "damping", "friction"], A.joints.map((j) => [j.name, num(j.kp), num(j.kd),
+      num(j.effort_limit), num(j.velocity_limit), j.saturation === null ? "flat" : num(j.saturation), num(j.armature), num(j.damping), num(j.friction)])));
+    kids.push(h("div", { class: "hint" }, "kp N m/rad · kd N m s/rad · effort N m · v max rad/s (the torque-speed line's no-load speed) · stall N m (flat: no line) · armature kg m² · damping N m s/rad · friction N m"));
+    for (const n of A.notes) kids.push(h("div", { class: "hint warn" }, n));
+  }
+  box.replaceChildren(...kids);
 }
 
 function renderRunning() {  // the Control card's title: what drives the arm now
@@ -49,7 +87,20 @@ function renderRunning() {  // the Control card's title: what drives the arm now
   $("#tk-q-stop").disabled = !c;
 }
 
+function renderSideRunning() {  // the Alongside card's title: the tasks running beside the control task
+  const r = tkRobot(), el = $("#tk-side-running");
+  const live = r ? r.tasks.filter((x) => !x.exclusive && ["pending", "running"].includes(x.state)) : [];
+  const sig = live.map((x) => [x.id, x.kind, x.state, x.phase, Math.round((x.progress || 0) * 20)].join("|")).join(",") || "none";
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.replaceChildren(...(live.length ? live.map((x) => h("span", { class: "run-on", title: x.message || "" }, h("i"),
+    `${x.kind} ${x.state}` + (x.progress !== null && x.progress !== undefined ? ` · ${Math.round(x.progress * 100)}%` : "")))
+    : [h("span", { class: "run-off" }, "nothing alongside")]));
+  $("#tk-side-stop").disabled = !live.length;
+}
+
 function renderStartNote() {
+  renderSideRunning();
   renderRunning();
   const c = tkRobot() && tkRobot().control;
   $("#tk-start").textContent = KIND_VERB[TK.kind];
@@ -106,6 +157,7 @@ function renderTasksLive() {
   }
   if (typeof renderRobotbar === "function") renderRobotbar();  // the chips say each robot's control task
   if (typeof renderQuickRec === "function") renderQuickRec();
+  if (typeof renderCtlRecord === "function") renderCtlRecord();
   const tc = $("#tab-tk");
   tc.textContent = c ? "●" : ""; tc.className = "count" + (c ? " warn" : "");
 }
@@ -134,18 +186,18 @@ async function startSide() {
   const T = tkState();
   const num = (id) => (($(id).value || "").trim() === "" ? null : +$(id).value);
   let params;
-  if (TK.side === "disturb") {
+  {
     params = { link: $("#ds-link").value, force: ["x", "y", "z"].map((a) => +$(`#ds-f${a}`).value || 0),
       torque: ["x", "y", "z"].map((a) => +$(`#ds-t${a}`).value || 0), duration: num("#ds-dur"), ramp: num("#ds-ramp") || 0 };
-  } else params = { duration: num("#rc-dur") };
-  const res = await act("tasks_start", { robot: T.selected, kind: TK.side, params });
-  if (res.ok) toast("info", `task ${res.id}: ${TK.side}`);
+  }
+  const res = await act("tasks_start", { robot: T.selected, kind: "disturb", params });
+  if (res.ok) toast("info", `task ${res.id}: disturb`);
 }
 
 function tasksLive(T) {
   if (!T || !st()) return;
   st().tasks = T;
-  if (S.tab === "tasks") { renderTasksLive(); if (TK.kind === "teleop") renderTeleopNow(st().teleop); }
+  if (S.tab === "tasks" || S.tab === "control") { renderTasksLive(); if (S.tab === "control" && TK.kind === "teleop") renderTeleopNow(st().teleop); }
   else if (typeof renderRobotbar === "function") renderRobotbar();
 }
 
@@ -163,12 +215,19 @@ function wireTasks() {
     renderTasksLive();
   });
   $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "teleop") renderTeleop(); if (TK.kind === "replay") drawPreview(); }));
-  $$("#tk-side button").forEach((b) => b.addEventListener("click", () => { TK.side = b.dataset.side; renderTasks(); }));
   $("#tk-start").addEventListener("click", startControl);
   $("#tk-q-hold").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "hold", params: {} }));
   $("#tk-q-home").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "home", params: {} }));
   $("#tk-q-stop").addEventListener("click", () => { const c = tkRobot() && tkRobot().control; if (c) act("tasks_stop", { robot: tkState().selected, id: c.id }); });
   $("#tk-side-start").addEventListener("click", startSide);
+  $("#tk-side-stop").addEventListener("click", () => {
+    const r = tkRobot();
+    const live = (r ? r.tasks : []).filter((x) => !x.exclusive && x.kind !== "collision" && ["pending", "running"].includes(x.state));
+    Promise.all(live.map((x) => act("tasks_stop", { robot: tkState().selected, id: x.id }))).then((rs) => {
+      const bad = rs.filter((x) => !x || !x.ok);
+      toast(bad.length ? "error" : "info", bad.length ? `${bad.length} of ${live.length} could not be stopped: ${(bad[0] && bad[0].error) || "no answer"}` : `${live.length} task(s) stopped`);
+    });
+  });
   $("#hm-robot").addEventListener("click", () => { const ed = edState(); if (!ed.q) return toast("error", "no state from the robot"); TK.home[tkState().selected] = [...ed.q]; buildHome(); });
   $("#hm-config").addEventListener("click", () => { TK.home[tkState().selected] = [...edState().home]; buildHome(); });
   $("#hm-show").addEventListener("click", () => act("replay_ghost", { robot: tkState().selected, q: TK.home[tkState().selected] }));

@@ -1,0 +1,47 @@
+# The PAROL6 (Source Robotics): a 3D-printed 6-axis desktop arm, 5.5 kg, reach 408 mm to the flange (434 mm to the standard pneumatic
+# gripper's TCP), payload 1 kg near the base and 0.5 kg over the whole workspace. The model is theirs (robot_descriptions, CC BY 4.0), made
+# by tools/build_parol6.py into model/: parol6_pneumatic.urdf, the arm with the pneumatic gripper, for the simulation (light meshes);
+# parol6_flange.urdf (without a gripper); parol6_print.urdf for the strength studies (the pneumatic model with the printed upper arm
+# in place of its shell).
+#   python -m robotnode selftest examples/parol6/parol6.yaml --target 0.25 0.0 0.25 --position-only
+robot:
+  name: parol6
+  urdf: model/parol6_pneumatic.urdf
+  joints: [base_joint, shoulder_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+  tip: tcp
+  initial: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  base_pos: [0.0, 0.0, 0.0]
+link:
+  state: parol6_state
+  command: parol6_command
+  status: parol6_status
+  target: parol6_target
+  joint_target: parol6_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator: parol6_actuator.yaml
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.003
+    on_hit: hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [60, 200, 120, 30, 30, 10]
+  kd: [4, 12, 8, 1.5, 1.5, 0.5]
+  feedforward: true
+  max_speed: 0.9            # rad/s per joint (the URDF's limits are the Python API's 70-152 deg/s: this is a gentle pace)
+  max_acc: 2.0              # rad/s^2
+  max_jerk: 20.0
+  max_lin_speed: 0.1        # line: m/s of the end-effector
+  max_lin_acc: 0.4
+  max_lin_jerk: 2.0
+  max_ang_speed: 0.8
+  max_ang_acc: 2.0
+  max_ang_jerk: 10.0

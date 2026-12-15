@@ -1,0 +1,13 @@
+# The FANUC CRX-10iA twice, side by side: the reference (FANUC's fanuc_description meshes and URDF, left) and the one
+# rebuilt in SolidCraft (the Model tab: models/crx10ia_sc.sc.json, right). Same joints, limits, masses and inertias; the
+# SolidCraft parts are boxes and cylinders. Pose both in the Teleop tab to see the two follow each other, and read
+# reports/crx10ia_compare.md (python build/compare_crx10ia.py) for the numbers.
+#   worldstudio/run.sh project examples/solidcraft/crx10ia_compare
+project:
+  name: CRX-10iA, reference and SolidCraft
+  description: the reference URDF beside the SolidCraft rebuild, for comparing shapes and motion
+robots:                     # robotnode configs, relative to this file
+  - {config: ../../../robotnode/examples/robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # the reference: its URDF's root is 0.75 m below base_link
+  - {config: ../robots/crx10ia_sc.yaml, base_pos: [0, 1.0, 0]}                                  # SolidCraft: base_link on the ground
+world:
+  ground: true

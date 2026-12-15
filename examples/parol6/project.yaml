@@ -1,0 +1,13 @@
+# The PAROL6 on a bench: its model, the mass and torque budget (parol6.design.yaml), and the strength study of its printed upper arm
+# at full reach (studies/parol6_upper_arm_payload.study.yaml). First make model/ from the two Source Robotics repositories:
+#   python tools/build_parol6.py --src /path/to/parol6        (see examples/parol6/README.md)
+#   worldstudio/run.sh project examples/parol6                the studio: Design tab
+project:
+  name: PAROL6 payload and strength
+  description: the PAROL6's printed upper arm and its motors at full reach, how much payload each one allows (Design tab)
+robots:
+  - {config: parol6.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.6, 0.6, 0.04], pos: [0.1, 0, -0.0], color: [0.45, 0.5, 0.42]}

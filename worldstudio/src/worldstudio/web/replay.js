@@ -151,7 +151,7 @@ function buildPreviewGrid(r) {
 
 function drawPreview() {
   const r = rpRobot(), p = RP.preview;
-  if (!r || !p || S.tab !== "tasks") return;
+  if (!r || !p || S.tab !== "control") return;
   if ($("#rp-plots").dataset.robot !== RP.robot) buildPreviewGrid(r);
   const css = getComputedStyle(document.documentElement);
   const ink = { grid: css.getPropertyValue("--line").trim(), text: css.getPropertyValue("--muted").trim(), cross: css.getPropertyValue("--line-hover").trim() };
