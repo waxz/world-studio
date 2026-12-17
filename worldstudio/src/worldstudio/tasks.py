@@ -54,6 +54,8 @@ class TaskRobot:
 
         with self.lock:
             tid = self._client().start(kind, **params)
+            if params.get("update"):  # a setting changed in place: the controller adds no row, nothing to wait for
+                return tid
             self.requested[tid] = {"kind": kind, "node": KINDS[kind]["node"], "since": time.time(), "params": params}
             return tid
 
@@ -132,6 +134,9 @@ class Tasks:
         """A running disturbance as an arrow at its link (the force, 1 cm a newton, at most 40 cm)."""
         for name, r in self.robots.items():
             live = {x["id"]: x for x in r.tables["runner"].values() if x["kind"] == "disturb" and x["state"] == "running"}
+            if not self.teleop.show_arrows:
+                live = {}
+            self._draw_wrench(name, r)
             shown = self._arrows.setdefault(name, set())
             for tid in shown - set(live):
                 self.scene.set_arrow(name, tid, None, None)
@@ -146,8 +151,23 @@ class Tasks:
                     pos, _ = tr.kin(p.get("link") or tr.cfg.robot.tip).tip_pose(q)
                 except Exception:  # noqa: BLE001  (a link Pinocchio does not have: no arrow)
                     continue
-                self.scene.set_arrow(name, tid, pos, np.asarray(p.get("force") or [0, 0, 0], float))
+                self.scene.set_arrow(name, tid, pos, np.asarray(p.get("force") or [0, 0, 0], float), scale=self.teleop.arrow_scale)
                 shown.add(tid)
+
+    def _draw_wrench(self, name: str, r) -> None:
+        """The force a running compliance mode commands (or its law estimates) at the tool, as an orange arrow."""
+        run = next((x for x in r.tables["controller"].values() if x["kind"] == "compliance" and x["state"] == "running"), None)
+        f = (run or {}).get("result", {}).get("force") if self.teleop.show_arrows else None
+        q = self.teleop.robots[name].measured()
+        if f is None or q is None:
+            self.scene.set_arrow(name, "wrench", None, None)
+            return
+        tr = self.teleop.robots[name]
+        try:
+            pos, _ = tr.kin(tr.cfg.robot.tip).tip_pose(q)
+        except Exception:  # noqa: BLE001
+            return
+        self.scene.set_arrow(name, "wrench", pos, np.asarray(f[:3], float), color=(234, 130, 20), scale=self.teleop.arrow_scale)
 
     def control(self, name: str) -> dict | None:
         """The exclusive task running on a robot, or None (the controller holds)."""

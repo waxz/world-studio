@@ -1,0 +1,59 @@
+# The reBot Arm B601-RS (rebot_b601_rs.yaml) on MIT-mode drives, for the Control tab: position teleop, the MIT command, impedance and force
+# control, your own planners and control laws, replay and record. Model: model/ (README.md; tools/build_rebot.py).
+#
+#   runner      MuJoCo at 2 ms; the joints driven by rebot_b601_rs_actuator_mit.yaml (kind mit: the command's range and bits, a bus
+#               latency, the drive's loop, a current loop; its numbers are placeholders until you identify them)
+#   controller  a task controller at 250 Hz; its gains are the drive's kp, kd of the position mode (the MIT command's kp, kd)
+#               planners   your position planners: another choice in the planner switch (examples/robots/plugins/)
+#               compliance your control laws: more modes beside Position, Joint MIT, Impedance and Force (plugins.py)
+# The data link names carry _mit so this arm runs beside the plain B601-RS config.
+robot:
+  name: rebot_b601_rs_mit
+  urdf: model/rebot_b601_rs.urdf
+  joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+  tip: gripper_end
+  initial: [0.0, 1.0, 1.6, 0.4, 0.0, 0.0]
+  base_pos: [0.0, 0.0, 0.0]
+link:
+  state: rebot_rs_mit_state
+  command: rebot_rs_mit_command
+  status: rebot_rs_mit_status
+  target: rebot_rs_mit_target
+  joint_target: rebot_rs_mit_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2
+  actuator: rebot_b601_rs_actuator_mit.yaml
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.001
+    on_hit: hold
+controller:
+  kind: task
+  path: joint                    # the default planner: joint (joint space), line (Cartesian), or one of planners:
+  rate: 250
+  # the position mode's drive gains (N m/rad, N m s/rad); an MIT drive takes them with every command
+  kp: [300, 450, 300, 60, 60, 30]
+  kd: [15, 22, 15, 3, 3, 1.5]
+  feedforward: true              # the model's inverse dynamics as the command's tau_ff
+  max_speed: 1.0
+  max_acc: 3.0
+  max_jerk: 30.0
+  max_lin_speed: 0.15
+  max_lin_acc: 0.6
+  max_lin_jerk: 3.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+  record_dir: recordings         # a replay's or record task's samples also saved here (npz): command q*, dq*, kp, kd, tau_ff; torque; wrench
+  # your position planners: a rest-to-rest quintic polynomial per joint (examples/robots/plugins/quintic_planner.py)
+  planners:
+    quintic: ../../robotnode/examples/robots/plugins/quintic_planner.py:QuinticPlanner
+  # your control laws: modes beside the built-in four, shown as tabs in the Control panel, with the settings they declare
+  compliance:
+    admittance: ../../robotnode/examples/robots/plugins/admittance.py:Admittance        # the arm gives way to a push (force from the joint torques)
+    sine_wrench: ../../robotnode/examples/robots/plugins/sine_wrench.py:SineWrench      # a sinusoidal force along an axis, through the MIT tau_ff

@@ -47,7 +47,7 @@ function designJSON() {
     initial: d.initial, joints, imported: d.imported,
     settle: { tol_q: +$("#rp-tolq").value / DEG, tol_dq: +$("#rp-toldq").value / DEG, hold: +$("#rp-hold").value,
       timeout: +$("#rp-timeout").value },
-    feedforward: $("#rp-ff").checked };
+    feedforward: $("#rp-ff").checked, gains: { kp: +$("#rp-kps").value, kd: +$("#rp-kds").value } };
 }
 
 // ---- the panel ----
@@ -89,6 +89,7 @@ function applyDesign(name, x) {  // a config's design (rad) into the editor (deg
   setv("#rp-toldq", st0.tol_dq !== undefined ? +(st0.tol_dq * DEG).toFixed(4) : undefined);
   setv("#rp-hold", st0.hold); setv("#rp-timeout", st0.timeout);
   if (x.feedforward !== undefined) $("#rp-ff").checked = !!x.feedforward;
+  setv("#rp-kps", x.gains ? x.gains.kp : 1); setv("#rp-kds", x.gains ? x.gains.kd : 1);
   $("#rp-name").value = name;
   buildInitial(); buildGens(); schedulePreview();
 }

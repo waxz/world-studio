@@ -1678,8 +1678,17 @@ class WorldApp:
             kept = clean({k: v for k, v in design.items() if k != "imported"})  # what made it (not the waypoints)
             if design.get("imported"):
                 kept["imported"] = f"{len(design['imported']['t'])} waypoints (a CSV)"
+            g = design.get("gains") or {}
+            gains = {}
+            for k in ("kp", "kd"):  # the replay's command: the config's gains times the design's scale (None: the controller's own)
+                base = getattr(tr.cfg.controller, k)
+                scale = float(g.get(k, 1.0))
+                if abs(scale - 1.0) > 1e-9:
+                    if not np.all(np.isfinite(base)):
+                        raise ValueError(f"gains: the config has no controller.{k} to scale")
+                    gains[k] = (np.asarray(base, float) * scale).tolist()
             tid = tk.start_replay(t, q, initial, dict(design.get("settle") or {}), bool(design.get("feedforward", True)),
-                                  name=data.get("name") or None, design=kept)
+                                  name=data.get("name") or None, design=kept, **gains)
             return {"id": tid, "count": len(t)}
         params = dict(data.get("params") or {})
         if kind == "teleop":

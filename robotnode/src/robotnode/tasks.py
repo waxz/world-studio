@@ -12,6 +12,8 @@ the request topic and serves the kinds it knows; each node publishes its task ta
     forward   controller  yes        timeout, max_speed, margin; joint commands of your own on link.forward
                                      (JointCommand), checked and passed on (control/forward.py), until stopped
     record    controller  no         duration (s; none: until stopped)    RecordSample every control step
+    compliance controller no         mode (position, joint, cartesian_impedance, force), update, stiffness, damping, wrench, axes, ...
+                                     the end-effector's control mode (control/compliance.py); stopping it: position control
     disturb   runner      no         link, force [N], torque [N m] (world frame, at the link's centre of mass),
                                      duration (s; none: until stopped), ramp (s)
 
@@ -41,6 +43,9 @@ KINDS = {
     "replay": {"node": "controller", "exclusive": True},
     "forward": {"node": "controller", "exclusive": True},
     "record": {"node": "controller", "exclusive": False},
+    # compliance (the controller): the end-effector's control mode beside the teleop or hold task: mode position | joint |
+    # cartesian_impedance | force and its settings (control/compliance.py); update: change the running one in place
+    "compliance": {"node": "controller", "exclusive": False},
     "disturb": {"node": "runner", "exclusive": False},
     # reset (the runner): the joints put back (q: radians in the encoder's angles, joints: which; none: the config's initial
     # pose, all of them), the speeds zero, a collision hold cleared. A simulation only: a real arm cannot be put anywhere.

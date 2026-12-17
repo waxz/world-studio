@@ -28,8 +28,9 @@ Beyond the specification:
 * The arm alone needs more than the **rated** 11 N m at joint 2 in 20 % of the sampled poses (32.7 N m holding 2.5 kg at the worst pose),
   so those poses heat the motor: the 2.5 kg figure holds for short moves, not continuous holding.
 * Design check at 1 rad/s, 3 rad/s^2, safety factor 1.5 (`reports/`): the motors carry **1.5 kg** (first limit: joint 2), not 2.5 kg.
-* **Source of the meshes:** the RS meshes come from a third-party repository with no licence file (see
-  `Rebot_Arm_description/source.json`); `model/` is a local build product (`tools/build_rebot.py`), do not publish it without checking.
+* **Source of the meshes:** the RS URDF and meshes come from [LAN-GER/reBot-B601-RS-for-mujoco_sim](https://github.com/LAN-GER/reBot-B601-RS-for-mujoco_sim),
+  whose repository has **no licence file**; they are kept in `model/` as a reference with the source named in `model/ATTRIBUTION.md`
+  (`tools/build_rebot.py` rebuilds them). The arm hardware itself is CERN-OHL-W-2.0 ([reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm)).
 * Joint 2 and joint 3 of the DM and RS URDFs differ in sign and range, so a pose is not interchangeable between the two examples.
 
 ## Load test

@@ -168,7 +168,7 @@ def design_from(cfg, name: str) -> dict:
     return dict(cfg.replays[name])
 
 
-DESIGN_KEYS = ("duration", "rate", "taper", "initial", "joints", "csv", "degrees", "imported", "settle", "feedforward")
+DESIGN_KEYS = ("duration", "rate", "taper", "initial", "joints", "csv", "degrees", "imported", "settle", "feedforward", "gains")
 
 
 def clean(design: dict) -> dict:

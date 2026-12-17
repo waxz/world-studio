@@ -54,6 +54,7 @@
       max_ang_acc: 3.0                                 # rad/s^2
       max_ang_jerk: 15.0                               # rad/s^3
       planners: {quintic: plugins/quintic_planner.py:QuinticPlanner}  # teleop: your planners (plugins.py)
+      compliance: {admittance: plugins/admittance.py:Admittance}      # teleop: your control laws, more modes (plugins.py)
       record_dir: recordings                           # teleop tasks: each recording saved here too (npz)
       points:                                          # in the robot's base frame
         - {pos: [0.45, 0.25, 0.30]}                    # orientation: rpy [r, p, y] (rad), or the start's
@@ -207,6 +208,7 @@ class ControllerConfig:
     max_ang_acc: float = 3.0
     max_ang_jerk: float = 15.0
     planners: dict[str, str] = field(default_factory=dict)  # teleop: more planners, name -> "file.py:Class"
+    compliance: dict[str, str] = field(default_factory=dict)  # teleop: your control laws (modes beside force, impedance), name -> "file.py:Class"
     record_dir: str = ""  # teleop tasks: each recording also saved here (npz), when set
     home: np.ndarray | None = None  # the home task's joints (default robot.initial)
     points: list[Point] = field(default_factory=list)
@@ -341,6 +343,10 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     taken = {"joint", "line"} & set(planners)
     if taken:
         raise ValueError(f"controller.planners: {', '.join(taken)} is a built-in planner's name")
+    laws = {str(k): str(v) for k, v in (c.get("compliance") or {}).items()}
+    taken = {"position", "joint", "cartesian_impedance", "force"} & set(laws)
+    if taken:
+        raise ValueError(f"controller.compliance: {', '.join(taken)} is a built-in mode's name")
     path_kind = str(c.get("path", "joint"))
     if path_kind not in ("joint", "line", *planners):
         raise ValueError(f"controller.path is {path_kind}: joint, line{''.join(', ' + k for k in planners)}")
@@ -356,7 +362,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             max_lin_jerk=float(c.get("max_lin_jerk", 5.0)),
                             max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
                             max_ang_jerk=float(c.get("max_ang_jerk", 15.0)),
-                            planners=planners, record_dir=str(c.get("record_dir") or ""),
+                            planners=planners, compliance=laws, record_dir=str(c.get("record_dir") or ""),
                             home=None if c.get("home") is None else _vec(c["home"], n, "controller.home"),
                             points=points, hold=float(c.get("hold", 0.5)), cycles=max(1, int(c.get("cycles", 1))))
     sensors = []

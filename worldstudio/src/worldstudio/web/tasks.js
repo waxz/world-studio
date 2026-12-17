@@ -60,7 +60,7 @@ function renderModel() {
     })),
     h("div", { class: "hint" }, "URDF effort: what the model file says (often a placeholder). Drive limit: what the actuator model lets the joint push (the motor's torque times its gearing); the lower of the two is what the safety check and the plots use (◀ where the drive limit is the lower)."),
     h("div", { class: "section-title" }, "Actuator", h("span", { class: "hint" }, " the runner's drive model: "
-      + (A.kind === "pd_dc_motor" ? "explicit PD, a DC motor's torque-speed line, a torque delay" : A.kind === "implicit" ? "the simulator's joint drive (PD inside its solver)" : ""))),
+      + (A.kind === "mit" ? "an MIT-mode drive: the command's range and bits, a bus latency, the drive's loop, a current loop, then the DC motor's line" : A.kind === "pd_dc_motor" ? "explicit PD, a DC motor's torque-speed line, a torque delay" : A.kind === "implicit" ? "the simulator's joint drive (PD inside its solver)" : ""))),
   ];
   if (A.error) kids.push(h("div", { class: "hint err" }, `not resolved: ${A.error}`));
   else {
@@ -104,6 +104,7 @@ function renderStartNote() {
   renderRunning();
   const c = tkRobot() && tkRobot().control;
   $("#tk-start").textContent = KIND_VERB[TK.kind];
+  $("#tk-start").classList.toggle("hidden", TK.kind === "teleop");  // teleop starts and stops in its own panel (compliance.js)
   $("#tk-start-note").textContent = KIND_SAYS[TK.kind] + (c && c.kind !== TK.kind ? `. Starting it stops the ${c.kind} task (${c.id}).`
     : c && c.kind === TK.kind ? `. A ${c.kind} task runs (${c.id}): a new one replaces it.` : ".");
 }
@@ -197,7 +198,7 @@ async function startSide() {
 function tasksLive(T) {
   if (!T || !st()) return;
   st().tasks = T;
-  if (S.tab === "tasks" || S.tab === "control") { renderTasksLive(); if (S.tab === "control" && TK.kind === "teleop") renderTeleopNow(st().teleop); }
+  if (S.tab === "tasks" || S.tab === "control") { renderTasksLive(); if (S.tab === "control" && TK.kind === "teleop") { renderTeleopNow(st().teleop); if (typeof renderCompliance === "function") renderCompliance(); } }
   else if (typeof renderRobotbar === "function") renderRobotbar();
 }
 
@@ -214,7 +215,7 @@ function wireTasks() {
     for (const x of r.tasks) if (!["pending", "running"].includes(x.state)) set.add(x.id);
     renderTasksLive();
   });
-  $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "teleop") renderTeleop(); if (TK.kind === "replay") drawPreview(); }));
+  $$("#tk-kind button").forEach((b) => b.addEventListener("click", () => { TK.kind = b.dataset.kind; renderTasks(); if (TK.kind === "teleop") { renderTeleop(); if (typeof renderCompliance === "function") renderCompliance(); } if (TK.kind === "replay") drawPreview(); }));
   $("#tk-start").addEventListener("click", startControl);
   $("#tk-q-hold").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "hold", params: {} }));
   $("#tk-q-home").addEventListener("click", () => act("tasks_start", { robot: tkState().selected, kind: "home", params: {} }));

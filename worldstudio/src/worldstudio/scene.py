@@ -458,8 +458,8 @@ class Scene:
         self.trails[name] = self.server.scene.add_line_segments(f"{self.root(name)}/trail", seg, colors=(37, 125, 224),
                                                                 thickness=0.006)
 
-    def set_arrow(self, name: str, key, pos, force) -> None:
-        """A force as an arrow ending at pos (a robot's base frame): 1 cm a newton, at most 40 cm; None: removed."""
+    def set_arrow(self, name: str, key, pos, force, color=(220, 38, 38), scale: float = 0.01) -> None:
+        """A force as an arrow ending at pos (a robot's base frame): `scale` m a newton (1 cm), at most 40 cm; None: removed."""
         if not hasattr(self, "_arrows"):
             self._arrows = {}
         k = (name, key)
@@ -470,7 +470,7 @@ class Scene:
         if pos is None or force is None or not np.any(force):
             return
         f = np.asarray(force, float)
-        L = min(0.01 * float(np.linalg.norm(f)), 0.4)
+        L = min(scale * float(np.linalg.norm(f)), 0.4)
         d = f / np.linalg.norm(f)
         tail = np.asarray(pos, float) - d * L
         side = np.cross(d, [0, 0, 1.0]) if abs(d[2]) < 0.9 else np.cross(d, [1.0, 0, 0])
@@ -478,7 +478,7 @@ class Scene:
         head = [[pos - d * 0.04 + side, pos], [pos - d * 0.04 - side, pos]]
         seg = np.array([[tail, pos], *head])
         root = self.root(name)
-        self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=(220, 38, 38),
+        self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=tuple(color),
                                                                thickness=0.006)]
 
     def sample_cloud(self, name: str, pts, colors, size: float = 0.01) -> None:
@@ -493,7 +493,8 @@ class Scene:
         r["cloud"] = self.server.scene.add_point_cloud(f"{self.root(name)}/loadtest_cloud", points=np.asarray(pts, np.float32),
                                                        colors=np.asarray(colors, np.uint8), point_size=size, point_shape="circle")
 
-    GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45)}
+    GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45),
+                    "shadow": (0.75, 0.35, 0.95, 0.32)}
 
     def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
         """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a

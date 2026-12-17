@@ -336,6 +336,7 @@
             <span><span class="seg small" id="tp-path" title="how the controller gets to a target"></span> <span id="tp-path-hint" class="hint"></span></span>
           </div>
           <div id="tp-run" class="tp-run"></div>
+          <div id="cm-panel" class="cm-panel"></div>
           <div class="section-title">Target <span class="hint">the end-effector's pose, in the robot's base frame; Enter sends</span></div>
           <div class="ik-grid">
             <span class="k">position m</span><span><input id="tp-x" class="num tiny" type="number" step="0.01"><input id="tp-y" class="num tiny" type="number" step="0.01"><input id="tp-z" class="num tiny" type="number" step="0.01"></span>
@@ -394,6 +395,8 @@
               <input id="rp-hold" class="num tiny" type="number" step="0.1" min="0" value="0.5"> s (at most
               <input id="rp-timeout" class="num tiny" type="number" step="1" min="0.5" value="10"> s)</span>
             <span class="k">torque</span><label class="chk"><input type="checkbox" id="rp-ff" checked> feed-forward (RNEA of the motion)</label>
+            <span class="k">gains</span><span title="the drive's command is q*, dq*, kp, kd, tau_ff (a PD drive and an MIT drive read it the same way): the config's gains times these">
+              kp × <input id="rp-kps" class="num tiny" type="number" step="0.1" min="0" value="1"> kd × <input id="rp-kds" class="num tiny" type="number" step="0.1" min="0" value="1"></span>
           </div>
           <div id="rp-gens" class="rp-gens"></div>
           <div class="section-title">Preview <span id="rp-pinfo" class="hint"></span></div>
@@ -622,6 +625,7 @@
 <script src="/static/header.js"></script>
 <script src="/static/replay.js"></script>
 <script src="/static/tasks.js"></script>
+<script src="/static/compliance.js"></script>
 <script src="/static/monitor.js"></script>
 <script src="/static/safety.js"></script>
 <script src="/static/loadtest.js"></script>

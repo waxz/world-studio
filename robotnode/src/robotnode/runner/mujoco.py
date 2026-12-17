@@ -186,7 +186,7 @@ class MujocoRobot:
         cell's, stepped by the cell (step() does nothing), its names under ns/."""
         import mujoco
 
-        from robotnode.actuator import DCMotorPD, frames
+        from robotnode.actuator import frames, make_motor
 
         self.mj = mujoco
         self.act_cfg = a = actuator(cfg)
@@ -233,8 +233,7 @@ class MujocoRobot:
                     m.actuator_forcerange[i] = [-self.effort[k], self.effort[k]]
             self.motor = None
         else:
-            self.motor = DCMotorPD(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"],
-                                   a["delay_steps"], self.enc_offset)
+            self.motor = make_motor(a, self.enc_offset, self.dt)
         self.tau = np.zeros(len(self.names))
         self.d.qpos[self.qa] = np.asarray(cfg.robot.initial, float) + self.shift  # initial: the encoder's angles
         mujoco.mj_forward(self.m, self.d)

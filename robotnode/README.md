@@ -93,6 +93,7 @@ one. Each node serves its kinds and publishes its task table (`TaskStatus` on `{
 | teleop | controller | yes | `frame`, `path`: the pose and joint targets followed, until stopped |
 | replay | controller | yes | `settle`, `feedforward`; the waypoints on `link.task` (below) |
 | record | controller | no | `duration` (none: until stopped), `channels` (default all: `position`, `velocity`, `torque`, `command`, `target`, `sensors`): every control step on `link.record` (and `_signals`) |
+| compliance | controller | no | `mode` (`position`, `joint`, `cartesian_impedance`, `force`), `update`, `stiffness`, `damping`, `wrench`, `axes`, `frame`, `kp_scale`, `kd_scale`, `kp`, `kd`, `tau_ff`, `gravity`, `ramp`, `max_force`, `max_torque`: how the end-effector meets the world (below) |
 | disturb | runner | no | `link`, `force` (N), `torque` (N m; world frame, at the link's centre of mass), `duration`, `ramp` |
 
 - **Exclusive tasks** drive the arm, one at a time; a new one preempts the one running. A stopped one brings the arm
@@ -235,6 +236,27 @@ runner:
   kd·dt/I < 2: give light joints their drives' armature (`runner.actuator.armature`). The UR5e's last wrist spins
   off without it, and the runner warns at the start. The example, `pd_gravity`, applies the commanded PD plus the
   feed-forward torque, or gravity compensation when there is no feed-forward. MuJoCo only for now (Isaac refuses it).
+
+### Control modes: MIT command, impedance, force (a compliance task, `control/compliance.py`)
+
+A drive in MIT mode takes five numbers per joint, `tau = kp (q* - q) + kd (dq* - dq) + tau_ff`, and every mode below ends as that command.
+A `compliance` task runs beside the teleop (or hold) task; stopping it returns to position control, a new one replaces it, and `update: true`
+changes the running one in place (the Control tab's *Control mode* card does this as you edit).
+
+| mode | the command |
+|---|---|
+| `position` | the planner's `q*`, `dq*`, the config's gains, feed-forward by inverse dynamics (the default) |
+| `joint` | the same reference with your gains (`kp_scale`, `kd_scale`, or `kp` / `kd` per joint) and torque (`tau_ff`, `gravity`) |
+| `cartesian_impedance` | the end-effector a spring and damper (`stiffness`, `damping`: x y z rx ry rz) to the pose the planner commands: `kp` 0, `tau_ff = g(q) + J^T (K e + D (v* - v))` |
+| `force` | the same with the stiffness off on `axes`, and `wrench` (`frame` base or tool) as the command there: the damping makes it a speed, `F / D` |
+
+Your own laws (`controller.compliance: {name: file.py:Class}`, interface in `plugins.py`, examples `admittance.py` and `sine_wrench.py` in
+`examples/robots/plugins/`) are more modes: a tab each in the panel with the settings they declare. A record or replay task's `gains`
+channel keeps the command's `kp`, `kd` per joint and the mode's wrench beside `q*`, `dq*`, `tau_ff` (a PD drive and an MIT drive read the
+same command); a replay design's `gains` scale the config's `kp`, `kd`.
+
+All ramp in over `ramp` s, cap the force (`max_force`, `max_torque`) and push away from the joints' limits. They need the measured speed
+(the runner's state). Not on replay or forward tasks. `examples/rebot_b601_rs_mit` runs the reBot on MIT-mode drives.
 
 ## Replay tasks: a joint trajectory, collected (a replay task)
 
@@ -603,10 +625,12 @@ file serves every simulator runner (MuJoCo now, Isaac later) and PACE's identifi
 
 | key | |
 |---|---|
-| `kind` | `implicit` (default): the simulator's joint drive, the PD inside the solver (MuJoCo: a position actuator, force range +-effort; Isaac: the PhysX drive). `pd_dc_motor`: explicit, `DCMotorPD` every step: PD on the encoder's angle, the DC motor's torque-speed line, the effort limit, a torque delay |
+| `kind` | `implicit` (default): the simulator's joint drive, the PD inside the solver (MuJoCo: a position actuator, force range +-effort; Isaac: the PhysX drive). `pd_dc_motor`: explicit, `DCMotorPD` every step: PD on the encoder's angle, the DC motor's torque-speed line, the effort limit, a torque delay. `mit`: explicit, `MITDrive`: the same law as an MIT-mode drive takes it (below) |
 | `kp`, `kd` | the gains when a command has none (and the hold before the first); a command's own gains win |
 | `effort_limit`, `velocity_limit` | none: the URDF's |
 | `saturation`, `delay_steps` | `pd_dc_motor`: the stall torque of the torque-speed line (none: a flat effort limit), the delay |
+| `mit_ranges`, `mit_bits` | `mit`: the command's range per channel (p rad, v rad/s, kp, kd, t N m; default p 12.5, kp 500, kd 5, v and t the limits) and its bit width (16, 12, 12, 12, 12; 0: not rounded) |
+| `cmd_delay_steps`, `loop_steps`, `current_tau` | `mit`: the bus latency in steps; the drive recomputes its torque every `loop_steps` steps (zero-order hold); the current loop's time constant in seconds |
 | `armature`, `damping`, `friction` | the joint's own: reflected rotor inertia, viscous, Coulomb |
 | `encoder_bias`, `bias_convention` | the angle published is the encoder's (PACE's conventions) |
 | `from_file` | a PACE model (pace_repro / pace_safety JSON): fills the joint parameters and the gains |

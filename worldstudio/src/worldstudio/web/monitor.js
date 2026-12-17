@@ -5,7 +5,7 @@
 "use strict";
 
 const CHANNELS = [["position", "position"], ["velocity", "velocity"], ["torque", "torque"], ["command", "joint command"],
-  ["target", "teleop target"], ["sensors", "sensors"]];
+  ["target", "teleop target"], ["sensors", "sensors"], ["gains", "gains and wrench"]];
 const MN = { rec: null, data: null, drag: null, loadedSamples: null, link: null, recDur: "",
   channels: new Set(JSON.parse(localStorage.getItem("ws.channels") || "null") || CHANNELS.map((c) => c[0])) };
 const mnState = () => st() && st().monitor;
@@ -53,7 +53,7 @@ function renderChannels() {
   box.dataset.sig = sig;
   const R = mnState().robots[mnRobotName()], nj = R ? R.joints.length : 0;
   const what = { position: `${nj} joints, measured`, velocity: `${nj} joints`, torque: `${nj} joints (when the controller reports it)`,
-    command: `${nj} joints, what the controller asked`, target: "the teleop target pose", sensors: ss.length ? ss.map((x) => x.name).join(", ") : "none in this robot's config" };
+    command: `${nj} joints, what the controller asked`, target: "the teleop target pose", gains: "kp, kd per joint (the MIT command's gains) and a control mode's wrench", sensors: ss.length ? ss.map((x) => x.name).join(", ") : "none in this robot's config" };
   const save = () => { localStorage.setItem("ws.channels", JSON.stringify([...MN.channels])); box.dataset.sig = ""; renderChannels(); renderQuickRec(); };
   box.replaceChildren(h("div", { class: "row-actions" },
     h("button", { class: "btn small", onclick: () => { CHANNELS.forEach(([c]) => (c !== "sensors" || ss.length) && MN.channels.add(c)); save(); } }, "all"),
@@ -169,6 +169,7 @@ const recK = (q, pr) => (q === "tau" ? 1 : pr ? 1000 : DEG);
 // a signal's group and unit: target.x (m), target.qw (quaternion), goal.<joint> (°), <sensor>.<channel>
 const sigGroup = (n) => n.split(".")[0];
 const sigUnit = (n) => (n.startsWith("target.q") ? "" : n.startsWith("target.") ? "m" : n.startsWith("goal.") ? "°"
+  : n.startsWith("kp.") ? "N m/rad" : n.startsWith("kd.") ? "N m s/rad" : /^wrench\.(x|y|z)$/.test(n) ? "N" : n.startsWith("wrench.") ? "N m"
   : /\.f[xyz]$/.test(n) ? "N" : /\.t[xyz]$/.test(n) ? "N m" : /\.a[xyz]$/.test(n) ? "m/s²" : /\.g[xyz]$/.test(n) ? "rad/s" : "");
 const sigK = (n) => (n.startsWith("goal.") ? DEG : 1);
 

@@ -96,8 +96,11 @@ class Recordings:
                     names = rec["signal_names"]
                     if any(np.isfinite(v[i]) for i, n in enumerate(names) if n.startswith(("target.", "goal."))):
                         kept.append("target")
-                    if any(np.isfinite(v[i]) for i, n in enumerate(names) if not n.startswith(("target.", "goal."))):
+                    own = ("target.", "goal.", "kp.", "kd.", "wrench.")
+                    if any(np.isfinite(v[i]) for i, n in enumerate(names) if not n.startswith(own)):
                         kept.append("sensors")
+                    if any(np.isfinite(v[i]) for i, n in enumerate(names) if n.startswith(own[2:])):
+                        kept.append("gains")
                 out.append({"id": rec["id"], "name": rec["name"], "task": rec["task"], "kind": kind,
                             "source": rec["source"], "samples": len(rows), "started": rec["started"],
                             "duration": round(rows[-1][0] - rows[0][0], 4) if rows else 0.0, "torque": tau_ok,

@@ -29,7 +29,9 @@ import numpy as np
 TASK_PHASES = ["approach", "settle", "replay", "done", "stopped", "record"]
 # what a recording can keep: the joints' feedback (position, velocity, torque), the command sent, the target the
 # controller follows (pose target and the joints it needs), the robot's sensors
-CHANNELS = ("position", "velocity", "torque", "command", "target", "sensors")
+# gains: the command's other half (kp, kd per joint: with q*, dq*, tau_ff the whole MIT-style command, which a PD drive reads the
+# same way) and the end-effector wrench of a compliance mode
+CHANNELS = ("position", "velocity", "torque", "command", "target", "sensors", "gains")
 FIELDS = {"position": ("q",), "velocity": ("dq",), "torque": ("tau",), "command": ("q_cmd", "dq_cmd", "tau_ff")}
 
 
@@ -126,10 +128,13 @@ def sample(task: dict, tr: float):
 
 
 def signal_names(cfg) -> list[str]:
-    """RecordSignals' names: the pose target, the joints' goal, the sensors."""
+    """RecordSignals' names: the pose target, the joints' goal, the sensors, then the command's gains (kp, kd per joint) and the wrench
+    a compliance mode commands at the end-effector."""
     from linkmsg import POSE_NAMES
 
-    return [f"target.{x}" for x in POSE_NAMES] + [f"goal.{j}" for j in cfg.robot.joints] + cfg.sensor_channels()
+    return ([f"target.{x}" for x in POSE_NAMES] + [f"goal.{j}" for j in cfg.robot.joints] + cfg.sensor_channels()
+            + [f"kp.{j}" for j in cfg.robot.joints] + [f"kd.{j}" for j in cfg.robot.joints]
+            + [f"wrench.{a}" for a in ("x", "y", "z", "rx", "ry", "rz")])
 
 
 class Recorder:
@@ -194,7 +199,7 @@ class Recorder:
                     v[f] = nan
         self.w.write(t=t, tr=tr, task=int(tid), phase=TASK_PHASES.index(phase), **v)
         sig = None
-        if "target" in ch or "sensors" in ch:
+        if "target" in ch or "sensors" in ch or "gains" in ch:
             extra = extra or {}
             sig = np.full(len(self.names), np.nan)
             if "target" in ch:
@@ -202,8 +207,15 @@ class Recorder:
                     sig[:7] = extra["target"]
                 if extra.get("goal") is not None:
                     sig[7:7 + n] = extra["goal"]
+            ns = len(self.cfg.sensor_channels())
             if "sensors" in ch and extra.get("sensors") is not None:
-                sig[7 + n:] = extra["sensors"]
+                sig[7 + n:7 + n + ns] = extra["sensors"]
+            if "gains" in ch:
+                g = 7 + n + ns
+                sig[g:g + n] = np.broadcast_to(np.asarray(cmd["kp"], float), (n,))
+                sig[g + n:g + 2 * n] = np.broadcast_to(np.asarray(cmd["kd"], float), (n,))
+                if extra.get("wrench") is not None:
+                    sig[g + 2 * n:g + 2 * n + 6] = extra["wrench"]
             self.sw.write(t=t, task=int(tid), values=sig)
         self.rows.setdefault(int(tid), []).append((t, tr, TASK_PHASES.index(phase), np.array(v["q"]), np.array(v["dq"]),
                                                    np.array(v["tau"]), np.array(v["q_cmd"]), np.array(v["dq_cmd"]),

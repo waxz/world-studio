@@ -14,6 +14,20 @@ The explicit drive, "pd_dc_motor": PACE's PaceDCMotor (Isaac Lab's DCMotor with 
 
 The joint's own armature, viscous damping and Coulomb friction are not here: the simulator applies them.
 
+The MIT-mode drive, "mit" (MITDrive; the command and firmware of Damiao / RobStride / Cheetah-style integrated drives): the same
+law, but acted on the way the drive sees it. A command is five numbers (q*, dq*, kp, kd, tau_ff), sent as integers over CAN:
+
+    c = round_to_LSB(clip(c, +-range))       each channel on its range and bit width (mit_ranges, mit_bits)
+    c delayed cmd_delay_steps steps          the bus and the drive's receive latency
+    tau_pd recomputed every loop_steps steps from the newest command and the measured q, dq (zero-order hold between:
+                                             the drive's own loop rate), then the same torque-speed line and effort limit
+    tau_i = tau_i + a (tau_clip - tau_i)     the current loop: a first-order lag, a = 1 - exp(-dt / current_tau)
+    tau = tau_i from delay_steps steps ago   the same torque delay as pd_dc_motor
+
+With the ranges unset, the position range is +-12.5 rad (16 bit), the speed the no-load speed, kp 0..500 and kd 0..5 (12 bit), the
+torque +-the effort limit (12 bit): the Damiao MIT protocol's usual frame; set them to the motor's own (they are per motor, from its
+parameter page). Defaults for the loop and the latencies are zero (an ideal drive, equal to pd_dc_motor but for the quantisation).
+
 Bias conventions (PACE): "released" fits put the simulated angle at the encoder's angle + bias (enc_offset = -bias,
 and the angle the encoder records is q - bias); "q_plus_bias" fits have the encoder read q + bias (enc_offset = +bias)
 and record the simulated angle itself.
@@ -65,7 +79,7 @@ class ActuatorSpec(_Strict):
       implicit     Isaac Lab's ImplicitActuator: the simulator's own joint drive does the PD inside its solver (PhysX
                    drive stiffness kp, damping kd, max force = effort limit; MuJoCo: a position actuator, kp and kv,
                    force range +-effort). No torque-speed line, no delay; the encoder bias shifts the target."""
-    kind: Literal["pd_dc_motor", "implicit"] = "pd_dc_motor"
+    kind: Literal["pd_dc_motor", "implicit", "mit"] = "pd_dc_motor"
     kp: PerJoint = 85.0  # N m/rad
     kd: PerJoint = 0.6  # N m s/rad
     effort_limit: PerJoint | None = None  # N m; None: the URDF's effort limit (the peak torque the drive can give)
@@ -91,6 +105,12 @@ class ActuatorSpec(_Strict):
     friction: PerJoint = 0.0  # N m (Coulomb)
     encoder_bias: PerJoint = 0.0  # rad
     bias_convention: Literal["released", "q_plus_bias"] = "released"  # released: encoder = q - bias
+    # kind mit: the drive's command frame and loop (see MITDrive). A range None: the default above (speed and torque: the limits)
+    mit_ranges: dict[str, PerJoint | None] = {}  # p (rad), v (rad/s), kp, kd, t (N m): the +- (kp, kd: the 0..max) range of each channel
+    mit_bits: dict[str, int] = {"p": 16, "v": 12, "kp": 12, "kd": 12, "t": 12}  # bit width per channel; 0: not quantised
+    cmd_delay_steps: int = 0  # steps from the command's issue to the drive using it
+    loop_steps: int = 1  # the drive recomputes its torque every this many steps (its loop rate = 1 / (loop_steps dt))
+    current_tau: float = 0.0  # s; the current loop's time constant (0: the torque is applied as computed)
     from_file: str | None = None  # a PACE model file (pace_repro / pace_safety JSON): fills the joint parameters
     name: str = ""
 
@@ -157,11 +177,24 @@ def actuator_arrays(act: ActuatorSpec, joints: list[str], urdf_effort: np.ndarra
     out["velocity_limit"] = urdf_velocity.copy() if a["velocity_limit"] is None else per_joint(a["velocity_limit"], joints)
     out["saturation"] = (np.full(len(joints), np.inf) if a["saturation"] is None else per_joint(a["saturation"], joints))
     out["delay_steps"] = int(a["delay_steps"])
+    if act.kind == "mit":
+        r = {"p": 12.5, "v": None, "kp": 500.0, "kd": 5.0, "t": None, **{k: v for k, v in (a.get("mit_ranges") or {}).items()}}
+        bad = set(r) - {"p", "v", "kp", "kd", "t"}
+        if bad or set(a["mit_bits"]) - {"p", "v", "kp", "kd", "t"}:
+            raise ValueError(f"mit_ranges / mit_bits channels are p, v, kp, kd, t (got {sorted(bad | set(a['mit_bits']))})")
+        out["mit_ranges"] = {k: (per_joint(v, joints) if v is not None else None) for k, v in r.items()}
+        out["mit_ranges"]["v"] = out["mit_ranges"]["v"] if out["mit_ranges"]["v"] is not None else out["velocity_limit"].copy()
+        out["mit_ranges"]["t"] = out["mit_ranges"]["t"] if out["mit_ranges"]["t"] is not None else out["effort_limit"].copy()
+        out["mit_bits"] = {k: int(a["mit_bits"].get(k, 0)) for k in ("p", "v", "kp", "kd", "t")}
+        out["cmd_delay_steps"], out["loop_steps"] = int(a["cmd_delay_steps"]), max(int(a["loop_steps"]), 1)
+        out["current_tau"] = float(a["current_tau"])
     out["bias_convention"] = a["bias_convention"]
     out["name"] = name
     out["kind"] = act.kind
     out["notes"] = []
     if act.kind == "implicit":
+        if act.cmd_delay_steps or act.loop_steps != 1 or act.current_tau:
+            raise ValueError("cmd_delay_steps, loop_steps and current_tau belong to kind mit")
         if out["delay_steps"] and not act.from_file:
             raise ValueError("an implicit actuator has no delay (the solver applies the drive): use pd_dc_motor")
         if out["delay_steps"]:
@@ -224,3 +257,74 @@ class DCMotorPD:
         else:
             self.buf = self.buf[1:] + [tau_clip.copy()]
         return tau_pd, tau_clip, self.buf[0]
+
+
+def quantise(x: np.ndarray, lo, hi, bits: int) -> np.ndarray:
+    """x clipped to [lo, hi] and rounded to the nearest of 2^bits - 1 steps (the MIT protocol's float_to_uint, back to a float);
+    bits 0: only clipped. Zero stays zero for the symmetric channels only when the range has a step on it, as on the drive."""
+    x = np.clip(np.asarray(x, float), lo, hi)
+    if bits <= 0:
+        return x
+    span = np.asarray(hi, float) - np.asarray(lo, float)
+    lsb = span / (2 ** bits - 1)
+    return np.round((x - lo) / lsb) * lsb + lo
+
+
+class MITDrive(DCMotorPD):
+    """The MIT-mode drive: DCMotorPD's torque law behind the command quantisation, the bus latency, the drive's own loop rate and
+    current loop (see the module's docstring). Same call as DCMotorPD."""
+
+    def __init__(self, kp, kd, effort_limit, saturation, velocity_limit, delay_steps: int = 0, enc_offset=0.0, *,
+                 ranges: dict, bits: dict, cmd_delay_steps: int = 0, loop_steps: int = 1, current_tau: float = 0.0,
+                 dt: float = 0.001):
+        super().__init__(kp, kd, effort_limit, saturation, velocity_limit, delay_steps, enc_offset)
+        self.ranges, self.bits = ranges, bits
+        self.cmd_delay, self.loop = int(cmd_delay_steps), max(int(loop_steps), 1)
+        self.alpha = 1.0 - np.exp(-dt / current_tau) if current_tau > 0 else 1.0
+        self.reset()
+
+    def reset(self) -> None:
+        super().reset()
+        self.cmds: list[tuple] = []
+        self.count = 0
+        self.tau_hold = None
+        self.tau_i = None
+
+    def _encode(self, target, dq_target, kp, kd, tau_ff):
+        r, b = self.ranges, self.bits
+        return (quantise(target, -r["p"], r["p"], b["p"]), quantise(dq_target, -r["v"], r["v"], b["v"]),
+                quantise(kp, 0.0, r["kp"], b["kp"]), quantise(kd, 0.0, r["kd"], b["kd"]),
+                quantise(tau_ff, -r["t"], r["t"], b["t"]))
+
+    def __call__(self, target, q, dq, dq_target=None, tau_ff=None, kp=None, kd=None):
+        n = len(q)
+        kp = self.kp if kp is None else kp
+        kd = self.kd if kd is None else kd
+        cmd = self._encode(np.asarray(target, float), np.zeros(n) if dq_target is None else dq_target, kp, kd,
+                           np.zeros(n) if tau_ff is None else tau_ff)
+        if not self.cmds:  # the first command fills the bus history
+            self.cmds = [cmd] * (self.cmd_delay + 1)
+        else:
+            self.cmds = self.cmds[1:] + [cmd]
+        c_t, c_dq, c_kp, c_kd, c_ff = self.cmds[0]
+        if self.tau_hold is None or self.count % self.loop == 0:
+            self.tau_hold = c_kp * (c_t - (q + self.enc_offset)) + c_kd * (c_dq - dq) + c_ff
+        self.count += 1
+        tau_pd = self.tau_hold
+        lo, hi = self.limits(dq)
+        tau_clip = np.clip(tau_pd, lo, hi)
+        self.tau_i = tau_clip.copy() if self.tau_i is None else self.tau_i + self.alpha * (tau_clip - self.tau_i)
+        if not self.buf:
+            self.buf = [self.tau_i.copy()] * (self.delay + 1)
+        else:
+            self.buf = self.buf[1:] + [self.tau_i.copy()]
+        return tau_pd, tau_clip, self.buf[0]
+
+
+def make_motor(a: dict, enc_offset, dt: float) -> DCMotorPD:
+    """The explicit drive for an actuator_arrays dict: MITDrive for kind mit, else DCMotorPD."""
+    if a["kind"] == "mit":
+        return MITDrive(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"], a["delay_steps"], enc_offset,
+                        ranges=a["mit_ranges"], bits=a["mit_bits"], cmd_delay_steps=a["cmd_delay_steps"],
+                        loop_steps=a["loop_steps"], current_tau=a["current_tau"], dt=dt)
+    return DCMotorPD(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"], a["delay_steps"], enc_offset)

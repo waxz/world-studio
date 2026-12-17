@@ -139,7 +139,7 @@ class IsaacRobot:
         import omni.usd
         from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
 
-        from robotnode.actuator import DCMotorPD, frames
+        from robotnode.actuator import frames, make_motor
         from robotnode.model import link_filter_pairs
         from robotnode.urdf.prepare import prepare
         from robotnode.urdf.usd import convert_urdf
@@ -275,8 +275,7 @@ class IsaacRobot:
             av.set_dof_stiffnesses(self._full(np.zeros(nj)), idx)
             av.set_dof_dampings(self._full(np.zeros(nj)), idx)
             av.set_dof_max_forces(self._full(np.full(nj, BIG), BIG), idx)
-            self.motor = DCMotorPD(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"],
-                                   a["delay_steps"], self.enc_offset)
+            self.motor = make_motor(a, self.enc_offset, self.dt)
         q0 = self._full(np.asarray(cfg.robot.initial, float) + self.shift)
         av.set_dof_positions(q0, idx)
         av.set_dof_velocities(np.zeros_like(q0), idx)

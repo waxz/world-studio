@@ -158,6 +158,14 @@ class Teleop:
         self.rec = Recorder(cfg, bus)
         self.requests = RequestInbox(cfg, bus, request_reader)
         self.board = TaskBoard(cfg, "controller", bus, board_writer)
+        from robotnode.control.compliance import Compliance
+
+        self.laws = {name: load(spec, base)(cfg, self.kin) for name, spec in self.c.compliance.items()}  # your control laws
+        for name, spec in self.c.compliance.items():
+            log(f"[teleop] control law {name}: {spec}")
+        self.comp = Compliance(len(cfg.robot.joints), self.laws)  # the control mode (the compliance task, beside the exclusive one)
+        self.comp_task: int | None = None
+        self._comp_sent = 0.0
         self.control = None  # the exclusive task driving the arm {"id", "kind", "params"}; None: holding
         self.task = None  # the replay run (control/task.py) of a replay task, or the last one
         self.loaded: dict[int, dict] = {}  # replays' waypoints that came, by task id
@@ -238,7 +246,9 @@ class Teleop:
 
         t = self._now()
         if req["action"] == "stop":
-            if self.control is not None and self.control["id"] == req["id"]:
+            if req["id"] == self.comp_task:
+                self._end_compliance("stopped", "back to position control")
+            elif self.control is not None and self.control["id"] == req["id"]:
                 self._end_control("stopped", "stopped")
             elif req["id"] in self.records:
                 self._end_record(req["id"], "stopped")
@@ -253,13 +263,59 @@ class Teleop:
         if k["node"] != "controller":
             return  # another node's
         try:
-            if req["kind"] == "record":
+            if req["kind"] == "compliance":
+                self._start_compliance(req)
+            elif req["kind"] == "record":
                 self._start_record(req)
             else:
                 self._start_control(req)
         except (ValueError, KeyError, TypeError) as e:
             self.board.refuse(req, t, f"refused: {e}")
             self.log(f"[task] {req['id']} {req['kind']} refused: {e}")
+
+    def _start_compliance(self, req: dict) -> None:
+        """The control mode set (control/compliance.py). params.update: the running task's settings changed in place (no new row);
+        else a new compliance task, which replaces the one running."""
+        t, params = self._now(), dict(req["params"])
+        update = bool(params.pop("update", False))
+        if update and self.comp_task is not None:
+            self.comp.set(params, t)
+            self._comp_status()
+            return
+        old = (self.comp.mode, self.comp.p, self.comp.t0, self.comp.info)
+        self.comp.reset()
+        try:
+            self.comp.set(params, t)
+        except Exception:
+            self.comp.mode, self.comp.p, self.comp.t0, self.comp.info = old  # refused: the running mode goes on
+            raise
+        if self.comp_task is not None:
+            self._end_compliance("done", f"replaced by task {req['id']}")
+        self.comp_task = req["id"]
+        self.board.add(req, t, "running")
+        self._comp_status()
+        self.log(f"[task] {req['id']} compliance: {self.comp.mode}")
+
+    def _end_compliance(self, state: str, message: str) -> None:
+        if self.comp_task is None:
+            return
+        self.board.end(self.comp_task, self._now(), state, message)
+        self.comp_task = None
+        self.comp.reset()
+
+    def _comp_status(self) -> None:
+        if self.comp_task is not None:
+            self.board.update(self.comp_task, phase=self.comp.mode, message=self._comp_message(),
+                              params={"mode": self.comp.mode, **{k: v.tolist() if hasattr(v, "tolist") else v
+                                                                  for k, v in self.comp.p.items()}})
+
+    def _comp_message(self) -> str:
+        i = self.comp.info
+        if "force" in i:
+            f = i["force"]
+            return f"F {f[0]:.1f} {f[1]:.1f} {f[2]:.1f} N, M {f[3]:.2f} {f[4]:.2f} {f[5]:.2f} N m" + (
+                f" (ramp {i['ramp']:.0%})" if i.get("ramp", 1) < 1 else "") + (f" · {i['note']}" if i.get("note") else "")
+        return self.comp.mode
 
     def _hold_here(self) -> None:
         """The arm to rest as quickly as the limits allow, held there."""
@@ -343,7 +399,7 @@ class Teleop:
             if key in p:
                 task[key] = bool(p[key])
         self.task = task
-        self.rec.start(task["id"], p.get("channels") or ("position", "velocity", "torque", "command", "target"),
+        self.rec.start(task["id"], p.get("channels") or ("position", "velocity", "torque", "command", "target", "gains"),
                        design=p.get("design"), name=p.get("name"))
         kin = self.kin(self.tip)
         self.goal = np.clip(task["initial"], kin.lower, kin.upper)
@@ -411,6 +467,8 @@ class Teleop:
                 self._sensors = np.array([vals[names.index(c)] if c in names else np.nan
                                           for c in self._sensor_names])
             out["sensors"] = self._sensors
+        if "gains" in ch and self.comp.active and "force" in self.comp.info:
+            out["wrench"] = np.asarray(self.comp.info["force"], float)
         return out
 
     def _step_records(self, t: float, cmd: dict) -> None:
@@ -795,6 +853,17 @@ class Teleop:
                    "message": self.message}
             if kind is not None:
                 self.board.update(self.control["id"], phase=out["phase"])
+        if self.comp.active and kind in ("teleop", "hold", None) and self.meas is not None:
+            try:
+                cmd = self.comp.apply(cmd, float(t), self.meas.q, self.meas.dq, self.kin(self.tip), self.c.kp, self.c.kd,
+                                      tau=self.meas.tau, dt=dt)
+            except Exception as e:  # noqa: BLE001  (your law's mistake: said, position control again)
+                self.message = f"control law {self.comp.mode}: {type(e).__name__}: {e}"
+                self.log(f"[teleop] {self.message}")
+                self._end_compliance("error", self.message)
+            if self.comp_task is not None and time.monotonic() - self._comp_sent > 0.1:
+                self._comp_sent = time.monotonic()
+                self.board.update(self.comp_task, message=self._comp_message(), result={**self.comp.info})
         self._step_records(float(t), cmd)
         if self.control is not None and self.control["kind"] == "teleop":
             self.board.update(self.control["id"], phase=out["phase"], message=out["message"] or "following targets")

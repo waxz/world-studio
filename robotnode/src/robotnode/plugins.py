@@ -4,6 +4,8 @@ in the config by a path to a Python file (or a module) and a class:
     controller:
       planners:                                   # more planners, chosen like joint and line (a target's meta.path)
         quintic: plugins/quintic_planner.py:QuinticPlanner
+      compliance:                                 # your control laws: more modes beside position, joint, impedance, force
+        admittance: plugins/admittance.py:Admittance
     runner:
       joint_controller: plugins/pd_gravity.py:PDGravity    # the torque each physics step (MuJoCo)
 
@@ -19,6 +21,17 @@ The interfaces (examples/robots/plugins/ has one of each, the tests use them):
              step(dt) -> (q, v, a)       the joints commanded next
              done -> bool                at the target, at rest
              message -> str (optional)   said in RunStatus
+
+  law        __init__(cfg, kin)          a control mode of the teleop controller (the Control tab shows a tab for it)
+             label, help, params         class attributes: the tab's name, its hint, {setting: {default, unit, help}}
+             set(params)                 the settings (numbers named in params); raise ValueError to refuse
+             reset()                     the mode starting
+             step(t, dt, state, cmd, lam) -> cmd
+                                         state: measured q, dq, tau; cmd: what position control sends {q, dq, tau_ff, kp, kd};
+                                         lam 0..1, the ramp in. Returns the MIT-style command {q, dq, tau_ff, kp, kd}:
+                                         tau = kp (q* - q) + kd (dq* - dq) + tau_ff, the same for a PD drive and an MIT drive
+             info (optional)             {"force": [6], "error": [6], "note": str}: shown, plotted and recorded (examples:
+                                         examples/robots/plugins/admittance.py, sine_wrench.py)
 
   joint      __init__(cfg, names)        names: the joints, in the config's order
   controller __call__(t, q, dq, cmd)     the torque (N m, or N) per joint now; q, dq measured (the encoder's angle);

@@ -70,6 +70,7 @@ class TeleopRobot:
             self.frames.append(cfg.robot.tip)
         self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
         self.paths = ["joint", "line", *cfg.controller.planners]  # the built-in planners, then the config's own
+        self.laws = self._laws(cfg)  # the config's control laws (controller.compliance): the modes and settings the panel shows
         self.path = cfg.controller.path if cfg.controller.path in self.paths else "joint"
         self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
         self._kins: dict[str, object] = {}
@@ -89,6 +90,24 @@ class TeleopRobot:
         self.trail_t = -np.inf
         self.ev_state = self.ev_cmd = 0  # the live events' cursors
         self.ev_t_state = self.ev_t_cmd = -np.inf
+
+    @staticmethod
+    def _laws(cfg) -> list[dict]:
+        """controller.compliance's laws as the panel needs them: name, label, help, params {name: default, unit, help}; the class's
+        attributes only (nothing is run here: the controller runs them)."""
+        from robotnode.plugins import load
+
+        out = []
+        base = cfg.path.parent if cfg.path else None
+        for name, spec in cfg.controller.compliance.items():
+            try:
+                cls = load(spec, base)
+                out.append({"name": name, "label": str(getattr(cls, "label", name)), "help": str(getattr(cls, "help", "")),
+                            "params": {k: {"default": v.get("default", 0.0), "unit": str(v.get("unit", "")), "help": str(v.get("help", ""))}
+                                       for k, v in dict(getattr(cls, "params", {})).items()}})
+            except Exception as e:  # noqa: BLE001  (your file: said in the panel)
+                out.append({"name": name, "label": name, "help": "", "params": {}, "error": f"{type(e).__name__}: {e}"})
+        return out
 
     def kin(self, frame: str | None = None):
         frame = frame or self.frame
@@ -222,6 +241,10 @@ class Teleop:
         self.selected = self.order[0] if self.order else None  # (a project without robots: none)
         self.gizmo = False
         self.show_trail = True
+        self.show_arrows = True  # force arrows: a disturbance's and a compliance mode's wrench
+        self.show_shadow = False  # a see-through copy of the robot at the commanded angles
+        self.arrow_scale = 0.01  # m a newton
+        self._shadow_at = 0.0
         self.orientation = True  # whether the orientation counts (the next targets)
         self.lock = threading.RLock()
         self._trail_at = 0.0
@@ -401,6 +424,21 @@ class Teleop:
             self.scene.set_trail(self.selected, None)
         return {}
 
+    def _a_overlay(self, arrows: bool | None = None, shadow: bool | None = None, scale: float | None = None) -> dict:
+        """The 3D view's overlays: force arrows, the shadow robot (the commanded pose), the arrows' length (m a newton)."""
+        if arrows is not None:
+            self.show_arrows = bool(arrows)
+        if shadow is not None:
+            self.show_shadow = bool(shadow)
+            if not shadow:
+                for r in self.robots.values():
+                    self.scene.ghost(r.name, r.cfg, None, key="shadow")
+        if scale is not None:
+            if not (0.0005 <= float(scale) <= 0.1):
+                raise ValueError("arrow scale: between 0.5 mm and 10 cm a newton")
+            self.arrow_scale = float(scale)
+        return {}
+
     def _a_clear(self) -> dict:
         r = self.robot
         r.trail.clear()
@@ -421,6 +459,12 @@ class Teleop:
             if self.show_trail and grew and now - self._trail_at > 0.1:
                 self._trail_at = now
                 self.scene.set_trail(r.name, list(r.trail))
+            if self.show_shadow and now - self._shadow_at > 0.1:
+                self._shadow_at = now
+                for rb in self.robots.values():
+                    cmds = rb.live.cmds if rb.live is not None else None
+                    q = cmds[-1][2] if cmds else None
+                    self.scene.ghost(rb.name, rb.cfg, None if q is None or not np.all(np.isfinite(q)) else q, key="shadow")
 
     def event(self) -> dict:
         """The live event's teleop part: the selected robot's tool, target, errors, run (its plots: monitor.py)."""
@@ -466,7 +510,7 @@ class Teleop:
                                 "tip": self.robots[n].cfg.robot.tip, "main": self.robots[n].main,
                                 "target_topic": self.robots[n].cfg.link.target,
                                 "controller": self.robots[n].cfg.controller.kind,
-                                "path": self.robots[n].path, "paths": self.robots[n].paths,
+                                "path": self.robots[n].path, "paths": self.robots[n].paths, "laws": self.robots[n].laws,
                                 "lin": [self.robots[n].cfg.controller.max_lin_speed,
                                         self.robots[n].cfg.controller.max_lin_acc,
                                         self.robots[n].cfg.controller.max_lin_jerk,
@@ -479,7 +523,8 @@ class Teleop:
                                 "lower": [None if not np.isfinite(x) else float(x) for x in self.robots[n].lower],
                                 "upper": [None if not np.isfinite(x) else float(x) for x in self.robots[n].upper]}
                                for n in self.order],
-                    "selected": self.selected, "gizmo": self.gizmo, "trail": self.show_trail,
+                    "selected": self.selected, "gizmo": self.gizmo, "trail": self.show_trail, "arrows": self.show_arrows,
+                    "shadow": self.show_shadow, "arrow_scale": self.arrow_scale,
                     "orientation": self.orientation, **(self._now(r) if r is not None else {})}
 
     def close(self) -> None:
