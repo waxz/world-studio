@@ -86,3 +86,17 @@ def test_replay_and_record_on_an_mit_drive_keep_the_whole_command():
     assert np.allclose(kp, cfg.controller.kp)
     assert node.ctrl.board.tasks[tid]["state"] == "done"
     assert abs(runner.robot.state()[1][0] - q[-1][0]) < 0.02  # the MIT drive reached the end
+
+
+def test_a_new_compliance_task_replaces_the_running_one_and_keeps_its_own_mode():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    runner, node, _ = _node(cfg)
+    runner.run(duration=0.2, poll=node.poll)
+    a = node.ctrl.start_task("compliance", mode="cartesian_impedance")
+    runner.run(duration=0.2, poll=node.poll)
+    b = node.ctrl.start_task("compliance", mode="force", axes=["z"], wrench=[0, 0, 2.0, 0, 0, 0])
+    runner.run(duration=0.2, poll=node.poll)
+    assert node.ctrl.comp.mode == "force" and node.ctrl.comp_task == b
+    assert node.ctrl.board.tasks[a]["state"] == "done" and node.ctrl.board.tasks[b]["state"] == "running"

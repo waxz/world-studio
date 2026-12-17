@@ -289,8 +289,8 @@ class Teleop:
         except Exception:
             self.comp.mode, self.comp.p, self.comp.t0, self.comp.info = old  # refused: the running mode goes on
             raise
-        if self.comp_task is not None:
-            self._end_compliance("done", f"replaced by task {req['id']}")
+        if self.comp_task is not None:  # (its row only: _end_compliance would reset the new mode just set)
+            self.board.end(self.comp_task, self._now(), "done", f"replaced by task {req['id']}")
         self.comp_task = req["id"]
         self.board.add(req, t, "running")
         self._comp_status()

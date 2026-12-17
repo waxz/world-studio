@@ -116,3 +116,4 @@ def test_force_mode_moves_the_tool_along_the_wrench_in_mujoco():
     z2 = float(runner.robot.body_pos(cfg.robot.tip)[2])
     runner.run(duration=0.5, poll=node.poll)
     assert abs(float(runner.robot.body_pos(cfg.robot.tip)[2]) - z2) < 5e-3
+
