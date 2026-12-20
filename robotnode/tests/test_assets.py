@@ -12,7 +12,7 @@ import pytest
 
 from robotnode.config import load
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 
 def test_library_built_and_read_back(tmp_path):

@@ -1,6 +1,6 @@
 # Design check
 
-Robot `../../../examples/robots/fanuc_crx10ia/crx10ia.urdf`; payload 10.0 kg; required safety factor 2; motion limits: speed x0.5, accel [4, 4, 6, 10, 10, 10] rad/s^2.
+Robot `../robots/fanuc_crx10ia/crx10ia.urdf`; payload 10.0 kg; required safety factor 2; motion limits: speed x0.5, accel [4, 4, 6, 10, 10, 10] rad/s^2.
 
 ## Mass budget
 

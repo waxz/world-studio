@@ -6,7 +6,7 @@
 #   python -m robotnode controller examples/robots/crx10ia_teleop.yaml
 robot:
   name: crx10ia
-  urdf: ../../../examples/robots/fanuc_crx10ia/crx10ia.urdf
+  urdf: fanuc_crx10ia/crx10ia.urdf
   joints: [J1, J2, J3, J4, J5, J6]
   tip: ee_link              # the flange; its x axis is the tool's approach
   initial: [0.0, 0.0, 0.0, 0.0, -1.5708, 0.0]   # tool at (0.54, -0.15, 1.375) in the root frame, approach down
@@ -47,3 +47,33 @@ controller:
   max_ang_jerk: 15.0        # rad/s^3
 world:
   ground: true
+
+replays:                    # replay designs by name (robotnode/replay.py; written by worldstudio)
+  '1':
+    duration: 10.6
+    rate: 100.0
+    taper: 0.5
+    initial: [-0.0, 0.0, -0.0, -0.0, -1.5708, 0.0]
+    joints:
+      J1: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J2: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J3: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J4: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J5: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J6: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+    settle: {tol_q: 0.001745329, tol_dq: 0.008726646, hold: 0.5, timeout: 10.0}
+    feedforward: true
+  '2':
+    duration: 10.6
+    rate: 100.0
+    taper: 0.5
+    initial: [0.0, 0.0, 0.0, 0.0, -1.5708, 0.0]
+    joints:
+      J1: {kind: chirp, amp: 0.488692191, f0: 0.1, f1: 2.0, offset: 0.0}
+      J2: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J3: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J4: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J5: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+      J6: {kind: chirp, amp: 0.174532925, f0: 0.1, f1: 2.0, offset: 0.0}
+    settle: {tol_q: 0.001745329, tol_dq: 0.008726646, hold: 0.5, timeout: 10.0}
+    feedforward: true

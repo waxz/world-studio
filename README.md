@@ -22,12 +22,12 @@ Beside the studio above, this repository has a stack where a robot is a set of p
 | [`linkmsg/`](linkmsg) | the link's messages: joint state and commands, targets, tasks, signals |
 | [`robotnode/`](robotnode/README.md) | the nodes: `runner` (the robot: MuJoCo, Isaac Sim or real motors), `controller` (IK, path planning, motion control, tasks), `line` (conveyors moving parcels), `cell` (robots and line in one simulator), the fieldbus (a PLC over TCP) |
 | [`worldstudio/`](worldstudio/README.md) | the web page: a workspace of projects, the open project's nodes run and shown, its world and line edited |
-| [`robotnode/examples/`](robotnode/examples/README.md) | a workspace: `two_arm_cell/` (two robots, a line, a fieldbus), `long_line/` (parcels and belts), the robots' configs in `robots/` |
+| [`examples/`](examples/README.md) | the workspace: `two_arm_cell/` (two robots, a line, a fieldbus), `long_line_plc/` (parcels and belts, a PLC over TCP), the reBot, PAROL6 and design-check projects, the robots' configs and models in `robots/` |
 
 ```bash
 worldstudio/run.sh setup                                   # once: the sim venv and fastmq
-worldstudio/run.sh project                                 # the studio on robotnode/examples, http://127.0.0.1:8090
-worldstudio/run.sh project robotnode/examples/long_line    # the long line (no robots: parcels and belts)
+worldstudio/run.sh project                                 # the studio on examples, http://127.0.0.1:8090
+worldstudio/run.sh project examples/long_line_plc           # the long line (no robots: parcels and belts)
 ```
 
 ## What it does

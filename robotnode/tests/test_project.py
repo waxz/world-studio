@@ -8,7 +8,7 @@ import pytest
 
 from robotnode.config import load
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
 
 

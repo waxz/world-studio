@@ -15,7 +15,7 @@ import worldstudio  # noqa: E402,F401  (the sibling packages on the path)
 from robotnode.config import load  # noqa: E402
 from robotnode.link import Bus, ControllerSide, RobotSide  # noqa: E402
 
-EXAMPLE = Path(worldstudio.__file__).resolve().parents[3] / "robotnode" / "examples" / "robots" / "ur5e_reach.yaml"
+EXAMPLE = Path(worldstudio.__file__).resolve().parents[3] / "examples" / "robots" / "ur5e_reach.yaml"
 
 
 def _cfg():
@@ -294,7 +294,7 @@ def two_robots():
 
     bus = Bus()
     ur, crx = load(str(TELEOP[0])), load(str(TELEOP[1]))
-    for c in (ur, crx):  # never into the repo (the examples save recordings in robotnode/examples/recordings)
+    for c in (ur, crx):  # never into the repo (the examples save recordings in examples/recordings)
         c.controller.record_dir = ""
     app = WorldApp(ur, live=Live(ur, bus=bus), bus=bus, log=lambda *a: None, extras=[(crx, Live(crx, bus=bus))])
     try:
@@ -667,7 +667,7 @@ def test_replay_designs_and_recorded_signals(tmp_path):
     ex = EXAMPLE.parents[1]  # (the workspace: robots/, the project folders)
     f = tmp_path / "ur5e.yaml"
     f.write_text((ex / "robots" / "ur5e_teleop.yaml").read_text()
-                 .replace("../../../examples/robots", str(ex.parents[1] / "examples" / "robots"))
+                 .replace("urdf: ur5e/", f"urdf: {ex / 'robots' / 'ur5e'}/")
                  .replace("ur5e_actuator.yaml", str(ex / "robots" / "ur5e_actuator.yaml"))
                  .replace("plugins/quintic_planner.py", str(ex / "robots" / "plugins" / "quintic_planner.py")))
     cfg = load(str(f))
@@ -773,14 +773,14 @@ def test_layout_tools_undo_and_the_line(tmp_path):
     app = WorldApp(ur, None, bus=bus, log=lambda *a: None, project=project)
     pt = lambda x, y: {"point": [x, y], "snap": "test", "raw": [x, y], "radius": 0.05}  # noqa: E731
     try:
-        dxf = EXAMPLE.parents[3] / "examples" / "factory_layout" / "plan.dxf"
+        dxf = EXAMPLE.parents[1] / "factory_layout" / "plan.dxf"
         app.action("layout_upload", {"name": "plan.dxf", "data": base64.b64encode(dxf.read_bytes()).decode()})
         d = app.state()["layout"]["drawings"][0]
-        assert d["segments"] == 141 and d["size"] == pytest.approx([24.0, 14.0], abs=0.1) and (tmp_path / "drawings" / "plan.dxf").exists()
+        assert d["segments"] == 133 and d["size"] == pytest.approx([24.0, 14.0], abs=0.1) and (tmp_path / "drawings" / "plan.dxf").exists()
         app.action("layout_tool", {"mode": "line"})
         for p in ([0, 3], [4, 3], [4, 5]):
             app.layout.point(pt(*p))
-        assert app.project.layout["sketch"]["lines"] == [[0, 3, 4, 3], [4, 3, 4, 5]]
+        assert app.project.layout["sketches"][0]["lines"] == [[0, 3, 4, 3], [4, 3, 4, 5]]
         app.action("layout_tool", {"mode": "place", "asset": "belt_conveyor"})
         for t in ("1,1", "@2,0", "1.5<90"):
             app.action("layout_input", {"text": t})
@@ -806,6 +806,9 @@ def test_layout_tools_undo_and_the_line(tmp_path):
         assert len(app.world.assets) == n
         walls = app.action("walls_from_sketch", {})["walls"]
         assert walls == 2 and sum(o.name.startswith("wall") for o in app.world.objects) == 2
+        app._picked("asset", "src")  # a click in play mode works the device: it chooses nothing
+        assert app.selection is None
+        app.ui_mode = "edit"
         app._picked("asset", "src")  # a click on it in the 3D view
         assert app.selection == {"kind": "asset", "name": "src"}
         dup = app.action("asset_duplicate", {"name": "src"})["name"]
@@ -815,7 +818,7 @@ def test_layout_tools_undo_and_the_line(tmp_path):
         assert lib["laser_banner"]["choices"]["mount"] == ["side", "top"] and lib["pusher_diverter"]["choices"]["side"] == [1.0, -1.0]
         app.action("save", {})
         q = load_project(f)
-        assert len(q.layout["sketch"]["lines"]) == 2 and q.layout["drawings"][0]["file"] == "drawings/plan.dxf" and q.line == {"name": "ln"}
+        assert len(q.layout["sketches"][0]["lines"]) == 2 and q.layout["drawings"][0]["file"] == "drawings/plan.dxf" and q.line == {"name": "ln"}
         # the line: a node on the same bus; its parcels drawn where it says, its commands taken
         q.world = app.world
         node = LineNode(q, bus=bus, log=lambda *a: None)
@@ -849,6 +852,9 @@ def test_fieldbus_tab(tmp_path):
     p = tmp_path / "project.yaml"
     p.write_text(p.read_text().replace("  - ../robots/ur5e_teleop.yaml", f"  - {ex / 'robots' / 'ur5e_teleop.yaml'}")
                  .replace("config: ../robots/crx10ia_teleop.yaml", f"config: {ex / 'robots' / 'crx10ia_teleop.yaml'}"))
+    # the example ships for a real PLC (PLCSIM) on the port: the stand-in's line is commented; this test needs a program to edit
+    assert "# plc: {plc: cell_plc_tcp.py}" in p.read_text()
+    p.write_text(p.read_text().replace("# plc: {plc", "plc: {plc"))
     project = load_project(p)
     cfgs = project.configs()
     for c in cfgs:
@@ -860,7 +866,7 @@ def test_fieldbus_tab(tmp_path):
         ch = F["channels"][0]
         assert ch["name"] == "plc" and ch["port"] == 5101 and ch["program"] == "cell_plc_tcp.py"
         rows = {f["path"]: f for f in ch["inputs"]["fields"]}
-        assert rows["eye_1/blocked"]["address"] == "%IX0.0" and rows["eye_1/count"]["address"] == "%ID1"
+        assert rows["eye_1/blocked"]["address"] == "%IX0.1" and rows["eye_1/count"]["address"] == "%ID5"
         assert {f["address"] for f in ch["outputs"]["fields"]} >= {"%QX0.0", "%QD1"}
         assert not [i for i in F["issues"] if i[0] == "error"] and F["whole"]["devices"] >= 11
         st = app.action("fieldbus_generate", {"channel": "plc", "generator": "ax", "namespace": "Cell.Io"})
@@ -903,7 +909,7 @@ def test_line_client_reads_the_compact_line():
     from worldstudio.line import LineClient
 
     bus = Bus()
-    node = LineNode(load_project(Path(__file__).resolve().parents[2] / "robotnode/examples/long_line"), bus=bus,
+    node = LineNode(load_project(Path(__file__).resolve().parents[2] / "examples/long_line_plc"), bus=bus,
                     log=lambda *a: None)
     node.speed = 0.0
     node.perf.window = 0.2  # (the pace measured over 0.2 s of wall time: the test is quick)
@@ -927,6 +933,26 @@ def test_line_client_reads_the_compact_line():
         node.close()
 
 
+def _mini_workspace(dest, ex, projects):
+    """A small copy of the examples workspace in dest: the named projects copied, robots/ with its configs and plugins copied and
+    its robot models (the big mesh folders) linked to the repository's."""
+    import shutil
+
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in projects:
+        shutil.copytree(ex / name, dest / name, ignore=shutil.ignore_patterns("recordings", "__pycache__", "logs", "drawings"))
+    (dest / "robots").mkdir(exist_ok=True)
+    for f in (ex / "robots").iterdir():
+        t = dest / "robots" / f.name
+        if f.is_dir() and f.name != "plugins":
+            t.symlink_to(f, target_is_directory=True)
+        elif f.is_dir():
+            shutil.copytree(f, t, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy(f, t)
+    return dest
+
+
 def test_workspace_projects_and_switching(tmp_path):
     """A workspace (workspace.py): its project folders found; the studio (studio.py) opens one, then another (a new
     app behind the page), a project without robots (parcels and belts), a new one; its nodes planned (nodes.py)."""
@@ -939,19 +965,18 @@ def test_workspace_projects_and_switching(tmp_path):
     from robotnode.project import load_project
 
     repo = Path(__file__).resolve().parents[2]
-    ex = repo / "robotnode/examples"
-    w = tmp_path / "robotnode/examples"  # (the configs' URDFs: ../../examples/robots: the repo's, linked beside)
-    shutil.copytree(ex, w, ignore=shutil.ignore_patterns("recordings", "__pycache__"))
-    (tmp_path / "examples").symlink_to(repo / "examples")
+    ex = repo / "examples"
+    w = _mini_workspace(tmp_path / "examples", ex, ["two_arm_cell", "long_line_plc"])  # (the robots' models: the repo's, linked)
     found = {p["rel"]: p for p in ws.scan([w])}
-    assert {"two_arm_cell", "long_line"} <= set(found)
-    assert found["two_arm_cell"]["robots"] == 2 and found["two_arm_cell"]["cell"] and found["long_line"]["robots"] == 0
-    t = ws.resolve(w / "long_line")
-    assert t.workspaces == [w.resolve()] and t.project == (w / "long_line/project.yaml").resolve()
-    assert [s["name"] for s in plan(load_project(w / "long_line"))] == ["line", "gateway", "plc loop"]
+    assert {"two_arm_cell", "long_line_plc"} <= set(found)
+    assert found["two_arm_cell"]["robots"] == 2 and found["two_arm_cell"]["cell"] and found["long_line_plc"]["robots"] == 0
+    t = ws.resolve(w / "long_line_plc")
+    assert t.workspaces == [w.resolve()] and t.project == (w / "long_line_plc/project.yaml").resolve()
+    assert [s["name"] for s in plan(load_project(w / "long_line_plc"))] == ["line", "gateway", "plc loop"]
     p = {s["name"]: s for s in plan(load_project(w / "two_arm_cell"))}
-    assert list(p) == ["cell", "gateway", "plc plc", "controller ur5e", "controller crx10ia", "belt demo"]
-    assert [n for n, s in p.items() if not s["auto"]] == ["belt demo"] and p["belt demo"]["task"]
+    # the cell's PLC is a real one on the fieldbus (PLCSIM): no stand-in node "plc plc" is planned, the controllers start by hand
+    assert list(p) == ["cell", "gateway", "controller ur5e", "controller crx10ia", "belt demo"]
+    assert [n for n, s in p.items() if not s["auto"]] == ["controller ur5e", "controller crx10ia", "belt demo"] and p["belt demo"]["task"]
     assert p["belt demo"]["argv"][:2] == ["-m", "robotnode.fieldbus.demo_client"] and "--stats" in p["gateway"]["argv"]
 
     class Web:  # the page's server: the studio puts the open project's app here
@@ -963,8 +988,8 @@ def test_workspace_projects_and_switching(tmp_path):
     studio.web.app = app
     try:
         st = app.state()
-        assert st["robot"] is None and st["robots"] == [] and st["studio"]["current"].endswith("long_line/project.yaml")
-        assert len(st["world"]["assets"]) == 11 and app.live_state()["selected"] is None
+        assert st["robot"] is None and st["robots"] == [] and st["studio"]["current"].endswith("long_line_plc/project.yaml")
+        assert len(st["world"]["assets"]) == 12 and app.live_state()["selected"] is None
         events = app.subscribe()
         out = app.action("workspace_open", {"path": str(w / "two_arm_cell")})
         seen = []
@@ -977,7 +1002,7 @@ def test_workspace_projects_and_switching(tmp_path):
         studio.app.action("workspace_new", {"name": "My Cell"})
         assert (w / "my_cell/project.yaml").is_file() and studio.app.project.name == "My Cell" and studio.app.state()["robot"] is None
         with pytest.raises(PermissionError):
-            studio.app.action("workspace_open", {"path": str(ex / "long_line")})  # not in the workspace
+            studio.app.action("workspace_open", {"path": str(ex / "long_line_plc")})  # not in the workspace
         assert ws.remembered([w]) == (w / "my_cell/project.yaml").resolve()
     finally:
         studio.close()
@@ -996,7 +1021,11 @@ def test_layout_plan_editor_side(tmp_path):
 
     repo = Path(__file__).resolve().parents[2]
     (tmp_path / "ll").mkdir()
-    shutil.copy(repo / "robotnode/examples/long_line/project.yaml", tmp_path / "ll/project.yaml")
+    import yaml
+
+    doc = yaml.safe_load((repo / "examples/long_line_plc/project.yaml").read_text())
+    doc.pop("layout", None)  # (the drawings and sketches the example was saved with: the test draws its own)
+    (tmp_path / "ll/project.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
     app = WorldApp(None, project=load_project(tmp_path / "ll"), log=lambda *a: None)
     try:
         dxf = repo / "examples/factory_layout/plan.dxf"
@@ -1010,7 +1039,7 @@ def test_layout_plan_editor_side(tmp_path):
         assert (segs <= np.array([3.0, 23.0]) + 1e-6).all()
         assert app.state()["layout"]["drawings"][k]["crop"] == pytest.approx(crop)
         plan = app.action("layout_plan", {})
-        assert len(plan["assets"]) == 11 and plan["drawings"][0]["segments"] and plan["extent"][3] > 22.0
+        assert len(plan["assets"]) == 12 and plan["drawings"][0]["segments"] and plan["extent"][3] > 22.0
         south = next(a for a in plan["assets"] if a["name"] == "south")
         assert south["ends"] == [[0.0, 0.0], [40.0, 0.0]] and south["outlines"]
         v0 = app.state()["layout"]["versions"]["sketches"]
@@ -1236,10 +1265,10 @@ def test_planned_nodes_can_be_switched_off_or_missing(tmp_path):
     from robotnode.project import load_project
     from worldstudio.nodes import plan
 
-    root = __import__("pathlib").Path(__file__).resolve().parents[2] / "robotnode" / "examples"
+    root = __import__("pathlib").Path(__file__).resolve().parents[2] / "examples"
     proj = tmp_path / "two_arm_cell"
-    shutil.copytree(root / "two_arm_cell", proj, ignore=shutil.ignore_patterns("logs", "__pycache__"))
-    shutil.copytree(root / "robots", tmp_path / "robots")
+    shutil.copytree(root / "two_arm_cell", proj, ignore=shutil.ignore_patterns("logs", "__pycache__", "drawings"))
+    _mini_workspace(tmp_path, root, [])  # (robots/: the configs copied, the models linked)
     text = (proj / "project.yaml").read_text()
     text = text.replace("    # plc: {plc: cell_plc_tcp.py}", "    plc: {plc: cell_plc_tcp.py}")
     (proj / "project.yaml").write_text(text)

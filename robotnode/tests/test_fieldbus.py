@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 CELL = EXAMPLES / "two_arm_cell" / "project.yaml"
 CONFIG = EXAMPLES / "two_arm_cell" / "cell_fieldbus.yaml"
 
@@ -28,8 +28,9 @@ def test_channel_layouts_and_st():
     chans = {c.name: c for c in tcp.channels(CONFIG)}
     assert set(chans) == {"plc", "demo"} and chans["demo"].port == 5102  # demo: the belt demo's (demo_client.py)
     plc = chans["plc"]
-    assert plc.port == 5101 and plc.inputs.size == 25 and plc.outputs.size == 17
-    assert plc.inputs.field("eye_1/blocked").bit == 0 and plc.outputs.field("infeed/speed").byte == 1
+    assert plc.port == 5101 and plc.inputs.size == 29 and plc.outputs.size == 101  # (the control panel's bits, the debug device's 21 fields: the PLC's cycle and ping)
+    blocked, speed = plc.inputs.field("eye_1/blocked"), plc.outputs.field("infeed/speed")  # (a bit in the first bytes; a REAL after the DWORDs)
+    assert blocked.type == "BIT" and blocked.byte == 0 and speed.type == "REAL" and speed.byte > 1
     assert not [i for i in analyse(project, [plc])["issues"] if i[0] == "error"]
     st = GENERATORS["ax"].generate(plc, CONFIG.name, {"namespace": "", "max_payload": 4096})
     assert "NAMESPACE Fieldbus.plc" in st and "PhotoEyeIn : STRUCT" in st and "FUNCTION SerializeToBytes" in st
@@ -52,7 +53,7 @@ def test_long_line_fieldbus():
     from robotnode.fieldbus import load, plc_mock, tcp
     from robotnode.fieldbus.report import analyse
 
-    ll = EXAMPLES / "long_line"
+    ll = EXAMPLES / "long_line_plc"
     project = load(ll / "project.yaml")
     (loop,) = tcp.channels(ll / "line_fieldbus.yaml")
     assert loop.name == "loop" and loop.port == 5201
@@ -79,6 +80,10 @@ def test_editor_model_round_trip(tmp_path):
     p = tmp_path / "project.yaml"
     p.write_text(p.read_text().replace("  - ../robots/ur5e_teleop.yaml", f"  - {EXAMPLES / 'robots' / 'ur5e_teleop.yaml'}")
                  .replace("config: ../robots/crx10ia_teleop.yaml", f"config: {EXAMPLES / 'robots' / 'crx10ia_teleop.yaml'}"))
+    # the example as it ships: a real PLC on the fieldbus, no Python program (the channel's program is empty)
+    assert editor.load(load(p))["model"]["channels"][0]["program"] == ""
+    # the Python programs (the in-simulator controller, the PLC stand-in) are what a machine without a PLC adds: kept by the editor
+    p.write_text(p.read_text().replace("# controllers:", "controllers:").replace("# plc: {plc", "plc: {plc"))
     d = editor.load(load(p))
     assert d["file"] == "cell_fieldbus.yaml" and d["exists"] and d["error"] is None and d["wired"]
     assert {"eye_1", "infeed", "clock"} <= {x["id"] for x in d["devices"]} and "REAL" in d["types"]

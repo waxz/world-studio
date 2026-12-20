@@ -9,7 +9,7 @@ project:
   name: FEA design check, CRX-10iA
   description: the CRX-10iA's mass and torque budget, the strength of its links, a lighter forearm; an OpenArm link study (Design tab)
 robots:
-  - {config: ../../robotnode/examples/robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # base_link on the ground (the URDF's root is 0.75 m below)
+  - {config: ../robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # base_link on the ground (the URDF's root is 0.75 m below)
 world:
   ground: true
   objects:

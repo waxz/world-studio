@@ -52,8 +52,8 @@ controller:
   record_dir: recordings         # a replay's or record task's samples also saved here (npz): command q*, dq*, kp, kd, tau_ff; torque; wrench
   # your position planners: a rest-to-rest quintic polynomial per joint (examples/robots/plugins/quintic_planner.py)
   planners:
-    quintic: ../../robotnode/examples/robots/plugins/quintic_planner.py:QuinticPlanner
+    quintic: ../robots/plugins/quintic_planner.py:QuinticPlanner
   # your control laws: modes beside the built-in four, shown as tabs in the Control panel, with the settings they declare
   compliance:
-    admittance: ../../robotnode/examples/robots/plugins/admittance.py:Admittance        # the arm gives way to a push (force from the joint torques)
-    sine_wrench: ../../robotnode/examples/robots/plugins/sine_wrench.py:SineWrench      # a sinusoidal force along an axis, through the MIT tau_ff
+    admittance: ../robots/plugins/admittance.py:Admittance        # the arm gives way to a push (force from the joint torques)
+    sine_wrench: ../robots/plugins/sine_wrench.py:SineWrench      # a sinusoidal force along an axis, through the MIT tau_ff

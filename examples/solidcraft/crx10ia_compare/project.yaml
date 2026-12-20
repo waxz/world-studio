@@ -7,7 +7,7 @@ project:
   name: CRX-10iA, reference and SolidCraft
   description: the reference URDF beside the SolidCraft rebuild, for comparing shapes and motion
 robots:                     # robotnode configs, relative to this file
-  - {config: ../../../robotnode/examples/robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # the reference: its URDF's root is 0.75 m below base_link
+  - {config: ../../robots/crx10ia_teleop.yaml, base_pos: [0, 0, -0.75]}   # the reference: its URDF's root is 0.75 m below base_link
   - {config: ../robots/crx10ia_sc.yaml, base_pos: [0, 1.0, 0]}                                  # SolidCraft: base_link on the ground
 world:
   ground: true

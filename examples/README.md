@@ -15,13 +15,16 @@ examples/                    this workspace
     crx10ia_actuator.yaml
     plugins/                 your own code: a planner (quintic_planner.py), a joint controller (pd_gravity.py)
   recordings/                what replay and record tasks keep (npz; not in git)
+  (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, parol6, fanuc_crx, ...,
+   each with its README; their robots' models beside them in model/)
   two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
     project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell, its nodes
     cell_plc.py              the line's PLC program (in the simulator: line.controllers)
     cell_fieldbus.yaml       the fieldbus's channels (TCP: plc on 5101, demo on 5102; line.fieldbus.config)
     cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on channel plc (line.fieldbus.plc)
     logs/                    the gateway's performance log (gateway_perf.csv; not in git)
-  long_line/                 a project without robots: parcels and belts
+  long_line_plc/             a project without robots: parcels and belts, its PLC over TCP (examples/long_line is the
+                             same loop for the main studio, no PLC)
     project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels; its nodes
     line_fieldbus.yaml       the fieldbus's channel loop (TCP 5201): every belt, the source, the lap eye, the chute
     line_plc_tcp.py          the loop's PLC program (robotnode's PLC stand-in, the node "plc loop"): the belts run,
@@ -33,15 +36,15 @@ examples/                    this workspace
     reports/                 what a run wrote (NAME.md for reading, NAME.json for the page)
 ```
 
-The URDFs are the repository's (`../../examples/robots/...`, from a config in `robots/`: `../../../examples/robots/`).
+The URDFs are the repository's: a config in `robots/` names its URDF beside it (`ur5e/ur5e.urdf`); a project or design in another folder, `../robots/...`.
 
 ## Open it
 
 ```bash
 worldstudio/run.sh project                                    # the studio on this workspace, two_arm_cell open
-worldstudio/run.sh project robotnode/examples/long_line       # the long line open
-python -m worldstudio robotnode/examples                      # (run.sh's: the last project opened here)
-worldstudio/run.sh project robotnode/examples/fea_crx10ia     # the design check: open the Design tab, Run
+worldstudio/run.sh project examples/long_line_plc             # the long line with its PLC open
+python -m worldstudio examples                      # (run.sh's: the last project opened here)
+worldstudio/run.sh project examples/fea_crx10ia     # the design check: open the Design tab, Run
 worldstudio/run.sh design                                     # the same check in the terminal (--no-fem: the budget only)
 ```
 
@@ -53,13 +56,13 @@ runs the CRX's feed conveyor over the fieldbus) from the nodes' list or the Fiel
 ```bash
 python -m robotnode cell examples/two_arm_cell                # the robots and the line in one MuJoCo
 python -m robotnode controller examples/robots/ur5e_teleop.yaml --project examples/two_arm_cell
-python -m robotnode line examples/long_line --bench           # the line alone, its pace printed
+python -m robotnode line examples/long_line_plc --bench           # the line alone, its pace printed
 python -m robotnode selftest examples/robots/ur5e_reach.yaml  # a robot alone, a check (no project)
 ```
 
 ## Add a project
 
-*+ New* in the switcher (or `python -m worldstudio robotnode/examples --new "my cell"`) makes `my_cell/project.yaml`
+*+ New* in the switcher (or `python -m worldstudio examples --new "my cell"`) makes `my_cell/project.yaml`
 with a ground. Then, in the page or in the file:
 
 ```yaml

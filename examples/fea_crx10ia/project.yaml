@@ -1,7 +1,7 @@
 # A project to check a robot's design with finite elements: the FANUC CRX-10iA on the ground, a bench for its work.
 # The check itself is the page's Design tab (worldstudio/design_web.py): its settings are the workspace's design/ folder
 # (design/crx10ia.design.yaml here, with a report already run: design/reports/), a run takes seconds to minutes.
-#   worldstudio/run.sh project robotnode/examples/fea_crx10ia      the studio: Design tab, the check's settings, Run
+#   worldstudio/run.sh project examples/fea_crx10ia      the studio: Design tab, the check's settings, Run
 #   worldstudio/run.sh design                                      the same check in the terminal (report: Markdown)
 # What it checks (worldstudio/design_check.py): the mass budget, the torque each joint needs against what its motor gives,
 # the strength of each link (finite elements on the URDF's meshes, the loads from the rigid-body dynamics at the worst

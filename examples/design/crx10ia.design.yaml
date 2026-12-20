@@ -5,7 +5,7 @@
 # The URDF's link masses are FANUC's (they include the drives); the drive modules below are ILLUSTRATIVE (sized to the
 # URDF's effort limits, not FANUC's data): replace them with the real motor and gearbox datasheets. The material is
 # a typical cast aluminium; the figures are handbook values.
-urdf: ../../../examples/robots/fanuc_crx10ia/crx10ia.urdf    # from this folder
+urdf: ../robots/fanuc_crx10ia/crx10ia.urdf    # from this folder
 payload: {mass: 10.0, com: [0.2, 0.0, 0.0]}      # kg, in the last link's frame (the CRX-10iA's rated payload)
 safety_factor: 2.0                               # yield / stress asked of every link
 motion:

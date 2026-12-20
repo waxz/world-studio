@@ -1,6 +1,6 @@
 {
  "spec": {
-  "urdf": "../../../examples/robots/fanuc_crx10ia/crx10ia.urdf",
+  "urdf": "../robots/fanuc_crx10ia/crx10ia.urdf",
   "payload": {
    "mass": 10.0,
    "com": [

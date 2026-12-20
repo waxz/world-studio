@@ -1,0 +1,55 @@
+project:
+  name: long line (PLC)
+  description: |-
+    The main studio's long_line (examples/long_line) for robotnode line: a loop for the material flow's real-time
+    performance. Two 40 m and two 12 m belts joined by four quarter curves (radius 1.5 m), 113 m round, everything at
+    2 m/s. One source (src_north) puts up to 300 parcels on it, one every 0.3 s while its area is clear; the parcels go
+    round, eye_lap counts them passing, a chute beside the source. 4 ms steps: the kinematic traction needs no finer
+    step, and MuJoCo's contacts are most of a step's time.
+    No robots: parcels and belts only (each belt's drive a placeholder joint: robotnode/flow/line.py Drives).
+      python -m robotnode line examples/long_line_plc                      the line, in real time (the studio shows it)
+      python -m robotnode line examples/long_line_plc --speed 0 --duration 120 --bench   the numbers, as fast as it goes
+    Its PLC is outside the simulator, over TCP (line_fieldbus.yaml: channel loop, port 5201): line_plc_tcp.py, run by
+    robotnode's PLC stand-in, runs every belt, feeds the source only while every belt moves, and keeps about 150
+    parcels on the loop. The studio runs the gateway and the PLC (nodes:); the Fieldbus tab shows them.
+world:                      # the simulators build it, the studio shows it (written by worldstudio)
+  ground: true
+  assets:                   # the asset library's (robotnode/assets): python -m robotnode.assets list
+    - {asset: belt_conveyor, name: south, params: {accel: 2.0, length: 40.0, speed: 2.0, width: 0.6}, pos: [0.0, 0.0, 0.0]}
+    - {asset: curved_belt_90, name: curve_se, params: {accel: 2.0, end_deg: 0.0, radius: 1.5, speed: 2.0, start_deg: -90.0, width: 0.6}, pos: [40.0, 1.5, 0.0]}
+    - {asset: belt_conveyor, name: east, params: {accel: 2.0, length: 12.0, speed: 2.0, width: 0.6}, pos: [41.5, 1.5, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_belt_90, name: curve_ne, params: {accel: 2.0, end_deg: 90.0, radius: 1.5, speed: 2.0, start_deg: 0.0, width: 0.6}, pos: [40.0, 13.5, 0.0]}
+    - {asset: belt_conveyor, name: north, params: {accel: 2.0, length: 39.0, speed: 2.0, width: 0.6}, pos: [39.0, 15.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: curved_belt_90, name: curve_nw, params: {accel: 2.0, end_deg: 180.0, radius: 1.5, speed: 2.0, start_deg: 90.0, width: 0.6}, pos: [0.0, 13.5, 0.0]}
+    - {asset: belt_conveyor, name: west, params: {accel: 2.0, length: 12.0, speed: 2.0, width: 0.6}, pos: [-1.5, 13.5, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: curved_belt_90, name: curve_sw, params: {accel: 2.0, end_deg: 270.0, radius: 1.5, speed: 2.0, start_deg: 180.0, width: 0.6}, pos: [0.0, 1.5, 0.0]}
+    - {asset: parcel_source, name: src_north, params: {interval: 0.3, jitter: 0.05, length: 0.5, max_height: 0.2, max_length: 0.35, max_mass: 3.0, max_width: 0.3, min_height: 0.1, min_length: 0.2, min_mass: 0.5, min_width: 0.15, pool: 300, seed: 3, width: 0.5, yaw_jitter_deg: 5.0}, pos: [39.0, 15.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: ir_sensor, name: eye_lap, pos: [20.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: chute, pos: [39.0, 14.9, 0.0]}
+    - {asset: laser_banner, name: laser_banner_1, params: {beams: 24, mount: top}, pos: [38.497667, 15.0, 0.0], rpy: [-0.0, 0.0, -3.141592]}
+line:
+  name: line
+  timestep: 0.002            # s a physics step (the main studio's)
+  scan: 0.004                # s between scans
+  traction: kinematic
+  surface_friction: 0.001
+  parcel_friction: 0.5
+  fieldbus:                  # a PLC outside it, over TCP (robotnode/fieldbus): the loop's
+    config: line_fieldbus.yaml
+    plc: {loop: line_plc_tcp.py}   # channel loop's program for robotnode's PLC stand-in (the node "plc loop")
+nodes:                       # the studio's tasks (worldstudio/nodes.py): which start with the project
+  gateway: {autostart: true}       # the TCP server (port 5201): the line's images to the PLC and back
+  plc loop: {autostart: true}      # the PLC stand-in running line_plc_tcp.py; autostart: false to connect your own PLC
+
+robots: []
+
+layout:                     # the floor plan: drawings (DXF) and the sketch (written by worldstudio)
+  drawings: []
+  sketches:
+  - name: sketch
+    z: 0.0
+    visible: true
+    lines:
+    - [36.9, 18.85, 40.0, 20.639786]
+    - [40.0, 20.639786, 40.647048, 18.224971]
+    arcs: []

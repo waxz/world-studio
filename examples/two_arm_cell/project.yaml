@@ -21,32 +21,43 @@ world:                      # the simulators build it, the studio shows it (writ
     - {name: post, shape: cylinder, size: [0.03, 0.5], pos: [0, -0.55, 0.25], color: [0.3, 0.5, 0.7]}
     - {name: crx_bench, shape: box, size: [0.5, 0.6, 0.04], pos: [0.75, 1.4, 0.3], color: [0.45, 0.5, 0.42]}
   assets:                   # the asset library's (robotnode/assets): python -m robotnode.assets list
-    # the UR5e's side: parcels on a low belt, past a light curtain and a photo-eye, down a slide into a bin
-    - {name: parcels_in, asset: parcel_source, pos: [-0.2, -0.9, 0], params: {height: 0.4, length: 0.4, width: 0.4, interval: 3.0, min_length: 0.15, max_length: 0.3, min_width: 0.15, max_width: 0.25, min_height: 0.12, max_height: 0.2, pool: 12}}
-    - {name: infeed, asset: belt_conveyor, pos: [-0.2, -0.9, 0], params: {length: 1.6, width: 0.5, height: 0.4}}
-    - {name: curtain, asset: laser_banner, pos: [0.3, -0.9, 0], params: {span: 0.6, beam_bottom: 0.45, beam_top: 0.7}}
-    - {name: eye_1, asset: ir_sensor, pos: [1.0, -0.9, 0], params: {span: 0.6, beam_height: 0.5}}
-    - {name: bin_out, asset: chute_slide, pos: [1.8, -0.9, 0], params: {length: 0.8, width: 0.6, wall: 0.3, slide: 0.4, entry_height: 0.4, mode: delete}}
-    # the CRX's side: parcels on a roller conveyor into a wheel sorter: every second one off its right side
-    - {name: parcels_crx, asset: parcel_source, pos: [-0.6, 2.3, 0], params: {interval: 4.0, pool: 12}}
-    - {name: crx_feed, asset: roller_conveyor, pos: [-0.6, 2.3, 0], params: {length: 1.6}}
-    - {name: eye_2, asset: ir_sensor, pos: [0.8, 2.3, 0]}
-    - {name: sorter, asset: wheel_sorter, pos: [1.0, 2.3, 0], params: {open_side: right}}
-    - {name: bin_side, asset: chute_bin, pos: [1.05, 1.6, 0], params: {length: 0.9, width: 0.6, mode: delete}}
-    - {name: bin_crx, asset: chute_bin, pos: [2.05, 2.3, 0], params: {length: 0.8, width: 0.8, mode: delete}}
+    - {asset: parcel_source, name: parcels_in, params: {height: 0.4, interval: 3.0, length: 0.4, max_height: 0.2, max_length: 0.3, max_width: 0.25, min_height: 0.12, min_length: 0.15, min_width: 0.15, pool: 12, width: 0.4}, pos: [-0.2, -0.9, 0.0]}
+    - {asset: belt_conveyor, name: infeed, params: {height: 0.4, length: 1.6, width: 0.5}, pos: [-0.2, -0.9, 0.0]}
+    - {asset: laser_banner, name: curtain, params: {beam_bottom: 0.45, beam_top: 0.7, span: 0.6}, pos: [0.3, -0.9, 0.0]}
+    - {asset: ir_sensor, name: eye_1, params: {beam_height: 0.5, span: 0.6}, pos: [1.0, -0.9, 0.0]}
+    - {asset: chute_slide, name: bin_out, params: {entry_height: 0.4, length: 0.8, mode: delete, slide: 0.4, wall: 0.3, width: 0.6}, pos: [1.8, -0.9, 0.0]}
+    - {asset: parcel_source, name: parcels_crx, params: {interval: 4.0, pool: 12}, pos: [-0.6, 2.3, 0.0]}
+    - {asset: roller_conveyor, name: crx_feed, params: {length: 1.6}, pos: [-0.6, 2.3, 0.0]}
+    - {asset: ir_sensor, name: eye_2, pos: [0.8, 2.3, 0.0]}
+    - {asset: wheel_sorter, name: sorter, params: {open_side: right}, pos: [1.0, 2.3, 0.0]}
+    - {asset: chute_bin, name: bin_side, params: {length: 0.9, mode: delete, width: 0.6}, pos: [1.05, 1.6, 0.0]}
+    - {asset: chute_bin, name: bin_crx, params: {length: 0.8, mode: delete, width: 0.8}, pos: [2.05, 2.3, 0.0]}
+    - {asset: control_panel, name: control_panel_1, pos: [-1.2, -0.55, 0.0]}
 line:                       # robotnode line: these conveyors moving parcels (robotnode/flow/line.py)
   name: line
-  controllers: [cell_plc.py]  # in the simulator: the sorter's program
+  # controllers: [cell_plc.py]  # in the simulator: the sorter's program
   fieldbus:                 # a PLC outside it, over TCP (robotnode/fieldbus): the infeed's (cell_fieldbus.yaml)
     config: cell_fieldbus.yaml
-    plc: {plc: cell_plc_tcp.py}   # a channel's program for robotnode's PLC stand-in (plc_mock); leave a channel
+    # plc: {plc: cell_plc_tcp.py}   # a channel's program for robotnode's PLC stand-in (plc_mock); leave a channel
                                   # out of it to connect your own PLC to its port
-nodes:                      # the studio's tasks (worldstudio/nodes.py): the planned ones start with the project unless
-  gateway: {autostart: true}            #   autostart: false; Run starts those, each row of the nodes' list its own ▶ ■
-  plc plc: {autostart: true}            # the infeed's PLC stand-in (cell_plc_tcp.py on channel plc)
+nodes:                      # the studio's tasks: autostart (with the project) or by hand; run: a task of your own
+  gateway: {autostart: true, args: [--no-echo-ping, --ack-frames]} #, args: [--echo-ping] args: [--no-echo-ping]
+  plc plc: {autostart: false}
   belt demo: {run: robotnode.fieldbus.demo_client, args: [--channel, demo], autostart: false, delay: 2}
-                                        # a task of its own, by hand: a TCP client driving crx_feed (channel demo)
+  controller ur5e: {autostart: false}
+  controller crx10ia: {autostart: false}
 cell:                       # robotnode cell: these in one MuJoCo, stepped together (robots meet parcels, conveyors, each other)
   robots: [ur5e, crx10ia]   # leave one out to run it standalone in its own runner,
   line: true                #   and false here: robotnode line runs the conveyors and parcels on their own
   # standalone: {crx10ia: isaac}   # a robot left out of the cell: MuJoCo (its config's runner.kind) or Isaac
+
+layout:                     # the floor plan: drawings (DXF) and the sketch (written by worldstudio)
+  drawings: []
+  sketches:
+  - name: sketch
+    z: 0.0
+    visible: true
+    lines:
+    - [0.9, 1.05, 1.006066, 0.943934]
+    - [1.006066, 0.943934, 0.6, 0.85]
+    arcs: []

@@ -7,7 +7,7 @@ import pytest
 
 from robotnode.config import load
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 QUINTIC = "plugins/quintic_planner.py:QuinticPlanner"
 PD_GRAVITY = "plugins/pd_gravity.py:PDGravity"
 

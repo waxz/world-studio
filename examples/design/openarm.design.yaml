@@ -1,12 +1,12 @@
 # Design check of the OpenArm 2.0 left arm (enactic/openarm_description, Apache-2.0): its real link meshes
 # (examples/robots/openarm_v2/meshes/visual/*.dae), its URDF's masses and inertias, its DAMIAO motors.
-#   worldstudio/run.sh design robotnode/examples/design/openarm.design.yaml        (or the studio's Design tab)
+#   worldstudio/run.sh design examples/design/openarm.design.yaml        (or the studio's Design tab)
 #
 # From the OpenArm 2.0 documentation (docs.openarm.dev, hardware/openarm-2.0): payload 4.1 kg nominal and 6.0 kg peak,
 # the end effector included; the motors' torque (output side, after the gearing), speed and weight below.
 # ASSUMED (check them): the links' material (the arm's parts are MISUMI MEVIY ones, CNC aluminium Al6061 and sheet-metal
 # stainless SUS304: one material per link is a simplification), the motion limits, the payload's centre.
-urdf: ../../../examples/robots/openarm_v2/openarm_v2_left.urdf
+urdf: ../robots/openarm_v2/openarm_v2_left.urdf
 geometry: visual                      # the real meshes: the collision ones are simplified shapes
 payload: {mass: 3.3, com: [0.0, 0.0, -0.10]}   # kg in link 7's frame: 4.1 kg nominal less the hand (0.53) and its fingers (0.24)
 safety_factor: 2.0

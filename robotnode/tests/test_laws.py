@@ -6,7 +6,7 @@ import pytest
 
 from robotnode.config import load
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 PLUGINS = EXAMPLES / "robots" / "plugins"
 
 
@@ -66,7 +66,7 @@ def test_replay_and_record_on_an_mit_drive_keep_the_whole_command():
     from robotnode.link import _reader
     from robotnode.tasks import TaskClient
 
-    cfg = load(EXAMPLES.parents[1] / "examples" / "rebot_b601_rs" / "rebot_b601_rs_mit.yaml")
+    cfg = load(EXAMPLES / "rebot_b601_rs" / "rebot_b601_rs_mit.yaml")
     cfg.controller.record_dir = ""
     cfg.controller.planners, cfg.controller.compliance = {}, {}
     runner, node, bus = _node(cfg)

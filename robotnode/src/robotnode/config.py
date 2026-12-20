@@ -2,7 +2,7 @@
 
     robot:
       name: ur5e
-      urdf: ../../examples/robots/ur5e/ur5e.urdf      # relative to this file
+      urdf: ../../examples/robots/ur5e/ur5e.urdf      # relative to this file (a config in examples/robots/: ur5e/ur5e.urdf)
       joints: [shoulder_pan_joint, ...]                # the order of every array
       tip: tool0                                       # the frame the controller moves
       initial: [0, -1.57, 1.57, -1.57, -1.57, 0]       # rad: where the runner starts it

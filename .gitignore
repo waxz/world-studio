@@ -8,6 +8,9 @@ dist/
 MUJOCO_LOG.TXT
 
 # replay recordings the examples save (controller.record_dir)
-robotnode/examples/recordings/
+examples/recordings/
 drawings/.cache/
 gateway_perf.csv
+
+# SolidCraft web build for the Model tab (tools/get_solidcraft.py fetches and checks it): 276 MB
+worldstudio/vendor/solidcraft/

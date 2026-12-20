@@ -7,7 +7,7 @@ import pytest
 
 from robotnode.config import load
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 
 def test_record_channels_and_sensors():
@@ -57,7 +57,7 @@ def test_replay_design_kept_in_the_config(tmp_path):
 
     f = tmp_path / "ur5e.yaml"
     text = (EXAMPLES / "robots" / "ur5e_teleop.yaml").read_text()
-    text = text.replace("../../examples/robots", str(EXAMPLES.parents[1] / "examples" / "robots"))
+    text = text.replace("urdf: ur5e/", f"urdf: {EXAMPLES / 'robots' / 'ur5e'}/")
     text = text.replace("ur5e_actuator.yaml", str(EXAMPLES / "robots" / "ur5e_actuator.yaml"))
     f.write_text(text)
     cfg = load(f)

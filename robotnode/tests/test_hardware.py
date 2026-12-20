@@ -14,7 +14,7 @@ from robotnode.config import load
 from robotnode.link import Bus, ControllerSide
 
 REPO = Path("~/dev/motor-driver").expanduser()
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "robots" / "ur5e_reach.yaml"
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "robots" / "ur5e_reach.yaml"
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_cell_leaves_a_hardware_robot_standalone():
     from robotnode import cell
     from robotnode.project import load_project
 
-    project = load_project(Path(__file__).resolve().parents[1] / "examples" / "two_arm_cell")
+    project = load_project(Path(__file__).resolve().parents[2] / "examples" / "two_arm_cell")
     cfgs = project.configs()
     cfgs[1].runner.kind = "hardware"
     project.configs = lambda: cfgs

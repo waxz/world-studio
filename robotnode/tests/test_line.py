@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 
 @pytest.fixture
@@ -25,12 +25,32 @@ def line():
         node.close()
 
 
-def test_parcels_flow_and_are_sorted(line):
+@pytest.fixture
+def sorting_line():
+    """The example cell with the line's in-simulator program (cell_plc.py): the stand-in for the PLC that steers the sorter
+    (the example itself leaves that to a real PLC on the fieldbus)."""
+    pytest.importorskip("mujoco")
+    from robotnode.flow.line import LineNode
+    from robotnode.link import Bus
+    from robotnode.project import load_project
+
+    project = load_project(EXAMPLES / "two_arm_cell")
+    project.line["controllers"] = ["cell_plc.py"]
+    bus = Bus()
+    node = LineNode(project, bus=bus, log=lambda *a: None)
+    node.speed = 0.0
+    try:
+        yield node, bus
+    finally:
+        node.close()
+
+
+def test_parcels_flow_and_are_sorted(sorting_line):
     from linkmsg import NodeState, Signals
 
     from robotnode.link import _reader
 
-    node, bus = line
+    node, bus = sorting_line
     bodies, sensors = _reader("line_bodies", Signals, bus), _reader("line_sensors", Signals, bus)
     state = _reader("line_state", NodeState, bus)
     node.run(40.0)
@@ -114,14 +134,14 @@ def test_perf_numbers():
 
 
 def test_long_line_holds_hundreds_of_parcels():
-    """examples/long_line (the main studio's long_line): the loop fills; the compact wire formats stay under
+    """examples/long_line_plc: the loop fills; the compact wire formats stay under
     fastmq's 64 KB with its 300 parcels."""
     pytest.importorskip("mujoco")
     from robotnode.flow.line import LineNode
     from robotnode.link import Bus
     from robotnode.project import load_project
 
-    node = LineNode(load_project(EXAMPLES / "long_line"), bus=Bus(), log=lambda *a: None)
+    node = LineNode(load_project(EXAMPLES / "long_line_plc"), bus=Bus(), log=lambda *a: None)
     node.speed = 0.0
     try:
         assert len(node.scene["parcels"]) == 300
