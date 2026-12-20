@@ -1,0 +1,11 @@
+# the PAROL6 with MIT-mode drives: joint MIT, impedance and force control. Needs ../parol6/model/ (README there).
+#   worldstudio/run.sh project examples/parol6_mit        the studio: Control tab, Teleop
+project:
+  name: PAROL6 (MIT-mode drives)
+  description: "the PAROL6 with MIT-mode drives: joint MIT, impedance and force control"
+robots:
+  - {config: parol6_mit.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.6, 0.6, 0.04], pos: [0.1, 0, 0.0], color: [0.45, 0.5, 0.42]}

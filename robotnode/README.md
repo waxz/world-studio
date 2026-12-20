@@ -630,6 +630,7 @@ file serves every simulator runner (MuJoCo now, Isaac later) and PACE's identifi
 | `effort_limit`, `velocity_limit` | none: the URDF's |
 | `saturation`, `delay_steps` | `pd_dc_motor`: the stall torque of the torque-speed line (none: a flat effort limit), the delay |
 | `mit_ranges`, `mit_bits` | `mit`: the command's range per channel (p rad, v rad/s, kp, kd, t N m; default p 12.5, kp 500, kd 5, v and t the limits) and its bit width (16, 12, 12, 12, 12; 0: not rounded) |
+| `command` | `pd` or `mit`: what the drive takes each cycle. `mit`: q*, dq*, kp, kd and a feed-forward torque (impedance and force control possible); `pd`: a position setpoint with the drive's own gains (position control, and position-based laws like admittance). Default `mit` for kind `mit`, else `pd`; the Control tab disables the modes a drive cannot take, and the controller refuses them. Say `command: mit` for a PD-law drive whose real counterpart takes gains and torque |
 | `cmd_delay_steps`, `loop_steps`, `current_tau` | `mit`: the bus latency in steps; the drive recomputes its torque every `loop_steps` steps (zero-order hold); the current loop's time constant in seconds |
 | `armature`, `damping`, `friction` | the joint's own: reflected rotor inertia, viscous, Coulomb |
 | `encoder_bias`, `bias_convention` | the angle published is the encoder's (PACE's conventions) |
@@ -640,6 +641,9 @@ Per joint: a number, a list in joint order, or `{joint name or pattern: value, "
 An explicit PD needs the drives' armature: its damping is stable only while kd dt / I < 2. The UR5e's wrist 3 alone
 has I = 0.0003 kg m^2 (kd dt / I = 39 at 2 ms): the torque chatters between +-28 N m and the tool sits 4 to 9 mm off;
 with armature 0.05 it reaches within 0.004 mm. The runner warns when a joint is over 1.
+With the torque delayed a step (`delay_steps: 1`, a bus or the current loop) the limit falls from 2 to about 0.3 to 0.4, and
+the joints couple: the PAROL6 PD and MIT examples shook at 0.4 (the elbow). The measurements and the cures (gains from the
+inertia, a smaller dt, no delay, a stand-in armature): [docs/explicit-pd-stability.md](../docs/explicit-pd-stability.md).
 
 ## Isaac Sim: `runner.kind: isaac` (or `--backend isaac`)
 

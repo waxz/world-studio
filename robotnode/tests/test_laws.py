@@ -16,6 +16,7 @@ def _node(cfg):
     from robotnode.runner import Runner, make_robot
 
     cfg.controller.kind, cfg.runner.speed = "teleop", 0.0
+    cfg.runner.actuator = {**(cfg.runner.actuator or {}), "command": "mit"}  # (the UR5e's drive, said to take the whole MIT command)
     quiet = lambda *a: None  # noqa: E731
     bus = Bus()
     return Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet), ControllerNode(cfg, bus=bus, log=quiet), bus
@@ -100,3 +101,65 @@ def test_a_new_compliance_task_replaces_the_running_one_and_keeps_its_own_mode()
     runner.run(duration=0.2, poll=node.poll)
     assert node.ctrl.comp.mode == "force" and node.ctrl.comp_task == b
     assert node.ctrl.board.tasks[a]["state"] == "done" and node.ctrl.board.tasks[b]["state"] == "running"
+
+
+def test_a_pd_drive_takes_position_modes_only_and_an_mit_drive_all():
+    from robotnode.actuator import command_support
+
+    pd = command_support({"kind": "pd_dc_motor"}, {"admittance": "pd", "sine_wrench": "mit"})
+    assert pd["command"] == "pd" and {m: v["ok"] for m, v in pd["modes"].items()} == {
+        "position": True, "joint": False, "cartesian_impedance": False, "force": False, "admittance": True, "sine_wrench": False}
+    assert "kp, kd and feed-forward torque" in pd["modes"]["force"]["why"]
+    mit = command_support({"kind": "mit"}, {"sine_wrench": "mit"})
+    assert mit["command"] == "mit" and all(v["ok"] for v in mit["modes"].values())
+    assert command_support({"kind": "implicit", "command": "mit"})["command"] == "mit"  # said so: the real drive takes torque
+
+
+def test_the_controller_refuses_a_mode_the_drive_cannot_take():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    cfg.controller.compliance = {"admittance": f"{PLUGINS}/admittance.py:Admittance", "sine_wrench": f"{PLUGINS}/sine_wrench.py:SineWrench"}
+    runner, node, _ = _node(cfg)
+    cfg.runner.actuator = {k: v for k, v in (cfg.runner.actuator or {}).items() if k != "command"}  # a PD drive
+    runner.run(duration=0.2, poll=node.poll)
+    for mode in ("force", "cartesian_impedance", "joint", "sine_wrench"):
+        node.ctrl.start_task("compliance", mode=mode)
+        runner.run(duration=0.1, poll=node.poll)
+        assert node.ctrl.comp.mode == "position", mode
+    node.ctrl.start_task("compliance", mode="admittance")  # a position-based law: a PD drive follows it
+    runner.run(duration=0.1, poll=node.poll)
+    assert node.ctrl.comp.mode == "admittance"
+
+
+def test_an_explicit_drive_of_light_wrist_joints_does_not_shake_in_the_compliance_modes():
+    """PAROL6 MIT: the Cartesian damping and the joint damping the modes ask for (1 N m s/rad and 40 N s/m) are far above what the wrist
+    links' inertia bears at 2 ms with the drive's delays: the controller holds them to kd dt / J < the limit. The joint mode takes its base gains
+    from the actuator file (the config sets no controller.kp, kd)."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    import numpy as np
+
+    from robotnode.control import ControllerNode
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+
+    cfg = load(EXAMPLES / "parol6_mit" / "parol6_mit.yaml")
+    cfg.runner.speed = 0.0
+    quiet = lambda *a: None  # noqa: E731
+    bus = Bus()
+    runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
+    node = ControllerNode(cfg, bus=bus, log=quiet)
+    runner.run(duration=0.5, poll=node.poll)
+    node.ctrl.start_task("teleop")
+    kdmax, kpmax = node.ctrl.comp.guard(np.asarray(cfg.robot.initial, float))
+    assert kdmax[5] < 0.1 and kdmax[0] > 1.0 and kpmax[5] < kpmax[0]
+    for mode in ("joint", "cartesian_impedance"):
+        node.ctrl.start_task("compliance", mode=mode)
+        runner.run(duration=1.5, poll=node.poll)
+        assert node.ctrl.comp.mode == mode, node.ctrl.message
+        dq = []
+        for _ in range(20):
+            runner.run(duration=0.05, poll=node.poll)
+            dq.append(runner.robot.state()[2])
+        assert float(np.abs(dq).max()) < 0.05, mode   # held, not shaking

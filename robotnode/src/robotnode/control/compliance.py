@@ -94,6 +94,8 @@ class Compliance:
         self.mode, self.p = mode, p
         self.info = {}
 
+    guard = None   # set by the teleop controller: guard(q) -> (kd_max, kp_max) per joint, what an explicit drive's step bears (None: no bound)
+
     def reset(self) -> None:
         self.mode, self.p, self.t0, self.info = "position", dict(DEFAULTS), None, {}
         for law in self.laws.values():
@@ -115,7 +117,7 @@ class Compliance:
                 if v.shape != (self.n,) or (k in ("q", "dq") and not np.all(np.isfinite(v))):
                     raise ValueError(f"{self.mode}.step: {k} needs {self.n} numbers (q, dq finite)")
             self.info = {"mode": self.mode, **(getattr(law, "info", None) or {})}
-            return out
+            return self._bound(out, q)
         kp0 = np.broadcast_to(np.asarray(kp0, float), (self.n,)).copy()
         kd0 = np.broadcast_to(np.asarray(kd0, float), (self.n,)).copy()
         ff0 = cmd["tau_ff"] if cmd.get("tau_ff") is not None else np.zeros(self.n)
@@ -129,7 +131,8 @@ class Compliance:
             kd = p["kd"] if p["kd"] is not None else kd0 * p["kd_scale"]
             tau = (np.asarray(ff0, float) if p["gravity"] else np.zeros(self.n)) + (p["tau_ff"] if p["tau_ff"] is not None else 0.0)
             out.update(kp=(1 - lam) * kp0 + lam * kp, kd=(1 - lam) * kd0 + lam * kd, tau_ff=(1 - lam) * np.asarray(ff0, float) + lam * tau)
-            self.info = {"mode": "joint", "kp": np.round(out["kp"], 1).tolist()}
+            out = self._bound(out, q)
+            self.info = {"mode": "joint", "kp": np.round(out["kp"], 1).tolist(), **self._limited_info()}
             return out
         # Cartesian: the spring and damper on the end-effector (the reference: the planner's command)
         from robotnode.control.kinematics import rotation_error
@@ -146,17 +149,44 @@ class Compliance:
         w = p["wrench"].copy()
         if p["frame"] == "tool":  # the wrench given in the tool's axes
             w = np.concatenate([R @ w[:3], R @ w[3:]])
-        F = K * e + p["damping"] * (vr - J @ dq) + (w if self.mode == "force" else 0.0)
+        scale, jd = 1.0, np.full(self.n, p["joint_damping"])
+        self._lim = []
+        if self.guard is not None:   # an explicit drive: the damping (at the joints, and the tool's through J) must stay below what the step bears
+            kdmax, _ = self.guard(q)
+            jd = np.minimum(jd, 0.5 * kdmax)   # half of the headroom for the joint damping, half for the tool's damping
+            kc = (p["damping"][:, None] * J ** 2).sum(0)   # the joint-space damping the tool's damping comes to, per joint
+            scale = float(min(1.0, np.min(0.5 * kdmax / np.maximum(kc, 1e-12))))
+            if np.any(jd < p["joint_damping"] - 1e-9) or scale < 0.999:
+                self._lim = [f"joint damping to {float(jd.min()):.3g}..{float(jd.max()):.3g}", f"tool damping x{scale:.2f}"]
+        F = K * e + scale * p["damping"] * (vr - J @ dq) + (w if self.mode == "force" else 0.0)
         F[:3] = _cap(F[:3], p["max_force"])
         F[3:] = _cap(F[3:], p["max_torque"])
         tau = (grav if p["gravity"] else 0.0) + J.T @ F
         tau = tau + _limits(q, kin.lower, kin.upper, p["limit_margin"], p["limit_stiffness"])
-        kd = np.full(self.n, p["joint_damping"])
+        kd = jd
         out.update(q=cmd["q"], dq=np.zeros(self.n), kp=(1 - lam) * kp0, kd=(1 - lam) * kd0 + lam * kd,
                    tau_ff=(1 - lam) * np.asarray(ff0, float) + lam * tau)
         self.info = {"mode": self.mode, "force": np.round(F, 2).tolist(), "error": np.round(e, 4).tolist(),
-                     "ramp": round(lam, 2)}
+                     "ramp": round(lam, 2), **self._limited_info()}
         return out
+
+    _lim: list = []
+
+    def _bound(self, out: dict, q) -> dict:
+        """kd and kp of a command held to what the explicit drive's step bears (guard); the joints it cut are kept in info."""
+        self._lim = []
+        if self.guard is None:
+            return out
+        kdmax, kpmax = self.guard(np.asarray(q, float))
+        kd, kp = np.nan_to_num(np.asarray(out["kd"], float)), np.nan_to_num(np.asarray(out["kp"], float))
+        cut = np.where((kd > kdmax * 1.001) | (kp > kpmax * 1.001))[0]
+        if len(cut):
+            out = dict(out, kd=np.minimum(kd, kdmax), kp=np.minimum(kp, kpmax))
+            self._lim = [f"joint {int(i) + 1}" for i in cut]
+        return out
+
+    def _limited_info(self) -> dict:
+        return {"limited": list(self._lim)} if self._lim else {}
 
 
 def _cap(v: np.ndarray, limit: float) -> np.ndarray:

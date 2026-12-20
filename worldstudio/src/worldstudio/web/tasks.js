@@ -68,9 +68,12 @@ function renderModel() {
       ["encoder bias", `${A.bias_convention}`], ["from file", A.from_file || "–"],
       ["runner", `${run.kind} · dt ${num(run.dt)} s · speed ${num(run.speed)}`],
       ["gains from", A.gains_from_runner.length ? `runner: ${A.gains_from_runner.join(", ")} (over the model's)` : "the model"]));
-    kids.push(table(["joint", "kp", "kd", "effort", "v max", "stall", "armature", "damping", "friction"], A.joints.map((j) => [j.name, num(j.kp), num(j.kd),
-      num(j.effort_limit), num(j.velocity_limit), j.saturation === null ? "flat" : num(j.saturation), num(j.armature), num(j.damping), num(j.friction)])));
-    kids.push(h("div", { class: "hint" }, "kp N m/rad · kd N m s/rad · effort N m · v max rad/s (the torque-speed line's no-load speed) · stall N m (flat: no line) · armature kg m² · damping N m s/rad · friction N m"));
+    const labels = { position: "Position", joint: "Joint MIT", cartesian_impedance: "Impedance", force: "Force" };
+    kids.push(h("div", { class: "section-title" }, "Command and control modes", h("span", { class: "hint" }, A.command === "mit"
+      ? " this drive takes q*, dq*, kp, kd and a feed-forward torque every cycle: torque, impedance and force control work"
+      : " this drive takes a position setpoint and holds it with its own PD gains: position control only (set command: mit in the actuator file if the real drive takes gains and torque each cycle)")));
+    kids.push(h("div", { class: "drv-modes" }, ...Object.entries(A.modes || {}).map(([k, m]) => h("span", { class: "drv-mode" + (m.ok ? "" : " no"), title: m.ok ? `${labels[k] || k}: supported` : m.why }, (m.ok ? "✓ " : "✕ ") + (labels[k] || k)))));
+    kids.push(h("div", { class: "hint" }, "The drive's gains, armature, torque limits and stability check, per joint, are in the Drives card (below the Load check): edit them there."));
     for (const n of A.notes) kids.push(h("div", { class: "hint warn" }, n));
   }
   box.replaceChildren(...kids);
@@ -236,3 +239,64 @@ function wireTasks() {
 
 wireTasks();
 if (st()) renderTasks();
+
+// ---- the actuator's gains, armature and delay, edited here and written to the actuator file (what an explicit PD can bear: docs/explicit-pd-stability.md) ----
+const ACT = { draft: {} };
+const actRedraw = () => { const b = $("#ctl-model"); if (b) b.dataset.sig = ""; renderModel(); if (typeof driveActuator === "function") driveActuator(true); };
+const actNum = (x, d = 4) => (x === null || x === undefined ? "–" : String(Number(Number(x).toPrecision(d))));
+function actuatorTable(A, robot, edit = false) {   // edit: the Drives card (Control tab); the Model card shows it read-only
+  const d = (ACT.draft[robot] = ACT.draft[robot] || {}), editable = !!A.file && edit, n = A.joints.length;
+  const val = (k, i, j) => (d[k] && d[k][i] !== undefined ? d[k][i] : j[k]);
+  const cur = (k) => A.joints.map((j, i) => Number(val(k, i, j)));
+  const ratioOf = (i) => { const j = A.joints[i], J = (j.j_link || 0) + cur("armature")[i]; return J > 0 ? cur("kd")[i] * A.dt / J : null; };
+  const ratios = [], paint = (i) => {
+    const r = ratioOf(i), el = ratios[i];
+    el.textContent = r === null ? "–" : r.toFixed(2);
+    el.className = "mono" + (!A.explicit || r === null ? "" : r > A.limit * 1.5 ? " sf-bad" : r > A.limit * 1.05 ? " sf-warn" : " sf-ok");
+    el.title = A.explicit ? `kd dt / (link inertia ${A.joints[i].j_link === null ? "?" : A.joints[i].j_link} + armature): stable below about ${A.limit}` : "an implicit drive: the solver does the PD, no limit";
+  };
+  const inp = (k, i, j) => !editable ? h("span", { class: "mono" }, actNum(val(k, i, j))) : h("input", { type: "number", step: "any", min: "0", value: String(+Number(val(k, i, j)).toPrecision(4)),
+    class: "num tiny cell" + (d[k] && d[k][i] !== undefined ? " changed" : ""),
+    onchange: (ev) => { (d[k] = d[k] || {})[i] = Number(ev.target.value); ev.target.classList.add("changed"); paint(i); } });
+  const rows = A.joints.map((j, i) => {
+    ratios[i] = h("td", { class: "mono" });
+    return h("tr", {}, h("td", { title: j.name }, j.name.replace(/_joint$/, "")), h("td", {}, inp("kp", i, j)), h("td", {}, inp("kd", i, j)), h("td", {}, inp("armature", i, j)),
+      h("td", { class: "mono", title: "the links' own inertia at the pose where the joint is lightest" }, j.j_link === null || j.j_link === undefined ? "–" : String(+Number(j.j_link).toPrecision(3))), ratios[i]);
+  });
+  const t = h("table", { class: "t compact" },
+    h("tr", {}, ...[["joint", ""], ["kp", "position gain, N m/rad"], ["kd", "velocity (damping) gain, N m s/rad"], ["armature", "the motor's rotor inertia at the joint, kg m²"],
+      ["J link", "the links' own inertia at the pose where the joint is lightest, kg m²"],
+      ["kd·dt / J", `kd dt / (link inertia + armature): an explicit PD shakes above about ${A.limit}. Green: stable; amber: marginal; red: it will shake`]].map(([x, tip]) => h("th", { title: tip }, x))),
+    ...rows);
+  rows.forEach((_, i) => paint(i));
+  const post = async (name, body) => { const r = await act(name, body); return r && r.ok !== false ? r : null; };
+  const body = () => ({ kp: cur("kp"), kd: cur("kd"), armature: cur("armature"), delay_steps: delayIn ? Number(delayIn.value) : undefined });
+  const delayIn = editable && A.explicit ? h("input", { class: "num tiny", type: "number", min: "0", step: "1", value: String(A.delay_steps), style: "width:3.5em" }) : null;
+  const runners = () => ((S.live && S.live.nodes && S.live.nodes.nodes) || []).filter((x) => x.name.startsWith("runner") && x.name.endsWith(" " + robot)).map((x) => x.name);
+  const bar = editable ? h("div", { class: "row-actions" },
+    ...(delayIn ? [h("span", { class: "hint" }, "torque delay (steps)"), delayIn] : []),
+    h("button", { class: "btn small", title: "lower kd to what the inertia bears (kd dt / J at the target) and kp to match: from the links' inertia and the armature as set here",
+      onclick: async () => { const r = await post("actuator_suggest", { ...body(), delay_steps: delayIn ? Number(delayIn.value) : A.delay_steps });
+        if (r) { d.kp = {}; d.kd = {}; r.kp.forEach((x, i) => { d.kp[i] = x; d.kd[i] = r.kd[i]; }); actRedraw(); toast("info", "gains from the inertia: review, then Save"); } } }, "Suggest from inertia"),
+    h("button", { class: "btn small primary", title: "write kp, kd, armature and the delay into the actuator file; the runner reads it when it starts",
+      onclick: async () => { const r = await post("actuator_save", body()); if (r) { ACT.draft[robot] = {}; toast("ok", `saved to ${r.saved.split(/[\\/]/).pop()}: restart the runner to use it`); } } }, "Save"),
+    h("button", { class: "btn small", title: "Save, then restart this robot's runner node",
+      onclick: async () => { const r = await post("actuator_save", body()); if (!r) return; ACT.draft[robot] = {};
+        const names = runners(); if (names.length) await act("nodes_restart", { names }); else toast("info", "saved; no runner node of this robot is running here"); } }, "Save and restart runner"),
+    h("button", { class: "btn small ghost", onclick: () => { ACT.draft[robot] = {}; actRedraw(); } }, "Revert"),
+    h("span", { class: "hint" }, `file: ${A.file.split(/[\\/]/).pop()}`)) : h("div", { class: "hint" }, edit ? "this actuator is written in the robot's config, not a file of its own: edit it in the Config tab" : "edit these in the Drives card below the Load check (Control tab)");
+  const out = [t, bar];
+  if (A.controller_gains) out.push(h("div", { class: "hint warn" }, "the controller sends its own kp, kd with each command (controller.kp, kd in the config): they override the gains above. Take them out of the config."));
+  return out;
+}
+
+// the Control tab's jump bar: scroll to a card, opening it if it is collapsed
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest && ev.target.closest("#ctl-nav button");
+  if (!b) return;
+  const card = document.getElementById(b.dataset.go);
+  if (!card) return;
+  if (card.classList.contains("collapsed")) { const t = card.querySelector(".card-title"); if (t) t.click(); }
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll("#ctl-nav button").forEach((x) => x.classList.toggle("on", x === b));
+});

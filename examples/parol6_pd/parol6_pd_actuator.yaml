@@ -1,0 +1,18 @@
+# The PAROL6's drives as an explicit PD servo (a position setpoint in, the drive's PD and the motor's torque limit): kind pd_dc_motor,
+# command pd. The torque limits are worked out from the motor data as in ../parol6/parol6_actuator.yaml; the armature is a placeholder.
+name: parol6 steppers (explicit PD servo)
+kind: pd_dc_motor
+command: pd
+kp: [50.7, 120.8, 86.7, 2.26, 2.89, 1.7]      # from the inertia (Control tab: Actuator card, Suggest): kd dt / J_eff = 0.2 at the lightest pose
+kd: [2.03, 4.83, 3.47, 0.091, 0.115, 0.068]
+motor_torque: [0.65, 0.65, 0.45, 0.45, 0.45, 0.16]   # N m, holding torque at the rated current (NEMA17, the manual)
+current: 0.85
+hold: [0.70, 0.80, 0.80, 0.80, 0.80, 0.88]
+ratio: [6.4, 20.0, 18.095, 4.0, 4.0, 10.0]
+efficiency: 0.8
+# armature (kg m^2 at the joint): the motor's rotor inertia (NEMA17, about 5.7e-6) times ratio^2, as the manual's gearing gives. The gains are
+# chosen from the inertia so the explicit PD is stable with it: kd dt / (link inertia + armature) = 0.2 at the lightest pose (docs/explicit-pd-stability.md)
+armature: [2.3e-4, 2.3e-3, 1.9e-3, 9.1e-5, 9.1e-5, 5.7e-4]
+damping: 0.05
+friction: 0.05
+delay_steps: 1

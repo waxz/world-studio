@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script>document.documentElement.dataset.theme = localStorage.getItem("ws-theme") || "dark";</script>
+<script>document.documentElement.dataset.theme = localStorage.getItem("ws-theme") || "light";</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>World Studio</title>
@@ -58,7 +58,9 @@
         <button id="btn-redo" class="btn small ghost" title="redo (Ctrl+Shift+Z)">↷</button>
         <button id="btn-save" class="btn small" title="write the robots' places and the world back into the project file">Save</button>
         <button id="btn-reload" class="btn small" title="re-read the project and the robots' configs">Reload</button>
-        <button id="btn-theme" class="btn small ghost" title="light or dark (AutoCAD-style dark by default)">◐</button>
+        <button id="btn-jm" class="btn small ghost" title="the joint monitor: every joint's torque against its limits, live, whatever task is running">📈</button>
+        <button id="btn-debug" class="btn small ghost" title="the debug panel: fatal errors of the nodes, refused actions, the page's own errors">🐞<span id="dbg-n" class="dbg-n hidden"></span></button>
+        <button id="btn-theme" class="btn small ghost" title="light or dark (light by default)">◐</button>
         <a id="btn-logout" class="btn small ghost hidden" href="/logout" title="end this session">Sign out</a>
       </div>
     </header>
@@ -292,21 +294,26 @@
 
 
     <section id="tab-control" class="tabpane">
+      <nav id="ctl-nav" class="ctl-nav" aria-label="jump to a card">
+        <button data-go="nav-control" title="hold, home, teleop, replay: what drives the arm">Control</button>
+        <button data-go="nav-alongside" title="a disturbance force beside the control task">Disturb</button>
+        <button data-go="cr-live-card" title="what the arm does now, and the joint nearest its limit">Load check</button>
+        <button data-go="lt-card" title="the torque along a path or over the workspace, with a payload">Load test</button>
+        <button data-go="cr-drive" title="the motor and gearing behind the limits, and the PD gains">Drives</button>
+        <button data-go="cr-card" title="record the run, slice it, export it">Record</button>
+        <button data-go="nav-model" title="the robot's URDF, drive model and control modes">Model</button>
+      </nav>
       <div class="card no-collapse">
         <div class="card-title">Robot <span class="hint">the robot to control: the same choice as the robot bar above the tabs</span>
           <span class="quick"><button id="ctl-fold-all" class="btn small ghost" title="fold every card of this tab">▴ Fold all</button><button id="ctl-unfold-all" class="btn small ghost" title="open every card of this tab">▾ Open all</button></span></div>
         <div class="robotbar" id="ctl-robots"></div>
       </div>
       <div class="card">
-        <div class="card-title">Model <span id="ctl-model-who" class="hint"></span></div>
-        <div id="ctl-model"></div>
-      </div>
-      <div class="card">
         <div class="card-title">Now <span id="tk-who" class="hint"></span></div>
         <div id="tk-nodes" class="tp-run"></div>
         <div id="tk-control" class="tk-control"></div>
       </div>
-      <div class="card">
+      <div class="card" id="nav-control">
         <div class="card-title ctl-title">Control <span id="tk-running" class="running-ind"></span>
           <span class="quick">
             <button class="btn small" id="tk-q-hold" title="a hold task: the arm to rest, held">Hold</button>
@@ -409,7 +416,7 @@
           <div id="rp-plots" class="tp-plots"></div>
         </div>
       </div>
-      <div class="card">
+      <div class="card" id="nav-alongside">
         <div class="card-title ctl-title">Alongside <span id="tk-side-running" class="running-ind"></span>
           <span class="quick">
             <button class="btn small danger" id="tk-side-stop" title="stop the tasks running alongside (the control task goes on)">■ Stop</button>
@@ -432,14 +439,22 @@
             <button id="cr-resetj" class="btn small danger" title="put the joints back to the initial pose (a simulator only), clear a collision hold and any disturbance, then hold there">Reset joints</button>
             <button id="cr-plots" class="btn small" title="the live plots of every joint's command and feedback, with the limits and the warnings">Live plots</button></span></div>
         <div id="cr-bn" class="cr-bn"></div>
-        <div class="tscroll"><table class="t" id="cr-live"></table></div>
+        <details class="how"><summary>How to read this</summary>
+          <div><b>Bottleneck</b>: the joint nearest its torque limit now (its torque as a share of the rated torque), and the largest share seen since <b>Reset peaks</b>.
+            The table: what the controller asks (<i>command</i>) against what the joint does (<i>measured</i>): a joint that does not follow its command is being limited.
+            <b>Against the limits</b>: the same measurements as a share of each limit (<i>rated</i>: continuous, above 100 % held for long overheats the motor; <i>peak</i>: for a moment, above 100 % the drive clips and the joint sags; <i>speed</i> of the speed limit; <i>margin</i>: what is left of the joint's range), now and the worst since Reset peaks.
+            This is the arm <b>as it stands now, without a payload</b>. For other poses and a payload, run the <b>Load test</b>; for what the limits are made of, <b>Drives</b>.</div></details>
+        <div class="two-tables">
+          <div><div class="tt-title">Command and feedback</div><table class="t compact" id="cr-live"></table></div>
+          <div><div class="tt-title">Against the limits</div><table class="t compact" id="cr-lim"></table></div>
+        </div>
       </div>
       <div class="card" id="lt-card">
-        <div class="card-title">Load test <span class="hint">the torque along a path: standing at each sample, and moving</span></div>
+        <div class="card-title">Load test <span class="hint">the torque at other poses and with a payload: standing at each sample, and moving (the Load check is the arm now, no payload)</span></div>
         <div id="lt-body"></div>
       </div>
       <div class="card" id="cr-drive">
-        <div class="card-title">Drives <span class="hint">change the motor torque, current or reduction: does the bottleneck go?</span></div>
+        <div class="card-title">Drives <span class="hint">what limits each joint, and the gains that drive it</span></div>
         <div id="cr-drive-body"></div>
       </div>
       <div class="card" id="cr-card">
@@ -469,6 +484,10 @@
             <button id="cr-monitor" class="btn small ghost" title="the plots, closer looks and saving a slice">Monitor</button>
           </div>
         </div>
+      </div>
+      <div class="card collapsed" id="nav-model">
+        <div class="card-title">Model <span id="ctl-model-who" class="hint"></span></div>
+        <div id="ctl-model"></div>
       </div>
     </section>
 
@@ -638,6 +657,8 @@
 <script src="/static/devmon.js"></script>
 <script src="/static/device.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/debug.js"></script>
+<script src="/static/jointmon.js"></script>
 <script src="/static/conn.js"></script>
 <script src="/static/project.js"></script>
 <script src="/static/cad.js"></script>

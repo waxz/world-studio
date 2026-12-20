@@ -1,0 +1,11 @@
+# the PAROL6 as a PD servo: position control only. Needs ../parol6/model/ (README there).
+#   worldstudio/run.sh project examples/parol6_pd        the studio: Control tab, Teleop
+project:
+  name: PAROL6 (PD drives)
+  description: "the PAROL6 as a PD servo: position control only"
+robots:
+  - {config: parol6_pd.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.6, 0.6, 0.04], pos: [0.1, 0, 0.0], color: [0.45, 0.5, 0.42]}

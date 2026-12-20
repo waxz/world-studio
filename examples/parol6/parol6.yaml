@@ -9,7 +9,7 @@ robot:
   urdf: model/parol6_pneumatic.urdf
   joints: [base_joint, shoulder_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
   tip: tcp
-  initial: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  initial: [0.0, 0.2, 0.2, 0.0, -0.8, 0.0]   # not all zeros: with the wrist straight (joint 5 = 0) joints 4 and 6 are collinear, a singularity (the Cartesian line and teleop stall at joint limits)
   base_pos: [0.0, 0.0, 0.0]
 link:
   state: parol6_state

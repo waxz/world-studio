@@ -1,0 +1,22 @@
+# The PAROL6's joints as MIT-mode drives (q*, dq*, kp, kd, tau_ff each cycle): kind mit, the torque limits of ../parol6 (motor data and gearing).
+# The command's ranges, bit widths, bus latency and current-loop time constant are PLACEHOLDERS (typical values, not from a product's protocol).
+name: parol6 MIT-mode drives (explicit, placeholders)
+kind: mit
+kp: [50.7, 120.8, 86.7, 2.26, 2.89, 1.7]      # from the inertia (Control tab: Actuator card, Suggest): kd dt / J_eff = 0.2 at the lightest pose
+kd: [2.03, 4.83, 3.47, 0.091, 0.115, 0.068]
+motor_torque: [0.65, 0.65, 0.45, 0.45, 0.45, 0.16]   # N m, holding torque at the rated current (NEMA17, the manual)
+current: 0.85
+hold: [0.70, 0.80, 0.80, 0.80, 0.80, 0.88]
+ratio: [6.4, 20.0, 18.095, 4.0, 4.0, 10.0]
+efficiency: 0.8
+# armature (kg m^2 at the joint): the motor's rotor inertia (NEMA17, about 5.7e-6) times ratio^2, as the manual's gearing gives. The gains are
+# chosen from the inertia so the explicit PD is stable with it: kd dt / (link inertia + armature) = 0.2 at the lightest pose (docs/explicit-pd-stability.md)
+armature: [2.3e-4, 2.3e-3, 1.9e-3, 9.1e-5, 9.1e-5, 5.7e-4]
+damping: 0.05
+friction: 0.05
+mit_ranges: {p: 12.57, kp: 500, kd: 5}
+mit_bits: {p: 16, v: 12, kp: 12, kd: 12, t: 12}
+cmd_delay_steps: 2          # 4 ms at the 2 ms step: bus and receive
+loop_steps: 1
+current_tau: 0.004          # s
+delay_steps: 1

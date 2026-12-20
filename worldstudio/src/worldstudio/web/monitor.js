@@ -401,18 +401,25 @@ function renderCtlRecord(force) {
     }));
   }
   // the live table: a row per joint
-  const live = $("#cr-live"), lsig = name + R.joints.join();
-  if (live.dataset.sig !== lsig) {
+  const live = $("#cr-live"), lim2 = $("#cr-lim"), lsig = name + R.joints.join();
+  if (live.dataset.sig !== lsig || (lim2 && !lim2.firstChild)) {
     live.dataset.sig = lsig;
     const u = (j, q) => { const p = R.prismatic[j]; return q === "tau" ? (p ? "N" : "N m") : (p ? "mm" : "°") + (q === "dq" ? "/s" : ""); };
-    const head = ["joint", ...CR_CMD.map(([k, t]) => `cmd ${t.replace("feed-forward ", "ff ")}`), ...CR_FB.map(([, t]) => `meas ${t}`), "pos margin", "speed", "torque / rated", "torque / peak", "max / rated", "max / peak"];
+    const short = (jn) => jn.replace(/_joint$/, "");
     const tips = { "pos margin": "what is left of the joint's range to the nearest limit", speed: "the measured speed, of the limit", "torque / rated": "the measured torque, of the rated (continuous) torque: a joint held above 100 % heats up",
       "torque / peak": "the measured torque, of the peak torque the drive can give for a moment: above 100 % the drive clips and the joint sags",
       "max / rated": "the largest torque since Reset peaks, of the rated torque", "max / peak": "the largest torque since Reset peaks, of the peak torque" };
     CR.cells = R.joints.map(() => Array.from({ length: 12 }, () => h("td", { class: "mono" }, "–")));
     CR.max = R.joints.map(() => 0);
-    live.replaceChildren(h("tr", {}, ...head.map((x) => h("th", { title: tips[x] || "" }, x))),
-      ...R.joints.map((j, i) => h("tr", {}, h("td", {}, j), ...CR.cells[i])));
+    const th = (x, tip) => h("th", { title: tip || tips[x] || "" }, x);
+    live.replaceChildren(
+      h("tr", {}, h("th", {}), h("th", { colspan: 3, class: "grp", title: "what the controller sends" }, "command"), h("th", { colspan: 3, class: "grp", title: "what the joint does" }, "measured")),
+      h("tr", {}, th("joint"), th("position", "°"), th("speed", "°/s"), th("ff torque", "the feed-forward torque of the command, N m"), th("position", "°"), th("speed", "°/s"), th("torque", "N m")),
+      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(0, 6))));
+    if (lim2) lim2.replaceChildren(   // the same measurements against the limits (guard: an older page without this table)
+      h("tr", {}, h("th", {}), h("th", { colspan: 2, class: "grp", title: "the joint's range and its speed limit" }, "range · speed"), h("th", { colspan: 2, class: "grp", title: "the measured torque now" }, "torque now of"), h("th", { colspan: 2, class: "grp", title: "the largest torque since Reset peaks" }, "worst since reset of")),
+      h("tr", {}, th("joint"), th("margin", tips["pos margin"]), th("speed", tips.speed), th("rated", tips["torque / rated"]), th("peak", tips["torque / peak"]), th("rated", tips["max / rated"]), th("peak", tips["max / peak"])),
+      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(6))));
     live.title = "angles in °, speed in °/s, torque in N m (prismatic joints: mm, mm/s, N)";
   }
   driveBuild(R, name);
@@ -458,26 +465,49 @@ function renderCtlRecord(force) {
 }
 
 // ---- the Drives card: the motor, current and reduction of each joint, changed here to see what the torque bottleneck does ----
+function driveActuator(force) {   // the gains table (tasks.js actuatorTable) under the drive table: kp, kd, armature, delay, stability
+  const host = $("#cr-act"), r = st() && st().robot;
+  if (!host || !r || !r.actuator || r.actuator.error) return;
+  const sig = JSON.stringify([r.name, r.actuator]);
+  if (!force && host.dataset.sig === sig) return;
+  if (host.contains(document.activeElement) && !force) return;   // not under a hand that is typing
+  host.dataset.sig = sig;
+  host.replaceChildren(h("div", { class: "tt-title" }, "2 · Gains and stability ", h("span", { class: "hint" }, "(real: written to the actuator file)")),
+    ...actuatorTable(r.actuator, r.name, true));
+}
+
 function driveBuild(R, name) {
   const body = $("#cr-drive-body");
   if (!body) return;
+  driveActuator();
   const n = R.joints.length, sig = name + R.joints.join();
   if (body.dataset.sig === sig) return;
   body.dataset.sig = sig;
-  const num = (j, k, w) => h("input", { class: "num tiny", type: "number", step: "any", min: "0", style: `width:${w}em`, "data-dj": j, "data-dk": k,
-    onchange: (ev) => driveSet(name, j, k, ev.target.value) });
-  const head = ["joint", "motor peak N m", "motor rated N m", "current ×", "ratio", "efficiency", "→ peak N m", "→ rated N m", "max seen N m"];
-  CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k, i) => num(j, k, i === 0 || i === 1 || i === 3 ? 4.5 : 3.5)), peak: h("td", { class: "mono" }), rated: h("td", { class: "mono" }), seen: h("td", { class: "mono" }), tag: h("span", { class: "hint" }) }));
+  const num = (j, k) => h("input", { class: "num tiny cell", type: "number", step: "any", min: "0", "data-dj": j, "data-dk": k, onchange: (ev) => driveSet(name, j, k, ev.target.value) });
+  const head = [["joint", ""], ["motor peak", "N m at the rotor: the most the motor gives for a moment (its datasheet peak)"], ["motor rated", "N m at the rotor: what it gives continuously"],
+    ["current ×", "the driver's moving current as a share of the rated current: the peak torque follows it"], ["ratio", "the reduction (gearbox × belt) from motor to joint"],
+    ["eff.", "efficiency of the gearing: the share of motor torque × ratio that reaches the joint"], ["→ peak", "the joint's peak torque, N m = motor peak × current × ratio × efficiency"],
+    ["→ rated", "the joint's rated (continuous) torque, N m = motor rated × ratio × efficiency"]];
+  CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k) => num(j, k)), peak: h("td", { class: "mono" }), rated: h("td", { class: "mono" }), tag: h("span", { class: "hint" }) }));
   body.replaceChildren(
-    h("div", { class: "hint" }, "A joint's torque limits come from its motor: output peak = motor peak torque × current × ratio × efficiency, output rated = motor rated torque × ratio × efficiency (the motor's two ratings at the rotor, before the gearing: an integrated actuator's quoted output torque ÷ its ratio). Change a value to see the checks (the table below, the live plots, the bottleneck) against the new limits; the torque the load needs stays the same. Reset to go back to the actuator file's values."),
-    h("div", { class: "tscroll" }, h("table", { class: "t", id: "cr-drive-t" },
-      h("tr", {}, ...head.map((x) => h("th", {}, x))),
-      ...CR.drv.map((d) => h("tr", {}, h("td", {}, d.name, " ", d.tag), ...d.inputs.map((i) => h("td", {}, i)), d.peak, d.rated, d.seen)))),
+    h("details", { class: "how", open: "" }, h("summary", {}, "How to use the two tables"),
+      h("div", {}, h("b", {}, "Torque limits"), " (what-if, this page only): a joint can push at most its motor's torque times the gearing. ", h("i", {}, "peak"),
+        ": for a moment; above it the drive clips and the joint sags. ", h("i", {}, "rated"), ": continuously; above it the motor overheats. Change the motor, the current or the ratio and watch the ",
+        h("b", {}, "Load check"), " and the ", h("b", {}, "Load test"), " above move against the new limits: does the bottleneck go away? The simulation itself is not changed (",
+        h("i", {}, "As YAML"), " gives the lines for the actuator file). ", h("b", {}, "Gains and stability"), " (real, written to the actuator file): the drive's PD. ",
+        h("i", {}, "kd·dt / J"), " is how hard the explicit PD pushes the joint's inertia each step: green is stable, amber or red shakes (docs/explicit-pd-stability.md). ",
+        h("i", {}, "Suggest"), " lowers kd and kp to what the inertia bears, ", h("i", {}, "Save"), " writes the file, ", h("i", {}, "Save and restart runner"), " applies it.")),
+    h("div", { class: "tt-title" }, "1 · Torque limits from the motor and the gearing ", h("span", { class: "hint" }, "(what-if: the checks above and below use these)")),
+    h("table", { class: "t compact", id: "cr-drive-t" },
+      h("tr", {}, ...head.map(([x, tip]) => h("th", { title: tip }, x))),
+      ...CR.drv.map((d) => h("tr", {}, h("td", { title: d.name }, d.name.replace(/_joint$/, ""), " ", d.tag), ...d.inputs.map((i) => h("td", {}, i)), d.peak, d.rated))),
     h("div", { class: "row-actions" },
       h("button", { class: "btn small", onclick: () => { delete DRV.over[name]; localStorage.setItem("ws.drive", JSON.stringify(DRV.over)); driveFill(name); drawPlots(true); crLive(); } }, "Reset to the file"),
-      h("button", { class: "btn small", title: "the values as the actuator file's lines: put them in it and restart the runner to change the simulation", onclick: () => driveYaml(name) }, "As YAML"),
-      h("span", { class: "hint" }, "the simulation itself clips the drive at the file's peak torque: edit the actuator file and restart the runner to change that")),
-    h("pre", { id: "cr-drive-yaml", class: "hidden mono" }));
+      h("button", { class: "btn small", title: "the values as the actuator file's lines: put them in it and restart the runner to change the simulation", onclick: () => driveYaml(name) }, "As YAML")),
+    h("pre", { id: "cr-drive-yaml", class: "hidden mono" }),
+    h("div", { id: "cr-act" }));
+  $("#cr-act").dataset.sig = "";
+  driveActuator(true);
   driveFill(name);
 }
 
@@ -485,13 +515,10 @@ function driveFill(name) {
   (CR.drv || []).forEach((d, j) => {
     const p = driveParams(name, j);
     DRIVE_KEYS.forEach((k, i) => { const el = d.inputs[i]; if (document.activeElement !== el) el.value = p[k] === null ? "" : String(+p[k].toFixed(4)); el.classList.toggle("changed", p.changed.includes(k)); });
-    const seen = (CR.max && CR.max[j]) || 0;
     d.peak.textContent = p.peak === null ? "–" : p.peak.toFixed(2);
     d.rated.textContent = p.rated === null ? "–" : p.rated.toFixed(2);
-    d.seen.textContent = seen ? seen.toFixed(2) : "–";
     d.tag.textContent = p.changed.length ? "✎" : "";
     d.tag.title = p.changed.length ? `changed: ${p.changed.join(", ")}` : "";
-    d.seen.className = "mono" + (p.rated && seen > p.rated ? " sf-bad" : p.rated && seen > 0.8 * p.rated ? " sf-warn" : "");
   });
 }
 

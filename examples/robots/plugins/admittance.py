@@ -12,7 +12,8 @@ The force estimate is quasi-static: a joint's applied torque tau and the gravity
 (inertial and friction torques are left out: it is good for pushes slower than the arm's own motion, and a dead band hides its noise).
 Use it on an arm whose drives hold position well (a high kp); an impedance mode (kp 0, torque by J^T F) is the choice when they do not.
 
-Interface (what a law is): `label`, `help`, `params` (name -> default, unit, help: the Control panel shows them), set(params), reset(),
+Interface (what a law is): `label`, `help`, `needs` ("pd": a position setpoint is enough; "mit": kp, kd, torque each cycle: the
+default), `params` (name -> default, unit, help: the Control panel shows them), set(params), reset(),
 step(t, dt, state, cmd, lam) -> the command {q, dq, tau_ff, kp, kd} the drive takes (MIT: tau = kp (q* - q) + kd (dq* - dq) + tau_ff),
 `info` (optional: force [6], error [6], note). state: the measured q, dq, tau; cmd: what position control would send; lam: 0..1, the ramp
 in. The drive may be a PD drive or an MIT drive: the command is the same.
@@ -25,6 +26,7 @@ import numpy as np
 
 class Admittance:
     label = "Admittance"
+    needs = "pd"   # it moves the position setpoint: a PD drive follows it (a law that writes torque says "mit")
     help = ("The arm yields to a push: the tool's force is estimated from the joint torques and turned into a motion by a virtual mass, "
             "damper and spring. Lower the stiffness and damping for a lighter touch; the dead band hides torque noise.")
     params = {

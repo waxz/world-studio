@@ -80,6 +80,11 @@ class ActuatorSpec(_Strict):
                    drive stiffness kp, damping kd, max force = effort limit; MuJoCo: a position actuator, kp and kv,
                    force range +-effort). No torque-speed line, no delay; the encoder bias shifts the target."""
     kind: Literal["pd_dc_motor", "implicit", "mit"] = "pd_dc_motor"
+    # What the drive takes from the controller each cycle (see command_support): "mit" = q*, dq*, kp, kd and a feed-forward torque
+    # per joint (a torque-capable drive: impedance and force control possible); "pd" = a position setpoint with the drive's own
+    # gains (a PD servo: position control only). None: "mit" for kind mit, else "pd". Say "mit" for a PD-law drive whose real
+    # counterpart does take gains and torque each cycle (the simulation would run either way).
+    command: Literal["pd", "mit"] | None = None
     kp: PerJoint = 85.0  # N m/rad
     kd: PerJoint = 0.6  # N m s/rad
     effort_limit: PerJoint | None = None  # N m; None: the URDF's effort limit (the peak torque the drive can give)
@@ -328,3 +333,56 @@ def make_motor(a: dict, enc_offset, dt: float) -> DCMotorPD:
                         ranges=a["mit_ranges"], bits=a["mit_bits"], cmd_delay_steps=a["cmd_delay_steps"],
                         loop_steps=a["loop_steps"], current_tau=a["current_tau"], dt=dt)
     return DCMotorPD(a["kp"], a["kd"], a["effort_limit"], a["saturation"], a["velocity_limit"], a["delay_steps"], enc_offset)
+
+
+# ---- what the drive can be commanded to do (the Control tab's modes) ----
+MODE_NEEDS = {  # control mode -> the command it needs
+    "position": "pd",            # the planner's q* (and dq*) with the drive's own gains
+    "joint": "mit",              # kp, kd and a feed-forward torque per joint, each cycle
+    "cartesian_impedance": "mit",  # kp 0, the torque J^T F + gravity as the feed-forward torque
+    "force": "mit",
+}
+MODE_WHY = {
+    "pd": "needs only a position setpoint: the drive's PD holds it with its own gains",
+    "mit": "needs the command's kp, kd and feed-forward torque every cycle (an MIT-style, torque-capable drive); a PD servo takes a "
+           "position setpoint only. Set command: mit in the actuator file if the real drive does.",
+}
+
+
+def command_kind(actuator) -> str:
+    """"pd" or "mit": the command the drive takes (ActuatorSpec.command; else by kind). actuator: a spec or its dict (None: default)."""
+    d = actuator if isinstance(actuator, dict) else (actuator.model_dump() if actuator is not None else {})
+    c = d.get("command")
+    return str(c) if c else ("mit" if d.get("kind") == "mit" else "pd")
+
+
+def command_support(actuator, laws: dict | None = None) -> dict:
+    """What control modes the drive supports: {"command": "pd"|"mit", "modes": {mode: {"ok": bool, "needs": "pd"|"mit", "why": str}}}.
+    laws: {name: needs} of the config's own control laws (a class attribute `needs`, default "mit")."""
+    have = command_kind(actuator)
+    modes = {}
+    for m, need in {**MODE_NEEDS, **{k: v for k, v in (laws or {}).items()}}.items():
+        ok = need == "pd" or have == "mit"
+        modes[m] = {"ok": ok, "needs": need, "why": MODE_WHY[need] if not ok else f"{m}: ok on a {have.upper()} drive"}
+    return {"command": have, "modes": modes}
+
+
+# ---- explicit PD stability: what the gains can be for the inertia (docs/explicit-pd-stability.md) ----
+STABLE_RATIO = {0: 0.5, 1: 0.2}   # kd dt / J_eff: the target by torque delay (steps): none; one or more (the limit is about 0.3 to 0.4)
+
+
+def stability_ratio(kd, dt: float, j_link, armature) -> np.ndarray:
+    """kd dt / (link inertia + armature) per joint: stable while below the limit of the delay (STABLE_RATIO, about 0.3 with a delay)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.asarray(kd, float) * float(dt) / (np.asarray(j_link, float) + np.asarray(armature, float))
+
+
+def suggest_gains(kp, kd, dt: float, delay_steps: int, j_link, armature, damping_ratio: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    """The gains the inertia allows: kd limited to target x J_eff / dt (the target by delay), kp to the stiffness that damps at
+    damping_ratio with that kd: kp <= kd^2 / (4 z^2 J_eff) (and never above the present kp, never raised). (kp, kd)."""
+    kp, kd = np.asarray(kp, float), np.asarray(kd, float)
+    j = np.asarray(j_link, float) + np.asarray(armature, float)
+    kd2 = np.minimum(kd, STABLE_RATIO[1 if delay_steps >= 1 else 0] * j / float(dt))
+    kp2 = np.minimum(kp, kd2 ** 2 / (4.0 * damping_ratio ** 2 * j))
+    return kp2, kd2
+

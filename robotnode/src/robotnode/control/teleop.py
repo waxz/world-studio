@@ -164,6 +164,7 @@ class Teleop:
         for name, spec in self.c.compliance.items():
             log(f"[teleop] control law {name}: {spec}")
         self.comp = Compliance(len(cfg.robot.joints), self.laws)  # the control mode (the compliance task, beside the exclusive one)
+        self.comp.guard = self._stability_guard()
         self.comp_task: int | None = None
         self._comp_sent = 0.0
         self.control = None  # the exclusive task driving the arm {"id", "kind", "params"}; None: holding
@@ -278,6 +279,7 @@ class Teleop:
         else a new compliance task, which replaces the one running."""
         t, params = self._now(), dict(req["params"])
         update = bool(params.pop("update", False))
+        self._check_drive(str(params.get("mode", self.comp.mode)))
         if update and self.comp_task is not None:
             self.comp.set(params, t)
             self._comp_status()
@@ -296,6 +298,16 @@ class Teleop:
         self._comp_status()
         self.log(f"[task] {req['id']} compliance: {self.comp.mode}")
 
+    def _check_drive(self, mode: str) -> None:
+        """A control mode the drive cannot be commanded to do (a PD servo takes a position setpoint, not kp, kd and torque per cycle):
+        refused, with what it needs (robotnode.actuator.command_support)."""
+        from robotnode.actuator import command_support
+
+        laws = {n: str(getattr(law, "needs", "mit")) for n, law in self.laws.items()}
+        sup = command_support(self.cfg.runner.actuator or {}, laws)["modes"].get(mode)
+        if sup is not None and not sup["ok"]:
+            raise ValueError(f"control mode {mode}: this robot's actuator is a {command_support(self.cfg.runner.actuator or {})['command'].upper()} drive; {sup['why']}")
+
     def _end_compliance(self, state: str, message: str) -> None:
         if self.comp_task is None:
             return
@@ -309,8 +321,47 @@ class Teleop:
                               params={"mode": self.comp.mode, **{k: v.tolist() if hasattr(v, "tolist") else v
                                                                   for k, v in self.comp.p.items()}})
 
+    def _base_gains(self):
+        """The gains the compliance modes start from: the config's controller.kp, kd, else the actuator's own (one place for them)."""
+        from robotnode.actuator import ActuatorSpec
+
+        n = len(self.cfg.robot.joints)
+        out = []
+        for ctl, key in ((self.c.kp, "kp"), (self.c.kd, "kd")):
+            if ctl is not None and np.all(np.isfinite(np.asarray(ctl, float))):
+                out.append(ctl)
+                continue
+            spec = ActuatorSpec(**{"kind": "implicit", **(self.cfg.runner.actuator or {})})
+            v = self.cfg.runner.kp if key == "kp" and self.cfg.runner.kp is not None else self.cfg.runner.kd if key == "kd" and self.cfg.runner.kd is not None else getattr(spec, key)
+            out.append(np.broadcast_to(np.asarray(v, float), (n,)).copy())
+        return out[0], out[1]
+
+    def _stability_guard(self):
+        """For an explicit drive (the torque computed every step, a step or more late): guard(q) -> (kd_max, kp_max) per joint, so that
+        kd dt / (link inertia + armature) stays below the limit (docs/explicit-pd-stability.md). None for an implicit drive (the solver does the PD)."""
+        from robotnode.actuator import STABLE_RATIO, ActuatorSpec
+
+        act = self.cfg.runner.actuator or {}
+        spec = ActuatorSpec(**{"kind": "implicit", **act})
+        if spec.kind == "implicit":
+            return None
+        n, dt = len(self.cfg.robot.joints), float(self.cfg.runner.dt)
+        arm = np.broadcast_to(np.asarray(spec.armature, float), (n,)).copy()
+        lag = int(spec.delay_steps) + int(spec.cmd_delay_steps) + int(round(spec.current_tau / dt))   # steps between the torque computed and applied
+        ratio = STABLE_RATIO[0] if lag == 0 else STABLE_RATIO[1] if lag < 4 else 0.5 * STABLE_RATIO[1]
+
+        def guard(q):
+            try:
+                j = self.kin(self.tip).inertia_diag(q) + arm
+            except Exception:  # noqa: BLE001  (no inertia model: no bound)
+                return np.full(n, np.inf), np.full(n, np.inf)
+            return ratio * j / dt, 0.1 * j / dt ** 2
+        return guard
+
     def _comp_message(self) -> str:
         i = self.comp.info
+        if i.get("limited"):
+            return f"{self.comp.mode} · gains limited for stability: {', '.join(i['limited'])}"
         if "force" in i:
             f = i["force"]
             return f"F {f[0]:.1f} {f[1]:.1f} {f[2]:.1f} N, M {f[3]:.2f} {f[4]:.2f} {f[5]:.2f} N m" + (
@@ -855,7 +906,8 @@ class Teleop:
                 self.board.update(self.control["id"], phase=out["phase"])
         if self.comp.active and kind in ("teleop", "hold", None) and self.meas is not None:
             try:
-                cmd = self.comp.apply(cmd, float(t), self.meas.q, self.meas.dq, self.kin(self.tip), self.c.kp, self.c.kd,
+                kp0, kd0 = self._base_gains()
+                cmd = self.comp.apply(cmd, float(t), self.meas.q, self.meas.dq, self.kin(self.tip), kp0, kd0,
                                       tau=self.meas.tau, dt=dt)
             except Exception as e:  # noqa: BLE001  (your law's mistake: said, position control again)
                 self.message = f"control law {self.comp.mode}: {type(e).__name__}: {e}"

@@ -1,0 +1,48 @@
+# The PAROL6 with MIT-mode drives: the same arm and gearing as ../parol6, but each joint takes the MIT command (q*, dq*, kp, kd, tau_ff
+# over a bus). A thought experiment on the real arm (its stepper drivers take step/dir, not MIT frames): this is the arm as it would be
+# with CAN servo drives of the same torque (placeholders: see parol6_mit_actuator.yaml). All the Control tab's modes work: joint MIT,
+# Cartesian impedance, force, and your own laws (examples/robots/plugins).
+#   worldstudio/run.sh project examples/parol6_mit
+robot:
+  name: parol6_mit
+  urdf: ../parol6/model/parol6_pneumatic.urdf
+  joints: [base_joint, shoulder_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+  tip: tcp
+  initial: [0.0, 0.2, 0.2, 0.0, -0.8, 0.0]   # not all zeros: with the wrist straight (joint 5 = 0) joints 4 and 6 are collinear, a singularity (the Cartesian line and teleop stall at joint limits)
+  base_pos: [0.0, 0.0, 0.0]
+link:
+  state: parol6_mit_state
+  command: parol6_mit_command
+  status: parol6_mit_status
+  target: parol6_mit_target
+  joint_target: parol6_mit_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator: parol6_mit_actuator.yaml
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.003
+    on_hit: hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  # kp, kd: not set here: the commands carry none, the actuator file's gains apply (one place for them)
+  feedforward: true
+  max_speed: 0.9            # rad/s per joint (the URDF's limits are the Python API's 70-152 deg/s: this is a gentle pace)
+  max_acc: 2.0              # rad/s^2
+  max_jerk: 20.0
+  max_lin_speed: 0.1        # line: m/s of the end-effector
+  max_lin_acc: 0.4
+  max_lin_jerk: 2.0
+  max_ang_speed: 0.8
+  max_ang_acc: 2.0
+  max_ang_jerk: 10.0
+  compliance:
+    admittance: ../robots/plugins/admittance.py:Admittance   # the arm gives way to a push
+    sine_wrench: ../robots/plugins/sine_wrench.py:SineWrench # a sinusoidal force through the MIT tau_ff

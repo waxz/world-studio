@@ -33,10 +33,25 @@ import secrets
 import socket
 import threading
 import time
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from worldstudio.debug import DEBUG
+
 STATIC = Path(__file__).with_name("web")
+
+
+def _versioned(page: bytes) -> bytes:
+    """index.html with every /static/x.js and .css followed by ?v=<its mtime>: a browser (Edge keeps files longer than the others)
+    never mixes an old script with a new page."""
+    import re
+
+    def tag(m):
+        f = STATIC / m.group(2).decode()
+        v = f"{f.stat().st_mtime_ns:x}" if f.is_file() else "0"
+        return m.group(1) + m.group(2) + b"?v=" + v.encode() + m.group(3)
+    return re.sub(rb'((?:src|href)="/static/)([\w./-]+\.(?:js|css))(")', tag, page)
 MAX_JSON = 40 << 20  # bytes a POST body: a DXF floor plan comes base64 in one (layout_upload)
 
 
@@ -386,7 +401,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith("/viser/"):
             return self._proxy_viser()
         if path in ("/", "/index.html"):  # the page, with this session's token for the API
-            page = (STATIC / "index.html").read_bytes().replace(
+            page = _versioned((STATIC / "index.html").read_bytes()).replace(
                 b'<meta charset="utf-8">', b'<meta charset="utf-8">\n  <meta name="studio-token" content="'
                 + self.token.encode() + b'">', 1)
             return self._send(200, page, "text/html; charset=utf-8")
@@ -609,6 +624,11 @@ class _Handler(BaseHTTPRequestHandler):
         except PermissionError as e:   # a path the page may not name
             return self._json({"ok": False, "error": str(e)}, 403)
         except (KeyError, ValueError, TypeError, RuntimeError) as e:
-            return self._json({"ok": False, "error": str(e) if not isinstance(e, KeyError) else f"unknown {e}"}, 400)
+            msg = str(e) if not isinstance(e, KeyError) else f"unknown {e}"
+            DEBUG.add(f"action {path[5:]}", msg, "warn")
+            return self._json({"ok": False, "error": msg}, 400)
         except Exception as e:  # noqa: BLE001  (the page shows it; the server goes on)
+            import traceback
+
+            DEBUG.add(f"action {path[5:]}", f"{type(e).__name__}: {e}", "error", traceback.format_exc()[-2000:])
             return self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)

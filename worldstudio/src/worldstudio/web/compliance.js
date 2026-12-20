@@ -136,14 +136,20 @@ function buildCompliance() {
 }
 
 // tabs: the four built-in modes and the config's own control laws
+const cmDrive = () => { const r = typeof tpRobot === "function" ? tpRobot() : null; return (r && r.drive) || { command: "mit", modes: {} }; };
+const cmOk = (k) => { const m = cmDrive().modes[k]; return !m || m.ok; };
 function cmTabs() {
-  const modes = [...Object.keys(CM_MODES), ...cmLaws().map((l) => l.name)], sig = modes.join();
+  const modes = [...Object.keys(CM_MODES), ...cmLaws().map((l) => l.name)], D = cmDrive(), sig = modes.map((k) => k + (cmOk(k) ? "" : "!")).join();
   const host = $("#cm-mode");
   if (host.dataset.sig === sig) return;
   host.dataset.sig = sig;
   host.style.gridTemplateColumns = `repeat(${Math.min(modes.length, 4)}, 1fr)`;
-  host.replaceChildren(...modes.map((k) => h("button", { "data-m": k, title: cmInfo(k).tip,
-    onclick: () => { CM.mode = k; CM.until = cmNow() + 2500; buildCompliance(); renderCompliance(); cmSend(); } }, cmInfo(k).label)));
+  host.replaceChildren(...modes.map((k) => {
+    const ok = cmOk(k);
+    return h("button", { "data-m": k, class: ok ? "" : "off", disabled: !ok, title: ok ? cmInfo(k).tip : `not available on this actuator (${D.command.toUpperCase()} drive): ${D.modes[k].why}`,
+      onclick: () => { if (!cmOk(k)) return; CM.mode = k; CM.until = cmNow() + 2500; buildCompliance(); renderCompliance(); cmSend(); } }, cmInfo(k).label);
+  }));
+  if (!cmOk(CM.mode)) { CM.mode = "position"; CM.until = 0; }
 }
 
 // the 3D view's overlays: the tool's path, force arrows, the shadow robot (the commanded pose)

@@ -25,9 +25,13 @@ function swRender() {
   const rows = SW.projects.filter((p) => !q || p.name.toLowerCase().includes(q) || p.rel.toLowerCase().includes(q));
   $("#sw-list").replaceChildren(...(rows.length ? rows.map((p) => {
     const what = [`${p.robots} robot${p.robots === 1 ? "" : "s"}`, `${p.assets} assets`, p.line ? "a line" : null, p.cell ? "a cell" : null].filter(Boolean).join(" · ");
-    return h("div", { class: "sw-row" + (p.path === SW.current ? " on" : ""), title: p.description || p.path, onclick: () => swGo(p.path) },
-      h("span", { class: "sw-name" }, p.name), h("span", { class: "sw-meta" }, p.error ? "⚠ " + p.error : what),
-      h("span", { class: "sw-rel" }, p.rel), h("span", { class: "sw-meta" }, p.path === SW.current ? "open" : new Date(p.modified * 1000).toLocaleDateString()));
+    const sims = p.simulators || [], bad = sims.filter((s) => !s.ok);
+    return h("div", { class: "sw-row" + (p.path === SW.current ? " on" : "") + (bad.length ? " bad" : ""), title: bad.length ? bad.map((s) => s.help).join(" ") : p.description || p.path,
+      onclick: () => (bad.length ? toast("error", `${p.name} needs ${bad.map((s) => s.name).join(", ")}, which is not available here. ${bad.map((s) => s.help).join(" ")}`) : swGo(p.path)) },
+      h("span", { class: "sw-name" }, p.name, ...sims.map((s) => h("span", { class: "sw-sim" + (s.ok ? "" : " bad"), title: s.ok ? `runs in ${s.name}` : s.help }, (s.ok ? "" : "✕ ") + s.name))),
+      h("span", { class: "sw-meta" }, p.error ? "⚠ " + p.error : what),
+      h("span", { class: "sw-rel" }, p.rel), h("span", { class: "sw-meta" }, p.path === SW.current ? "open" : new Date(p.modified * 1000).toLocaleDateString()),
+      ...(bad.length ? [h("span", { class: "sw-help" }, "Not opened: " + bad.map((s) => s.help).join(" "))] : []));
   }) : [h("div", { class: "hint" }, "No project matches.")]));
 }
 

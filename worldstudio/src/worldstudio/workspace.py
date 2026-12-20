@@ -26,18 +26,96 @@ SKIP = {"robots", "meshes", "urdf", "plugins", "recordings", "drawings", "build"
 LAST = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "worldstudio" / "last_projects.json"
 
 
+# ---- the simulators a project needs, and whether this machine has them ----
+_PROBES: dict = {}   # (python, module) -> (when, found): a subprocess's answer, kept a while (the switcher lists often)
+PROBE_TTL = 60.0
+
+
+def _has_module(python: str, module: str) -> bool:
+    import subprocess
+    import sys
+    import time
+
+    key = (python, module)
+    hit = _PROBES.get(key)
+    if hit and time.monotonic() - hit[0] < PROBE_TTL:
+        return hit[1]
+    try:
+        code = "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)"
+        found = subprocess.run([python, "-c", code, module], capture_output=True, timeout=15).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        found = False
+    _PROBES[key] = (time.monotonic(), found)
+    return found
+
+
+def simulator_status(name: str) -> dict:
+    """Whether a simulator can run here: {"name", "ok", "help"}. mujoco: the module in the nodes' Python (WORLDSTUDIO_SIM_PY, else
+    SIM_PY, else ~/.venv-robotnode, else this Python); isaac: Isaac Sim's Python (ISAAC_PY) with isaacsim in it. Others (builtin,
+    hardware): nothing to check."""
+    import sys
+
+    from worldstudio.nodes import _python
+
+    if name == "mujoco":
+        py = _python("WORLDSTUDIO_SIM_PY", os.environ.get("SIM_PY", ""), "~/.venv-robotnode/bin/python") or sys.executable
+        if _has_module(py, "mujoco"):
+            return {"name": name, "ok": True, "help": ""}
+        return {"name": name, "ok": False, "help": f"MuJoCo is not installed in {py}: pip install mujoco there (worldstudio/run.sh setup "
+                                                    "makes the simulation venv), or point WORLDSTUDIO_SIM_PY at a Python that has it."}
+    if name == "isaac":
+        py = _python("ISAAC_PY")
+        if py is None:
+            return {"name": name, "ok": False, "help": "Isaac Sim's Python is not set: set ISAAC_PY to the python of a venv with isaacsim "
+                                                        "(worldstudio/run.sh isaac uses ~/.venv-isaac/bin/python), or open the project on a "
+                                                        "machine that has Isaac Sim."}
+        if not _has_module(py, "isaacsim"):
+            return {"name": name, "ok": False, "help": f"isaacsim is not installed in {py}: pip install isaacsim there."}
+        return {"name": name, "ok": True, "help": ""}
+    return {"name": name, "ok": True, "help": ""}
+
+
+def simulators_of(path: Path, d: dict) -> list[str]:
+    """The simulators a project needs, read from its YAML and its robots' configs (runner.kind): robots' kinds, the cell's, the
+    project's own `simulator:`, MuJoCo for a line (its flow is MuJoCo's). 'builtin' and 'hardware' are listed, not checked."""
+    sims: list[str] = []
+    add = lambda s: sims.append(str(s)) if s and str(s) not in sims else None   # noqa: E731
+    add(d.get("simulator"))
+    add((d.get("cell") or {}).get("simulator"))
+    for r in d.get("robots") or []:
+        cfg = r.get("config") if isinstance(r, dict) else r
+        try:
+            c = yaml.safe_load((path.parent / str(cfg)).expanduser().read_text()) or {}
+            add((c.get("runner") or {}).get("kind") or "mujoco")
+        except Exception:  # noqa: BLE001  (a missing config: opening the project says so)
+            continue
+    if d.get("line"):
+        add("mujoco")
+    return sims
+
+
+def project_simulators(path: Path) -> list[dict]:
+    """simulator_status of each simulator the project file needs ([] if it cannot be read: opening it says what is wrong)."""
+    try:
+        d = yaml.safe_load(Path(path).read_text()) or {}
+        return [simulator_status(s) for s in simulators_of(Path(path), d)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _summary(path: Path, workspace: Path) -> dict:
     """What the project switcher shows: the YAML read (no robot loaded)."""
     out = {"path": str(path), "workspace": str(workspace), "rel": str(path.parent.relative_to(workspace)),
            "name": path.parent.name, "description": "", "robots": 0, "line": False, "cell": False, "assets": 0,
-           "error": None, "modified": path.stat().st_mtime}
+           "simulators": [], "error": None, "modified": path.stat().st_mtime}
     try:
         d = yaml.safe_load(path.read_text()) or {}
         meta = d.get("project") or {}
         world = d.get("world") or {}
         out.update(name=str(meta.get("name") or path.parent.name), description=str(meta.get("description") or "")[:200],
                    robots=len(d.get("robots") or []), line=bool(d.get("line")), cell=bool(d.get("cell")),
-                   assets=len(world.get("assets") or []))
+                   assets=len(world.get("assets") or []),
+                   simulators=[simulator_status(s) for s in simulators_of(path, d)])
     except Exception as e:  # noqa: BLE001  (listed anyway: opening it says what is wrong)
         out["error"] = f"{type(e).__name__}: {e}"
     return out

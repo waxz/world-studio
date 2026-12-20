@@ -135,3 +135,30 @@ Design tab: choose `parol6_print.urdf` (or `parol6_pneumatic.urdf`, the arm with
 
 **Motor to payload, step by step:** `python tools/payload_workflow.py` (inputs `payload_workflow.yaml`, each tagged datasheet/firmware/measured/assumed) and
 `docs/joint-torque-workflow.md` (the motor, reduction, friction and current mechanism, and the bench tests that verify it).
+
+## Two drive variants: `parol6_pd` and `parol6_mit`
+
+The same arm and gearing with two ways of commanding the joints (both use `parol6/model/`):
+
+| project | drive | Control tab |
+|---|---|---|
+| `examples/parol6_pd` | explicit PD servo (`kind: pd_dc_motor`, `command: pd`): a position setpoint, the drive's own PD, the motor's torque limit | Position and Admittance; Joint MIT, Impedance and Force are disabled (a PD servo takes no kp, kd, torque per cycle) |
+| `examples/parol6_mit` | MIT-mode drive (`kind: mit`): q*, dq*, kp, kd, tau_ff each cycle, with range, bits, latency and a current loop | all modes, and the sine-force law |
+
+The real PAROL6's stepper drivers take step/direction, so `parol6_mit` is the arm as it would be with CAN servo drives of the same
+torque; its command ranges, latency, current-loop constant and rotor inertia are placeholders. The PD variant droops about 4 mm under
+gravity at the selftest pose (no gravity compensation in a position-only PD).
+
+## The home pose is not all zeros
+
+The straight-wrist pose (all joints 0) is a singularity: joint 5 at 0 puts the axes of joints 4 and 6 on one line (the Jacobian's
+condition number is about 10^12 there), so a Cartesian move or teleop from it needs unbounded joint 4/6 speeds and stalls with
+"stopped at a joint limit" or "slowed". All three PAROL6 configs start from `initial: [0, 0.2, 0.2, 0, -0.8, 0]` (condition number 22,
+the tool pointing forward and down, TCP at 0.25, 0, 0.25 m); Home goes there.
+
+## Why the explicit-PD variants once shook
+
+With the real rotor inertia as the armature the PD and MIT variants shook while holding: gains made for the solver's implicit drive,
+a one-step torque delay and three nearly massless wrist links make an explicit PD unstable. Both now keep the real armature and take
+their gains from the inertia (kd dt / J = 0.2; edit them in the Control tab, Model card, Actuator); the
+analysis, the measurements and the better cures are in [docs/explicit-pd-stability.md](../../docs/explicit-pd-stability.md).

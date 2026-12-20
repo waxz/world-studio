@@ -71,6 +71,10 @@ class TeleopRobot:
         self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
         self.paths = ["joint", "line", *cfg.controller.planners]  # the built-in planners, then the config's own
         self.laws = self._laws(cfg)  # the config's control laws (controller.compliance): the modes and settings the panel shows
+        from robotnode.actuator import command_support
+
+        # what the actuator can be commanded to do: the panel disables the modes it cannot (robotnode.actuator.command_support)
+        self.drive = command_support(cfg.runner.actuator or {}, {x["name"]: x["needs"] for x in self.laws if "needs" in x})
         self.path = cfg.controller.path if cfg.controller.path in self.paths else "joint"
         self.prismatic = [tree["joints"][j]["type"] == "prismatic" for j in cfg.robot.joints]
         self._kins: dict[str, object] = {}
@@ -103,6 +107,7 @@ class TeleopRobot:
             try:
                 cls = load(spec, base)
                 out.append({"name": name, "label": str(getattr(cls, "label", name)), "help": str(getattr(cls, "help", "")),
+                            "needs": str(getattr(cls, "needs", "mit")),
                             "params": {k: {"default": v.get("default", 0.0), "unit": str(v.get("unit", "")), "help": str(v.get("help", ""))}
                                        for k, v in dict(getattr(cls, "params", {})).items()}})
             except Exception as e:  # noqa: BLE001  (your file: said in the panel)
@@ -511,6 +516,7 @@ class Teleop:
                                 "target_topic": self.robots[n].cfg.link.target,
                                 "controller": self.robots[n].cfg.controller.kind,
                                 "path": self.robots[n].path, "paths": self.robots[n].paths, "laws": self.robots[n].laws,
+                                "drive": self.robots[n].drive,
                                 "lin": [self.robots[n].cfg.controller.max_lin_speed,
                                         self.robots[n].cfg.controller.max_lin_acc,
                                         self.robots[n].cfg.controller.max_lin_jerk,

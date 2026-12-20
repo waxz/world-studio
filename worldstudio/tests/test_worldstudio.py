@@ -1440,3 +1440,141 @@ def test_design_web_settings_are_checked(tmp_path):
     with pytest.raises(PermissionError):
         dw.clean_spec({"urdf": str(other)}, folder, roots, mats)
     assert dw._finite({"a": float("inf"), "b": [float("nan"), 1.0]}) == {"a": None, "b": [None, 1.0]}
+
+
+def test_projects_list_their_simulators_and_one_that_is_missing_is_not_opened(tmp_path, monkeypatch):
+    """The switcher lists the simulators a project runs in (its robots' runner.kind, the cell's, the project's own, MuJoCo for a line); a
+    simulator this machine lacks (Isaac Sim: no ISAAC_PY) is marked, with what to do, and the project is not opened."""
+    pytest.importorskip("viser")
+    from worldstudio import workspace as ws
+    from worldstudio.studio import Studio
+
+    monkeypatch.delenv("ISAAC_PY", raising=False)
+    ws._PROBES.clear()
+    (tmp_path / "ok").mkdir()
+    (tmp_path / "ok/project.yaml").write_text("project: {name: ok}\nworld: {ground: true}\n")
+    (tmp_path / "needs_isaac").mkdir()
+    (tmp_path / "needs_isaac/project.yaml").write_text("project: {name: needs isaac}\nsimulator: isaac\nworld: {ground: true}\n")
+    (tmp_path / "ur").mkdir()
+    (tmp_path / "ur/project.yaml").write_text(f"project: {{name: ur}}\nrobots:\n  - {EXAMPLE}\nline: {{name: l}}\nworld: {{ground: true}}\n")
+    found = {p["rel"]: p for p in ws.scan([tmp_path])}
+    assert found["ok"]["simulators"] == []
+    isaac = found["needs_isaac"]["simulators"]
+    assert [(x["name"], x["ok"]) for x in isaac] == [("isaac", False)] and "ISAAC_PY" in isaac[0]["help"]
+    assert [x["name"] for x in found["ur"]["simulators"]] == ["mujoco"]  # the robot's runner and the line: one MuJoCo
+    assert ws.simulator_status("builtin")["ok"] and ws.simulator_status("hardware")["ok"]
+    studio = Studio([tmp_path], log=lambda *a: None, no_link=True, run_nodes=False)
+    studio.web = type("W", (), {"app": None})()
+    studio.web.app = studio.start(tmp_path / "ok/project.yaml")
+    try:
+        with pytest.raises(ValueError, match="needs isaac.*not available here.*ISAAC_PY"):
+            studio.action("workspace_open", {"path": str(tmp_path / "needs_isaac")})
+        assert studio.app.project.name == "ok"  # the open project stays
+    finally:
+        studio.close()
+
+
+def test_the_debug_log_keeps_fatal_lines_with_a_hint_and_counts_repeats():
+    from worldstudio.debug import DebugLog
+
+    d = DebugLog()
+    d.node_line("runner", "[nodes] fine", [])
+    assert d.count == 0
+    ctx = ["Traceback (most recent call last):", '  File "x.py", line 1, in <module>']
+    d.node_line("runner", "[fastmq] Active publisher PID 7 already owns topic: /studio_x_request", ctx)
+    d.node_line("runner", "[fastmq] Active publisher PID 7 already owns topic: /studio_x_request", ctx)
+    d.add("action nodes_start", "no node q", "warn")
+    items = d.list()
+    assert d.count == 1 and len(items) == 2 and items[0]["n"] == 2
+    assert "STUDIO_LINK_NS" in items[0]["hint"] and "Traceback" in items[0]["detail"]
+    assert d.list(since=items[0]["id"])[0]["source"] == "action nodes_start"
+    d.clear()
+    assert d.list() == []
+
+
+def test_the_parol6_pd_and_mit_projects_differ_in_what_the_drive_can_do():
+    from robotnode.actuator import ActuatorSpec, command_support
+    from robotnode.config import load
+
+    root = Path(__file__).resolve().parents[2] / "examples"
+    sup = {}
+    for tag in ("pd", "mit"):
+        cfg = load(root / f"parol6_{tag}" / f"parol6_{tag}.yaml")
+        sup[tag] = command_support(ActuatorSpec(**cfg.runner.actuator), {})
+    assert sup["pd"]["command"] == "pd" and not sup["pd"]["modes"]["force"]["ok"] and sup["pd"]["modes"]["position"]["ok"]
+    assert sup["mit"]["command"] == "mit" and all(m["ok"] for m in sup["mit"]["modes"].values())
+
+
+def test_every_example_project_reads():
+    """The switcher lists each project of examples/: none may be a YAML error (an unquoted `: ` in a description was one)."""
+    from worldstudio import workspace as ws
+
+    bad = {p["rel"]: p["error"] for p in ws.scan([Path(__file__).resolve().parents[2] / "examples"]) if p["error"]}
+    assert not bad, bad
+
+
+def test_the_parol6_pd_and_mit_drives_hold_still():
+    pytest.importorskip("mujoco")
+    import numpy as np
+
+    from robotnode.config import load
+    from robotnode.control import ControllerNode
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+
+    root = Path(__file__).resolve().parents[2] / "examples"
+    quiet = lambda *a: None  # noqa: E731
+    for tag in ("pd", "mit"):
+        cfg = load(root / f"parol6_{tag}" / f"parol6_{tag}.yaml")
+        cfg.runner.speed = 0.0
+        bus = Bus()
+        runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)
+        node = ControllerNode(cfg, bus=bus, log=quiet)
+        runner.run(duration=1.0, poll=node.poll)
+        node.ctrl.start_task("hold")
+        dq = []
+        for _ in range(20):
+            runner.run(duration=0.05, poll=node.poll)
+            dq.append(runner.robot.state()[2])
+        assert float(np.abs(np.array(dq[5:])).max()) < 0.01, tag   # held, not shaking (the real rotor inertia made it shake)
+
+
+def test_the_actuator_card_suggests_gains_from_the_inertia_and_saves_them_to_the_actuator_file(tmp_path):
+    """actuator_suggest lowers kd to what kd dt / J can bear; actuator_save rewrites kp, kd, armature and delay_steps in the actuator
+    file (keeping its comments and other keys); an actuator written in the config is refused."""
+    import shutil
+
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    for f in ("ur5e_reach.yaml", "ur5e_actuator.yaml"):
+        shutil.copy(ex / f, tmp_path / f)
+    shutil.copytree(ex / "ur5e", tmp_path / "ur5e")
+    cfg = load(str(tmp_path / "ur5e_reach.yaml"))
+    path = cfg.runner.actuator_file
+    assert path is not None and path.name == "ur5e_actuator.yaml"
+    path.write_text("name: t\nkind: pd_dc_motor   # explicit\nkp: [300, 300, 300, 100, 100, 100]   # gains\nkd: [30, 30, 30, 10, 10, 10]\narmature: 0.0\n")
+    cfg = load(str(tmp_path / "ur5e_reach.yaml"))
+    app = WorldApp(cfg, None, bus=Bus(), log=lambda *a: None)
+    st = app.cur.actuator_state()
+    assert st["explicit"] and st["file"] == str(path) and all(j["j_link"] for j in st["joints"])
+    assert any("stability" in n for n in st["notes"])   # armature 0: kd dt / J is far above the limit
+    sug = app.action("actuator_suggest", {})
+    assert all(a <= b for a, b in zip(sug["kd"], [30, 30, 30, 10, 10, 10])) and sug["kd"][5] < 10
+    out = app.action("actuator_save", {**sug, "armature": [0.01] * 6, "delay_steps": 1})
+    assert out["keys"] == ["armature", "delay_steps", "kd", "kp"]
+    text = path.read_text()
+    assert "kind: pd_dc_motor   # explicit" in text and "# gains" in text and "delay_steps: 1" in text and "armature: [0.01," in text
+    after = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None).cur.actuator_state()
+    assert after["delay_steps"] == 1 and after["joints"][5]["kd"] == pytest.approx(sug["kd"][5], rel=1e-3)
+    with pytest.raises(ValueError, match="positive"):
+        app.action("actuator_save", {"kp": [1, 2]})
+
+
+def test_the_page_names_its_scripts_by_version_and_has_the_joint_monitor():
+    from worldstudio.web import STATIC, _versioned
+
+    page = _versioned((STATIC / "index.html").read_bytes()).decode()
+    assert '/static/jointmon.js?v=' in page and '/static/monitor.js?v=' in page and 'id="btn-jm"' in page
+    assert 'id="cr-lim"' in page and '|| "light"' in page

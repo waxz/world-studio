@@ -710,3 +710,7 @@ td.sf-ok { color: var(--ok); } td.sf-warn { background: var(--warn-soft); color:
 .cm-g u { position: absolute; top: 0; bottom: 0; background: #2563eb; } .cm-g u.hot { background: #dc2626; }
 .cm-law { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 4px 0 8px; }
 .cm-view { border-top: 1px solid rgba(127,127,127,.25); padding-top: 8px; margin-top: 8px; }
+.cm-tabs button.off, .cm-tabs button:disabled { opacity: .4; cursor: not-allowed; text-decoration: line-through; }
+.drv-modes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.drv-mode { padding: 1px 8px; border-radius: 10px; font-size: 12px; background: rgba(16,185,129,.14); color: #047857; }
+.drv-mode.no { background: rgba(127,127,127,.15); color: var(--muted); text-decoration: line-through; }

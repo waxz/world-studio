@@ -98,6 +98,7 @@ def test_force_mode_moves_the_tool_along_the_wrench_in_mujoco():
     cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
     cfg.controller.kind = "teleop"
     cfg.runner.speed = 0.0
+    cfg.runner.actuator = {**(cfg.runner.actuator or {}), "command": "mit"}  # (a drive that takes torque: force control)
     quiet = lambda *a: None  # noqa: E731
     bus = Bus()
     runner = Runner(cfg, make_robot(cfg, quiet), bus=bus, log=quiet)

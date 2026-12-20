@@ -15,7 +15,7 @@ examples/                    this workspace
     crx10ia_actuator.yaml
     plugins/                 your own code: a planner (quintic_planner.py), a joint controller (pd_gravity.py)
   recordings/                what replay and record tasks keep (npz; not in git)
-  (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, parol6, fanuc_crx, ...,
+  (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, parol6, parol6_pd, parol6_mit, fanuc_crx, ...,
    each with its README; their robots' models beside them in model/)
   two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
     project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell, its nodes
@@ -37,6 +37,12 @@ examples/                    this workspace
 ```
 
 The URDFs are the repository's: a config in `robots/` names its URDF beside it (`ur5e/ur5e.urdf`); a project or design in another folder, `../robots/...`.
+
+## The simulator a project needs
+
+The project switcher (the project's name in the top bar) lists the simulators each project runs in, read from its robots' `runner.kind`,
+the cell's `simulator`, the project's own `simulator:` and MuJoCo for a line. One this machine lacks (MuJoCo not in the nodes' Python,
+Isaac Sim without `ISAAC_PY` or without `isaacsim` in it) is marked red with what to do, and the project is not opened.
 
 ## Open it
 

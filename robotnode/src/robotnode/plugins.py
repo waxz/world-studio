@@ -24,6 +24,8 @@ The interfaces (examples/robots/plugins/ has one of each, the tests use them):
 
   law        __init__(cfg, kin)          a control mode of the teleop controller (the Control tab shows a tab for it)
              label, help, params         class attributes: the tab's name, its hint, {setting: {default, unit, help}}
+             needs                       "pd": a position setpoint is enough (the law moves q*); "mit" (default): kp, kd and
+                                         torque each cycle: the Control tab disables the mode on a drive that cannot
              set(params)                 the settings (numbers named in params); raise ValueError to refuse
              reset()                     the mode starting
              step(t, dt, state, cmd, lam) -> cmd

@@ -178,6 +178,7 @@ class RunnerConfig:
     duration: float | None = None  # s; None: until stopped
     actuator: dict = field(default_factory=dict)  # ActuatorSpec's keys (robotnode.actuator) (a file's, read in)
     actuator_folder: Path | None = None  # where the actuator's relative paths (from_file) start
+    actuator_file: Path | None = None  # the actuator's own file, when runner.actuator names one (the studio edits it)
     collision: CollisionConfig = field(default_factory=CollisionConfig)
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
     joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
@@ -307,11 +308,11 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     if len(set(taken)) != len(taken):
         raise ValueError(f"link: a topic named twice ({', '.join(taken)})")
     rn = d.get("runner") or {}
-    act, act_folder = rn.get("actuator") or {}, base
+    act, act_folder, act_file = rn.get("actuator") or {}, base, None
     if isinstance(act, str):  # a file of its own
         import yaml
 
-        f = (base / Path(act).expanduser()).resolve()
+        f = act_file = (base / Path(act).expanduser()).resolve()
         act, act_folder = yaml.safe_load(f.read_text()) or {}, f.parent
     if not isinstance(act, dict):
         raise ValueError("runner.actuator: a file name or the actuator's keys")
@@ -330,7 +331,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           speed=float(rn.get("speed", 1.0)), publish_every=max(1, int(rn.get("publish_every", 2))),
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
-                          actuator=dict(act), actuator_folder=act_folder, collision=collision,
+                          actuator=dict(act), actuator_folder=act_folder, actuator_file=act_file, collision=collision,
                           isaac=dict(rn.get("isaac") or {}), joint_controller=str(rn.get("joint_controller") or ""),
                           hardware=_hardware(rn.get("hardware"), base))
     c = d.get("controller") or {}

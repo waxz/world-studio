@@ -842,6 +842,7 @@ function onEvent(ev) {
   } else if (ev.type === "live") {
     const modeBefore = mode();
     S.live = ev;
+    if (typeof dbgCount === "function") dbgCount(ev.problems);
     if (st() && ev.selected !== st().selected) return;  // a robot change on its way: the state comes next
     if (typeof renderNodes === "function") renderNodes(ev.nodes);
     if (noRobot()) {

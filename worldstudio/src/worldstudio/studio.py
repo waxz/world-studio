@@ -62,11 +62,15 @@ class Studio:
 
     def open(self, path: str | Path) -> dict:
         from robotnode.project import project_file
-        from worldstudio.workspace import inside, remember
+        from worldstudio.workspace import inside, project_simulators, remember
 
         p = project_file(path).resolve()
         if not inside(p, self.workspaces):
             raise PermissionError(f"{p}: not in the workspaces ({', '.join(map(str, self.workspaces))})")
+        missing = [s for s in project_simulators(p) if not s["ok"]]
+        if missing:  # a simulator this machine lacks: the project is not opened (the one open stays)
+            raise ValueError(f"{p.parent.name} needs {', '.join(s['name'] for s in missing)}, which is not available here. "
+                             + " ".join(s["help"] for s in missing))
         with self.lock:
             new = self._build(p)  # (raises: the project open stays)
             old = self.app

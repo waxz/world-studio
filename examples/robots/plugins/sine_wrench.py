@@ -15,6 +15,7 @@ import numpy as np
 
 class SineWrench:
     label = "Sine force"
+    needs = "mit"   # it writes torque (tau_ff, kp 0): a drive that takes the whole MIT command
     help = ("The tool is held softly at its target and pushed with a sinusoidal force along one axis (0 x, 1 y, 2 z): palpation, "
             "a vibration test. Torque goes out through the drive's tau_ff; keep the amplitude small.")
     params = {

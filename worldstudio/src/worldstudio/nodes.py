@@ -27,6 +27,8 @@ import threading
 import time
 from pathlib import Path
 
+from worldstudio.debug import DEBUG
+
 REPO = Path(__file__).resolve().parents[3]
 CONTROLLER_DELAY = 3.0  # s: the runners publishing before the controllers start (run.sh's)
 PLC_DELAY = 2.0  # s: the gateway listening before a PLC stand-in connects
@@ -191,6 +193,7 @@ class Node:
         self.auto = bool(spec.get("auto", True))
         self.lines: collections.deque[str] = collections.deque(maxlen=400)
         self.restarted = False
+        self.stopping = False
         self.stats: dict | None = None
         self.stats_at = 0.0
         self.history: collections.deque = collections.deque(maxlen=900)  # (time, stats): 15 min at one a second
@@ -215,6 +218,7 @@ class Node:
     def start(self) -> None:
         if self._python is None:
             self.lines.append(f"{_stamp(time.time())} [studio] {self.error}")
+            DEBUG.add(f"node {self.name}", self.error)
             return
         if self.running:
             return
@@ -223,6 +227,7 @@ class Node:
         env = dict(self._env)
         if self.spec["python"] == "isaac":
             env["OMNI_KIT_ACCEPT_EULA"] = "YES"
+        self.stopping = False
         self.proc = subprocess.Popen([self._python, *self.spec["argv"]], env=env, cwd=self._cwd, text=True,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         self.started = time.time()
@@ -243,13 +248,17 @@ class Node:
                 self.stats, self.stats_at = st, time.time()
                 self.history.append((round(self.stats_at, 2), st))
                 continue
+            DEBUG.node_line(self.name, line, list(self.lines)[-12:])
             self.lines.append(f"{_stamp(time.time())} {line}")  # when each line came: a slow start shows where it waits
         proc.wait()
         self.ended = time.time()
+        if proc.returncode not in (0, None, -signal.SIGTERM) and not self.stopping:   # it died by itself
+            DEBUG.add(f"node {self.name}", f"exited with code {proc.returncode}", "error", "\n".join(list(self.lines)[-15:]))
 
     def stop(self) -> None:
         if self.proc is None or self.proc.poll() is not None:
             return
+        self.stopping = True
         self.lines.append(f"{_stamp(time.time())} [studio] stopping")
         self.proc.send_signal(signal.SIGTERM)
         try:

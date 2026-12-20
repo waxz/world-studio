@@ -91,6 +91,20 @@ class Kinematics:
                              f"{er:.3f} rad off (out of reach, or a joint limit)")
         return q, ep, er
 
+    def inertia_diag(self, q) -> np.ndarray:
+        """The joint-space inertia's diagonal M_ii (kg m^2 at the joint, the links' own, no armature) at q (CRBA)."""
+        return np.asarray(np.diag(self.pin.crba(self.model, self.data, self._q(q))))[self.idx].copy()
+
+    def lightest_inertia(self, q0=None, samples: int = 60, seed: int = 0) -> np.ndarray:
+        """The smallest M_ii of each joint over q0 and random poses within the limits: the pose where the joint is lightest (an
+        explicit PD must be stable there)."""
+        rng = np.random.default_rng(seed)
+        lo, hi = np.maximum(self.lower, -3.2), np.minimum(self.upper, 3.2)
+        best = np.full(len(self.idx), np.inf) if q0 is None else self.inertia_diag(q0)
+        for _ in range(samples):
+            best = np.minimum(best, self.inertia_diag(rng.uniform(lo, hi)))
+        return best
+
     def inverse_dynamics(self, q, dq, ddq) -> np.ndarray:
         """The joint torques the motion needs (RNEA: gravity, Coriolis, inertia)."""
         pin = self.pin

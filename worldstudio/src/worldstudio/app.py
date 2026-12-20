@@ -42,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from worldstudio.debug import DEBUG
 from robotnode.config import SHAPES, Config, WorldObject, load, world_from_dict
 
 FOLLOW, SLIDERS = "follow", "sliders"  # (the older names of the pose shown: the robot, the preview)
@@ -284,17 +285,87 @@ class RobotView:
             fin = lambda x: float(x) if x is not None and np.isfinite(x) else np.inf  # noqa: E731
             a = actuator_arrays(spec, list(cfg.robot.joints), np.array([fin(j.effort) for j in js]),
                                 np.array([fin(j.velocity) for j in js]), cfg.runner.actuator_folder or Path("."))
+            from robotnode.actuator import STABLE_RATIO, command_support, stability_ratio
+
+            sup = command_support(spec, {})
             over = [k for k in ("kp", "kd") if getattr(cfg.runner, k) is not None]
             for k in over:
                 a[k] = np.asarray(getattr(cfg.runner, k), float)
+            notes = list(a["notes"])
+            jl = self.link_inertia()
+            lim = STABLE_RATIO[1 if a["delay_steps"] >= 1 else 0]
+            ratio = stability_ratio(a["kd"], cfg.runner.dt, jl if jl is not None else 0.0, a["armature"])
+            if a["kind"] != "implicit":   # an explicit PD computes its torque each step: kd dt / J_eff above the limit shakes (docs/explicit-pd-stability.md)
+                bad = [cfg.robot.joints[i] for i in range(len(ratio)) if np.isfinite(ratio[i]) and ratio[i] > lim * 1.05]
+                if bad:
+                    notes.append(f"stability: kd x dt / (link inertia + armature) is above {lim} for {', '.join(bad)}"
+                                 f"{'' if jl is not None else ' (armature alone: the link inertia is not known)'}: an explicit PD with so little "
+                                 f"inertia shakes, even holding. Lower kd (Suggest), raise the armature, or use a smaller dt (docs/explicit-pd-stability.md).")
+            a["notes"] = notes
         except Exception as e:  # a bad spec: the card says why (the runner would refuse it too)
             return {"error": f"{type(e).__name__}: {e}"}
         num = lambda x: None if not np.isfinite(x) else _f(x, 5)  # noqa: E731
         return {"name": a["name"], "kind": a["kind"], "delay_steps": a["delay_steps"], "bias_convention": a["bias_convention"],
                 "from_file": spec.from_file, "gains_from_runner": over, "notes": list(a["notes"]),
+                "command": sup["command"], "modes": sup["modes"],
+                "file": None if cfg.runner.actuator_file is None else str(cfg.runner.actuator_file), "dt": cfg.runner.dt,
+                "limit": lim, "explicit": a["kind"] != "implicit",
+                "controller_gains": cfg.controller.kp is not None and bool(np.any(np.isfinite(cfg.controller.kp))),
                 "joints": [{"name": n, **{k: num(a[k][i]) for k in ("kp", "kd", "effort_limit", "rated_torque", "motor_torque", "motor_peak", "motor_rated", "current", "hold", "ratio", "efficiency", "velocity_limit", "saturation",
-                                                                     "armature", "damping", "friction", "encoder_bias")}}
+                                                                     "armature", "damping", "friction", "encoder_bias")},
+                           "j_link": None if jl is None else num(jl[i]), "stab": num(ratio[i])}   # (not "ratio": that is the gearing)
                            for i, n in enumerate(cfg.robot.joints)]}
+
+    def link_inertia(self):
+        """The lightest M_ii of each driven joint over the poses (kg m^2, the links' own): what an explicit PD must be stable against."""
+        if getattr(self, "_jlink", None) is None and self.kin is not None:
+            try:
+                self._jlink = self.kin.lightest_inertia(np.asarray(self.cfg.robot.initial, float))
+            except Exception:  # noqa: BLE001  (no pinocchio model of it: the card goes on with the armature alone)
+                return None
+        return getattr(self, "_jlink", None)
+
+    def actuator_edit(self, name: str, data: dict) -> dict:
+        """actuator_suggest: the gains the inertia allows. actuator_save: kp, kd, armature, delay_steps into the actuator file."""
+        from robotnode.actuator import suggest_gains
+
+        st = self.actuator_state()
+        if "error" in st:
+            raise ValueError(st["error"])
+        js = st["joints"]
+        col = lambda k: np.array([j[k] if j[k] is not None else 0.0 for j in js], float)  # noqa: E731
+        if name == "actuator_suggest":
+            jl = self.link_inertia()
+            if jl is None:
+                raise ValueError("the links' inertia is not known (no kinematic model): cannot suggest")
+            arm = np.array(data["armature"], float) if data.get("armature") is not None else col("armature")
+            delay = int(data.get("delay_steps", st["delay_steps"]))
+            kp, kd = suggest_gains(np.array(data.get("kp") or col("kp"), float), np.array(data.get("kd") or col("kd"), float),
+                                   self.cfg.runner.dt, delay, jl, arm)
+            return {"kp": [float(f"{x:.4g}") for x in kp], "kd": [float(f"{x:.4g}") for x in kd]}
+        path = self.cfg.runner.actuator_file
+        if path is None:
+            raise ValueError("this robot's actuator is written in its config, not in a file of its own: edit the config (Config tab)")
+        n = len(self.cfg.robot.joints)
+        vals = {}
+        for k in ("kp", "kd", "armature"):
+            if data.get(k) is not None:
+                v = [float(x) for x in data[k]]
+                if len(v) != n or not all(np.isfinite(v)) or min(v) < 0 or (k != "armature" and min(v) <= 0):
+                    raise ValueError(f"{k}: {n} positive numbers (one per joint)")
+                vals[k] = "[" + ", ".join(f"{x:.4g}" for x in v) + "]"
+        if data.get("delay_steps") is not None:
+            vals["delay_steps"] = str(max(0, int(data["delay_steps"])))
+        if not vals:
+            raise ValueError("nothing to save")
+        text = Path(path).read_text(encoding="utf-8")
+        for k, v in vals.items():
+            m = re.search(rf"^{k}:[ \t]*(\[[^\n]*\]|[^\s#][^\n#]*?)?[ \t]*(#[^\n]*)?$", text, re.M)
+            if m and m.group(1) is None:
+                raise ValueError(f"{k} in {Path(path).name} is written over several lines: edit the file")
+            text = text[:m.start()] + f"{k}: {v}" + (f"   {m.group(2)}" if m.group(2) else "") + text[m.end():] if m else text.rstrip("\n") + f"\n{k}: {v}\n"
+        Path(path).write_text(text, encoding="utf-8")
+        return {"saved": str(path), "keys": sorted(vals)}
 
     def robot_state(self) -> dict:
         """The robot's card: what the tabs show of it (Explore's tree too)."""
@@ -564,7 +635,7 @@ class WorldApp:
                     view[:] = [0, 0.0, t]
                 if t - last_live > 0.2 and self._subs:   # nobody watching: nothing is built
                     last_live = t
-                    self.emit({"type": "live", "estop": self.estop, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
+                    self.emit({"type": "live", "estop": self.estop, "problems": DEBUG.count, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
                                "tasks": self.tasks.state(), "monitor": self.monitor.event(),
@@ -573,6 +644,7 @@ class WorldApp:
                 if repr(e) != failed:
                     failed = repr(e)
                     self.log(f"[worldstudio] step failed: {e!r}")
+                    DEBUG.add("studio step", repr(e))
             self._stop.wait(max(0.0, 1.0 / fps - (time.monotonic() - t)))
 
     def step(self) -> None:
@@ -663,6 +735,24 @@ class WorldApp:
             return {"mode": mode}
         if self.estop and self._moves(name, data):
             raise RuntimeError("E-stop is latched: reset it (E-stop button) before anything moves a robot")
+        if name in ("actuator_suggest", "actuator_save"):  # the Model card's gains, armature and delay (the actuator file)
+            out = self.cur.actuator_edit(name, data)
+            if name == "actuator_save":
+                self.changed()
+            return out
+        if name.startswith("debug_"):  # the debug panel: what went wrong (debug.py)
+            from worldstudio.debug import DEBUG
+
+            if name == "debug_list":
+                tails = {} if self.studio is None else {n.name: list(n.lines)[-25:] for n in self.studio.nodes.nodes}
+                return {"problems": DEBUG.list(int(data.get("since") or 0)), "tails": tails}
+            if name == "debug_clear":
+                DEBUG.clear()
+                return {}
+            if name == "debug_report":   # the page's own script errors
+                DEBUG.add("page", str(data.get("text") or "")[:400], "error", str(data.get("detail") or "")[:2000])
+                return {}
+            raise ValueError(f"no debug action {name}")
         if name.startswith(("workspace_", "nodes_")):  # the studio's (studio.py): projects, their nodes
             if self.studio is None:
                 raise RuntimeError("the studio was started on robot configs, not a workspace: no projects to open")
