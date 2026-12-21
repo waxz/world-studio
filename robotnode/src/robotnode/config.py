@@ -183,6 +183,7 @@ class RunnerConfig:
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
     joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
     hardware: dict = field(default_factory=dict)  # kind hardware: the motors (robotnode/runner/hardware.py)
+    joint_loads: bool = False  # MuJoCo, Isaac: the 6-DOF reaction at every joint (robotnode/joint_loads.py); off: no extra sensors
 
 
 @dataclass
@@ -250,6 +251,7 @@ class Config:
     world: WorldConfig = field(default_factory=WorldConfig)
     sensors: list[SensorConfig] = field(default_factory=list)
     replays: dict[str, dict] = field(default_factory=dict)  # replay designs by name (robotnode/replay.py)
+    bearings: dict[str, dict] = field(default_factory=dict)  # per joint (or default): span, offset, rated_radial, rated_axial, rated_moment
 
     def sensor_channels(self) -> list[str]:
         """The robot's sensors' values, then the world's (robotnode/assets: IR sensors, laser banners)."""
@@ -332,7 +334,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
                           actuator=dict(act), actuator_folder=act_folder, actuator_file=act_file, collision=collision,
-                          isaac=dict(rn.get("isaac") or {}), joint_controller=str(rn.get("joint_controller") or ""),
+                          isaac=dict(rn.get("isaac") or {}), joint_loads=bool(rn.get("joint_loads", False)), joint_controller=str(rn.get("joint_controller") or ""),
                           hardware=_hardware(rn.get("hardware"), base))
     c = d.get("controller") or {}
     points = []
@@ -377,8 +379,21 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     replays = d.get("replays") or {}
     if not isinstance(replays, dict) or not all(isinstance(v, dict) for v in replays.values()):
         raise ValueError("replays: designs by name ({name: {duration, rate, initial, joints, ...}})")
+    bearings = {}
+    if "bearings" in d or runner.joint_loads:
+        from robotnode.joint_loads import bearings_of, sensor_name, urdf_joints
+
+        if d.get("bearings"):
+            bearings_of(d["bearings"], robot.joints)   # said now if wrong
+            bearings = {str(k): dict(v) for k, v in d["bearings"].items()}
+        if runner.joint_loads:  # a force/torque sensor at each joint (the child link's frame is the joint's)
+            info = urdf_joints(robot.urdf)
+            missing = [j for j in robot.joints if j not in info]
+            if missing:
+                raise ValueError(f"runner.joint_loads: {', '.join(missing)} not in the URDF")
+            sensors += [SensorConfig(sensor_name(j), "force_torque", info[j][0]) for j in robot.joints]
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}, base), sensors,
-                  {str(k): dict(v) for k, v in replays.items()})
+                  {str(k): dict(v) for k, v in replays.items()}, bearings)
 
 
 def world_from_dict(w: dict, base: Path | None = None) -> WorldConfig:

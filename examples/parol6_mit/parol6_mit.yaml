@@ -23,6 +23,7 @@ runner:
   publish_every: 2          # 250 Hz
   actuator: parol6_mit_actuator.yaml
   command_timeout: 0.2
+  joint_loads: true         # the bearing loads: a 6-DOF force/torque sensor at each joint (off: none; they cost simulator time)
   collision:
     simulator: false
     check: coal
@@ -46,3 +47,10 @@ controller:
   compliance:
     admittance: ../robots/plugins/admittance.py:Admittance   # the arm gives way to a push
     sine_wrench: ../robots/plugins/sine_wrench.py:SineWrench # a sinusoidal force through the MIT tau_ff
+
+# How the joints are supported, for the Control tab's Bearing loads card (robotnode/joint_loads.py). EXAMPLE VALUES for an illustration, not
+# the PAROL6's: replace them with your bearings' data sheet (span between the two bearings, the rating of one: the static load C0).
+bearings:
+  default: {span: 0.05, rated_radial: 1500, rated_axial: 800}
+  wrist_2_joint: {span: 0.03, rated_radial: 600, rated_axial: 300}
+  wrist_3_joint: {span: 0.03, rated_radial: 600, rated_axial: 300}

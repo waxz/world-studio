@@ -172,6 +172,11 @@ class RobotView:
         self.shown_frames = None
         self.sensor_values: dict[str, float] = {}  # the newest link.sensors (the robot's and the world's sensors)
         self.sensor_r = None
+        self.loads = None   # the joints' bearing loads (robotnode/joint_loads.py), when runner.joint_loads is on
+        if cfg.runner.joint_loads:
+            from robotnode.joint_loads import JointLoads
+
+            self.loads = JointLoads(cfg)
         if live is not None:
             from linkmsg import Signals
 
@@ -377,7 +382,8 @@ class RobotView:
                 "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects),
                 "config": self.config_state(), "actuator": self.actuator_state(), "has_link": self.live is not None, "mode": self.mode,
                 "preview": self.preview, "offline": self.offline, "replays": dict(self.cfg.replays),
-                "sensors": [{"name": x.name, "kind": x.kind, "link": x.link} for x in self.cfg.sensors],
+                "sensors": [{"name": x.name, "kind": x.kind, "link": x.link} for x in self.cfg.sensors if not x.name.startswith("jl_")],
+                "joint_loads": self.cfg.runner.joint_loads,
                 "drive": self.driver is not None, "drive_note": self.drive_note, "moved": self.moved,
                 "target": dict(self.target), "plan_error": self.plan_error, "verifying": self.verifying,
                 "report": None if rep is None else {
@@ -386,7 +392,8 @@ class RobotView:
 
     def live_state(self) -> dict:
         return {"q": _v(self.q_pose), "robot_q": _v(self.q_shown), "mode": self.mode, "preview": self.preview,
-                "sensors": {k: round(v, 4) for k, v in self.sensor_values.items()},
+                "sensors": {k: round(v, 4) for k, v in self.sensor_values.items() if not k.startswith("jl_")},
+                "loads": None if self.loads is None else self.loads.state(),
                 "offline": self.offline, "link": self.link(), "clearance": dict(self.clearance),
                 "tip": self.tip(), "drive": self.driver is not None}
 
@@ -666,8 +673,12 @@ class WorldApp:
                     rv.update_clearance()
             beams = False
             for rv in self.robots.values():
-                f = rv.sensor_r.latest() if rv.sensor_r is not None else None
-                if f is not None:
+                frames = rv.sensor_r.read() if rv.sensor_r is not None else []
+                if frames:
+                    if rv.loads is not None:   # every frame, so that the peaks are not missed between two page updates
+                        for fr in frames:
+                            rv.loads.update(dict(zip(fr.layout.names, (float(x) for x in np.asarray(fr["values"]).ravel()))))
+                    f = frames[-1]
                     rv.sensor_values = dict(zip(f.layout.names, (float(x) for x in np.asarray(f["values"]).ravel())))
                     beams = True
             if self.line is not None:
@@ -740,6 +751,10 @@ class WorldApp:
             if name == "actuator_save":
                 self.changed()
             return out
+        if name == "loads_reset":   # the bearing loads' peaks, forgotten
+            if self.cur is not None and self.cur.loads is not None:
+                self.cur.loads.reset()
+            return {}
         if name.startswith("debug_"):  # the debug panel: what went wrong (debug.py)
             from worldstudio.debug import DEBUG
 

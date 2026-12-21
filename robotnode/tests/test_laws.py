@@ -163,3 +163,53 @@ def test_an_explicit_drive_of_light_wrist_joints_does_not_shake_in_the_complianc
             runner.run(duration=0.05, poll=node.poll)
             dq.append(runner.robot.state()[2])
         assert float(np.abs(dq).max()) < 0.05, mode   # held, not shaking
+
+
+def test_the_bearing_loads_follow_from_statics():
+    """Two bearings share a moment by their span (45 N m over 70 mm: 643 N each, over 18 mm: 2500 N) and a shear by their distance from the load."""
+    from robotnode.joint_loads import bearing_loads, bearings_of, split
+
+    assert bearing_loads([0, 0, 0], [45, 0, 0], [0, 0, 1], 0.07) == pytest.approx((45 / 0.07,) * 2)
+    assert bearing_loads([0, 0, 0], [45, 0, 0], [0, 0, 1], 0.018) == pytest.approx((2500.0, 2500.0))
+    assert bearing_loads([100, 0, 0], [0, 0, 0], [0, 0, 1], 0.07) == pytest.approx((50.0, 50.0))
+    near, far = bearing_loads([100, 0, 0], [0, 0, 0], [0, 0, 1], 0.07, 0.05)   # both on one side of the load: the near one takes more
+    assert far - near == pytest.approx(100.0)
+    s = split([1, 2, 3], [4, 5, 6], [0, 0, 2])   # the axis torque is along the axis, the rest overturns
+    assert s["torque"] == pytest.approx(6) and s["axial"] == pytest.approx(3) and float(np.linalg.norm(s["Mo"])) == pytest.approx(np.hypot(4, 5))
+    assert bearings_of({"default": {"span": 0.05}, "b": {"span": 0.1}}, ["a", "b"])["b"]["span"] == 0.1
+    with pytest.raises(ValueError):
+        bearings_of({"nope": {}}, ["a"])
+    with pytest.raises(ValueError):
+        bearings_of({"default": {"spam": 1}}, ["a"])
+
+
+def test_a_mujoco_joint_loads_sensor_reads_the_axis_torque_the_drive_gives():
+    """runner.joint_loads adds a force/torque sensor per joint: along the axis it is the joint's torque (the state's), across it the bearings' load."""
+    pytest.importorskip("mujoco")
+    import numpy as np
+
+    from robotnode.joint_loads import JointLoads
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+
+    cfg = load(EXAMPLES / "parol6_mit" / "parol6_mit.yaml")
+    assert cfg.runner.joint_loads and len([s for s in cfg.sensors if s.name.startswith("jl_")]) == len(cfg.robot.joints)
+    cfg.runner.speed = 0.0
+    quiet = lambda *a: None  # noqa: E731
+    runner = Runner(cfg, make_robot(cfg, quiet), bus=Bus(), log=quiet)
+    runner.run(duration=1.0)
+    jl = JointLoads(cfg)
+    jl.update(dict(zip(cfg.sensor_channels(), runner.robot.sensors())))
+    tau = runner.robot.state()[3]
+    st = jl.state()["joints"]
+    for row, t in zip(st, tau):
+        assert row["now"]["torque"] == pytest.approx(abs(t), abs=0.03)
+    assert st[0]["now"]["axial"] == pytest.approx(9.81 * runner.robot.m.body_subtreemass[runner.robot.m.body("robot/shoulder_link").id], rel=0.05)
+    assert st[0]["rated"]["moment"] == pytest.approx(1500 * 0.05)
+    jl.reset()
+    assert jl.state()["worst"] is None
+
+
+def test_the_joint_loads_are_off_unless_asked():
+    cfg = load(EXAMPLES / "ur5e" / "ur5e.yaml") if (EXAMPLES / "ur5e" / "ur5e.yaml").exists() else load(EXAMPLES / "parol6" / "parol6.yaml")
+    assert not cfg.runner.joint_loads and not any(s.name.startswith("jl_") for s in cfg.sensors)

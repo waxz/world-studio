@@ -1,0 +1,57 @@
+# The PAROL6 with MIT-mode drives on Isaac Sim (PhysX): the same robot, drives and gains as ../parol6_mit (its actuator file is shared), the
+# runner is Isaac's. Needs Isaac Sim's Python (the studio marks the project red and does not open it where isaacsim is missing), a GPU, and
+# ../parol6/model/. The bearing loads (joint_loads) come from PhysX's incoming joint force, as MuJoCo's give them.
+#   ISAAC_PY=~/.venv-isaac/bin/python worldstudio/run.sh project examples/parol6_isaac
+#   OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode selftest examples/parol6_isaac/parol6_isaac.yaml --backend isaac \
+#       --target 0.30 0.05 0.25 --position-only --duration 10      (1.5 mm from the target on w1)
+robot:
+  name: parol6_isaac
+  urdf: ../parol6/model/parol6_pneumatic.urdf
+  joints: [base_joint, shoulder_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+  tip: tcp
+  initial: [0.0, 0.2, 0.2, 0.0, -0.8, 0.0]   # not all zeros: with the wrist straight (joint 5 = 0) joints 4 and 6 are collinear, a singularity (the Cartesian line and teleop stall at joint limits)
+  base_pos: [0.0, 0.0, 0.0]
+link:
+  state: parol6_isaac_state
+  command: parol6_isaac_command
+  status: parol6_isaac_status
+  target: parol6_isaac_target
+  joint_target: parol6_isaac_joint_target
+runner:
+  kind: isaac               # Isaac Sim (PhysX): its Python, ISAAC_PY (worldstudio/run.sh isaac); OMNI_KIT_ACCEPT_EULA=YES
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator: ../parol6_mit/parol6_mit_actuator.yaml
+  command_timeout: 0.2
+  joint_loads: true         # the bearing loads: a 6-DOF force/torque sensor at each joint (off: none; they cost simulator time)
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.003
+    on_hit: hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  # kp, kd: not set here: the commands carry none, the actuator file's gains apply (one place for them)
+  feedforward: true
+  max_speed: 0.9            # rad/s per joint (the URDF's limits are the Python API's 70-152 deg/s: this is a gentle pace)
+  max_acc: 2.0              # rad/s^2
+  max_jerk: 20.0
+  max_lin_speed: 0.1        # line: m/s of the end-effector
+  max_lin_acc: 0.4
+  max_lin_jerk: 2.0
+  max_ang_speed: 0.8
+  max_ang_acc: 2.0
+  max_ang_jerk: 10.0
+  compliance:
+    admittance: ../robots/plugins/admittance.py:Admittance   # the arm gives way to a push
+    sine_wrench: ../robots/plugins/sine_wrench.py:SineWrench # a sinusoidal force through the MIT tau_ff
+
+# How the joints are supported, for the Control tab's Bearing loads card (robotnode/joint_loads.py). EXAMPLE VALUES for an illustration, not
+# the PAROL6's: replace them with your bearings' data sheet (span between the two bearings, the rating of one: the static load C0).
+bearings:
+  default: {span: 0.05, rated_radial: 1500, rated_axial: 800}
+  wrist_2_joint: {span: 0.03, rated_radial: 600, rated_axial: 300}
+  wrist_3_joint: {span: 0.03, rated_radial: 600, rated_axial: 300}

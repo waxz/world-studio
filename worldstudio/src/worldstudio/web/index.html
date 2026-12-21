@@ -298,6 +298,7 @@
         <button data-go="nav-control" title="hold, home, teleop, replay: what drives the arm">Control</button>
         <button data-go="nav-alongside" title="a disturbance force beside the control task">Disturb</button>
         <button data-go="cr-live-card" title="what the arm does now, and the joint nearest its limit">Load check</button>
+        <button data-go="jl-card" title="what the bearings and the housing carry: the overturning moment and the radial loads">Bearings</button>
         <button data-go="lt-card" title="the torque along a path or over the workspace, with a payload">Load test</button>
         <button data-go="cr-drive" title="the motor and gearing behind the limits, and the PD gains">Drives</button>
         <button data-go="cr-card" title="record the run, slice it, export it">Record</button>
@@ -447,6 +448,24 @@
         <div class="two-tables">
           <div><div class="tt-title">Command and feedback</div><table class="t compact" id="cr-live"></table></div>
           <div><div class="tt-title">Against the limits</div><table class="t compact" id="cr-lim"></table></div>
+        </div>
+      </div>
+      <div class="card" id="jl-card">
+        <div class="card-title ctl-title" tabindex="0" role="button" aria-expanded="true">Bearing loads <span class="hint" id="jl-name">what the bearings and the housing carry</span>
+          <span class="quick"><button id="jl-reset" class="btn small" title="forget the largest loads seen and start again">Reset peaks</button></span></div>
+        <div id="jl-off" class="hint">Off. The simulator's 6-DOF joint reaction gives the overturning moment and the radial load of each bearing, but a sensor per joint
+          costs simulator time, so it is not read unless asked. Set <code>runner: {joint_loads: true}</code> in the robot's config (MuJoCo and Isaac), and say how the joints are
+          supported under <code>bearings:</code>; then <b>Reload</b> and restart the runner.</div>
+        <div id="jl-on" class="hidden">
+          <div id="jl-bn" class="cr-bn"></div>
+          <details class="how"><summary>How to read this</summary>
+            <div>Each joint carries what is beyond the torque of its drive: the arm's weight and inertia and the payload tip it over its axis. <b>Overturning moment</b>: the torque
+              across the axis, against the <i>rated moment</i> of the bearing pair (<code>rated_moment</code>, else <code>rated_radial</code> x <code>span</code>).
+              <b>Bearing radial</b>: the load of the more loaded of the two bearings, worked out from the shear and the moment and the bearings' <code>span</code> and
+              <code>offset</code> (a straddle layout shares the moment over a long span; side by side it does not). <b>Peak</b>: the largest since Reset, from every sample the runner sends.
+              A simulator reaction is a rigid-body load: take a dynamic and a safety factor over it; the static rating is C0, the life needs the dynamic one. Run a worst-case
+              move (full reach, the payload, a stop) with the Load test or a replay and read the peaks.</div></details>
+          <table class="t compact" id="jl-table"></table>
         </div>
       </div>
       <div class="card" id="lt-card">
@@ -659,6 +678,7 @@
 <script src="/static/studio.js"></script>
 <script src="/static/debug.js"></script>
 <script src="/static/jointmon.js"></script>
+<script src="/static/loads.js"></script>
 <script src="/static/conn.js"></script>
 <script src="/static/project.js"></script>
 <script src="/static/cad.js"></script>

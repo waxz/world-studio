@@ -1,0 +1,11 @@
+# the PAROL6 with MIT-mode drives on Isaac Sim (parol6_isaac.yaml). Needs Isaac Sim's Python and ../parol6/model/ (README there).
+#   worldstudio/run.sh project examples/parol6_isaac        the studio: Control tab, Teleop
+project:
+  name: PAROL6 (MIT-mode drives, Isaac Sim)
+  description: "the PAROL6 with MIT-mode drives on Isaac Sim (PhysX): the same drives and controls as parol6_mit"
+robots:
+  - {config: parol6_isaac.yaml, base_pos: [0, 0, 0.02]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.6, 0.6, 0.04], pos: [0.1, 0, 0.0], color: [0.45, 0.5, 0.42]}

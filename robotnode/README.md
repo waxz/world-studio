@@ -312,6 +312,25 @@ weight, its mass times its acceleration; its turning inertia left out), and the 
 On the UR5e the F/T is at `flange`, which carries the tool (`ft_frame` hangs off `wrist_3_link` beside it and carries
 nothing). A record task keeps the sensors (channel `sensors`).
 
+## Bearing loads: `runner.joint_loads` and `bearings:`
+
+```yaml
+runner: {joint_loads: true}     # off by default: a force/torque sensor at every joint costs simulator time
+bearings:                       # how each joint is supported (default, then per joint); all optional
+  default: {span: 0.07, rated_radial: 1500, rated_axial: 800}   # m between the two bearings; N one bearing may carry; N axial
+  wrist_2_joint: {span: 0.018, offset: 0.0, rated_moment: 20}   # offset: origin to the middle of the pair along the axis; N m rated
+```
+
+With it on, the runner adds a `force_torque` sensor (above) per joint, named `jl_<joint>`, at the child link's frame (the URDF joint's frame): MuJoCo's
+force/torque sensors on a site there, Isaac's `get_link_incoming_joint_force`. The wrench holds everything the joint transmits. Along the joint's axis it is
+the torque of the drive (it matches the state's torque); the rest is carried by the bearings and the housing: the **overturning moment** `|M - (M.a)a|`, the
+**radial shear** `|F - (F.a)a|` and the **axial force** `F.a`. The two bearings' radial loads come from statics (not `M / span` alone): the shear and
+the moment about the joint origin shared by the pair at `offset ± span/2`. The studio's Control tab shows them in the **Bearing loads** card (nothing is
+read, and the card says so, when the option is off), now and the largest since Reset (every frame the runner sends), with the shares of the ratings:
+the peak moment of `rated_moment` (default `rated_radial x span`) and the bearing's load of `rated_radial`. `robotnode/joint_loads.py`.
+A simulator's reaction is a rigid-body load: add a dynamic and a safety factor (a stop and backlash give more), and use C0 for the static check and the
+dynamic rating for the life.
+
 The same scene in both (the UR5e held, `tests/isaac_sensors.py`):
 
 | | MuJoCo | Isaac |

@@ -1578,3 +1578,16 @@ def test_the_page_names_its_scripts_by_version_and_has_the_joint_monitor():
     page = _versioned((STATIC / "index.html").read_bytes()).decode()
     assert '/static/jointmon.js?v=' in page and '/static/monitor.js?v=' in page and 'id="btn-jm"' in page
     assert 'id="cr-lim"' in page and '|| "light"' in page
+
+
+def test_the_parol6_isaac_project_needs_isaac_and_shares_the_mit_drive():
+    import yaml
+
+    from worldstudio.workspace import simulators_of
+
+    ex = Path(__file__).resolve().parents[2] / "examples" / "parol6_isaac"
+    p = ex / "project.yaml"
+    assert simulators_of(p, yaml.safe_load(p.read_text())) == ["isaac"]
+    cfg = load(ex / "parol6_isaac.yaml")
+    assert cfg.runner.kind == "isaac" and cfg.runner.joint_loads and cfg.runner.actuator["kind"] == "mit"
+    assert cfg.link.state == "parol6_isaac_state"
