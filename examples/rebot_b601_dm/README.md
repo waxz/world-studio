@@ -23,6 +23,8 @@ worldstudio/run.sh project examples/rebot_b601_dm                        # the s
 | joint ranges | none published here | -160..160, -180..0, -180..0, -107..90, -90..90, -180..180 deg | from the URDF |
 | speed limits in the URDF | none | 50 / 200 rad/s: placeholders (the motors' rated speeds are 3.8 and 12.6 rad/s) | not used |
 
+The simulator does not drive the motors at the full datasheet peak: `rebot_b601_dm_actuator.yaml` runs them at 85 % of their peak current (as the PAROL6 firmware does, to keep them cool) through gearing taken as 0.8 efficient (the DM4340P's two planetary stages) and 0.9 (the DM4310's one), so a joint's peak in the studio is 22.95 N m and 5.95 N m, not 27 and 7; the rated torques stay 9 and 3 N m. Both factors are assumptions: replace them with the maker's.
+
 What the check shows beyond the specification:
 
 * **Holding is the limit, not the peak.** With the arm alone (no payload) joint 2 needs more than its **rated** 9 N m in 34 % of the sampled

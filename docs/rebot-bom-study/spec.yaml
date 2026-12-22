@@ -1,0 +1,37 @@
+# The reBot B601 with the motors its hardware BOM lists (reBot-DevArm, hardware/*/README):
+#   RS version: RobStride RS06 x3 (joints 1-3, 9:1, 36 / 11 N m peak / rated), RS00 x3 (+1 gripper) (joints 4-6, 10:1, 14 / 5 N m)
+#   DM version: DAMIAO DM4340P(V4) x3 (joints 1-3, 40:1, 27 / 9 N m), DM4310(V4) x3 (joints 4-6, 10:1, 7 / 3 N m)
+# The question: how do the two BOMs and the two hybrids compare, and is a QDD shoulder with a high-ratio wrist a good trade-off between the RS arm and an all-40:1 arm?
+# The BOM has no high-ratio wrist motor, so the DM4340P (40:1) stands in as the wrist's high-ratio motor (its peak 27 N m is more than the wrist needs).
+# Run:  python -m worldstudio.study run examples/studies/rebot_bom.yaml -o docs/rebot-bom-study
+name: rebot_bom
+robot: ../rebot_b601_rs/rebot_b601_rs_mit.yaml           # the RS arm's URDF (its link masses include its RS motors)
+designs:                                                 # joints "1-3" the shoulder and elbow, "4-6" the wrist
+  - name: rs_as_built                                     # all QDD-class: the RS BOM
+    label: RS as built (RS06 / RS00)
+    joints: {"1-3": {motor: robstride_rs06}, "4-6": {motor: robstride_rs00}}
+  - name: dm_as_built                                     # the DM BOM: 40:1 shoulder, 10:1 wrist
+    label: DM as built (DM4340P / DM4310)
+    joints: {"1-3": {motor: damiao_dm_j4340p_2ec_24v}, "4-6": {motor: damiao_dm_j4310_2ec}}
+  - name: qdd_shoulder_high_wrist                          # the hybrid of the question: RS06 shoulder, 40:1 wrist
+    label: QDD shoulder, 40:1 wrist
+    joints: {"1-3": {motor: robstride_rs06}, "4-6": {motor: damiao_dm_j4340p_2ec_24v}}
+  - name: high_shoulder_qdd_wrist                          # the opposite hybrid
+    label: 40:1 shoulder, QDD wrist
+    joints: {"1-3": {motor: damiao_dm_j4340p_2ec_24v}, "4-6": {motor: robstride_rs00}}
+  - name: all_high_ratio                                   # 40:1 everywhere
+    label: All 40:1
+    joints: {all: {motor: damiao_dm_j4340p_2ec_24v}}
+reference: rs_as_built
+between: {from: rs_as_built, design: qdd_shoulder_high_wrist, to: all_high_ratio}
+conditions:
+  - {name: as_built_ratings}                              # each motor at its listed peak / rated torque
+  - {name: same_torque, ratings: rs_as_built}            # every design given the RS arm's joint torques: only ratio, friction, inertia and mass differ
+urdf_baseline: lightest                                  # per joint the lightest drive used there: a swap only adds mass (the RS URDF's link 1 cannot give up the RS06's 0.62 kg)
+poses: {samples: 300, seed: 1, even: true}
+dynamic: {accel: 2.0}
+monitor: {noise: 0.01, sigma: 3.0, unc: 0.3, speed: 0.5}
+clamp: {speed: 0.1, reaction: 0.01, dir: -z}             # a slow approach near a person
+motor_drag: 0.02
+ratio_sweep: {motor: damiao_dm_j4340p_2ec_24v, ratios: [10, 20, 40, 80], joints: all}
+sensitivity: {motor_drag: [0.01, 0.02, 0.04], noise: [0.005, 0.01, 0.02]}

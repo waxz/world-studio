@@ -793,6 +793,7 @@ function renderAll() {
   if (typeof renderTasks === "function") renderTasks();
   if (typeof renderMonitor === "function") renderMonitor();
   if (typeof ltRender === "function") ltRender();
+  if (typeof agDraw === "function") agDraw();
   if (typeof renderLayout === "function") renderLayout();
   if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
 }
@@ -1132,14 +1133,47 @@ function renderTeleopNow(T) {
     TP.filledFor = r.name + "/" + r.frame;
   }
   const e = T.error;
-  $("#tp-now").replaceChildren(kv(
-    ["end-effector", tool ? `${vec(tool.pos, 4)} m, rpy ${vec(tool.rpy.map((x) => x * DEG), 1)}°` : "no state from the robot"],
-    ["target", tg ? `${vec(tg.pos, 4)} m` + (tg.orientation && tg.rpy ? `, rpy ${vec(tg.rpy.map((x) => x * DEG), 1)}°` : " (position only)") + ` · ${tg.frame}`
-      : T.joint_goal ? "a joint target (Joints below)" : "none sent"],
-    ["distance", e && e.pos_mm !== undefined ? `${fmt(e.pos_mm, 3)} mm` : "–"],
-    ["angle", e && e.rot_deg !== undefined && e.rot_deg !== null ? `${fmt(e.rot_deg, 3)}°`
-      : tg && !tg.orientation ? "– (position only)" : "–"]));
+  // the error table, both kinds of jog: the tool's pose (Cartesian targets) and the joints (joint targets): now, target and
+  // error = target − now a column, coloured (green: arrived, amber: on its way, red: far); the last column the total
+  $("#tp-now").replaceChildren(tpErrTable(T, r));
   renderJointJog(T);
+}
+
+function tpErrTable(T, r) {
+  const tool = T.tool, tg = T.target, e = T.error || {};
+  const lvl = (v, good, mid) => (v === null || !isFinite(v) ? "" : Math.abs(v) < good ? " ok" : Math.abs(v) < mid ? " mid" : " bad");
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const num = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? "–" : (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d));
+  const td = (txt, cls = "") => h("td", { class: "mono" + cls }, txt);
+  const sect = (title, hint) => h("tr", { class: "tp-sec" }, h("th", { colspan: "8" }, title, " ", h("span", { class: "hint" }, hint)));
+  const rows = [];
+  // the tool: x y z mm, roll pitch yaw °
+  rows.push(sect("Tool pose", tg ? `a Cartesian target, frame ${tg.frame}${tg.orientation ? "" : " (position only)"}` : "no Cartesian target"),
+    h("tr", {}, h("th", {}, ""), ...["x mm", "y mm", "z mm", "roll °", "pitch °", "yaw °"].map((a) => h("th", {}, a)), h("th", { title: "the distance and the angle between the two" }, "total")));
+  const P = (v) => (v || [null, null, null]).map((x) => (x === null ? null : x * 1000)), A = (v) => (v || [null, null, null]).map((x) => (x === null ? null : x * DEG));
+  rows.push(h("tr", {}, h("td", {}, "now"), ...(tool ? [...P(tool.pos), ...A(tool.rpy)].map((v) => td(num(v))) : [h("td", { colspan: "6", class: "hint" }, "no state from the robot")]), td("")));
+  if (tg) {
+    const rot = tg.orientation && tg.rpy;
+    rows.push(h("tr", {}, h("td", {}, "target"), ...[...P(tg.pos), ...(rot ? A(tg.rpy) : [null, null, null])].map((v) => td(num(v))), td("")));
+    const dp = tool ? tg.pos.map((v, k) => (v - tool.pos[k]) * 1000) : [null, null, null];
+    const da = tool && rot && tool.rpy ? tg.rpy.map((v, k) => wrap(v - tool.rpy[k]) * DEG) : [null, null, null];
+    rows.push(h("tr", { class: "tp-err" }, h("td", {}, "error"), ...dp.map((v) => td(num(v, 2), lvl(v, 1, 10))), ...da.map((v) => td(num(v, 2), lvl(v, 0.5, 5))),
+      td(e.pos_mm !== undefined ? `${fmt(e.pos_mm, 3)} mm${e.rot_deg !== undefined && e.rot_deg !== null ? ` · ${fmt(e.rot_deg, 3)}°` : ""}` : "–", lvl(e.pos_mm ?? null, 1, 10))));
+  }
+  // the joints: now, target, error
+  const n = r.joints.length, us = r.joints.map((_, i) => jUnit(r, i));
+  rows.push(sect("Joints", T.joint_goal ? "a joint target (the sliders below)" : "no joint target"),
+    h("tr", {}, h("th", {}, ""), ...r.joints.map((j) => h("th", { title: j }, j.replace(/_joint$/, ""))), h("th", { title: "the joint furthest from its target" }, "largest")));
+  const jrow = (label, q, d = 1) => h("tr", {}, h("td", {}, label), ...Array.from({ length: n }, (_, i) => td(q ? num(q[i] * us[i].k, d) : "–")), td(""));
+  rows.push(jrow(`now`, T.joints));
+  if (T.joint_goal) {
+    rows.push(jrow("target", T.joint_goal));
+    const dq = T.joints ? T.joint_goal.map((g, i) => (g - T.joints[i]) * us[i].k) : null;
+    const big = dq ? dq.reduce((b, v, i) => (Math.abs(v) > Math.abs(b.v) ? { v, i } : b), { v: 0, i: 0 }) : null;
+    rows.push(h("tr", { class: "tp-err" }, h("td", {}, "error"), ...Array.from({ length: n }, (_, i) => td(dq ? num(dq[i], 2) : "–", dq ? lvl(dq[i], us[i].u === "mm" ? 1 : 0.5, us[i].u === "mm" ? 10 : 5) : "")),
+      td(big ? `${r.joints[big.i].replace(/_joint$/, "")} ${num(big.v, 2)}${us[big.i].u}` : "–", big ? lvl(big.v, 0.5, 5) : "")));
+  }
+  return h("div", { class: "tscroll" }, h("table", { class: "t compact tp-pose", title: "error = target − now: green arrived (below 1 mm / 0.5°), amber on its way (below 10 mm / 5°), red far" }, ...rows));
 }
 
 // ---- the joint jog: a row a joint (name, now, - +, the target, its range) ----
@@ -1147,16 +1181,23 @@ const jUnit = (r, i) => (r.prismatic[i] ? { k: 1000, u: "mm", step: 0.001 } : { 
 
 function buildJointJog(r) {
   const rows = [h("span", { class: "hd" }, "joint"), h("span", { class: "hd", style: "text-align:right" }, "now"), h("span"),
-    h("span", { class: "hd", style: "text-align:right" }, "target"), h("span", { class: "hd" }, "range")];
+    h("span", { class: "hd" }, "drag to set the target · ▲ now"), h("span", { class: "hd", style: "text-align:right" }, "target")];
   r.joints.forEach((j, i) => {
     const u = jUnit(r, i);
     const jog = (sign) => act("teleop_joint_jog", { joint: j, step: sign * +$("#tp-jstep").value * u.step }).then(teleopStarted);
     const lo = r.lower[i], hi = r.upper[i];
+    // the slider: the joint's range; released, the joint target moves there (a jog by the difference from the target, or from now)
+    const has = lo !== null && hi !== null;
+    const sl = has ? h("input", { type: "range", min: String(lo * u.k), max: String(hi * u.k), step: "0.1", "data-jsl": i, title: `${j}: drag to set its target, ${(lo * u.k).toFixed(0)} … ${(hi * u.k).toFixed(0)} ${u.u}`,
+      oninput: (ev) => { ev.target.dataset.drag = "1"; const g = document.querySelector(`[data-jgoal="${i}"]`); if (g) g.textContent = `${(+ev.target.value).toFixed(1)}${u.u}`; },
+      onchange: (ev) => { const T = st() && st().teleop, from = T && (T.joint_goal || T.joints); delete ev.target.dataset.drag;
+        if (!from) return; const step = +ev.target.value / u.k - from[i]; if (Math.abs(step) > 1e-6) act("teleop_joint_jog", { joint: j, step }).then(teleopStarted); } }) : null;
     rows.push(h("span", { class: "jn", title: j }, j), h("span", { class: "jv", "data-jnow": i }, "–"),
       h("span", { class: "seg small" }, h("button", { title: `${j} down one step`, onclick: () => jog(-1) }, "−"),
         h("button", { title: `${j} up one step`, onclick: () => jog(1) }, "+")),
-      h("span", { class: "jg", "data-jgoal": i }, "–"),
-      h("span", { class: "jr" }, lo === null || hi === null ? "no limits" : `${(lo * u.k).toFixed(0)} … ${(hi * u.k).toFixed(0)} ${u.u}`));
+      has ? h("span", { class: "jsl" }, h("span", { class: "jlo" }, `${(lo * u.k).toFixed(0)}`), h("span", { class: "jtrack" }, sl, h("i", { class: "jnow", "data-jmark": i, title: "where the joint is now" })), h("span", { class: "jhi" }, `${(hi * u.k).toFixed(0)}${u.u}`))
+        : h("span", { class: "jr" }, "no limits"),
+      h("span", { class: "jg", "data-jgoal": i }, "–"));
   });
   $("#tp-joints").replaceChildren(...rows);
 }
@@ -1168,11 +1209,13 @@ function renderJointJog(T) {
     const u = jUnit(r, i);
     const now = document.querySelector(`[data-jnow="${i}"]`), goal = document.querySelector(`[data-jgoal="${i}"]`);
     if (now) now.textContent = T.joints ? `${(T.joints[i] * u.k).toFixed(2)}${u.u}` : "–";
-    if (goal) goal.textContent = T.joint_goal ? `${(T.joint_goal[i] * u.k).toFixed(2)}${u.u}` : "–";
+    const sl = document.querySelector(`[data-jsl="${i}"]`), mk = document.querySelector(`[data-jmark="${i}"]`);
+    if (goal && !(sl && sl.dataset.drag)) goal.textContent = T.joint_goal ? `${(T.joint_goal[i] * u.k).toFixed(2)}${u.u}` : "–";
+    const tv = T.joint_goal ? T.joint_goal[i] : T.joints ? T.joints[i] : null;
+    if (sl && !sl.dataset.drag && document.activeElement !== sl && tv !== null) sl.value = String(tv * u.k);
+    if (mk && T.joints && sl) { const lo = +sl.min, hi = +sl.max, f = Math.min(1, Math.max(0, (T.joints[i] * u.k - lo) / ((hi - lo) || 1))); mk.style.left = `${(100 * f).toFixed(2)}%`; }
   });
-  const e = T.error;
-  $("#tp-jerr").textContent = T.joint_goal && e && e.joint_max !== undefined
-    ? `furthest joint from its target: ${(e.joint_max * DEG).toFixed(3)}°` : "";
+  if ($("#tp-jerr")) $("#tp-jerr").textContent = "";
 }
 
 const plotRobot = () => st() && st().teleop.robots.find((r) => r.name === TP.robot);

@@ -1,0 +1,23 @@
+# Is a hybrid drive architecture a good trade-off for payload, back-drivability and the safety stop? On the real reBot Arm B601 (Seeed reBot-DevArm):
+# its QDD actuators as built (RobStride RS06 on joints 1-3, RS00 on joints 4-6; published rated payload 2.5 kg, maximum 5 kg) against the 40:1
+# DAMIAO DM-J4340P of the B601-DM, joint by joint: all QDD, every split (the first k joints QDD) and all 40:1.
+# Run:  python -m worldstudio.study run examples/studies/hybrid_arm.yaml -o docs/hybrid-drive-study
+name: hybrid_arm
+robot: ../rebot_b601_rs/rebot_b601_rs_mit.yaml          # the B601-RS: its URDF's measured masses include its RS motors
+motors:
+  qdd: {"1-3": robstride_rs06, "4-6": robstride_rs00}   # the B601-RS as built (9:1 and 10:1 planetary)
+  high: damiao_dm_j4340p_2ec_24v                         # the B601-DM's shoulder actuator, 40:1
+architectures:
+  split_sweep: true                                      # all QDD, every hybrid (the first k joints QDD) and all high-ratio
+  hybrid: 3                                              # the hybrid of the question: joints 1-3 QDD, 4-6 high-ratio
+conditions:
+  - {name: as_built}                                     # each actuator at its own rated / peak torque
+  - {name: same_torque, ratings: all_qdd}                # every design given the B601-RS's joint torques: only gearing, friction, inertia and mass differ
+urdf_baseline: lightest                                  # per joint the lightest drive used there: a swap only adds mass (the RS URDF's link 1 cannot give up the RS06's 0.62 kg)
+poses: {samples: 300, seed: 1, even: true}
+dynamic: {accel: 2.0}
+monitor: {noise: 0.01, sigma: 3.0, unc: 0.3, speed: 0.5}
+clamp: {speed: 0.1, reaction: 0.01, dir: -z}             # a slow approach near a person (at 0.25 m/s, k v t_r alone is 190 N)
+motor_drag: 0.02
+ratio_sweep: {motor: damiao_dm_j4340p_2ec_24v, ratios: [9, 20, 40, 80], joints: all}
+sensitivity: {motor_drag: [0.01, 0.02, 0.04], noise: [0.005, 0.01, 0.02], high_mass: [0.375, 0.25, 0.15]}   # high_mass: the high-ratio drive lighter (kg), at equal torque

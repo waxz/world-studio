@@ -300,7 +300,10 @@
         <button data-go="cr-live-card" title="what the arm does now, and the joint nearest its limit">Load check</button>
         <button data-go="jl-card" title="what the bearings and the housing carry: the overturning moment and the radial loads">Bearings</button>
         <button data-go="lt-card" title="the torque along a path or over the workspace, with a payload">Load test</button>
+        <button data-go="ag-card" title="every analysis against the simulator, and the cards against each other">Agreement</button>
         <button data-go="cr-drive" title="the motor and gearing behind the limits, and the PD gains">Drives</button>
+        <button data-go="hs-card" title="the tip disturbance over poses, and the kept runs to compare">Study</button>
+        <button data-go="al-card" title="the motors and their datasheet numbers: add your own, or keep a tuned joint as a preset">Library</button>
         <button data-go="cr-card" title="record the run, slice it, export it">Record</button>
         <button data-go="nav-model" title="the robot's URDF, drive model and control modes">Model</button>
       </nav>
@@ -427,19 +430,21 @@
           <button id="tk-side-start" class="btn small primary" style="margin-left:auto">Start disturb</button>
         </div>
         <div id="tk-ed-disturb" class="ik-grid">
-          <span class="k">link</span><select id="ds-link" title="the force acts at the link's centre of mass"></select>
-          <span class="k">force N</span><span><input id="ds-fx" class="num tiny" type="number" step="1" value="0"><input id="ds-fy" class="num tiny" type="number" step="1" value="0"><input id="ds-fz" class="num tiny" type="number" step="1" value="-20"> <span class="hint">world frame</span></span>
-          <span class="k">torque N m</span><span><input id="ds-tx" class="num tiny" type="number" step="0.5" value="0"><input id="ds-ty" class="num tiny" type="number" step="0.5" value="0"><input id="ds-tz" class="num tiny" type="number" step="0.5" value="0"></span>
+          <span class="k">link</span><select id="ds-link" title="the link the force acts on, at its origin plus the offset below"></select>
+          <span class="k">at</span><span class="ds-xyz"><label>x<input id="ds-px" class="num tiny" type="number" step="10" value="0" title="mm from the link's origin, along the link's own x axis"></label><label>y<input id="ds-py" class="num tiny" type="number" step="10" value="0" title="mm along the link's own y axis"></label><label>z<input id="ds-pz" class="num tiny" type="number" step="10" value="0" title="mm along the link's own z axis"></label> <span class="hint">mm from the link's origin, in the link's frame: at the origin, on the last joint's axis, the push cannot turn that joint</span></span>
+          <span class="k">force</span><div class="ds-vec"><div id="ds-quick"></div><span class="ds-xyz ds-vxyz"><span class="hint">=</span><label>x<input id="ds-fx" class="num tiny" type="number" step="1" value="0" title="N along the world x axis"></label><label>y<input id="ds-fy" class="num tiny" type="number" step="1" value="0" title="N along the world y axis"></label><label>z<input id="ds-fz" class="num tiny" type="number" step="1" value="-20" title="N along the world z axis (up)"></label> <span class="hint">N, world frame (z up)</span></span></div>
+          <span class="k">torque</span><div class="ds-vec"><div id="ds-tquick"></div><span class="ds-xyz ds-vxyz"><span class="hint">=</span><label>x<input id="ds-tx" class="num tiny" type="number" step="0.5" value="0" title="N m about the world x axis"></label><label>y<input id="ds-ty" class="num tiny" type="number" step="0.5" value="0" title="N m about the world y axis"></label><label>z<input id="ds-tz" class="num tiny" type="number" step="0.5" value="0" title="N m about the world z axis (right-hand: + turns counter-clockwise seen from above)"></label> <span class="hint">N·m, world frame</span></span></div>
           <span class="k">duration</span><span><input id="ds-dur" class="num tiny" type="number" step="0.5" min="0" value="1"> s <span class="hint">(empty or 0: until stopped)</span> · ramp
             <input id="ds-ramp" class="num tiny" type="number" step="0.05" min="0" value="0.05"> s</span>
         </div>
+        <div id="ds-say" class="ds-say"></div>
+        <details class="how"><summary>Aim the force by dragging</summary><div id="ds-pad" class="ds-pad"></div></details>
+        <div id="ds-effect"></div>
       </div>
       <div class="card" id="cr-live-card">
         <div class="card-title ctl-title">Load check <span class="hint">the command, the feedback and the torque against the limits, now</span>
-          <span class="quick"><button id="cr-reset" class="btn small" title="forget the largest torques seen (the 'max torque' column) and start again">Reset peaks</button>
-            <button id="cr-resetj" class="btn small danger" title="put the joints back to the initial pose (a simulator only), clear a collision hold and any disturbance, then hold there">Reset joints</button>
+          <span class="quick"><button id="cr-resetj" class="btn small danger" title="put the joints back to the initial pose (a simulator only), clear a collision hold and any disturbance, then hold there">Reset joints</button>
             <button id="cr-plots" class="btn small" title="the live plots of every joint's command and feedback, with the limits and the warnings">Live plots</button></span></div>
-        <div id="cr-bn" class="cr-bn"></div>
         <details class="how"><summary>How to read this</summary>
           <div><b>Bottleneck</b>: the joint nearest its torque limit now (its torque as a share of the rated torque), and the largest share seen since <b>Reset peaks</b>.
             The table: what the controller asks (<i>command</i>) against what the joint does (<i>measured</i>): a joint that does not follow its command is being limited.
@@ -447,7 +452,8 @@
             This is the arm <b>as it stands now, without a payload</b>. For other poses and a payload, run the <b>Load test</b>; for what the limits are made of, <b>Drives</b>.</div></details>
         <div class="two-tables">
           <div><div class="tt-title">Command and feedback</div><table class="t compact" id="cr-live"></table></div>
-          <div><div class="tt-title">Against the limits</div><table class="t compact" id="cr-lim"></table></div>
+          <div><div class="tt-title">Against the limits <button id="cr-reset" class="btn small" title="forget the largest torques seen (the 'since Reset peaks' columns) and start again">Reset peaks</button></div>
+            <div id="cr-bn" class="cr-bn"></div><table class="t compact" id="cr-lim"></table></div>
         </div>
       </div>
       <div class="card" id="jl-card">
@@ -471,10 +477,26 @@
       <div class="card" id="lt-card">
         <div class="card-title">Load test <span class="hint">the torque at other poses and with a payload: standing at each sample, and moving (the Load check is the arm now, no payload)</span></div>
         <div id="lt-body"></div>
+        <div id="da-card" class="da-section">
+          <div class="section-title">Tip feel <span class="hint">how heavy and how soft the tool is to a push, now</span></div>
+          <div id="da-body"><div class="hint">Calculating…</div></div>
+        </div>
+      </div>
+      <div class="card" id="hs-card">
+        <div class="card-title">Drive study <span class="hint">this robot's drives: payload over the reach, back-drivability, a safe stop</span></div>
+        <div id="hs-body"></div>
+      </div>
+      <div class="card" id="ag-card">
+        <div class="card-title">Agreement <span class="hint">every analysis against the simulator, and against each other</span></div>
+        <div id="ag-body"></div>
       </div>
       <div class="card" id="cr-drive">
         <div class="card-title">Drives <span class="hint">what limits each joint, and the gains that drive it</span></div>
         <div id="cr-drive-body"></div>
+      </div>
+      <div class="card" id="al-card">
+        <div class="card-title ctl-title" tabindex="0" role="button" aria-expanded="true">Actuator library <span class="hint">the motors the Drives card's preset bar offers: datasheet numbers, and your own</span></div>
+        <div id="al-body"><div class="hint">loading the library…</div></div>
       </div>
       <div class="card" id="cr-card">
         <div class="card-title ctl-title">Record <span id="cr-who" class="hint"></span>
@@ -679,6 +701,10 @@
 <script src="/static/debug.js"></script>
 <script src="/static/jointmon.js"></script>
 <script src="/static/loads.js"></script>
+<script src="/static/drivearch.js"></script>
+<script src="/static/actlib.js"></script>
+  <script src="/static/hybrid.js"></script>
+  <script src="/static/agree.js"></script>
 <script src="/static/conn.js"></script>
 <script src="/static/project.js"></script>
 <script src="/static/cad.js"></script>

@@ -226,6 +226,12 @@ class MujocoRobot:
         m.dof_armature[self.da] = a["armature"]
         m.dof_damping[self.da] = a["damping"]
         m.dof_frictionloss[self.da] = a["friction"]
+        # Coulomb's dry friction: MuJoCo's default soft constraint (solref 0.02 s) makes a joint's friction grow with its speed like a heavy
+        # damper below a speed set by its inertia, so an arm crept for seconds toward its rest and a light wrist turning slowly felt a fraction
+        # of its friction. A stiff constraint (2 steps) makes it stick below the friction and slip at full friction above, as the analyses take
+        # it (the Drive study's back-drive, drive_verify's breakaway). Joint limits keep theirs (jnt_solref).
+        m.dof_solref[self.da] = [2.0 * float(m.opt.timestep), 1.0]
+        m.dof_solimp[self.da] = [0.9999, 0.9999, 0.001, 0.5, 2.0]
         if self.implicit:
             for k, i in enumerate(self.act):
                 if np.isfinite(self.effort[k]):
@@ -237,6 +243,9 @@ class MujocoRobot:
         self.tau = np.zeros(len(self.names))
         self.d.qpos[self.qa] = np.asarray(cfg.robot.initial, float) + self.shift  # initial: the encoder's angles
         mujoco.mj_forward(self.m, self.d)
+        held = self._hold_passive()
+        if held:
+            log(f"[mujoco] {', '.join(held)}: not driven by the config, held where the controller's model has them (0, a stiff damped spring)")
         if not self.implicit:  # explicit damping is stable while kd dt / I < 2 (I: the joint's inertia + armature)
             M = np.zeros((m.nv, m.nv))
             mujoco.mj_fullM(m, self.d, M)
@@ -247,6 +256,40 @@ class MujocoRobot:
                     f"chatters between its limits): give the joints their armature, a smaller dt, or kind implicit")
         log(f"[mujoco] {cfg.robot.name}: {self.info['mass']:.2f} kg, actuator {a['name']} ({a['kind']}), "
             f"self-contacts {'on' if self.info['self_contacts'] else 'off'}")
+
+    def _hold_passive(self) -> list[str]:
+        """The robot's joints the config does not drive (a gripper's fingers): held at 0 (inside their range), where the controller's and the
+        analyses' model (Pinocchio's reduced model) locks them, by a stiff critically damped spring (about 0.25/dt rad/s). Left free they
+        would slide as the arm moves and rest at their limits, and the arm's measured torque would differ from what the model says."""
+        import mujoco
+
+        m, d = self.m, self.d
+        mine = set(int(b) for b in self._bodies)
+        driven = set(int(x) for x in np.atleast_1d(self.da))
+        diag = np.zeros(m.nv)
+        for c in range(m.nv):   # the mass matrix's diagonal (M e_c)
+            e, out = np.zeros(m.nv), np.zeros(m.nv)
+            e[c] = 1.0
+            mujoco.mj_mulM(m, d, out, e)
+            diag[c] = out[c]
+        w = 0.25 / float(m.opt.timestep)
+        held = []
+        for j in range(m.njnt):
+            if int(m.jnt_bodyid[j]) not in mine or int(m.jnt_type[j]) not in (2, 3):   # slide, hinge
+                continue
+            dof, qa = int(m.jnt_dofadr[j]), int(m.jnt_qposadr[j])
+            if dof in driven:
+                continue
+            x0 = float(np.clip(0.0, *m.jnt_range[j])) if m.jnt_limited[j] else 0.0
+            mi = max(float(diag[dof]), 1e-6)
+            m.jnt_stiffness[j] = mi * w * w
+            m.qpos_spring[qa] = x0
+            m.dof_damping[dof] = 2.0 * mi * w
+            d.qpos[qa], d.qvel[dof] = x0, 0.0
+            held.append(m.joint(j).name.split("/")[-1])
+        if held:
+            mujoco.mj_forward(m, d)
+        return held
 
     def state(self):
         d = self.d
@@ -346,6 +389,14 @@ class MujocoRobot:
         if b < 0:
             raise KeyError(link)
         return self.d.xpos[b].copy()
+
+    def link_frame(self, link: str):
+        """A link's frame in the world: its origin (3,), rotation (3, 3) and centre of mass (3,): a force at a point of the link
+        is a force and a torque about the centre of mass (xfrc_applied's point). An unknown link: KeyError."""
+        b = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"{self.ns}/{link}")
+        if b < 0:
+            raise KeyError(f"no body {link} in the simulator (links fixed to their parent are merged)")
+        return self.d.xpos[b].copy(), self.d.xmat[b].reshape(3, 3).copy(), self.d.xipos[b].copy()
 
     def set_wrenches(self, wrenches: dict) -> None:
         """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's

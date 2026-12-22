@@ -23,6 +23,8 @@ worldstudio/run.sh project examples/rebot_b601_rs
 | joint ranges | J1 +-150, J2 220..0, J3 220..0, J4 +-90, J5 +-90, J6 +-180 deg (product page) | URDF: -160..160, 0..180, 0..180, -90..90, -90..90, -180..180 deg | J1 10 deg wider, **J2 and J3 40 deg narrower** in the URDF than the page says; joints 2 and 3 count the other way from the DM's |
 | in the URDF | | gripper `effort` 500, speeds 50 / 40 rad/s: placeholders | not used |
 
+The simulator does not drive the motors at the full datasheet peak: `rebot_b601_rs_actuator.yaml` runs them at 85 % of their peak current (as the PAROL6 firmware does, to keep them cool) through gearing taken as 0.9 efficient, so a joint's peak in the studio is 30.6 N m (RS06) and 11.9 N m (RS00), not 36 and 14; the rated torques stay 11 and 5 N m. Both factors are assumptions: replace them with the maker's.
+
 Beyond the specification:
 
 * The arm alone needs more than the **rated** 11 N m at joint 2 in 20 % of the sampled poses (32.7 N m holding 2.5 kg at the worst pose),

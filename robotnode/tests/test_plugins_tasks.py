@@ -270,6 +270,21 @@ def test_disturb_task_in_mujoco():
     runner.run(duration=1.5, poll=node.poll)
     assert _table(board)[d]["state"] == "done"
     assert abs(runner.robot.body_pos("wrist_3_link")[2] - p0[2]) < 1e-3  # back
+    # a sideways force on the wrist's flange, 0.1 m out from its origin, twists the last joint; at the origin on its axis it does not
+    runner.run(duration=0.5, poll=node.poll)
+    tau1 = runner.robot.state()[3].copy()
+    o, R, _ = runner.robot.link_frame("wrist_3_link")
+    side = R[:, 0] * 20.0   # along the flange's own x: square to the wrist's axis
+    a = client.start("disturb", link="wrist_3_link", force=side.tolist(), point=[0, 0, 0], duration=0.6, ramp=0.05)
+    runner.run(duration=0.4, poll=node.poll)
+    t_axis = abs((runner.robot.state()[3] - tau1)[5])
+    runner.run(duration=1.2, poll=node.poll)
+    b = client.start("disturb", link="wrist_3_link", force=side.tolist(), point=[0, 0.1, 0], duration=0.6, ramp=0.05)
+    runner.run(duration=0.4, poll=node.poll)
+    t_off = abs((runner.robot.state()[3] - tau1)[5])
+    assert _table(board)[a]["state"] == "done" and "from its origin" in _table(board)[b]["message"]
+    assert t_off > 1.0 and t_off > 5 * t_axis   # 20 N x 0.1 m = 2 N m on the last joint
+    runner.run(duration=1.2, poll=node.poll)
     bad = client.start("disturb", link="nope", force=[0, 0, 1])
     runner.run(duration=0.05, poll=node.poll)
     tab = _table(board)

@@ -116,6 +116,7 @@ class RobotConfig:
     tip: str = ""
     initial: np.ndarray | None = None
     base_pos: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
+    source_urdf: Path | None = None  # the model as written, when `urdf` is a derived one (the actuator's drive_mass differs from urdf_drive_mass)
 
 
 @dataclass
@@ -318,6 +319,12 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
         act, act_folder = yaml.safe_load(f.read_text()) or {}, f.parent
     if not isinstance(act, dict):
         raise ValueError("runner.actuator: a file name or the actuator's keys")
+    from robotnode.drive_mass import derived_urdf, mass_delta
+
+    delta = mass_delta(act, n)
+    if delta is not None:   # the drives are not the ones the URDF was drawn with: the model every backend reads has their mass instead
+        robot.source_urdf = robot.urdf
+        robot.urdf = derived_urdf(robot.urdf, robot.joints, delta)
     co = rn.get("collision") or {}
     unknown = set(co) - {"simulator", "check", "margin", "on_hit"}
     if unknown:

@@ -1591,3 +1591,204 @@ def test_the_parol6_isaac_project_needs_isaac_and_shares_the_mit_drive():
     cfg = load(ex / "parol6_isaac.yaml")
     assert cfg.runner.kind == "isaac" and cfg.runner.joint_loads and cfg.runner.actuator["kind"] == "mit"
     assert cfg.link.state == "parol6_isaac_state"
+
+
+def test_the_agreement_check_puts_every_pair_side_by_side_and_they_agree():
+    """agreement: on the actuator's own values the equations' inputs match the simulator's, the Load test scan's standing payload is the Drive
+    study's at no acceleration, Tip feel's numbers are the Drive study sweep's, the Drive study's equations agree with MuJoCo; the rows that need
+    the running simulator say why they were not checked. A what-if kp is reported as an input that differs. push_predict: the model's balance."""
+    pytest.importorskip("pinocchio")
+    pytest.importorskip("mujoco")
+    from worldstudio.app import WorldApp
+    from worldstudio.web import STATIC
+
+    app = WorldApp(load(str(EXAMPLE)), None, bus=Bus(), log=lambda *a: None)
+    n = len(app.cur.cfg.robot.joints)
+    js = app.cur.actuator_state()["joints"]
+    col = lambda k: [float(j.get(k) or 0.0) for j in js]  # noqa: E731
+    eff = np.asarray(app.cur.kin.effort, float)
+    body = {"rated": (eff * 0.5).tolist(), "peak": eff.tolist(), "jref": col("armature"), "stiffness": col("kp"), "friction": col("friction"),
+            "ratio": [1.0] * n, "efficiency": [1.0] * n, "accel": 2.0}
+    r = app.action("agreement", body)
+    by = {(x["group"], x["what"]): x for x in r["rows"]}
+    assert r["same_inputs"] and all(x["ok"] for x in r["rows"] if x["group"] == "Inputs")
+    assert by[("Payload", "standing payload, rated torque")]["ok"] and by[("Payload", "standing payload, peak torque")]["ok"]
+    assert by[("Tip feel", "tip mass along z")]["ok"] and by[("Tip feel", "give along z")]["ok"]
+    assert [x for x in r["rows"] if x["group"] == "Drive study"] and all(x["ok"] for x in r["rows"] if x["group"] == "Drive study")
+    assert by[("Disturb", "joint change under the push")]["ok"] is None and r["agree"] == r["checked"]
+    soft = app.action("agreement", {**body, "stiffness": [v * 0.5 for v in body["stiffness"]], "verify": False})
+    assert not soft["same_inputs"] and any(x["what"] == "stiffness kp" and x["ok"] is False for x in soft["rows"])
+    p = app.action("push_predict", {"q": list(app.cur.q_pose), "force": [0, 0, -20.0]})
+    assert p["converged"] and p["moved_mm"] > 0
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="ag-card"' in page and "/static/agree.js" in page and (STATIC / "agree.js").is_file()
+
+
+def test_the_drive_architecture_card_gives_the_tip_mass_and_give_and_the_page_has_it():
+    """drive_arch: the apparent mass at the tip (links plus rotors) and the give for a push, from the actuator's armature and kp or
+    from the page's what-ifs (a rigid joint gives nothing); the page has the card and its script."""
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+    from worldstudio.web import STATIC
+
+    app = WorldApp(load(str(EXAMPLE)), None, bus=Bus(), log=lambda *a: None)
+    n = len(app.cur.cfg.robot.joints)
+    r = app.action("drive_arch", {"u": "z"})
+    assert len(r["joints"]) == n and r["mass"]["links"] > 0 and r["mass"]["total"] >= r["mass"]["links"] - 1e-9
+    assert [j["name"] for j in r["joints"]] == list(app.cur.cfg.robot.joints) and len(r["defaults"]["armature"]) == n
+    heavy = app.action("drive_arch", {"u": "z", "jref": [0.5] * n, "stiffness": [100.0] * n})
+    assert heavy["mass"]["total"] > r["mass"]["total"] and heavy["compliance"]["give_mm_per_n"] > 0
+    rigid = app.action("drive_arch", {"u": "z", "jref": [0.5] * n, "stiffness": [0.0] * n})
+    assert rigid["compliance"]["give_mm_per_n"] == 0 and rigid["compliance"]["rigid_joints"] == list(range(n))
+    with pytest.raises(ValueError):
+        app.action("drive_arch", {"u": [0, 0, 0]})
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="da-card"' in page and "/static/drivearch.js" in page and (STATIC / "drivearch.js").is_file()
+
+
+def test_the_drives_card_loads_a_library_preset_and_saves_damping_and_friction(tmp_path):
+    """actuator_library lists the motors; actuator_preset gives one's joint values (an unknown motor is refused); actuator_save writes damping and friction
+    (zero allowed) into the actuator file; the page has the preset bar."""
+    import shutil
+
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+    from worldstudio.web import STATIC
+
+    ex = EXAMPLE.parent
+    for f in ("ur5e_reach.yaml", "ur5e_actuator.yaml"):
+        shutil.copy(ex / f, tmp_path / f)
+    shutil.copytree(ex / "ur5e", tmp_path / "ur5e")
+    cfg = load(str(tmp_path / "ur5e_reach.yaml"))
+    path = cfg.runner.actuator_file
+    path.write_text("name: t\nkind: pd_dc_motor\nkp: [300, 300, 300, 100, 100, 100]\nkd: [30, 30, 30, 10, 10, 10]\narmature: 0.0\ndamping: 0.05\nfriction: 0.05\n")
+    app = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None)
+    lib = app.action("actuator_library", {})
+    assert any(m["id"] == "cubemars_ak80_8_kv60" for m in lib["motors"]) and any(m["kind"] == "stepper" for m in lib["motors"]) and lib["gearboxes"]
+    p = app.action("actuator_preset", {"motor": "cubemars_ak80_8_kv60"})
+    assert p["armature"] > 0 and p["friction"] == 0.75 and "damping" in p["estimated"]
+    assert app.action("actuator_preset", {"motor": "pololu_nema17_42x38_2267", "gearbox": "planetary_10"})["ratio"] == 10
+    with pytest.raises(ValueError):
+        app.action("actuator_preset", {"motor": "nope"})
+    out = app.action("actuator_save", {"damping": [0.0] * 6, "friction": [p["friction"]] * 6})
+    assert out["keys"] == ["damping", "friction"]
+    after = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None).cur.actuator_state()
+    assert after["joints"][0]["friction"] == pytest.approx(0.75) and after["joints"][0]["damping"] == 0.0
+    assert "actPresetBar" in (STATIC / "tasks.js").read_text(encoding="utf-8")
+
+
+def test_the_actuator_library_card_keeps_the_users_motors_in_the_workspace_and_the_drive_card_follows_the_drives_values(tmp_path):
+    """actuator_library_save / _entry / _delete write the workspace's actuators/library.yaml, and the list and presets then include them; the page has the
+    library card; the Drive architecture card reads the Drives card's unsaved values."""
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+    from worldstudio.web import STATIC
+
+    app = WorldApp(load(str(EXAMPLE)), None, bus=Bus(), log=lambda *a: None)
+    user = app._sketch_lib_dir().parent / "actuators" / "library.yaml"
+    had = user.exists()
+    try:
+        r = app.action("actuator_library_save", {"id": "zz_test_motor", "entry": {"name": "ZZ test", "kind": "qdd", "ratio": 6, "peak_torque": 9, "rotor_inertia": 2e-5}})
+        assert r["id"] == "zz_test_motor"
+        lib = app.action("actuator_library", {})
+        assert any(m["id"] == "zz_test_motor" and m["origin"] == "user" for m in lib["motors"]) and any(m["id"] == "damiao_dm_j8009_2ec" for m in lib["motors"])
+        assert app.action("actuator_preset", {"motor": "zz_test_motor"})["armature"] == pytest.approx(2e-5 * 36)
+        assert app.action("actuator_library_entry", {"id": "zz_test_motor"})["entry"]["peak_torque"] == 9
+        with pytest.raises(ValueError):
+            app.action("actuator_library_save", {"id": "bad", "entry": {"name": "x", "kind": "qdd"}})
+        app.action("actuator_library_delete", {"id": "zz_test_motor"})
+        assert not any(m["id"] == "zz_test_motor" for m in app.action("actuator_library", {})["motors"])
+    finally:
+        if not had and user.exists():
+            user.unlink()
+            try:
+                user.parent.rmdir()
+            except OSError:
+                pass
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="al-card"' in page and "/static/actlib.js" in page and "daEff" in (STATIC / "drivearch.js").read_text(encoding="utf-8")
+
+
+def test_a_drive_mass_swap_reloads_the_model_the_sweep_follows_it_and_runs_are_kept_in_the_report_folder(tmp_path):
+    """actuator_save with drive_mass / urdf_drive_mass writes the file and hot-reloads this view's model (a heavier drive on a joint raises the arm's mass
+    and the tip's apparent mass); drive_arch / drive_sweep take the masses as what-ifs without saving; study_save / _list / _load / _delete keep runs."""
+    import shutil
+
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    for f in ("ur5e_reach.yaml", "ur5e_actuator.yaml"):
+        shutil.copy(ex / f, tmp_path / f)
+    shutil.copytree(ex / "ur5e", tmp_path / "ur5e")
+    cfg = load(str(tmp_path / "ur5e_reach.yaml"))
+    cfg.runner.actuator_file.write_text("name: t\nkind: pd_dc_motor\nkp: [300, 300, 300, 100, 100, 100]\nkd: [30, 30, 30, 10, 10, 10]\narmature: 0.01\ndamping: 0.05\nfriction: 0.05\n")
+    app = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None)
+    app._sketch_lib_dir = lambda: tmp_path / "sketches"   # the runs go to tmp_path/reports, not the working folder
+    mass = lambda: sum(i.mass for i in app.cur.kin.model.inertias)  # noqa: E731
+    m0 = mass()
+    base = app.action("drive_arch", {"u": "z"})["mass"]["total"]
+    heavy = [0.4, 0.4, 0.4, 0.4, 0.4, 0.4]
+    wi = app.action("drive_arch", {"u": "z", "drive_mass": [1.4] * 6, "urdf_drive_mass": heavy})   # a what-if: nothing saved
+    assert wi["mass"]["total"] > base and mass() == pytest.approx(m0)
+    out = app.action("actuator_save", {"drive_mass": [1.4] * 6, "urdf_drive_mass": heavy})
+    assert out["reloaded"] is True and out["model"] and mass() == pytest.approx(m0 + 6.0, rel=1e-6)
+    assert app.cur.actuator_state()["drive_mass"] == [1.4] * 6 and app.cur.cfg.robot.source_urdf is not None
+    again = load(str(tmp_path / "ur5e_reach.yaml"))           # the file alone gives the same model to anything that starts later
+    assert again.robot.urdf == app.cur.cfg.robot.urdf
+    bd = app.action("drive_backdrive", {"n": 300, "samples": 100, "friction": [0.5] * 3 + [3.0] * 3})
+    assert bd["force"]["easiest"]["value"] > 0 and bd["moment"]["easiest"]["joint"] and set(bd["planes"]) == {"xz", "xy", "yz"} and bd["poses"]["n"] >= 50 and bd["poses"]["force"]["hardest"]["n"] > 0
+    dd = app.action("drive_backdrive", {"n": 200, "friction": [0.5] * 6, "ratio": [8] * 3 + [50] * 3, "efficiency": [0.9] * 6, "rotor_drag": 0.02, "detect": {"noise": 0.01}, "speed": 0.5, "samples": 60})
+    assert dd["detect"]["force"]["easiest"]["value"] > 0 and dd["impact"]["max"] > 0 and dd["poses"]["detect"]["force"]["easiest"]["n"] > 0
+    rs = app.action("drive_ratio_sweep", {"motor": "cubemars_ak80_8_kv60", "ratios": [8, 50], "joints": [3, 4, 5], "samples": 30, "accel": 2, "rated": [150] * 6, "peak": [300] * 6})
+    a, b = rs["rows"]
+    assert b["armature"] > a["armature"] * 20 and b["breakaway_torque"] > a["breakaway_torque"] and b["dyn_rated"]["median"] <= a["dyn_rated"]["median"] + 1e-9
+    sw = app.action("drive_sweep", {"samples": 100, "dirs": ["x", "z"], "forces": [5, 50], "rated": [150] * 6, "peak": [300] * 6, "friction": [0.5] * 6})
+    assert sw["poses"] >= 50 and len(sw["summary"]) == 2 and sw["summary"][0]["f_break"]["n"] > 0 and sw["levels"] and len(sw["ranges"]) == 6
+    assert sw["summary"][0]["cap_rated"]["median"] > 0
+    r = app.action("study_save", {"name": "All QDD 1", "run": {"note": "n", "head": {"tip_mass": 1.2}}, "markdown": "# x"})
+    assert r["id"] == "all_qdd_1" and Path(r["file"]).is_file() and Path(r["file"]).with_suffix(".md").is_file()
+    assert [x["id"] for x in app.action("study_list", {})["runs"]] == ["all_qdd_1"]
+    assert app.action("study_load", {"id": "all_qdd_1"})["run"]["head"]["tip_mass"] == 1.2
+    app.action("study_delete", {"id": "all_qdd_1"})
+    assert app.action("study_list", {})["runs"] == []
+    with pytest.raises(ValueError):
+        app.action("study_load", {"id": "all_qdd_1"})
+    shutil.rmtree(app._study_dir().parent, ignore_errors=True)
+    from worldstudio.web import STATIC
+
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="hs-card"' in page and "/static/hybrid.js" in page and (STATIC / "hybrid.js").is_file() and "drive_mass" in (STATIC / "tasks.js").read_text(encoding="utf-8")
+
+
+def test_the_drives_limits_are_saved_to_the_actuator_file_and_any_motor_takes_a_gearbox(tmp_path):
+    """actuator_save with motor_peak / motor_rated / ratio / current / efficiency writes them (and the joint limits that follow), replaces the one-rating
+    form, refuses numbers the actuator cannot read; a library motor takes a gearbox whose reduction multiplies its own."""
+    import shutil
+
+    pytest.importorskip("pinocchio")
+    from worldstudio.app import WorldApp
+
+    ex = EXAMPLE.parent
+    for f in ("ur5e_reach.yaml", "ur5e_actuator.yaml"):
+        shutil.copy(ex / f, tmp_path / f)
+    shutil.copytree(ex / "ur5e", tmp_path / "ur5e")
+    cfg = load(str(tmp_path / "ur5e_reach.yaml"))
+    path = cfg.runner.actuator_file
+    path.write_text("name: t\nkind: pd_dc_motor\nkp: [300, 300, 300, 100, 100, 100]\nkd: [30, 30, 30, 10, 10, 10]\narmature: 0.01\nmotor_torque: 2.0\nratio: 10\ncurrent: 1.0\n")
+    app = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None)
+    out = app.action("actuator_save", {"motor_peak": [4.0] * 3 + [2.0] * 3, "motor_rated": [2.0] * 3 + [1.0] * 3, "ratio": [9.0] * 3 + [50.0] * 3, "current": [1.0] * 6, "efficiency": [0.9] * 3 + [0.7] * 3})
+    assert {"motor_peak", "motor_rated", "ratio", "effort_limit", "rated_torque"} <= set(out["keys"]) and out["reloaded"] is True
+    txt = path.read_text()
+    assert "motor_torque" not in txt
+    js = app.cur.actuator_state()["joints"]
+    assert js[0]["effort_limit"] == pytest.approx(4.0 * 9 * 0.9) and js[5]["rated_torque"] == pytest.approx(1.0 * 50 * 0.7) and js[3]["ratio"] == 50
+    before = path.read_text()
+    with pytest.raises(ValueError):
+        app.action("actuator_save", {"motor_peak": [4.0] * 6, "ratio": [-1.0] * 6})
+    with pytest.raises(ValueError):
+        app.action("actuator_save", {"motor_peak": [4.0] * 6})
+    assert path.read_text() == before
+    p = app.action("actuator_preset", {"motor": "cubemars_ak80_8_kv60", "gearbox": "planetary_5"})
+    q = app.action("actuator_preset", {"motor": "cubemars_ak80_8_kv60"})
+    assert p["ratio"] == pytest.approx(q["ratio"] * 5) and p["peak_torque"] == pytest.approx(q["peak_torque"] * 5 * 0.95, rel=0.1) and p["armature"] > q["armature"] * 20

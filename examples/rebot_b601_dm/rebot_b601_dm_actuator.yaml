@@ -10,14 +10,17 @@ name: rebot b601-dm Damiao DM4340P x3 + DM4310 x3 (implicit PD)
 kind: implicit
 kp: [200, 300, 200, 40, 40, 20]
 kd: [10, 15, 10, 2, 2, 1]
-# The motors' own (rotor-side) ratings, worked back from the quoted OUTPUT torques with the efficiency taken as 1 (the quoted output
-# torque already has the gearing's losses): replace them, and the efficiency, with the maker's rotor figures when you have them.
+# The motors' own (rotor-side) ratings, worked back from the quoted OUTPUT torques (they already carry the gearing's losses) at the
+# efficiency below, so that at the full current the joint gives the datasheet's output: motor = output / (ratio x efficiency).
 #   peak  = motor_peak x current x ratio x efficiency        rated = motor_rated x ratio x efficiency
-motor_peak: [0.675, 0.675, 0.675, 0.7, 0.7, 0.7]     # N m at the rotor (DM4340P joints 1-3, DM4310 joints 4-6)
-motor_rated: [0.225, 0.225, 0.225, 0.3, 0.3, 0.3]
+# current: the driver runs the motors at 85 % of their peak current, as the PAROL6's firmware does (examples/parol6): a drive at its full
+# datasheet peak overheats in seconds, so the joint's usable peak is 0.85 x the datasheet's. efficiency: about 0.9 a planetary stage: the
+# DM4340P's 40:1 is two (0.8), the DM4310's 10:1 one (0.9) (an assumption, not the maker's). Replace both, and the rotor figures, with the maker's when you have them.
+motor_peak: [0.8438, 0.8438, 0.8438, 0.7778, 0.7778, 0.7778]     # N m at the rotor (DM4340P: 27 / (40 x 0.8); DM4310: 7 / (10 x 0.9))
+motor_rated: [0.2813, 0.2813, 0.2813, 0.3333, 0.3333, 0.3333]   # 9 / (40 x 0.8), 3 / (10 x 0.9)
 ratio: [40, 40, 40, 10, 10, 10]
-current: 1.0
-efficiency: 1.0
+current: 0.85      # joint peak 22.9 N m (DM4340P), 5.95 N m (DM4310); rated 9 and 3 N m as quoted
+efficiency: [0.8, 0.8, 0.8, 0.9, 0.9, 0.9]
 armature: 0.0
 damping: 0.0
 friction: 0.0

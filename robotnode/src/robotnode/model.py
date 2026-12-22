@@ -204,10 +204,11 @@ class RobotModel:
         go = self.geom.geometryObjects
         return [(go[cp.first].name, go[cp.second].name) for cp in self.geom.collisionPairs]
 
-    def near_pairs(self, margin: float = 0.05, samples: int = 4000, seed: int = 0, cache: bool = True) -> list:
+    def near_pairs(self, margin: float = 0.05, samples: int = 4000, seed: int = 0, cache: bool = True, log=None) -> list:
         """The collision pairs that come within `margin` of each other somewhere in the joints' ranges (a random
         sweep, continuous joints over +-pi), as (shape, shape) names: the only pairs a guard has to watch. Cached
-        in ~/.cache/robotnode/guard by the URDF, the joints, their ranges and the pairs checked."""
+        in ~/.cache/robotnode/guard by the URDF, the joints, their ranges and the pairs checked. The first sweep of a model takes minutes
+        on a mesh-heavy arm (the runner publishes nothing until it is done); `log` says so and how far it is."""
         if self.geom is None or not len(self.geom.collisionPairs):
             return []
         import hashlib
@@ -228,7 +229,16 @@ class RobotModel:
         for r in gdata.collisionRequests:
             r.security_margin = float(margin)
         near = np.zeros(len(names), bool)
-        for q in np.random.default_rng(seed).uniform(lo, hi, (samples, len(lo))):
+        import time
+
+        t0, step = time.monotonic(), max(1, samples // 10)
+        if log:
+            log(f"[collision] first start of this model: scanning {samples} poses for the pairs that can come close (kept in {path}; "
+                f"the runner sends nothing until it is done, minutes on a mesh-heavy arm)")
+        for i, q in enumerate(np.random.default_rng(seed).uniform(lo, hi, (samples, len(lo)))):
+            if log and i and i % step == 0:
+                el = time.monotonic() - t0
+                log(f"[collision] scan {i * 100 // samples} %: {el:.0f} s, about {el / i * (samples - i):.0f} s to go")
             pin.computeCollisions(self.kin.model, data, self.geom, gdata, self.full_q(q), False)
             near |= np.array([r.isCollision() for r in gdata.collisionResults])
         out = [names[k] for k in np.where(near)[0]]

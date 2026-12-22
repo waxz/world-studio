@@ -202,8 +202,9 @@ def test_a_mujoco_joint_loads_sensor_reads_the_axis_torque_the_drive_gives():
     jl.update(dict(zip(cfg.sensor_channels(), runner.robot.sensors())))
     tau = runner.robot.state()[3]
     st = jl.state()["joints"]
-    for row, t in zip(st, tau):
-        assert row["now"]["torque"] == pytest.approx(abs(t), abs=0.03)
+    fr = runner.robot.m.dof_frictionloss[runner.robot.da]   # standing still, the joint's dry friction carries part of the load the axis feels
+    for row, t, f in zip(st, tau, fr):
+        assert row["now"]["torque"] == pytest.approx(abs(t), abs=0.03 + f)
     assert st[0]["now"]["axial"] == pytest.approx(9.81 * runner.robot.m.body_subtreemass[runner.robot.m.body("robot/shoulder_link").id], rel=0.05)
     assert st[0]["rated"]["moment"] == pytest.approx(1500 * 0.05)
     jl.reset()
@@ -213,3 +214,15 @@ def test_a_mujoco_joint_loads_sensor_reads_the_axis_torque_the_drive_gives():
 def test_the_joint_loads_are_off_unless_asked():
     cfg = load(EXAMPLES / "ur5e" / "ur5e.yaml") if (EXAMPLES / "ur5e" / "ur5e.yaml").exists() else load(EXAMPLES / "parol6" / "parol6.yaml")
     assert not cfg.runner.joint_loads and not any(s.name.startswith("jl_") for s in cfg.sensors)
+
+
+def test_the_collision_scan_says_what_it_is_doing():
+    """The first start of a model scans poses for minutes with the runner silent: near_pairs logs the start and the progress."""
+    pytest.importorskip("pinocchio")
+    from robotnode.model import RobotModel
+
+    cfg = load(EXAMPLES / "parol6_mit" / "parol6_mit.yaml")
+    model = RobotModel.load(cfg.robot.urdf, list(cfg.robot.joints))
+    lines = []
+    model.near_pairs(samples=20, cache=False, log=lines.append)
+    assert "first start" in lines[0] and any("scan 50 %" in x for x in lines)

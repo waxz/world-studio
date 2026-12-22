@@ -310,7 +310,10 @@ class RobotView:
         except Exception as e:  # a bad spec: the card says why (the runner would refuse it too)
             return {"error": f"{type(e).__name__}: {e}"}
         num = lambda x: None if not np.isfinite(x) else _f(x, 5)  # noqa: E731
-        return {"name": a["name"], "kind": a["kind"], "delay_steps": a["delay_steps"], "bias_convention": a["bias_convention"],
+        n_j = len(cfg.robot.joints)
+        pj = lambda v: None if v is None else [float(x) for x in np.broadcast_to(np.asarray(v, float), (n_j,))]  # noqa: E731
+        return {"name": a["name"], "kind": a["kind"], "drive_mass": pj(spec.drive_mass), "urdf_drive_mass": pj(spec.urdf_drive_mass),
+                "source_urdf": None if cfg.robot.source_urdf is None else str(cfg.robot.source_urdf), "delay_steps": a["delay_steps"], "bias_convention": a["bias_convention"],
                 "from_file": spec.from_file, "gains_from_runner": over, "notes": list(a["notes"]),
                 "command": sup["command"], "modes": sup["modes"],
                 "file": None if cfg.runner.actuator_file is None else str(cfg.runner.actuator_file), "dt": cfg.runner.dt,
@@ -329,6 +332,191 @@ class RobotView:
             except Exception:  # noqa: BLE001  (no pinocchio model of it: the card goes on with the armature alone)
                 return None
         return getattr(self, "_jlink", None)
+
+    def whatif_kin(self, data: dict):
+        """The kinematics of the arm with the drive masses of the request (`drive_mass`, `urdf_drive_mass`, kg per joint): the model as written
+        plus their difference on the parent links; no masses in the request: the model as loaded. Cached by the difference."""
+        from robotnode.control.kinematics import Kinematics
+        from robotnode.drive_mass import derived_urdf, mass_delta
+
+        if data.get("drive_mass") is None or data.get("urdf_drive_mass") is None or self.cfg.robot.tip == "":
+            return self.kin
+        n = len(self.cfg.robot.joints)
+        delta = mass_delta({"drive_mass": data["drive_mass"], "urdf_drive_mass": data["urdf_drive_mass"]}, n)
+        key = None if delta is None else tuple(round(float(x), 6) for x in delta)
+        cache = self.__dict__.setdefault("_wkin", {})
+        if key not in cache:
+            src = self.cfg.robot.source_urdf or self.cfg.robot.urdf
+            urdf = src if delta is None else derived_urdf(src, list(self.cfg.robot.joints), delta)
+            cache[key] = Kinematics(urdf, list(self.cfg.robot.joints), self.cfg.robot.tip)
+            if len(cache) > 8:
+                cache.pop(next(iter(cache)))
+        return cache[key]
+
+    def reload_model(self) -> None:
+        """The actuator file read again: the model every backend uses has the drives' mass (a derived URDF when drive_mass differs from
+        urdf_drive_mass), and this view's model, kinematics and inertia follow without a restart of the studio."""
+        from robotnode.config import load
+        from robotnode.control.kinematics import Kinematics
+        from robotnode.model import RobotModel
+
+        if not self.cfg.path:
+            return
+        c2 = load(self.cfg.path)
+        self.cfg.robot.urdf, self.cfg.robot.source_urdf = c2.robot.urdf, c2.robot.source_urdf
+        self.cfg.runner.actuator = c2.runner.actuator
+        self.model = RobotModel.load(self.cfg.robot.urdf, "all")
+        if self.cfg.robot.tip:
+            self.kin = Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), self.cfg.robot.tip)
+        self.tree = urdf_tree(self.model.urdf)
+        self._jlink = None
+        self._wkin = {}
+
+    def drive_sweep(self, data: dict, Q) -> dict:
+        """drive_sweep: the tip disturbance over the poses Q and the directions: apparent mass, give, breakaway force and the push the arm holds
+        (robotnode.drive_arch.sweep) with the request's jref / stiffness / friction / limits (default: the actuator's) and drive masses."""
+        from robotnode.drive_arch import sweep
+
+        n = len(self.cfg.robot.joints)
+        st = self.actuator_state()
+        rows = st.get("joints") or []
+        col = lambda k, d=0.0: [float(r.get(k) if r.get(k) is not None else d) for r in rows] if len(rows) == n else [d] * n  # noqa: E731
+        pick = lambda k, dflt: dflt if data.get(k) is None else [float(x) for x in data[k]]  # noqa: E731
+        lim = lambda k: [float("inf") if (v is None or not np.isfinite(v) or v <= 0) else float(v) for v in pick(k, col(k, float("inf")))]  # noqa: E731
+        dirs = data.get("dirs") or ["x", "y", "z"]
+        out = sweep(self.whatif_kin(data), Q, dirs, pick("jref", col("armature")), pick("stiffness", col("kp")), pick("friction", col("friction")),
+                    lim("rated"), lim("peak"), [float(f) for f in (data.get("forces") or [])], [float(a) for a in (data.get("accels") or [])])
+        out["joints"] = list(self.cfg.robot.joints)
+        return out
+
+    def drive_backdrive(self, data: dict, Q=None) -> dict:
+        """drive_backdrive: what moves the tip, by direction (robotnode.drive_arch.backdrive_map), at the arm's pose (or `q`), with the request's jref /
+        friction / drive masses (default: the actuator's); with poses Q also the spread over them (easiest, hardest, how lopsided: per pose)."""
+        from robotnode.drive_arch import _pcts, backdrive_map
+
+        n = len(self.cfg.robot.joints)
+        st = self.actuator_state()
+        rows = st.get("joints") or []
+        col = lambda k: [float(r.get(k) or 0.0) for r in rows] if len(rows) == n else [0.0] * n  # noqa: E731
+        jref = [float(x) for x in data["jref"]] if data.get("jref") is not None else col("armature")
+        fr = [float(x) for x in data["friction"]] if data.get("friction") is not None else col("friction")
+        kin = self.whatif_kin(data)
+        names = [x.replace("_joint", "") for x in self.cfg.robot.joints]
+        q = np.asarray(data["q"], float) if data.get("q") is not None else np.asarray(self.q_pose, float)
+        if q.size != n:
+            raise ValueError(f"q: {n} joint values")
+        gear = {"ratio": data.get("ratio"), "efficiency": data.get("efficiency"), "rotor_drag": float(data.get("rotor_drag") or 0.0)}
+        if data.get("detect") is not None:    # the torque monitor: noise N m at the rotor, sigma, unc (drive_arch.detect_torque); and, with a speed, the contact force at that speed
+            d = data["detect"]
+            gear["detect"] = {"noise": float(d.get("noise", 0.01)), "sigma": float(d.get("sigma", 3.0)), "unc": float(d.get("unc", 0.3))}
+            if data.get("speed") is not None:     # the transient contact force at that tip speed (ISO/TS 15066: the arm's apparent mass against a body region)
+                gear["speed"] = float(data["speed"])
+                if data.get("contact"):
+                    gear["contact"] = {k: float(v) for k, v in data["contact"].items() if k in ("k", "m")}
+            if data.get("clamp") is not None:     # a body trapped under the tool, the monitor stopping the drives (drive_arch.clamp_event)
+                c = data["clamp"]
+                pk = [float(x) for x in data["peak"]] if data.get("peak") is not None else [float(r.get("peak") or r.get("rated") or 1e6) for r in rows] if len(rows) == n else [1e6] * n
+                gear["clamp"] = {"peak": pk, "speed": float(c.get("speed", 0.25)), "reaction": float(c.get("reaction", 0.01)), "dir": str(c.get("dir", "-z"))}
+        out = backdrive_map(kin, q, jref, fr, n=int(np.clip(data.get("n", 500), 50, 4000)), names=names, **gear)
+        out["q"] = [float(v) for v in q]
+        if Q is not None and len(Q):
+            ps = [backdrive_map(kin, qq, jref, fr, n=150, names=names, planes=8, **gear) for qq in Q]
+            g = lambda side, key: [p[side][key] for p in ps if p[side].get("finite")]  # noqa: E731
+            out["poses"] = {"n": len(ps), "reach": [float(np.hypot(*p["pos"][:2])) for p in ps], "z": [float(p["pos"][2]) for p in ps],
+                            "force": {"easiest": _pcts([x["value"] for x in g("force", "easiest")]), "hardest": _pcts([x["value"] for x in g("force", "hardest")]),
+                                      "anisotropy": _pcts([x for x in g("force", "anisotropy") if x is not None])},
+                            "moment": {"easiest": _pcts([x["value"] for x in g("moment", "easiest")]), "hardest": _pcts([x["value"] for x in g("moment", "hardest")]),
+                                       "anisotropy": _pcts([x for x in g("moment", "anisotropy") if x is not None])}}
+            if "detect" in gear:
+                dg = lambda side, key: [p["detect"][side][key]["value"] for p in ps if p["detect"][side].get("finite")]  # noqa: E731
+                out["poses"]["detect"] = {"force": {"easiest": _pcts(dg("force", "easiest")), "hardest": _pcts(dg("force", "hardest"))},
+                                          "moment": {"easiest": _pcts(dg("moment", "easiest")), "hardest": _pcts(dg("moment", "hardest"))}}
+            if "speed" in gear:
+                out["poses"]["impact"] = {"median": _pcts([p["impact"]["median"] for p in ps if "impact" in p]), "max": _pcts([p["impact"]["max"] for p in ps if "impact" in p])}
+            if "clamp" in gear:
+                cs = [p["clamp"] for p in ps if p.get("clamp")]
+                out["poses"]["clamp"] = {k: _pcts([c[k] for c in cs]) for k in ("peak", "residual", "f_drive", "f_detect", "mass")}
+                out["poses"]["clamp"]["before_stop"] = float(np.mean([c["before_stop"] for c in cs])) if cs else None
+                out["poses"]["clamp"]["undetected"] = float(np.mean([not c.get("detected", True) for c in cs])) if cs else None
+        return out
+
+    def drive_ratio_sweep(self, data: dict, Q) -> dict:
+        """drive_ratio_sweep: one motor behind different gear ratios on some joints, the output rating held: what the ratio does to the reflected rotor
+        inertia (J_m N^2), the friction (the library's rule at that ratio), the back-drive push and moment, the push a torque monitor can see, and the dynamic
+        payload. data: motor (library id), ratios, joints (indices; default the last three), the rest of the request as drive_backdrive / drive_sweep (jref,
+        friction, ratio, efficiency, rated, peak, masses), accel (m/s^2, default 2)."""
+        from robotnode.actuator_library import preset
+        from robotnode.drive_arch import _pcts, sweep
+
+        n = len(self.cfg.robot.joints)
+        st = self.actuator_state()
+        rows = st.get("joints") or []
+        col = lambda k, d=0.0: [float(r.get(k) if r.get(k) is not None else d) for r in rows] if len(rows) == n else [d] * n  # noqa: E731
+        pick = lambda k, dflt: [float(x) for x in data[k]] if data.get(k) is not None else dflt  # noqa: E731
+        inf = lambda v: float("inf") if (v is None or not np.isfinite(v) or v <= 0) else float(v)  # noqa: E731
+        base = {"jref": pick("jref", col("armature")), "friction": pick("friction", col("friction")), "ratio": pick("ratio", [1.0] * n), "efficiency": pick("efficiency", [1.0] * n)}
+        rated, peak = [inf(v) for v in pick("rated", col("rated_torque", float("inf")))], [inf(v) for v in pick("peak", col("effort_limit", float("inf")))]
+        joints = [int(j) for j in (data.get("joints") or range(max(0, n - 3), n))]
+        accel = float(data.get("accel", 2.0))
+        kin = self.whatif_kin(data)
+        names = [x.replace("_joint", "") for x in self.cfg.robot.joints]
+        det = {"noise": float(data.get("noise", 0.01)), "sigma": float(data.get("sigma", 3.0)), "unc": float(data.get("unc", 0.3))}
+        out = []
+        for N in [float(r) for r in data["ratios"]]:
+            p = preset(data["motor"], ratio=N)
+            b = {k: list(v) for k, v in base.items()}
+            for j in joints:
+                b["jref"][j], b["friction"][j], b["ratio"][j], b["efficiency"][j] = p["armature"], p["friction"], p["ratio"], p["efficiency"]
+            bd = [self._backdrive_at(kin, qq, b, float(data.get("rotor_drag") or 0.0), det, names) for qq in Q]
+            sw = sweep(kin, Q, ["z"], b["jref"], None, b["friction"], rated, peak, None, [accel])
+            fp = lambda key: _pcts([x[key] for x in bd if x[key] is not None])  # noqa: E731
+            out.append({"ratio": N, "armature": p["armature"], "friction": p["friction"], "efficiency": p["efficiency"], "rated_motor": p["motor_rated"],
+                        "breakaway_torque": float(((b["friction"][joints[0]] + N * float(data.get("rotor_drag") or 0.0)) / max(0.05, p["efficiency"]))),
+                        "rotor_share": sw["summary"][0]["rotor_share"], "tip_mass": sw["summary"][0]["mass"],
+                        "dyn_rated": sw["summary"][0]["dyn"][f"{accel:g}"]["rated"], "dyn_peak": sw["summary"][0]["dyn"][f"{accel:g}"]["peak"], "hold_rated": sw["summary"][0]["cap_rated"],
+                        "push_easiest": fp("fe"), "moment_hardest": fp("mh"), "detect_push": fp("de"), "detect_moment": fp("dm")})
+        return {"motor": data["motor"], "joints": [names[j] for j in joints], "accel": accel, "poses": len(Q), "rows": out, "detect": det}
+
+    @staticmethod
+    def _backdrive_at(kin, q, b, drag, det, names) -> dict:
+        from robotnode.drive_arch import backdrive_map
+
+        m = backdrive_map(kin, q, b["jref"], b["friction"], n=120, names=names, planes=4, ratio=b["ratio"], efficiency=b["efficiency"], rotor_drag=drag, detect=det)
+        g = lambda side, key, src=m: src[side][key]["value"] if src[side].get("finite") else None  # noqa: E731
+        return {"fe": g("force", "easiest"), "mh": g("moment", "hardest"), "de": g("force", "easiest", m["detect"]), "dm": g("moment", "easiest", m["detect"])}
+
+    def drive_arch(self, data: dict) -> dict:
+        """drive_arch {jref?, stiffness?, u?, q?, force?}: the apparent mass at the tip and its give for a push, at the pose (default: the arm's
+        now), from the links' inertia plus the reflected rotor inertia per joint (default: the actuator's armature) and the joint stiffness
+        (default: the actuator's kp; 0 = rigid). robotnode/drive_arch.py, docs/hybrid-drive-analysis.md."""
+        from robotnode.drive_arch import analyse
+
+        if self.kin is None:
+            raise ValueError("the robot has no tip frame in its config (robot.tip): the arm's Jacobian needs it")
+        n = len(self.cfg.robot.joints)
+        st = self.actuator_state()
+        rows = st.get("joints") or []
+        arm = [float(r.get("armature") or 0.0) for r in rows] if len(rows) == n else [0.0] * n
+        kp = [float(r.get("kp") or 0.0) for r in rows] if len(rows) == n else [0.0] * n
+        jref = data.get("jref")
+        stiff = data.get("stiffness")
+        q = np.asarray(data["q"], float) if data.get("q") is not None else np.asarray(self.q_pose, float)
+        if q.size != n:
+            raise ValueError(f"q: {n} joint values")
+        kin = self.whatif_kin(data)
+        out = analyse(kin, q, arm if jref is None else jref, kp if stiff is None else stiff, data.get("u", "z"))
+        if data.get("force") is not None:   # the real deflection under the Disturb card's push (N and N m, base frame) at its link and point
+            from robotnode.drive_arch import deflection
+
+            try:
+                out["deflection"] = deflection(kin, q, kp if stiff is None else stiff, data["force"], data.get("torque"), data.get("link") or None, data.get("point"))
+            except ValueError as e:
+                out["deflection"] = {"error": str(e)}
+        out.update(joints_names=list(self.cfg.robot.joints), q=[float(v) for v in q], tip=self.cfg.robot.tip,
+                   defaults={"armature": arm, "kp": kp, "drive_mass": st.get("drive_mass"), "urdf_drive_mass": st.get("urdf_drive_mass"), "limits_lo": [float(v) for v in self.kin.lower], "limits_hi": [float(v) for v in self.kin.upper]})
+        for j, name in zip(out["joints"], self.cfg.robot.joints):
+            j["name"] = name
+        return out
 
     def actuator_edit(self, name: str, data: dict) -> dict:
         """actuator_suggest: the gains the inertia allows. actuator_save: kp, kd, armature, delay_steps into the actuator file."""
@@ -353,24 +541,64 @@ class RobotView:
             raise ValueError("this robot's actuator is written in its config, not in a file of its own: edit the config (Config tab)")
         n = len(self.cfg.robot.joints)
         vals = {}
-        for k in ("kp", "kd", "armature"):
+        for k in ("kp", "kd", "armature", "damping", "friction", "drive_mass", "urdf_drive_mass"):
             if data.get(k) is not None:
                 v = [float(x) for x in data[k]]
-                if len(v) != n or not all(np.isfinite(v)) or min(v) < 0 or (k != "armature" and min(v) <= 0):
+                if len(v) != n or not all(np.isfinite(v)) or min(v) < 0 or (k in ("kp", "kd") and min(v) <= 0):
                     raise ValueError(f"{k}: {n} positive numbers (one per joint)")
                 vals[k] = "[" + ", ".join(f"{x:.4g}" for x in v) + "]"
         if data.get("delay_steps") is not None:
             vals["delay_steps"] = str(max(0, int(data["delay_steps"])))
+        drop = []
+        if any(data.get(k) is not None for k in ("motor_peak", "motor_rated", "ratio", "current", "efficiency")):
+            # the drive's limits: the motor's two ratings, the reduction, the moving current and the efficiency; the joint's own limits follow from
+            # them (peak = motor peak x current x ratio x efficiency, rated = motor rated x ratio x efficiency)
+            if data.get("motor_peak") is None or data.get("ratio") is None:
+                raise ValueError("motor_peak and ratio go together: the joint's torque limit is worked out from both")
+            col = {}
+            for k, lo in (("motor_peak", 0.0), ("motor_rated", 0.0), ("ratio", 0.0), ("current", 0.0), ("efficiency", 0.0)):
+                src = data.get(k)
+                if src is None:
+                    if k == "motor_rated":
+                        continue
+                    src = [1.0] * n
+                v = np.array([float(x) for x in src], float)
+                if v.size != n or not np.all(np.isfinite(v)) or np.any(v <= lo) or (k == "efficiency" and np.any(v > 1.0001)):
+                    raise ValueError(f"{k}: {n} positive numbers (one per joint){', efficiency at most 1' if k == 'efficiency' else ''}")
+                col[k] = v
+                vals[k] = "[" + ", ".join(f"{x:.6g}" for x in v) + "]"
+            peak = col["motor_peak"] * col["current"] * col["ratio"] * col["efficiency"]
+            vals["effort_limit"] = "[" + ", ".join(f"{x:.6g}" for x in peak) + "]"
+            if "motor_rated" in col:
+                vals["rated_torque"] = "[" + ", ".join(f"{x:.6g}" for x in col["motor_rated"] * col["ratio"] * col["efficiency"]) + "]"
+            drop = ["motor_torque"]   # the one-rating form does not go with two ratings
         if not vals:
             raise ValueError("nothing to save")
         text = Path(path).read_text(encoding="utf-8")
+        old_text = text
+        for k in drop:
+            text = re.sub(rf"^{k}:[^\n]*\n?", "", text, flags=re.M)
         for k, v in vals.items():
             m = re.search(rf"^{k}:[ \t]*(\[[^\n]*\]|[^\s#][^\n#]*?)?[ \t]*(#[^\n]*)?$", text, re.M)
             if m and m.group(1) is None:
                 raise ValueError(f"{k} in {Path(path).name} is written over several lines: edit the file")
             text = text[:m.start()] + f"{k}: {v}" + (f"   {m.group(2)}" if m.group(2) else "") + text[m.end():] if m else text.rstrip("\n") + f"\n{k}: {v}\n"
         Path(path).write_text(text, encoding="utf-8")
-        return {"saved": str(path), "keys": sorted(vals)}
+        reloaded = None
+        try:
+            self.reload_model()
+            bad = self.actuator_state().get("error")
+            if bad:   # the file does not read as an actuator: put it back
+                Path(path).write_text(old_text, encoding="utf-8")
+                self.reload_model()
+                raise ValueError(f"not saved: {bad}")   # a changed drive mass is a changed model: this view has it now (the runner takes it when it restarts)
+            reloaded = True
+        except ValueError:
+            raise
+        except Exception as e:  # noqa: BLE001  (the file is written; say what the reload could not do)
+            reloaded = f"{type(e).__name__}: {e}"
+        return {"saved": str(path), "keys": sorted(vals), "reloaded": reloaded,
+                "model": None if self.cfg.robot.source_urdf is None else str(self.cfg.robot.urdf)}
 
     def robot_state(self) -> dict:
         """The robot's card: what the tabs show of it (Explore's tree too)."""
@@ -607,6 +835,52 @@ class WorldApp:
                 **self.live_state(),
             }
 
+    def settle_tol(self, robot: str) -> float:
+        """How near its start a replayed arm must stand (rad): the controller's 2 mrad, or more where the drives' dry friction can stop a joint
+        short of its target (friction / kp, with a quarter to spare). A replay that waited for less would wait for ever."""
+        try:
+            rows = self.robots[robot].actuator_state().get("joints") or []
+            band = max((float(r.get("friction") or 0.0) / float(r["kp"]) for r in rows if r.get("kp")), default=0.0)
+        except Exception:  # noqa: BLE001
+            band = 0.0
+        return max(0.002, 1.25 * band)
+
+    def _model_tau(self) -> dict | None:
+        """The Load check's model column: what the joints must give to hold the measured pose, by the arm's model: gravity, less a running push's
+        wrench at its link and point (as the runner applies it). The measured torque agrees with it when the arm is still; moving, the arm's
+        own acceleration and the drives' damping add to the measured one."""
+        try:
+            name = self.teleop.selected
+            tr = self.teleop.robots.get(name) if name is not None else None
+            if tr is None or tr.live is None or not tr.live.states:
+                return None
+            s = tr.live.states[-1]
+            q, dq, tau = (np.asarray(x, float) for x in s[2:5])
+            kin = tr.kin()
+            n = q.size
+            model = kin.inverse_dynamics(q, np.zeros(n), np.zeros(n))
+            push = None
+            tk = self.tasks.robots.get(name)
+            run = None if tk is None else next((x for x in tk.tables["runner"].values() if x["kind"] == "disturb" and x["state"] == "running"), None)
+            if run is not None:
+                from robotnode.drive_arch import push_jacobian
+
+                p = run.get("params") or {}
+                Jv, Jw, _ = push_jacobian(kin, q, p.get("link") or None, p.get("point"))
+                push = Jv.T @ np.asarray(p.get("force") or [0, 0, 0], float) + Jw.T @ np.asarray(p.get("torque") or [0, 0, 0], float)
+                model = model - push
+            fr = [0.0] * n
+            try:
+                rows = self.robots[name].actuator_state().get("joints") or []
+                if len(rows) == n:
+                    fr = [float(r.get("friction") or 0.0) for r in rows]
+            except Exception:  # noqa: BLE001
+                pass
+            return {"robot": name, "tau": np.round(model, 4).tolist(), "measured": np.round(tau, 4).tolist(), "friction": fr,
+                    "still": bool(np.max(np.abs(dq)) < 0.02), "push": push is not None}
+        except Exception:  # noqa: BLE001  (a model Pinocchio cannot read, a link it does not have: no column)
+            return None
+
     def live_state(self) -> dict:
         with self.lock:
             if self.selected is None:
@@ -645,7 +919,7 @@ class WorldApp:
                     self.emit({"type": "live", "estop": self.estop, "problems": DEBUG.count, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
-                               "tasks": self.tasks.state(), "monitor": self.monitor.event(),
+                               "tasks": self.tasks.state(), "monitor": self.monitor.event(), "model": self._model_tau(),
                                "recordings": self.monitor.state()["robots"]})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
                 if repr(e) != failed:
@@ -746,9 +1020,73 @@ class WorldApp:
             return {"mode": mode}
         if self.estop and self._moves(name, data):
             raise RuntimeError("E-stop is latched: reset it (E-stop button) before anything moves a robot")
+        if name in ("actuator_library", "actuator_preset", "actuator_library_save", "actuator_library_delete", "actuator_library_entry"):
+            from robotnode import actuator_library as lib
+
+            user = self._sketch_lib_dir().parent / "actuators" / "library.yaml"   # the workspace's own motors
+            try:
+                if name == "actuator_library":  # the Drives card's presets: robotnode/actuator_library.yaml, then the workspace's own
+                    return {"motors": lib.catalog(user), "gearboxes": [{"id": k, **v} for k, v in lib.gearboxes().items()], "user_file": str(user)}
+                if name == "actuator_preset":  # one motor's joint values (armature, friction, damping, gains, torque limits)
+                    return lib.preset(str(data.get("motor")), data.get("ratio") or None, data.get("gearbox") or None, user)
+                if name == "actuator_library_entry":  # the entry as written, to copy or edit
+                    return {"id": str(data.get("id")), "entry": lib.entry_of(str(data.get("id")), user)}
+                if name == "actuator_library_save":
+                    mid = lib.save_user(user, str(data.get("id") or data.get("entry", {}).get("name") or ""), data.get("entry") or {})
+                    return {"id": mid, "file": str(user)}
+                lib.delete_user(user, str(data.get("id")))
+                return {}
+            except (KeyError, ValueError) as e:
+                raise ValueError(str(e).strip("'\"")) from None
+        if name == "drive_arch":  # the Drive architecture card (Control tab): the tip's apparent mass and give
+            return self.cur.drive_arch(data)
+        if name == "push_predict":   # the Disturb card's push by the model: the balance of the drives' springs (the actuator's kp), gravity and the push
+            from robotnode.drive_arch import deflection
+
+            v = self.cur
+            if v.kin is None:
+                raise ValueError("the robot has no tip frame in its config (robot.tip)")
+            rows = v.actuator_state().get("joints") or []
+            kp = [float(r.get("kp") or 0.0) for r in rows]
+            ref = data.get("q_ref") or data["q"]   # the springs pull to the drives' target (the command), else the pose given
+            out = deflection(v.kin, ref, kp, data.get("force") or [0, 0, 0], data.get("torque"), data.get("link") or None, data.get("point"), ff=data.get("ff"))
+            out["change"] = (np.asarray(out["x"]) - np.asarray(data["q"], float)).tolist()   # from the pose the arm stood in
+            fr = [float(r.get("friction") or 0.0) for r in rows]
+            out["band"] = [f / k if k > 0 else 0.0 for f, k in zip(fr, kp)]   # rad: dry friction stops a joint up to f/kp short of the balance
+            return out
+        if name == "agreement":   # the Agreement card: every analysis that shares a number with another, at the arm's pose now (agree.py)
+            from worldstudio.agree import agreement
+
+            return agreement(self, data)
+        if name == "drive_compare":  # any designs side by side on this robot, run as a study runs them (worldstudio/study.py), with the physics checks if asked
+            from worldstudio import study
+
+            try:
+                return study.compare_designs(self, data)
+            except (KeyError, ValueError) as e:
+                raise ValueError(str(e).strip("'\"")) from None
+        if name == "drive_sweep":  # the same over sampled poses (the Load test's sampler) and directions
+            poses = self.loadtest.scan(self.cur.name, int(data.get("samples", 300)), int(data.get("seed", 0)), data.get("ranges"), bool(data.get("even", True)))
+            out = self.cur.drive_sweep(data, poses["q"])
+            out.update(ranges=poses["ranges"], colliding=poses["colliding"], below_base=poses["below_base"], q=poses["q"])
+            return out
+        if name == "drive_backdrive":  # what moves the tip, by direction, at the pose and over sampled poses
+            Q = None
+            if int(data.get("samples", 0)) > 1:
+                Q = self.loadtest.scan(self.cur.name, int(data["samples"]), int(data.get("seed", 0)), data.get("ranges"), bool(data.get("even", True)))["q"]
+            return self.cur.drive_backdrive(data, Q)
+        if name == "drive_ratio_sweep":  # one motor behind different ratios: inertia, friction, back-drive, detection, dynamic payload
+            poses = self.loadtest.scan(self.cur.name, int(data.get("samples", 80)), int(data.get("seed", 0)), data.get("ranges"), bool(data.get("even", True)))
+            return self.cur.drive_ratio_sweep(data, poses["q"])
+        if name.startswith("study_"):  # saved runs of the drive study: <workspace>/reports/drive_study/<name>.json (+ .md)
+            return self._study(name, data)
         if name in ("actuator_suggest", "actuator_save"):  # the Model card's gains, armature and delay (the actuator file)
             out = self.cur.actuator_edit(name, data)
             if name == "actuator_save":
+                tr = self.teleop.robots.get(self.cur.name)   # the controller side's kinematics and the load test's follow the new model
+                if tr is not None:
+                    tr.cfg.robot.urdf, tr.cfg.robot.source_urdf = self.cur.cfg.robot.urdf, self.cur.cfg.robot.source_urdf
+                    tr._kins.clear()
                 self.changed()
             return out
         if name == "loads_reset":   # the bearing loads' peaks, forgotten
@@ -1269,6 +1607,51 @@ class WorldApp:
         return {}
 
     # Layout (layout.py): drawings, the sketch, placing the library's assets by clicks
+    def _study_dir(self) -> Path:
+        return self._sketch_lib_dir().parent / "reports" / "drive_study"
+
+    def _study(self, name: str, data: dict) -> dict:
+        import json
+        import re as _re
+        import time as _time
+
+        d = self._study_dir()
+        slug = lambda t: _re.sub(r"[^a-z0-9_.-]+", "_", str(t).strip().lower()).strip("._-")[:80]  # noqa: E731
+        if name == "study_list":
+            out = []
+            for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+                try:
+                    r = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                out.append({"id": f.stem, "name": r.get("name", f.stem), "robot": r.get("robot"), "time": r.get("time"), "note": r.get("note", ""), "head": r.get("head", {})})
+            return {"runs": sorted(out, key=lambda r: r.get("time") or ""), "folder": str(d)}
+        sid = slug(data.get("id") or data.get("name") or "")
+        if not sid:
+            raise ValueError("a name for the run")
+        f = d / f"{sid}.json"
+        if name == "study_load":
+            if not f.is_file():
+                raise ValueError(f"no run {sid}")
+            return {"run": json.loads(f.read_text(encoding="utf-8")), "id": sid}
+        if name == "study_delete":
+            for e in (".json", ".md"):
+                (d / f"{sid}{e}").unlink(missing_ok=True)
+            return {}
+        if name != "study_save":
+            raise ValueError(f"no study action {name}")
+        run = data.get("run")
+        if not isinstance(run, dict):
+            raise ValueError("run: the study's numbers")
+        run = {**run, "name": str(data.get("name") or sid), "time": _time.strftime("%Y-%m-%d %H:%M:%S"), "robot": self.cur.name}
+        if len(json.dumps(run)) > 8_000_000:
+            raise ValueError("the run is too big to keep: fewer samples")
+        d.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(run, separators=(",", ":")), encoding="utf-8")
+        if data.get("markdown"):
+            (d / f"{sid}.md").write_text(str(data["markdown"]), encoding="utf-8")
+        return {"id": sid, "file": str(f), "folder": str(d)}
+
     def _sketch_lib_dir(self) -> Path:
         """The sketch library: a sketches/ folder of the workspace (shared by its projects), else beside the project."""
         studio = getattr(self, "studio", None)
@@ -1761,6 +2144,10 @@ class WorldApp:
         if name == "stop":
             tk.stop(int(data["id"]))
             return {}
+        if name == "point":   # where the Disturb card's force would act: a marker in the 3D view ({link, point} m in the link's frame; link None: none)
+            link = data.get("link")
+            self.tasks.set_mark(robot, None if not link else (str(link), [float(x) for x in (data.get("point") or [0, 0, 0])]))
+            return {}
         if name != "start":
             raise ValueError(f"no tasks action {name}")
         kind = str(data.get("kind", ""))
@@ -1792,7 +2179,9 @@ class WorldApp:
                     if not np.all(np.isfinite(base)):
                         raise ValueError(f"gains: the config has no controller.{k} to scale")
                     gains[k] = (np.asarray(base, float) * scale).tolist()
-            tid = tk.start_replay(t, q, initial, dict(design.get("settle") or {}), bool(design.get("feedforward", True)),
+            se = dict(design.get("settle") or {})
+            se["tol_q"] = max(float(se.get("tol_q", 0.002)), self.settle_tol(robot))
+            tid = tk.start_replay(t, q, initial, se, bool(design.get("feedforward", True)),
                                   name=data.get("name") or None, design=kept, **gains)
             return {"id": tid, "count": len(t)}
         params = dict(data.get("params") or {})

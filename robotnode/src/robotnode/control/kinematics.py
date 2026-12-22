@@ -65,7 +65,24 @@ class Kinematics:
         """6 x n: the tip's linear and angular velocity (base frame axes, at the tip) per joint speed."""
         pin = self.pin
         J = pin.computeFrameJacobian(self.model, self.data, self._q(q), self.tip, pin.LOCAL_WORLD_ALIGNED)
-        return J[:, self.idx]
+        return np.asarray(J).reshape(6, -1)[:, self.idx]  # (a one-joint arm: Pinocchio gives a flat 6)
+
+    def frame_pose(self, q, frame: str) -> tuple[np.ndarray, np.ndarray]:
+        """(position, rotation) of any frame of the model (a link, by its name) in the base frame."""
+        pin = self.pin
+        if not self.model.existFrame(frame):
+            raise ValueError(f"no frame '{frame}'")
+        pin.framesForwardKinematics(self.model, self.data, self._q(q))
+        M = self.data.oMf[self.model.getFrameId(frame)]
+        return M.translation.copy(), M.rotation.copy()
+
+    def frame_jacobian(self, q, frame: str) -> np.ndarray:
+        """6 x n like jacobian(), for any frame of the model."""
+        pin = self.pin
+        if not self.model.existFrame(frame):
+            raise ValueError(f"no frame '{frame}'")
+        J = pin.computeFrameJacobian(self.model, self.data, self._q(q), self.model.getFrameId(frame), pin.LOCAL_WORLD_ALIGNED)
+        return np.asarray(J).reshape(6, -1)[:, self.idx]
 
     def ik(self, pos, R=None, q0=None, tol: float = 1e-5, iters: int = 200, damping: float = 1e-3):
         """Joint angles that put the tip at `pos` (and rotation R; None: position only), from q0: damped least
@@ -94,6 +111,11 @@ class Kinematics:
     def inertia_diag(self, q) -> np.ndarray:
         """The joint-space inertia's diagonal M_ii (kg m^2 at the joint, the links' own, no armature) at q (CRBA)."""
         return np.asarray(np.diag(self.pin.crba(self.model, self.data, self._q(q))))[self.idx].copy()
+
+    def mass_matrix(self, q) -> np.ndarray:
+        """The joint-space inertia M(q) (kg m^2, the links' own, no armature), n x n in the config's joint order (CRBA, symmetrised)."""
+        M = np.asarray(self.pin.crba(self.model, self.data, self._q(q)))[np.ix_(self.idx, self.idx)]
+        return (M + M.T) / 2
 
     def lightest_inertia(self, q0=None, samples: int = 60, seed: int = 0) -> np.ndarray:
         """The smallest M_ii of each joint over q0 and random poses within the limits: the pose where the joint is lightest (an

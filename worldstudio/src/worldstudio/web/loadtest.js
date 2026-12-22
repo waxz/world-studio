@@ -5,7 +5,15 @@
 //      payload's mass added at the tool. The server (loadtest.py) plans and measures; the percentages of the rated and the peak torque are worked
 //      out here against the limits the Load check shows (the Drives card's what-if values count).
 const LT = { mode: localStorage.getItem("ws.lt.mode") || "static", show: localStorage.getItem("ws.lt.show") || "rated", samples: 7, speed: 30, dwell: 2, scanN: 2000,
-  payload: parseFloat(localStorage.getItem("ws.lt.payload") || "2.5"), scanKey: localStorage.getItem("ws.lt.key") || "rated", scan: null, sel: null, view: null, even: localStorage.getItem("ws.lt.even") !== "0", cloud: false, ghost: false, ranges: {} };
+  payload: parseFloat(localStorage.getItem("ws.lt.payload") || "2.5"), scanKey: localStorage.getItem("ws.limit") || localStorage.getItem("ws.lt.key") || "rated", scan: null, sel: null, view: null, even: localStorage.getItem("ws.lt.even") !== "0", cloud: false, ghost: false, ranges: {} };
+
+// the torque limit the payload is measured against, one setting for the Load test and the Drive study (so their payloads agree):
+// "rated" (continuous, held for ever) or "peak" (for a moment)
+function tqSetLimit(v) {
+  LT.scanKey = v; localStorage.setItem("ws.limit", v);
+  if (typeof ltScanRender === "function") ltScanRender();
+  if (typeof hsDraw === "function") hsDraw();
+}
 
 const ltRobot = () => (typeof mnRobotName === "function" ? mnRobotName() : null);
 const ltKey = (name) => `ws.lt.${name}`;
@@ -29,7 +37,7 @@ const ltRobotCard = (name) => st().teleop.robots.find((r) => r.name === name);
 function ltBuild(R, name) {
   const body = $("#lt-body");
   if (!body) return;
-  const sig = name + R.joints.join() + LT.mode;
+  const sig = name + R.joints.join() + LT.mode + LT.scanKey;
   if (body.dataset.sig === sig && body.childElementCount) return;
   body.dataset.sig = sig;
   try { ltBuild1(R, name, body); } catch (e) {   // never leave the card empty: say what went wrong, and build again at the next update
@@ -60,7 +68,7 @@ function ltBuild1(R, name, body) {
 
   body.replaceChildren(
     h("div", { class: "row-actions" }, h("b", {}, "Payload"), num(LT, "payload", 4.5, "the mass at the tool (kg): the scan and the tests both use it", (v) => { localStorage.setItem("ws.lt.payload", String(v)); ltScanRender(); }), lbl("kg at the tool"),
-      lbl("   limit"), seg([["rated", "rated torque", "what a joint holds for ever (heat)"], ["peak", "peak torque", "what it gives for a moment"]], LT.scanKey, (v) => { LT.scanKey = v; localStorage.setItem("ws.lt.key", v); ltScanRender(); rebuild(); })),
+      lbl("   limit"), seg([["rated", "rated torque", "what a joint holds for ever (heat)"], ["peak", "peak torque", "what it gives for a moment"]], LT.scanKey, (v) => { tqSetLimit(v); rebuild(); }), h("span", { class: "hint" }, "(shared with the Drive study)")),
 
     sec(1, "Workspace scan", "where the arm is weak or strong"),
     h("div", { class: "row-actions" }, h("button", { id: "lt-scan-run", class: "btn small primary", title: "poses within the sampling ranges, no self-collision, tool above the base plane", onclick: () => ltScan(R, name) }, "Scan"),
@@ -88,7 +96,8 @@ function ltBuild1(R, name, body) {
       h("button", { class: "btn small", title: "two random poses of the scan", onclick: () => ltRandom(name) }, "Random path"), lbl("(from the scan; or type the poses)")),
     h("div", { class: "row-actions" }, lbl("test"), seg([["static", "Static", "the arm stops at each sample: the holding torque by reach"], ["moving", "Moving", "one move, no stops: gravity plus the motion's own torque"]], LT.mode, (v) => { LT.mode = v; localStorage.setItem("ws.lt.mode", v); rebuild(); }),
       ...(LT.mode === "static" ? [lbl("samples"), num(LT, "samples", 4, "poses along the path, the two ends included (2 to 60)"), lbl("dwell s"), num(LT, "dwell", 4, "how long the arm stands at each sample")] : []),
-      lbl(LT.mode === "static" ? "move °/s" : "peak °/s"), num(LT, "speed", 4, "the peak joint speed of a move (the joint that travels farthest)")),
+      lbl(LT.mode === "static" ? "move °/s" : "peak °/s"), num(LT, "speed", 4, "the peak joint speed of a move (the joint that travels farthest)"),
+      h("span", { class: "hint" }, LT.mode === "static" ? "how fast the arm goes from one sample to the next" : "the top speed of the joint that travels farthest; the others scale down so all arrive together. Faster: more torque to accelerate")),
     h("div", { class: "row-actions" },
       h("button", { id: "lt-run", class: "btn small primary", onclick: () => ltStart(R, name) }, "Run"),
       h("button", { id: "lt-stop", class: "btn small", onclick: () => act("loadtest_stop", { robot: name }) }, "Stop"),
@@ -130,7 +139,7 @@ function ltRender() {
   if (!run) { msg.textContent = ""; out.replaceChildren(); out.dataset.sig = ""; return; }
   msg.textContent = `${run.state}: ${run.message}${busy && run.progress ? ` · ${Math.round(run.progress * 100)} %` : ""} · ${run.mode} test, ${run.payload || 0} kg, ${run.duration.toFixed(0)} s`;
   const rows = ltRows(R, name, run), n = R.joints.length;
-  const sig = JSON.stringify([run.wall, run.rows.length, run.rows.map((r) => r.n), LT.show, LT.hasDrv = JSON.stringify(DRV.over[name] || {})]);
+  const sig = JSON.stringify([run.wall, run.state, run.rows.length, run.rows.map((r) => r.n), run.rows.filter((r) => r.tau_model).length, LT.show, LT.hasDrv = JSON.stringify(DRV.over[name] || {})]);
   if (out.dataset.sig === sig) return;
   out.dataset.sig = sig;
   const key = LT.show;   // rated | peak | nm
@@ -147,9 +156,26 @@ function ltRender() {
   out.replaceChildren(
     h("div", { class: "cr-bn" }, pick, worst ? h("span", { class: "pill " + (worst.v > 1 ? "bad" : worst.v > 0.8 ? "warn" : "good"), title: "the joint and the sample that come nearest to (or past) the rated torque; the peak torque where no rated torque is known" },
       `worst: ${R.joints[worst.j]} at ${run.mode === "static" ? "sample " + (worst.x.r.i + 1) : Math.round(worst.x.r.s * 100) + " % of the path"}, reach ${(worst.x.r.reach * 1000).toFixed(0)} mm: ${worst.f.nm.toFixed(2)} N m = ${worst.f.rated !== null ? Math.round(worst.f.rated * 100) + " % of rated" : ""}${worst.f.rated !== null && worst.f.peak !== null ? ", " : ""}${worst.f.peak !== null ? Math.round(worst.f.peak * 100) + " % of peak" : ""}`) : null),
+    ltAgree(R, name, run),
     ltChart(R, rows, key),
-    h("div", { class: "tscroll" }, h("table", { class: "t" }, head, ...body)),
+    h("div", { class: "tscroll lt-scroll", title: `${body.length} rows: scroll` }, h("table", { class: "t compact" }, h("thead", {}, head), h("tbody", {}, ...body))),
     h("div", { class: "hint" }, run.mode === "static" ? "Each value is the largest torque while the arm stood at the sample (settled part): the holding torque. Red: over the limit, orange: over 80 %." : "Each value is the largest torque in that stretch of the move, including the acceleration; the bins where the arm did not pass are empty."));
+}
+
+// the simulator's torque against the model's, sample by sample (loadtest.py: the model is inverse dynamics with the rotors' armature, the damping,
+// the friction and the payload; standing, gravity and the payload)
+function ltAgree(R, name, run) {
+  const got = run.rows.filter((r) => r.tau && r.tau_model);
+  if (!got.length) return run.state === "done" ? h("div", { class: "hint" }, "No model torque for this run (an older run: run it again).") : null;
+  const lim = typeof sfLimits === "function" ? sfLimits(name, R.joints.length) : [];
+  let w = { d: -1 }, bad = 0;
+  const fr = (S.live && S.live.model && S.live.model.robot === name && S.live.model.friction) || [];   // standing, the joints' dry friction carries part of the load
+  got.forEach((r) => r.tau.forEach((t, j) => { const d = Math.abs(t - r.tau_model[j]), L = lim[j] || {}, tol = Math.max(0.05, 0.03 * (L.rated || L.effort || 0)) + (run.mode === "static" ? fr[j] || 0 : 0);
+    if (d > tol) bad++; if (d > w.d) w = { d, j, r, t, m: r.tau_model[j] }; }));
+  const where = run.mode === "static" ? `sample ${w.r.i + 1}` : `${Math.round(w.r.s * 100)} % of the path`;
+  return h("div", { class: "hint" + (bad ? " warn" : ""), title: run.mode === "static" ? "the model: gravity and the payload at the pose the arm stood in" : "the model: inverse dynamics (gravity, Coriolis, inertia) with the rotors' armature times the acceleration, the drives' damping and friction, and the payload; the mean of the states in each bin" },
+    bad ? `The simulator and the model differ: by up to ${w.d.toFixed(3)} N m (${R.joints[w.j]}, ${where}: measured ${w.t.toFixed(2)}, model ${w.m.toFixed(2)}); ${bad} of ${got.length * R.joints.length} values outside 0.05 N m or 3 % of rated${run.mode === "static" ? ", plus the joint's friction" : ""}.`
+      : `The simulator and the model agree: within ${w.d.toFixed(3)} N m on every joint and ${run.mode === "static" ? "sample" : "bin"} (largest: ${R.joints[w.j]}, ${where}).`);
 }
 
 function ltChart(R, rows, key) {   // each joint's torque along the samples, as lines against 100 % (or N m)
@@ -329,15 +355,13 @@ function ltDetail(R, name, sc, caps, lim) {   // the selected pose: its joints' 
     return h("tr", {}, h("td", {}, jn), h("td", { class: "mono" }, (sc.q[i][j] * ltK(R, j)).toFixed(1)), h("td", { class: "mono" }, alone.toFixed(2)), h("td", { class: "mono" }, tot.toFixed(2)),
       h("td", { class: "mono" + lvl(l.rated) }, f(tot, l.rated)), h("td", { class: "mono" + lvl(l.effort) }, f(tot, l.effort)));
   });
-  const to = (which) => () => { LT.setPose(which, sc.q[i]); };
   return h("div", {},
     h("div", { class: "row-actions" }, h("b", {}, "Selected pose"), h("span", { class: "hint" }, `reach ${(sc.reach[i] * 1000).toFixed(0)} mm, z ${(sc.z[i] * 1000).toFixed(0)} mm · holds ${ltShow(c)}${c.over ? "" : " kg"} (${LT.scanKey}${c.at >= 0 && !c.over ? ", " + R.joints[c.at] + " gives out first" : c.over ? ", " + R.joints[c.at] : ""})`)),
     h("div", { class: "tscroll" }, h("table", { class: "t" },
       h("tr", {}, ...["joint", "pose °/mm", "arm alone N m", `with ${m} kg N m`, "% rated", "% peak"].map((t) => h("th", {}, t))), ...rows)),
     h("div", { class: "row-actions" },
       h("button", { class: "btn small primary", title: "the teleop controller drives the arm to this pose (joint target): the arm moves", onclick: () => ltTeleop(R, name, sc.q[i]) }, "Teleop target"),
-      h("button", { class: "btn small", title: "this pose as a see-through arm in the 3D view", onclick: () => { LT.ghost = !LT.ghost; ltShown = ""; ltScanRender(); } }, LT.ghost ? "Hide in 3D" : "Show in 3D"),
-      h("button", { class: "btn small", onclick: to("start") }, "Path start"), h("button", { class: "btn small", onclick: to("end") }, "Path end")));
+      h("button", { class: "btn small", title: "this pose as a see-through arm in the 3D view", onclick: () => { LT.ghost = !LT.ghost; ltShown = ""; ltScanRender(); } }, LT.ghost ? "Hide in 3D" : "Show in 3D")));
 }
 
 async function ltTeleop(R, name, q) {

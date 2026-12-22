@@ -1,0 +1,467 @@
+# The actuator library: the motors and QDD actuators a joint can be driven by, with their datasheet numbers.
+# Read by robotnode/actuator_library.py, which derives the joint values the Drives card fills in (armature, friction, damping, gains, torque limits).
+#
+# Only datasheet numbers are written here. Where a number is not in a datasheet it is left out (null), and the library derives an ESTIMATE from the
+# others by the rules in actuator_library.py (flagged "estimated" in the card); a key written here (friction, damping) overrides the rule.
+#
+#   kind            qdd: a brushless motor with a low planetary reduction, torque from current (backdrivable); stepper: a hybrid stepper motor (open loop; the
+#                   reduction is the gearbox you add: the ratio is an input)
+#   ratio           the gearbox's reduction (qdd: built in). For a stepper the library gives 1 (a bare motor); choose the gearbox in the card.
+#   peak_torque     N m at the OUTPUT (after the reduction), for a moment;  rated_torque: continuous. Stepper: holding_torque at the rated current, at the motor.
+#   kt              N m/A at the MOTOR (the datasheet's torque constant; the output torque is kt x current x ratio x efficiency)
+#   resistance      ohm, phase to phase;  inductance: H
+#   rotor_inertia   kg m^2 at the MOTOR (the joint sees it times ratio^2: the armature)
+#   backdrive       N m at the OUTPUT needed to turn the actuator by hand (its friction, as the maker states it)
+#   mass            kg
+#   rated_speed     rpm at the output, at rated_voltage
+#   confidence      datasheet: read from the maker's page; listing: a reseller's page (can differ by revision); typical: a typical figure for the frame, not this part
+#   source          where the numbers were read (2026-12-21)
+
+version: 1
+
+motors:
+  # ---- CubeMars AK series (QDD / low-ratio planetary actuators), from the maker's product pages ----------------------------------------------------
+  cubemars_ak80_8_kv60:
+    name: CubeMars AK80-8 KV60
+    kind: qdd
+    ratio: 8
+    peak_torque: 25
+    rated_torque: 10
+    peak_current: 21
+    rated_current: 6.9
+    kt: 0.199
+    resistance: 0.430
+    inductance: 214.0e-6
+    rotor_inertia: 1.2326e-4      # 1232.6 g cm^2
+    backdrive: 0.75
+    backlash_deg: 0.38
+    mass: 0.575
+    rated_speed: 243
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak80-8-kv60-robotic-actuator.html
+
+  cubemars_ak80_9_v3_kv100:
+    name: CubeMars AK80-9 V3.0 KV100
+    kind: qdd
+    ratio: 9
+    peak_torque: 22
+    rated_torque: 9
+    peak_current: 28
+    rated_current: 12
+    kt: 0.095
+    resistance: 0.160
+    rotor_inertia: 1.118e-4       # 1118.3 g cm^2
+    backdrive: 0.51
+    backlash_deg: 0.25            # 15 arcmin
+    mass: 0.490
+    rated_speed: 390
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak80-9-v3-0-robotic-actuator.html
+
+  cubemars_ak70_10_kv100:
+    name: CubeMars AK70-10 KV100
+    kind: qdd
+    ratio: 10
+    peak_torque: 24.8
+    rated_torque: 8.3
+    peak_current: 23.2
+    rated_current: 7.2
+    kt: 0.123
+    resistance: 0.272
+    inductance: 113.0e-6
+    rotor_inertia: 7.535e-5       # 753.5 g cm^2
+    backdrive: 0.48
+    backlash_deg: 0.2
+    mass: 0.621
+    rated_speed: 310
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak70-10-kv100-robotic-actuator.html
+
+  cubemars_ak70_9_v3_kv60:
+    name: CubeMars AK70-9 V3.0 KV60
+    kind: qdd
+    ratio: 9
+    peak_torque: 29.2             # the page's table did not read; peak and rated are the reseller listing's
+    rated_torque: 8.5
+    peak_current: 23.8
+    rated_current: 6.25
+    kt: 0.159
+    resistance: 0.475
+    rotor_inertia: 8.663e-5       # 866.3 g cm^2
+    backdrive: 0.8
+    backlash_deg: 0.3             # 18 arcmin
+    mass: 0.540
+    rated_speed: 260
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak70-9-v3-0-kv60-robotic-actuator.html and, for the torques, https://openelab.io/products/cubemars-ak70-9-kv60-actuator
+
+  cubemars_ak60_6_v3_kv80:
+    name: CubeMars AK60-6 V3.0 KV80
+    kind: qdd
+    ratio: 6
+    peak_torque: 9
+    rated_torque: 3
+    peak_current: 11.2            # 10.3 A at 24 V, 11.2 A at 48 V
+    rated_current: 3.8
+    kt: 0.135
+    resistance: 0.595
+    inductance: 676.0e-6
+    rotor_inertia: 2.435e-5       # 243.5 g cm^2
+    backdrive: 0.2
+    mass: 0.380
+    rated_speed: 233              # at 24 V (490 rpm at 48 V)
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak60-6-v3-0-kv80-robotic-actuator.html
+
+  cubemars_ak10_9_v3_kv60:
+    name: CubeMars AK10-9 V3.0 KV60
+    kind: qdd
+    ratio: 9
+    peak_torque: 53
+    rated_torque: 18
+    peak_current: 31.9
+    rated_current: 10.7
+    kt: 0.16
+    resistance: 0.248
+    inductance: 213.0e-6
+    rotor_inertia: 1.002e-4       # 1002 g cm^2
+    backdrive: null
+    mass: 0.940
+    rated_speed: 235
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak10-9-v3-0-kv60-robotic-actuator.html
+
+  cubemars_ak45_10_v3_kv75:
+    name: CubeMars AK45-10 V3.0 KV75
+    kind: qdd
+    ratio: 10
+    peak_torque: 7
+    rated_torque: 2.5
+    peak_current: 5
+    rated_current: 1.9
+    kt: 0.127
+    resistance: 2.2
+    inductance: 1330.0e-6
+    rotor_inertia: 1.5733e-5      # 157.33 g cm^2
+    backdrive: 0.1
+    backlash_deg: 0.3
+    mass: 0.262
+    rated_speed: 120
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak45-10-v3-0-kv75-robotic-actuator.html
+
+  cubemars_ak40_10_v3_kv170:
+    name: CubeMars AK40-10 V3.0 KV170
+    kind: qdd
+    ratio: 10
+    peak_torque: 4.1
+    rated_torque: 1.3
+    peak_current: 7.3
+    rated_current: 2.7
+    kt: 0.056
+    resistance: 0.978
+    inductance: 465.0e-6
+    rotor_inertia: 9.735e-6       # 97.35 g cm^2
+    backdrive: 0.06
+    backlash_deg: 0.3
+    mass: 0.190
+    rated_speed: 370
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ak40-10-v3-0-kv170-robotic-actuator.html
+
+  cubemars_ake60_8_kv80:
+    name: CubeMars AKE60-8 KV80 (QDD)
+    kind: qdd
+    ratio: 8
+    peak_torque: 12.5
+    rated_torque: 5
+    peak_current: 12
+    rated_current: 4.8
+    kt: 0.13
+    resistance: 0.577
+    inductance: 704.0e-6
+    rotor_inertia: 6.4739e-5      # 647.39 g cm^2
+    backdrive: null
+    mass: 0.260
+    rated_speed: 180
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ake60-8-kv80-quasi-direct-drive-actuator.html
+
+  cubemars_ake80_8_kv30:
+    name: CubeMars AKE80-8 KV30 (QDD)
+    kind: qdd
+    ratio: 8
+    peak_torque: 30
+    rated_torque: 12
+    peak_current: 12
+    rated_current: 4.8
+    kt: 0.32
+    resistance: 0.870
+    inductance: 990.0e-6
+    rotor_inertia: 1.47175e-4     # 1471.75 g cm^2
+    backdrive: null
+    mass: 0.570
+    rated_speed: 150
+    rated_voltage: 48
+    confidence: datasheet
+    source: https://www.cubemars.com/product/ake80-8-kv30-quasi-direct-drive-actuator.html
+
+  # ---- DAMIAO (DM-J, MIT-protocol actuators), from reseller pages: the maker's manuals did not read, and no page gives the rotor inertia ----------------
+  damiao_dm_j8009_2ec:
+    name: DAMIAO DM-J8009-2EC
+    kind: qdd
+    ratio: 9
+    peak_torque: 40
+    rated_torque: 20
+    peak_current: 50
+    rated_current: 20
+    resistance: 0.09
+    inductance: 61.0e-6
+    rotor_inertia: 1.118e-4       # NOT in the listing: the CubeMars AK80-9's (same 9:1, similar frame) stands in
+    estimated: [armature]
+    mass: 0.896
+    rated_speed: 200              # at 48 V (100 rpm at 24 V)
+    rated_voltage: 48
+    confidence: listing
+    note: the maker publishes no page for this (ball-bearing) version; its J8009P page gives 0.145 ohm, 80 uH, a rated speed of 100 rpm and 0.93 kg
+    source: https://www.roboticscenter.ai/ar/store/product/damiao-dm-j8009-2ec
+
+  damiao_dm_j8009p_2ec:
+    name: DAMIAO DM-J8009P-2EC
+    kind: qdd                     # the J8009 with a cross roller bearing on the output
+    ratio: 9
+    peak_torque: 40
+    rated_torque: 20
+    peak_current: 50
+    rated_current: 20
+    resistance: 0.145
+    inductance: 80.0e-6
+    rotor_inertia: 1.118e-4       # NOT in the manual: the CubeMars AK80-9's (same 9:1, similar frame) stands in
+    estimated: [armature]
+    mass: 0.930                   # 98 mm across, 61.7 mm high; 21 pole pairs
+    rated_speed: 100              # no-load 160 rpm at 24 V, 320 rpm at 48 V
+    rated_voltage: 24             # 24-48 V
+    confidence: datasheet
+    source: https://damiao.enactic.ai/en/products/hardware/dm-j8009p-2ec-v1.0
+
+  # ---- RobStride RS series (the reBot B601-RS's actuators: RS06 on joints 1-3, RS00 on joints 4-6 and the gripper; reBot-DevArm hardware BOM) -------------------
+  robstride_rs06:
+    name: RobStride RS06
+    kind: qdd
+    ratio: 9
+    peak_torque: 36
+    rated_torque: 11              # at 100 rpm
+    peak_current: 40.3            # Arms: 57 A peak (the maker quotes phase current as its peak); rated 14.3 A peak
+    rated_current: 10.1
+    kt: 0.122                     # the maker's 1.1 N m/Arms is at the output: / 9 at the motor
+    rotor_inertia: 1.2326e-4      # NOT in the manual: the CubeMars AK80-8's (a 9:1 / 8:1 planetary, 80 mm frame) stands in
+    estimated: [armature]
+    mass: 0.621                   # 88 x 88 x 49 mm; 28 poles
+    rated_speed: 100              # the rated torque is at 100 rpm; no-load 480 rpm
+    rated_voltage: 48             # 15-60 V
+    confidence: datasheet
+    note: the maker's page gives no rotor inertia, resistance or inductance; back-EMF 7.6 Vrms/krpm
+    source: https://www.robstride.com/products/robStride06
+
+  robstride_rs00:
+    name: RobStride RS00
+    kind: qdd
+    ratio: 10
+    peak_torque: 14
+    rated_torque: 5               # at 100 rpm
+    peak_current: 11.0            # Arms: 15.5 A peak (the maker quotes phase current as its peak); rated 4.7 A peak
+    rated_current: 3.3
+    kt: 0.148                     # the maker's 1.48 N m/Arms is at the output: / 10 at the motor
+    rotor_inertia: 1.5733e-5      # NOT in the manual: the CubeMars AK45-10's (10:1, 2.5 / 7 N m) stands in
+    estimated: [armature]
+    mass: 0.310                   # 57 x 57 x 51 mm; 28 poles
+    rated_speed: 100              # no-load 315 rpm
+    rated_voltage: 48             # 24-60 V
+    confidence: datasheet
+    note: the maker's page gives no rotor inertia, resistance or inductance; back-EMF 9.5 Vrms/krpm
+    source: https://www.robstride.com/products/robStride00
+
+  damiao_dm_j4310_2ec:
+    name: DAMIAO DM-J4310-2EC V1.1
+    kind: qdd
+    ratio: 10
+    peak_torque: 7
+    rated_torque: 3
+    peak_current: 7.5
+    rated_current: 2.5
+    resistance: 0.65
+    inductance: 340.0e-6
+    rotor_inertia: 1.5733e-5      # NOT in the listing: the CubeMars AK45-10's (10:1, 2.5/7 N m) stands in
+    estimated: [armature]
+    mass: 0.300
+    rated_speed: 120              # 200 rpm no-load at 24 V
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://damiao.enactic.ai/en/products/hardware/dm-j4310-2ec-v1.1
+
+  damiao_dm_j4340_2ec:
+    name: DAMIAO DM-J4340-2EC V1.0
+    kind: qdd                     # a geared actuator (40:1, two stages): the J4310's 14 pole-pair motor class with one more stage
+    ratio: 40
+    peak_torque: 27
+    rated_torque: 9
+    peak_current: 8
+    rated_current: 2.5
+    resistance: 0.76
+    inductance: 317.0e-6
+    rotor_inertia: 1.5733e-5      # NOT in the manual: the J4310's stand-in (the same motor class)
+    estimated: [armature]
+    mass: 0.362                   # 57 mm across, 53.3 mm high (the J4310: 56 x 46 mm, 0.300 kg)
+    rated_speed: 36               # 52 rpm no-load at 24 V, 100 rpm at 48 V; the same 9 / 27 N m at 24 and 48 V
+    rated_voltage: 24
+    confidence: datasheet
+    source: https://damiao.enactic.ai/en/products/hardware/dm-j4340-2ec-v1.0
+
+  damiao_dm_j4340p_2ec_24v:
+    name: DAMIAO DM-J4340P-2EC (24 V)
+    kind: qdd                     # a geared actuator (40:1), not a quasi-direct one: the library's "qdd" kind is "an actuator with its reduction built in"
+    ratio: 40
+    peak_torque: 27
+    rated_torque: 9
+    peak_current: 8
+    rated_current: 2.5
+    resistance: 0.88
+    inductance: 360.0e-6
+    rotor_inertia: 2.435e-5       # NOT in the manual: the CubeMars AK60-6's (a 14 pole-pair, 60 mm frame) stands in
+    estimated: [armature]
+    mass: 0.375                   # the J4340 with a cross roller bearing: 57 mm across, 56.5 mm high
+    rated_speed: 36
+    rated_voltage: 24
+    confidence: datasheet
+    note: the maker's manual gives the same 9 / 27 N m at 24 and 48 V (a reseller listed 12 / 40 N m at 48 V)
+    source: https://damiao.enactic.ai/en/products/hardware/dm-j4340p-2ec-v1.0
+
+  damiao_dm_j4340p_2ec_48v:
+    name: DAMIAO DM-J4340P-2EC (48 V)
+    kind: qdd
+    ratio: 40
+    peak_torque: 27
+    rated_torque: 9
+    peak_current: 8
+    rated_current: 2.5
+    resistance: 0.88
+    inductance: 360.0e-6
+    rotor_inertia: 2.435e-5       # NOT in the manual: the CubeMars AK60-6's stands in
+    estimated: [armature]
+    mass: 0.375
+    rated_speed: 36               # 100 rpm no-load at 48 V (52 at 24 V): the higher voltage buys speed, not torque
+    rated_voltage: 48
+    confidence: datasheet
+    note: the maker's manual gives 9 / 27 N m at 48 V as at 24 V; a reseller listed 12 / 40 N m
+    source: https://damiao.enactic.ai/en/products/hardware/dm-j4340p-2ec-v1.0
+
+  # ---- MyActuator RMD-X (reseller listings only: the maker's manual did not read; the figures differ between listings: check the revision) -------------
+  myactuator_rmd_x6_6:
+    name: MyActuator RMD-X6 1:6
+    kind: qdd
+    ratio: 6
+    peak_torque: 7
+    rated_torque: 3.5
+    kt: 0.88                      # the listing's torque constant (the actuator's output side: it is larger than a motor's at this size)
+    rotor_inertia: 8.0e-5         # listing: 800 g cm^2 (another listing gives 6.8 kg cm^2 for the 1:8: not the same quantity)
+    mass: 0.335
+    rated_speed: 190
+    rated_voltage: 24
+    confidence: listing
+    kt_side: output
+    source: https://www.robotshop.com/products/myactuator-rmd-x6-16-rs485
+
+  myactuator_rmd_x8_9:
+    name: MyActuator RMD-X8 V2 1:9
+    kind: qdd
+    ratio: 9
+    peak_torque: null
+    rated_torque: 9
+    kt: 2.09                      # the listing's torque constant (output side)
+    rotor_inertia: 2.6e-4         # listing: 2600 g cm^2
+    mass: 0.568
+    rated_voltage: 48
+    confidence: listing
+    kt_side: output
+    source: https://openelab.io listing of the RMD-X8 V2 1:9 (A00083)
+
+  # ---- hybrid stepper motors (a bare motor: pick the gearbox ratio in the card) --------------------------------------------------------------------
+  pololu_nema17_42x38_2267:
+    name: NEMA 17 42x38 mm, 1.7 A (Pololu 2267)
+    kind: stepper
+    ratio: 1
+    holding_torque: 0.363         # 3.7 kg cm
+    rated_current: 1.7
+    resistance: 1.65              # 2.8 V / 1.7 A
+    inductance: 3.2e-3
+    rotor_inertia: 3.5e-6         # TYPICAL for a 38 mm NEMA 17 (the page gives none)
+    mass: 0.285
+    confidence: typical
+    source: https://www.pololu.com/product/2267/specs
+
+  pololu_nema17_42x48_1200:
+    name: NEMA 17 42x48 mm, 1.2 A (Pololu 1200)
+    kind: stepper
+    ratio: 1
+    holding_torque: 0.314         # 3.2 kg cm
+    rated_current: 1.2
+    resistance: 3.33              # 4 V / 1.2 A
+    inductance: 2.8e-3
+    rotor_inertia: 5.4e-6         # TYPICAL for a 48 mm NEMA 17 (a 54 g cm^2 figure from a NEMA 17 table, https://shop.pimoroni.com/products/nema-stepper-motor)
+    mass: 0.350
+    confidence: typical
+    source: https://www.pololu.com/product/1200/specs
+
+  pololu_nema23_57x76_1475:
+    name: NEMA 23 57x76 mm, 2 A (Pololu 1475)
+    kind: stepper
+    ratio: 1
+    holding_torque: 1.373         # 14 kg cm
+    rated_current: 2.0
+    resistance: 2.25              # 4.5 V / 2 A
+    inductance: 3.6e-3
+    rotor_inertia: 3.0e-5         # TYPICAL for a NEMA 23 (300 g cm^2 in the same NEMA table)
+    mass: 1.0
+    confidence: typical
+    source: https://www.pololu.com/product/1475/specs
+
+  appliedmotion_ht23_601c:
+    name: NEMA 23 Applied Motion HT23-601C
+    kind: stepper
+    ratio: 1
+    holding_torque: 1.90          # 269 oz in, bipolar series
+    resistance: 2.2
+    inductance: 1.7e-3
+    rotor_inertia: 4.60e-5        # 6.51e-3 oz in s^2 x 0.0070616
+    mass: 0.998                   # 2.2 lb
+    confidence: datasheet
+    source: https://www.mouser.com/datasheet/3/229/1/HT23-601C.pdf
+
+  appliedmotion_ht23_549:
+    name: NEMA 23 Applied Motion HT23-549
+    kind: stepper
+    ratio: 1
+    holding_torque: 1.18          # 167 oz in, bipolar series
+    resistance: 3.6
+    inductance: 12.8e-3
+    rotor_inertia: 2.80e-5        # 3.96e-3 oz in s^2 x 0.0070616
+    mass: null
+    confidence: datasheet
+    source: https://www.mouser.com/datasheet/3/229/1/HT23-549.pdf
+
+# gearboxes that go behind a stepper (typical values: a planetary stage loses 5 to 15 % and its backlash is a few arcmin)
+gearboxes:
+  planetary_5:    {name: Planetary 5:1,  ratio: 5,    efficiency: 0.90, friction_per_nm: 0.02, confidence: typical}
+  planetary_10:   {name: Planetary 10:1, ratio: 10,   efficiency: 0.85, friction_per_nm: 0.03, confidence: typical}
+  planetary_20:   {name: Planetary 20:1 (two stages), ratio: 20, efficiency: 0.80, friction_per_nm: 0.04, confidence: typical}
+  cycloidal_30:   {name: Cycloidal 30:1, ratio: 30,   efficiency: 0.85, friction_per_nm: 0.03, confidence: typical}
+  harmonic_50:    {name: Harmonic 50:1,  ratio: 50,   efficiency: 0.75, friction_per_nm: 0.04, confidence: typical}

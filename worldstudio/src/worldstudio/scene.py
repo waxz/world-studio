@@ -481,6 +481,25 @@ class Scene:
         self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=tuple(color),
                                                                thickness=0.006)]
 
+    def set_mark(self, name: str, at) -> None:
+        """The point a push acts on: (link origin, point, link rotation), a robot's base frame: a small axis frame there
+        (the link's own axes: x red, y green, z blue, the offset's frame) and a thin line from the origin to it; None: removed."""
+        import viser.transforms as vtf
+
+        if not hasattr(self, "_marks"):
+            self._marks = {}
+        for h in self._marks.pop(name, []):
+            h.remove()
+        if at is None:
+            return
+        o, p, R = (np.asarray(x, float) for x in at)
+        root = self.root(name)
+        hs = [self.server.scene.add_frame(f"{root}/push_point", axes_length=0.05, axes_radius=0.0025, origin_radius=0.006,
+                                          position=tuple(p), wxyz=tuple(float(v) for v in vtf.SO3.from_matrix(R).wxyz))]
+        if np.linalg.norm(p - o) > 1e-4:
+            hs.append(self.server.scene.add_line_segments(f"{root}/push_lever", np.array([[o, p]]), colors=(220, 38, 38), line_width=2.0))
+        self._marks[name] = hs
+
     def sample_cloud(self, name: str, pts, colors, size: float = 0.01) -> None:
         """Points in a robot's base frame (the load test's sampled tool positions), coloured; None: removed."""
         r = self.robots[name]
@@ -494,7 +513,7 @@ class Scene:
                                                        colors=np.asarray(colors, np.uint8), point_size=size, point_shape="circle")
 
     GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45),
-                    "shadow": (0.75, 0.35, 0.95, 0.32)}
+                    "shadow": (0.75, 0.35, 0.95, 0.32), "push": (0.55, 0.6, 0.7, 0.35)}
 
     def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
         """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a

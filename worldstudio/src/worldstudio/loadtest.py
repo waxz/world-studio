@@ -134,7 +134,7 @@ class LoadTest:
     # ---- state for the page ----------------------------------------------------------------------------------------------
     def state(self) -> dict:
         with self.lock:
-            return {n: {k: v for k, v in r.items() if k not in ("thread", "stop")} for n, r in self.runs.items()}
+            return {n: {k: v for k, v in r.items() if k not in ("thread", "stop") and not k.startswith("_")} for n, r in self.runs.items()}
 
     # ---- actions ---------------------------------------------------------------------------------------------------------
     def action(self, name: str, data: dict) -> dict:
@@ -307,10 +307,11 @@ class LoadTest:
             live = tr.live
             if live is None:
                 raise ValueError("no link to the robot: the load test needs the running nodes")
-            tid = tk.start_replay(t, q, q[0], dict(SETTLE), True, name="load test")
+            tid = tk.start_replay(t, q, q[0], {**SETTLE, "tol_q": app.settle_tol(robot)}, True, name="load test")
             run["tid"] = tid
             kin = tr.kin()
             comp = Payload(kin, run.get("payload", 0.0))
+            run["_drive"] = self._drive(robot, len(tr.cfg.robot.joints))
             seen = live.n_states
             buf: list[tuple] = []  # (t, q, dq, tau) while the replay phase runs
             t_start = time.time()
@@ -332,7 +333,7 @@ class LoadTest:
                     seen = live.n_states
                 if ph == "replay" and st == "running":
                     run["state"], run["message"] = "running", "on the path"
-                    buf.extend((s[1], s[2], s[3], np.asarray(s[4], float) + comp.delta(s[1], s[2], s[3])) for s in new)
+                    buf.extend((s[1], s[2], s[3], np.asarray(s[4], float) + comp.delta(s[1], s[2], s[3]), np.asarray(s[4], float)) for s in new)
                     run["progress"] = float(row.get("progress") or 0.0)
                     run["rows"] = self._analyse(run, buf, smp, kin, partial=True)
                 elif st in ("pending", "running"):
@@ -350,6 +351,33 @@ class LoadTest:
         finally:
             app.changed()
 
+    def _drive(self, robot: str, n: int) -> dict:
+        """The joints' armature, viscous damping and Coulomb friction as the simulator has them (the runner's actuator: dof_armature,
+        dof_damping, dof_frictionloss): the model torque of a moving test needs them. Zeros where the actuator is not known."""
+        out = {k: np.zeros(n) for k in ("armature", "damping", "friction")}
+        try:
+            rows = self.app.robots[robot].actuator_state().get("joints") or []
+            if len(rows) == n:
+                for k in out:
+                    out[k] = np.array([float(r.get(k) or 0.0) for r in rows])
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def _model(self, run: dict, kin, Q, DQ, DDQ) -> np.ndarray:
+        """The model's torque per state: inverse dynamics of the arm (gravity, Coriolis, inertia), the rotors' armature times the acceleration,
+        the damping and the friction (sign of the speed, where the joint moves), and the payload at the tool (inverse dynamics with the mass).
+        The simulator's measured torque (with the payload added the same way) agrees with it."""
+        dr = run.get("_drive") or {k: np.zeros(Q.shape[1]) for k in ("armature", "damping", "friction")}
+        pay = Payload(kin, run.get("payload", 0.0))
+        out = []
+        for q, dq, ddq in zip(Q, DQ, DDQ):
+            t = kin.inverse_dynamics(q, dq, ddq) + dr["armature"] * ddq + dr["damping"] * dq + dr["friction"] * np.sign(dq) * (np.abs(dq) > 1e-3)
+            if pay.mass > 0:
+                t = t + pay._rnea(pay.m2, pay.d2, q, dq, ddq) - pay._rnea(kin.model, pay.d1, q, dq, ddq)
+            out.append(t)
+        return np.array(out).reshape(len(Q), -1)
+
     def _analyse(self, run: dict, buf: list, smp, kin, partial: bool) -> list[dict]:
         if not buf:
             return []
@@ -357,6 +385,7 @@ class LoadTest:
         Q = np.array([b[1] for b in buf])
         DQ = np.array([b[2] for b in buf])
         TAU = np.array([b[3] for b in buf])
+        zero = np.zeros(Q.shape[1])
         q0, q1 = np.asarray(run["start"]), np.asarray(run["end"])
 
         def pose(qq):
@@ -372,9 +401,22 @@ class LoadTest:
                 row = {"i": k, "s": k / max(len(smp) - 1, 1), "reach": reach, "z": z, "q": s.tolist(), "n": 0}
                 if len(idx) >= 5:
                     idx = idx[len(idx) // 3:]  # the settled part: the first third is the arrival's ringing
-                    row.update(n=len(idx), tau=TAU[idx].mean(0).tolist(), tau_max=np.abs(TAU[idx]).max(0).tolist())
+                    qs = Q[idx].mean(0)
+                    row.update(n=len(idx), tau=TAU[idx].mean(0).tolist(), tau_max=np.abs(TAU[idx]).max(0).tolist(),
+                               tau_model=self._model(run, kin, qs[None], zero[None], zero[None])[0].tolist())
                 rows.append(row)
             return rows
+        DDQ = None
+        if not partial and len(T) > 5:   # the joints' acceleration: the speed's change, smoothed over ~20 ms (the states come every few ms)
+            k = max(1, int(round(0.01 / max(float(np.median(np.diff(T))), 1e-4))))
+            DDQ = np.zeros_like(DQ)
+            DDQ[k:-k] = (DQ[2 * k:] - DQ[:-2 * k]) / (T[2 * k:] - T[:-2 * k])[:, None]
+            # the payload's torque again with this acceleration (live, it had the speed's change over 0.1 s): the measured column and the
+            # model then count the payload alike, and the measured one is the better for it
+            pay = Payload(kin, run.get("payload", 0.0))
+            if pay.mass > 0 and len(buf[0]) > 4:
+                RAW = np.array([b[4] for b in buf])
+                TAU = RAW + np.array([pay._rnea(pay.m2, pay.d2, q, dq, a) - pay._rnea(kin.model, pay.d1, q, dq, a) for q, dq, a in zip(Q, DQ, DDQ)])
         d = q1 - q0
         den = float(d @ d)
         s_of = np.clip(((Q - q0) @ d) / den, 0.0, 1.0)
@@ -387,5 +429,7 @@ class LoadTest:
             if len(idx):
                 row.update(tau=TAU[idx].mean(0).tolist(), tau_max=np.abs(TAU[idx]).max(0).tolist(),
                            speed=float(np.abs(DQ[idx]).max()))
+                if not partial and DDQ is not None:
+                    row["tau_model"] = self._model(run, kin, Q[idx], DQ[idx], DDQ[idx]).mean(0).tolist()
             rows.append(row)
         return rows

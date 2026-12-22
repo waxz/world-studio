@@ -409,17 +409,19 @@ function renderCtlRecord(force) {
     const tips = { "pos margin": "what is left of the joint's range to the nearest limit", speed: "the measured speed, of the limit", "torque / rated": "the measured torque, of the rated (continuous) torque: a joint held above 100 % heats up",
       "torque / peak": "the measured torque, of the peak torque the drive can give for a moment: above 100 % the drive clips and the joint sags",
       "max / rated": "the largest torque since Reset peaks, of the rated torque", "max / peak": "the largest torque since Reset peaks, of the peak torque" };
-    CR.cells = R.joints.map(() => Array.from({ length: 12 }, () => h("td", { class: "mono" }, "–")));
+    CR.cells = R.joints.map(() => Array.from({ length: 14 }, () => h("td", { class: "mono" }, "–")));
     CR.max = R.joints.map(() => 0);
     const th = (x, tip) => h("th", { title: tip || tips[x] || "" }, x);
     live.replaceChildren(
-      h("tr", {}, h("th", {}), h("th", { colspan: 3, class: "grp", title: "what the controller sends" }, "command"), h("th", { colspan: 3, class: "grp", title: "what the joint does" }, "measured")),
-      h("tr", {}, th("joint"), th("position", "°"), th("speed", "°/s"), th("ff torque", "the feed-forward torque of the command, N m"), th("position", "°"), th("speed", "°/s"), th("torque", "N m")),
-      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(0, 6))));
+      h("tr", {}, h("th", {}), h("th", { colspan: 3, class: "grp", title: "what the controller sends" }, "command"), h("th", { colspan: 3, class: "grp", title: "what the joint does" }, "measured"),
+        h("th", { colspan: 2, class: "grp", title: "what the arm's model says the joint must give to hold this pose: gravity, less a running push's wrench at its link and point. Standing still, the simulator's torque agrees with it; moving, the arm's acceleration and the drives' damping add to the measured one" }, "model")),
+      h("tr", {}, th("joint"), th("position", "°"), th("speed", "°/s"), th("ff torque", "the feed-forward torque of the command, N m"), th("position", "°"), th("speed", "°/s"), th("torque", "N m"),
+        th("torque", "the model's holding torque, N m"), th("Δ", "measured less the model, N m: within 0.05 N m (or 3 % of rated) it agrees")),
+      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(0, 6), ...CR.cells[i].slice(12, 14))));
     if (lim2) lim2.replaceChildren(   // the same measurements against the limits (guard: an older page without this table)
       h("tr", {}, h("th", {}), h("th", { colspan: 2, class: "grp", title: "the joint's range and its speed limit" }, "range · speed"), h("th", { colspan: 2, class: "grp", title: "the measured torque now" }, "torque now of"), h("th", { colspan: 2, class: "grp", title: "the largest torque since Reset peaks" }, "worst since reset of")),
       h("tr", {}, th("joint"), th("margin", tips["pos margin"]), th("speed", tips.speed), th("rated", tips["torque / rated"]), th("peak", tips["torque / peak"]), th("rated", tips["max / rated"]), th("peak", tips["max / peak"])),
-      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(6))));
+      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(6, 12))));
     live.title = "angles in °, speed in °/s, torque in N m (prismatic joints: mm, mm/s, N)";
   }
   driveBuild(R, name);
@@ -483,25 +485,34 @@ function driveBuild(R, name) {
   const n = R.joints.length, sig = name + R.joints.join();
   if (body.dataset.sig === sig) return;
   body.dataset.sig = sig;
-  const num = (j, k) => h("input", { class: "num tiny cell", type: "number", step: "any", min: "0", "data-dj": j, "data-dk": k, onchange: (ev) => driveSet(name, j, k, ev.target.value) });
+  // the current share and the efficiency are fractions: at most 1 (a value over 1 is taken as a percent and divided by 100)
+  const FRAC = new Set(["current", "efficiency", "eff"]);
+  const num = (j, k) => h("input", { class: "num tiny cell", type: "number", step: "any", min: "0", ...(FRAC.has(k) ? { max: "1", step: "0.01" } : {}), "data-dj": j, "data-dk": k,
+    onchange: (ev) => { let v = ev.target.value;
+      if (FRAC.has(k) && v !== "" && +v > 1) { v = String(+v > 100 ? 1 : +(+v / 100).toFixed(3)); ev.target.value = v; toast("info", `${k === "current" ? "current ×" : "efficiency"} is a fraction, at most 1: taken as ${v}`); }
+      driveSet(name, j, k, v); } });
   const head = [["joint", ""], ["motor peak", "N m at the rotor: the most the motor gives for a moment (its datasheet peak)"], ["motor rated", "N m at the rotor: what it gives continuously"],
-    ["current ×", "the driver's moving current as a share of the rated current: the peak torque follows it"], ["ratio", "the reduction (gearbox × belt) from motor to joint"],
-    ["eff.", "efficiency of the gearing: the share of motor torque × ratio that reaches the joint"], ["→ peak", "the joint's peak torque, N m = motor peak × current × ratio × efficiency"],
+    ["current ×", "the share of the motor's peak current the driver lets through, 0 to 1: the joint's peak torque follows it. Drivers cap it below the datasheet's peak to keep the motor cool (the PAROL6 firmware: 0.85); 1 is marked amber"], ["ratio", "the reduction (gearbox × belt) from motor to joint"],
+    ["eff.", "efficiency of the gearing, 0 to 1: the share of motor torque × ratio that reaches the joint (planetary about 0.9 a stage, belt 0.95, harmonic 0.7-0.8; 1 is marked amber)"], ["→ peak", "the joint's peak torque, N m = motor peak × current × ratio × efficiency"],
     ["→ rated", "the joint's rated (continuous) torque, N m = motor rated × ratio × efficiency"]];
-  CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k) => num(j, k)), peak: h("td", { class: "mono" }), rated: h("td", { class: "mono" }), tag: h("span", { class: "hint" }) }));
+  const driveOut = (nm, j, k) => h("input", { class: "num tiny cell", type: "number", step: "any", min: "0", "data-dj": j, "data-dk": k, title: k === "peak" ? "the joint's peak torque, N m: type it and the motor's peak follows (ratio, current and efficiency kept)" : "the joint's rated torque, N m: type it and the motor's rated torque follows",
+    onchange: (ev) => driveSetOut(nm, j, k, ev.target.value) });
+  CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k) => num(j, k)), peak: driveOut(name, j, "peak"), rated: driveOut(name, j, "rated"), tag: h("span", { class: "hint" }) }));
   body.replaceChildren(
     h("details", { class: "how", open: "" }, h("summary", {}, "How to use the two tables"),
-      h("div", {}, h("b", {}, "Torque limits"), " (what-if, this page only): a joint can push at most its motor's torque times the gearing. ", h("i", {}, "peak"),
+      h("div", {}, h("b", {}, "Torque limits"), " (edit here; Save writes the actuator file): a joint can push at most its motor's torque times the gearing. ", h("i", {}, "peak"),
         ": for a moment; above it the drive clips and the joint sags. ", h("i", {}, "rated"), ": continuously; above it the motor overheats. Change the motor, the current or the ratio and watch the ",
-        h("b", {}, "Load check"), " and the ", h("b", {}, "Load test"), " above move against the new limits: does the bottleneck go away? The simulation itself is not changed (",
+        h("b", {}, "Load check"), " and the ", h("b", {}, "Load test"), " above move against the new limits: does the bottleneck go away? The simulation has them when the runner restarts (",
         h("i", {}, "As YAML"), " gives the lines for the actuator file). ", h("b", {}, "Gains and stability"), " (real, written to the actuator file): the drive's PD. ",
         h("i", {}, "kd·dt / J"), " is how hard the explicit PD pushes the joint's inertia each step: green is stable, amber or red shakes (docs/explicit-pd-stability.md). ",
         h("i", {}, "Suggest"), " lowers kd and kp to what the inertia bears, ", h("i", {}, "Save"), " writes the file, ", h("i", {}, "Save and restart runner"), " applies it.")),
-    h("div", { class: "tt-title" }, "1 · Torque limits from the motor and the gearing ", h("span", { class: "hint" }, "(what-if: the checks above and below use these)")),
+    h("div", { class: "tt-title" }, "1 · Torque limits from the motor and the gearing ", h("span", { class: "hint" }, "(edit any of them: the checks above and below use them at once; Save writes them into the actuator file)")),
     h("table", { class: "t compact", id: "cr-drive-t" },
       h("tr", {}, ...head.map(([x, tip]) => h("th", { title: tip }, x))),
-      ...CR.drv.map((d) => h("tr", {}, h("td", { title: d.name }, d.name.replace(/_joint$/, ""), " ", d.tag), ...d.inputs.map((i) => h("td", {}, i)), d.peak, d.rated))),
+      ...CR.drv.map((d) => h("tr", {}, h("td", { title: d.name }, d.name.replace(/_joint$/, ""), " ", d.tag), ...d.inputs.map((i) => h("td", {}, i)), h("td", {}, d.peak), h("td", {}, d.rated)))),
     h("div", { class: "row-actions" },
+      h("button", { class: "btn small primary", title: "write the motor ratings, the ratio, the current and the efficiency of every joint into the actuator file; the studio's own limits follow at once", onclick: () => driveSave(name, false) }, "Save to file"),
+      h("button", { class: "btn small", title: "Save, then restart this robot's runner node so the simulation has them", onclick: () => driveSave(name, true) }, "Save and restart runner"),
       h("button", { class: "btn small", onclick: () => { delete DRV.over[name]; localStorage.setItem("ws.drive", JSON.stringify(DRV.over)); driveFill(name); drawPlots(true); crLive(); } }, "Reset to the file"),
       h("button", { class: "btn small", title: "the values as the actuator file's lines: put them in it and restart the runner to change the simulation", onclick: () => driveYaml(name) }, "As YAML")),
     h("pre", { id: "cr-drive-yaml", class: "hidden mono" }),
@@ -514,16 +525,67 @@ function driveBuild(R, name) {
 function driveFill(name) {
   (CR.drv || []).forEach((d, j) => {
     const p = driveParams(name, j);
-    DRIVE_KEYS.forEach((k, i) => { const el = d.inputs[i]; if (document.activeElement !== el) el.value = p[k] === null ? "" : String(+p[k].toFixed(4)); el.classList.toggle("changed", p.changed.includes(k)); });
-    d.peak.textContent = p.peak === null ? "–" : p.peak.toFixed(2);
-    d.rated.textContent = p.rated === null ? "–" : p.rated.toFixed(2);
+    DRIVE_KEYS.forEach((k, i) => { const el = d.inputs[i]; if (document.activeElement !== el) el.value = p[k] === null ? "" : String(+p[k].toFixed(4)); el.classList.toggle("changed", p.changed.includes(k));
+      // no driver runs a motor at its full datasheet current for long, and no gearing passes every newton metre: 1 here is a joint stronger than the real one
+      const full = p.fromMotor && (k === "current" || k === "efficiency") && (p[k] ?? 1) >= 0.99;
+      el.classList.toggle("full", full);
+      el.title = full ? (k === "current" ? "100 % of the motor's peak current: the motor overheats within seconds there, so drivers cap it (the PAROL6's firmware runs at 85 %); the joint's peak is overstated"
+                                         : "100 % efficient gearing: none is; a planetary stage passes about 0.9, a belt about 0.95, a harmonic drive 0.7-0.8; the joint's torque is overstated") : ""; });
+    if (document.activeElement !== d.peak) d.peak.value = p.peak === null ? "" : String(+p.peak.toFixed(3));
+    if (document.activeElement !== d.rated) d.rated.value = p.rated === null ? "" : String(+p.rated.toFixed(3));
+    d.peak.classList.toggle("changed", p.changed.length > 0 && p.fromMotor); d.rated.classList.toggle("changed", p.changed.length > 0 && p.fromMotor);
     d.tag.textContent = p.changed.length ? "✎" : "";
     d.tag.title = p.changed.length ? `changed: ${p.changed.join(", ")}` : "";
   });
 }
 
+// a joint's peak or rated torque typed in: the motor's rating follows, the reduction, current and efficiency kept; a joint the file gives only output limits
+// becomes a motor of ratio 1 (so every joint's limits and ratio can be edited, and saved)
+function driveSetOut(name, j, k, v) {
+  const x = Number(v), p = driveParams(name, j), R = robotCard(name), a = (R && R.actuator && R.actuator.joints && R.actuator.joints[j]) || {};
+  if (!Number.isFinite(x) || x <= 0) { driveFill(name); return; }
+  const o = (DRV.over[name] = DRV.over[name] || {}), oj = (o[j] = o[j] || {});
+  const ratio = p.ratio > 0 ? p.ratio : 1, eff = p.efficiency ?? 1, cur = p.current ?? 1;
+  oj.ratio = ratio; oj.efficiency = eff; oj.current = cur;
+  if (!(p.motor_peak > 0)) oj.motor_peak = (Number.isFinite(a.effort_limit) && a.effort_limit > 0 ? a.effort_limit : x) / (ratio * cur * eff);
+  if (!(p.motor_rated > 0) && Number.isFinite(a.rated_torque) && a.rated_torque > 0) oj.motor_rated = a.rated_torque / (ratio * eff);
+  if (k === "peak") oj.motor_peak = x / (ratio * cur * eff); else oj.motor_rated = x / (ratio * eff);
+  localStorage.setItem("ws.drive", JSON.stringify(DRV.over));
+  driveFill(name); drawPlots(true); CR.liveAt = 0; crLive();
+  if (typeof daRun === "function") daRun(true);
+}
+
+// the drive's limits as the request the server saves: every joint's motor ratings and reduction, or nothing when some joint has no motor numbers yet
+function driveSaveBody(name) {
+  const R = robotCard(name); if (!R) return {};
+  const ps = R.joints.map((_, j) => driveParams(name, j));
+  if (!ps.length || ps.some((p) => !(p.motor_peak > 0 && p.ratio > 0)) || !ps.some((p) => p.changed.length)) return {};
+  const out = { motor_peak: ps.map((p) => p.motor_peak), ratio: ps.map((p) => p.ratio), current: ps.map((p) => p.current ?? 1), efficiency: ps.map((p) => p.efficiency ?? 1) };
+  if (ps.every((p) => p.motor_rated > 0)) out.motor_rated = ps.map((p) => p.motor_rated);
+  return out;
+}
+
+async function driveSave(name, restart) {
+  const body = driveSaveBody(name);
+  if (!body.motor_peak) { toast("warn", "nothing to save: change a limit, a ratio, or load a preset (every joint needs motor ratings and a ratio)"); return; }
+  const r = await act("actuator_save", body); if (!r || r.ok === false) return;
+  delete DRV.over[name]; localStorage.setItem("ws.drive", JSON.stringify(DRV.over));
+  if (typeof ACT !== "undefined") ACT.draft[name] = {};
+  toast("ok", `saved to ${r.saved.split(/[\\/]/).pop()}: ${r.keys.join(", ")}`);
+  if (restart) { const names = ((S.live && S.live.nodes && S.live.nodes.nodes) || []).filter((x) => x.name.startsWith("runner") && x.name.endsWith(" " + name)).map((x) => x.name); if (names.length) await act("nodes_restart", { names }); else toast("info", "no runner node of this robot is running here"); }
+  driveFill(name); drawPlots(true); CR.liveAt = 0; crLive(); if (typeof daRun === "function") daRun(true);
+}
+
 function driveSet(name, j, k, v) {
   const o = (DRV.over[name] = DRV.over[name] || {}), x = v === "" ? null : Number(v);
+  if (k === "ratio" && Number.isFinite(x) && x > 0) {   // a new reduction turns the rotor's inertia by its square: the armature follows (Jm N^2)
+    const old = driveParams(name, j).ratio, R = robotCard(name), a = (R && R.actuator && R.actuator.joints && R.actuator.joints[j]) || {};
+    if (old > 0 && typeof ACT !== "undefined") {
+      const dd = (ACT.draft[name] = ACT.draft[name] || {}), arm = dd.armature && dd.armature[j] !== undefined ? Number(dd.armature[j]) : Number(a.armature);
+      if (Number.isFinite(arm)) { (dd.armature = dd.armature || {})[j] = arm * (x / old) * (x / old); if (typeof actRedraw === "function") actRedraw(); }
+    }
+    if (typeof ACTLIB !== "undefined" && ACTLIB.per[name] && ACTLIB.per[name][j]) { ACTLIB.per[name][j].ratio = x; ACTLIB.per[name][j].n = x; }
+  }
   (o[j] = o[j] || {})[k] = Number.isFinite(x) ? x : null;
   localStorage.setItem("ws.drive", JSON.stringify(DRV.over));
   driveFill(name); drawPlots(true); CR.liveAt = 0; crLive();
@@ -571,6 +633,17 @@ function crLive() {  // the newest command and feedback of each joint (5 times a
     set(cells[11], mp === null ? "–" : `${Math.round(mp * 100)} %`, liveLv(mp, th.tau / 100), `the largest torque since Reset peaks: ${(CR.max[j] || 0).toFixed(2)} N m`);
     if (tf !== null && (!worst || tf > worst.tf)) worst = { j, tf, L, tau };
   }
+  // the model column: the holding torque by the arm's model (the live event's model, app.py _model_tau)
+  const M = S.live && S.live.model;
+  for (let j = 0; j < n; j++) {
+    const cells = CR.cells[j], L = lim[j] || {};
+    if (!M || M.robot !== r.name || !M.tau || M.tau.length !== n) { cells[12].textContent = cells[13].textContent = "–"; continue; }
+    cells[12].textContent = M.tau[j].toFixed(3);
+    const fr = (M.friction || [])[j] || 0, d = M.measured[j] - M.tau[j], tol = Math.max(0.05, 0.03 * (L.rated || L.effort || 0)) + fr;
+    cells[13].textContent = M.still ? (d >= 0 ? "+" : "") + d.toFixed(3) : "moving";
+    cells[13].className = "mono" + (M.still ? (Math.abs(d) <= tol ? " sf-ok" : " sf-warn") : "");
+    cells[13].title = M.still ? `measured ${M.measured[j].toFixed(3)} less the model ${M.tau[j].toFixed(3)} N m${M.push ? " (the model counts the push)" : ""}${fr ? `. Standing still, the joint's dry friction (${fr.toFixed(3)} N m) can carry part of the load: the drive's torque is anywhere in the model ± ${fr.toFixed(3)}` : ""}` : "the arm is moving: the model holds for an arm standing still";
+  }
   if (typeof driveFill === "function" && CR.drv) driveFill(r.name);
   // where the arm is closest to its limits now: the joint that gives out first
   const bn = $("#cr-bn");
@@ -584,7 +657,12 @@ function crLive() {  // the newest command and feedback of each joint (5 times a
     else {
       const lv = liveLv(worst.tf, th.tau / 100), top = CR.max.reduce((m, v, i) => { const f = lim[i] && lim[i].torque ? v / lim[i].torque : 0; return f > m.v ? { v: f, i } : m; }, { v: 0, i: -1 });
       bn.className = "cr-bn";
-      bn.replaceChildren(h("span", { class: "pill " + (lv === "bad" ? "bad" : lv === "warn" ? "mid" : "good"), title: "the joint nearest its torque limit now" }, `bottleneck now: ${r.joints[worst.j]} ${Math.round(worst.tf * 100)} %`),
+      // over the rated (continuous) torque but under the peak: the drive holds it, warming: a time limit, not a stop. Over the peak: it clips
+      const L = lim[worst.j] || {}, pk = L.effort > 0 ? Math.abs(worst.tau) / L.effort : null, thermal = worst.tf > 1 && L.rated && pk !== null && pk < 1;
+      bn.replaceChildren(h("span", { class: "pill " + (thermal ? "mid" : lv === "bad" ? "bad" : lv === "warn" ? "mid" : "good"),
+        title: thermal ? `${r.joints[worst.j]} needs ${Math.abs(worst.tau).toFixed(2)} N m: more than its rated ${L.rated.toFixed(1)} N m (what it holds for ever without overheating), ${Math.round(pk * 100)} % of its peak ${L.effort.toFixed(1)} N m. It holds the pose, warming up: for minutes, not for ever.` : "the joint nearest its torque limit now" },
+        `bottleneck now: ${r.joints[worst.j]} ${Math.round(worst.tf * 100)} % of rated` + (pk !== null ? ` · ${Math.round(pk * 100)} % of peak` : "")),
+        thermal ? h("span", { class: "hint" }, "above the continuous rating, below the peak: it holds, but heats") : null,
         ...why, top.i >= 0 ? h("span", { class: "hint" }, `largest since reset: ${r.joints[top.i]} ${Math.round(top.v * 100)} % of its ${lim[top.i] && lim[top.i].rated ? "rated" : "peak"} torque`) : null);
     }
   }

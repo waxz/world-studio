@@ -106,6 +106,9 @@ class ActuatorSpec(_Strict):
     velocity_limit: PerJoint | None = None  # no-load speed of the torque-speed line, rad/s; None: the URDF's velocity
     delay_steps: int = 0  # the torque is applied this many steps after it is computed
     armature: PerJoint = 0.0  # kg m^2
+    # the mass of each joint's drive (kg) and of the drive the URDF was drawn with: the difference is put on the joint's parent link (drive_mass.py)
+    drive_mass: PerJoint | None = None
+    urdf_drive_mass: PerJoint | None = None
     damping: PerJoint = 0.0  # N m s/rad
     friction: PerJoint = 0.0  # N m (Coulomb)
     encoder_bias: PerJoint = 0.0  # rad

@@ -789,3 +789,14 @@ too, 11 within 5 mm, and 6 false (upper arm and wrist 3, the meshes up to 16.5 m
 ```bash
 python -m pytest -q robotnode/tests
 ```
+
+## Actuator library
+
+`src/robotnode/actuator_library.yaml` holds real motors and QDD actuators (CubeMars AK/AKE, MyActuator RMD-X, hybrid steppers of NEMA 17 and 23 with a
+choice of gearbox) with the datasheet numbers: ratio, torques, torque constant, phase resistance and inductance, rotor inertia, back-drive torque, mass.
+`robotnode.actuator_library.preset(id, ratio=, gearbox=)` turns one into the joint values of an actuator file: `armature` (rotor inertia x ratio²),
+`friction` (the maker's back-drive torque; for a stepper its detent and gearbox loss), `damping`, `kp`/`kd` (a start), and the torque limits. Numbers no
+datasheet gives (damping, efficiency, a stepper's friction, a missing peak torque) are estimates by the rules in the module, and the preset lists them in
+`estimated`; entries marked `confidence: listing` or `typical` come from a reseller's page or a typical figure for the frame and should be checked
+against the part's own datasheet. In the studio, the Drives card (Control tab) has a **preset** bar: choose a motor, optionally a gearbox or a ratio and
+the joints, **Load preset**; the values land as marked changes that you can edit, then **Save** writes kp, kd, armature, damping and friction into the actuator file.

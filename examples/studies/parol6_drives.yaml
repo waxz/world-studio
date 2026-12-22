@@ -1,0 +1,52 @@
+# The PAROL6 (Source Robotics), a real all-high-ratio arm: NEMA17 steppers through a different reduction on every joint, against QDD
+# actuators of its size on the same arm. The reBot B601-RS (examples/studies/hybrid_arm.yaml) is the opposite case: a real all-QDD arm.
+#
+# The PAROL6's drives (docs.source-robotics.com/PAROL-docs/1.1/03-technical-data, drives-and-ratios; the same numbers as
+# examples/parol6/parol6.design.yaml and payload_workflow.yaml):
+#   joint   motor (holding torque)   reduction                          moving / holding current
+#   J1      NEMA17 65 N cm           belt 6.4:1                         85 % of rated / 70 % of that
+#   J2      NEMA17 65 N cm           planetary 20:1                     85 % / 80 %
+#   J3      NEMA17 45 N cm           planetary 20:1 + 38:42 belt, 18.1:1 85 % / 80 %
+#   J4, J5  NEMA17 45 N cm           belt 4:1                           85 % / 80 %
+#   J6      NEMA17 16 N cm           planetary 10:1                     85 % / 88 %
+# peak (output) = holding x 0.85 x ratio x efficiency, rated = peak x hold. Efficiency 0.94 a belt, 0.90 a planetary, 0.85 planetary + belt;
+# friction at the output and the rotor inertias are estimates (payload_workflow.yaml's drag; typical NEMA17 rotors: 54 g cm² for a 48 mm
+# body, 35 for a 40 mm one, 18 for a 20 mm pancake). Published payload: 1 kg near the base, 0.5 kg over the whole workspace.
+# The QDD arm: RobStride RS00 (10:1, 14 / 5 N m, 0.31 kg) on J1-J3, CubeMars AK40-10 (10:1, 4.1 / 1.3 N m, 0.19 kg) on the wrist.
+# The safe-stop metrics take every drive to sense its torque from its current (field-oriented control). The PAROL6's stepper drivers run open
+# loop: as built they do not sense a contact at all, so its monitor and trapped-hand rows are what the same gearing would give with closed-loop
+# (FOC) stepper drivers.
+# Run:  python -m worldstudio.study run examples/studies/parol6_drives.yaml -o docs/parol6-drive-study
+name: parol6_drives
+robot: ../parol6/parol6.yaml
+designs:
+  - name: parol6_as_built
+    label: PAROL6 as built (steppers, per-joint gearing)
+    joints:
+      "1": {name: "NEMA17 65 N cm, belt 6.4:1", ratio: 6.4,    rated: 2.327, peak: 3.324, efficiency: 0.94, friction: 0.05, rotor_inertia: 5.4e-6, mass: 0.28}
+      "2": {name: "NEMA17 65 N cm, planetary 20:1", ratio: 20.0,   rated: 7.956, peak: 9.945, efficiency: 0.90, friction: 0.15, rotor_inertia: 5.4e-6, mass: 0.28}
+      "3": {name: "NEMA17 45 N cm, planetary + belt 18.1:1", ratio: 18.095, rated: 4.707, peak: 5.883, efficiency: 0.85, friction: 0.20, rotor_inertia: 3.5e-6, mass: 0.28}
+      "4-5": {name: "NEMA17 45 N cm, belt 4:1", ratio: 4.0,  rated: 1.151, peak: 1.438, efficiency: 0.94, friction: 0.04, rotor_inertia: 3.5e-6, mass: 0.28}
+      "6": {name: "NEMA17 16 N cm, planetary 10:1", ratio: 10.0,   rated: 1.077, peak: 1.224, efficiency: 0.90, friction: 0.08, rotor_inertia: 1.8e-6, mass: 0.20}
+  - name: qdd_shoulder
+    label: QDD J1-J3, steppers J4-J6
+    joints:
+      "1-3": {motor: robstride_rs00}
+      "4-5": {name: "NEMA17 45 N cm, belt 4:1", ratio: 4.0,  rated: 1.151, peak: 1.438, efficiency: 0.94, friction: 0.04, rotor_inertia: 3.5e-6, mass: 0.28}
+      "6": {name: "NEMA17 16 N cm, planetary 10:1", ratio: 10.0,   rated: 1.077, peak: 1.224, efficiency: 0.90, friction: 0.08, rotor_inertia: 1.8e-6, mass: 0.20}
+  - name: all_qdd
+    label: All QDD (RS00 / AK40-10)
+    joints: {"1-3": {motor: robstride_rs00}, "4-6": {motor: cubemars_ak40_10_v3_kv170}}
+reference: parol6_as_built
+between: {from: parol6_as_built, design: qdd_shoulder, to: all_qdd}
+conditions:
+  - {name: as_built}                                      # each drive at its own torques
+  - {name: same_torque, ratings: parol6_as_built}        # every design at the PAROL6's joint torques: the gearing, friction, inertia and mass differ
+urdf_baseline: {arch: parol6_as_built}                   # the URDF's link masses hold the PAROL6's own motors
+poses: {samples: 300, seed: 1, even: true}
+dynamic: {accel: 2.0}
+monitor: {noise: 0.01, sigma: 3.0, unc: 0.3, speed: 0.5}
+clamp: {speed: 0.1, reaction: 0.01, dir: -z}
+motor_drag: 0.02
+sensitivity: {motor_drag: [0.01, 0.02, 0.04], noise: [0.005, 0.01, 0.02]}
+verify: {poses: 2, dirs: [z]}

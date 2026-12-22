@@ -74,7 +74,7 @@ class Runner:
             raise ImportError(f"runner.collision.check coal needs Pinocchio here ({e}): set check: none") from e
         for w in model.warnings:
             self.log(f"[collision] {w}")
-        g = Guard(model, model.near_pairs(), c.margin, start=np.asarray(self.cfg.robot.initial, float))
+        g = Guard(model, model.near_pairs(log=self.log), c.margin, start=np.asarray(self.cfg.robot.initial, float))
         self.log(f"[collision] Coal check: {len(g.active)} pairs that can come close, margin {c.margin * 1e3:g} mm, "
                  f"on a hit: {c.on_hit}")
         return g
@@ -184,8 +184,14 @@ class Runner:
                 link = str(p.get("link") or self.cfg.robot.tip)
                 f = np.asarray(p.get("force", [0, 0, 0]), float)
                 tau = np.asarray(p.get("torque", [0, 0, 0]), float)
-                if f.shape != (3,) or tau.shape != (3,) or not (np.all(np.isfinite(f)) and np.all(np.isfinite(tau))):
-                    raise ValueError("force and torque: 3 numbers each")
+                # where the force acts: m from the link's origin, in the link's frame; not given: at its centre of mass (as before)
+                given = p.get("point") is not None
+                point = np.asarray(p.get("point") if given else [0, 0, 0], float)
+                if f.shape != (3,) or tau.shape != (3,) or point.shape != (3,) or not (np.all(np.isfinite(f)) and np.all(np.isfinite(tau)) and np.all(np.isfinite(point))):
+                    raise ValueError("force, torque and point: 3 numbers each")
+                at_point = given and hasattr(self.robot, "link_frame")
+                if given and not at_point and np.any(point):
+                    raise ValueError(f"the {self.cfg.runner.kind} runner applies a force at the centre of mass only (no point offset)")
                 dur = p.get("duration")
                 dur = None if dur in (None, "", 0) else float(dur)
                 self.robot.set_wrenches({link: (np.zeros(3), np.zeros(3))})  # the link is there
@@ -193,9 +199,9 @@ class Runner:
                 self.board.refuse(req, t, f"refused: {e}")
                 self.log(f"[task] {req['id']} disturb refused: {e}")
                 continue
-            self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "t0": t, "duration": dur,
+            self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "point": point if at_point else None, "t0": t, "duration": dur,
                                        "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0)}
-            self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m on {link}"
+            self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m on {link}" + (f" at {np.round(point * 1000, 1).tolist()} mm from its origin" if at_point else "")
                            + (f" for {dur:g} s" if dur else " until stopped"))
             self.log(f"[task] {req['id']} disturb: {link}, force {f.tolist()} N, torque {tau.tolist()} N m")
         if not self.disturb and not getattr(self, "_wrenched", False):
@@ -211,7 +217,11 @@ class Runner:
             k = 1.0 if r <= 0 else min(e / r, 1.0, (d["duration"] - e) / r if d["duration"] is not None else 1.0)
             k = max(k, 0.0)
             w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
-            w[0], w[1] = w[0] + k * d["f"], w[1] + k * d["tau"]
+            tau_k = k * d["tau"]
+            if d.get("point") is not None:   # the force at the link's origin plus the point: about the centre of mass, plus (p - com) x f
+                o, R, com = self.robot.link_frame(d["link"])
+                tau_k = tau_k + np.cross(o + R @ d["point"] - com, k * d["f"])
+            w[0], w[1] = w[0] + k * d["f"], w[1] + tau_k
             if d["duration"] is not None:
                 self.board.update(tid, progress=round(min(e / d["duration"], 1.0), 3))
         self.robot.set_wrenches({k: tuple(v) for k, v in wrenches.items()})
