@@ -31,6 +31,7 @@ if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
 import mujoco  # noqa: E402
 import numpy as np
 
+from robotnode.mechanism import parse
 from robotnode.urdf.looks import collada_unit, declares_materials, material_look as _material_look
 from robotnode.urdf.uri import resolve_uri
 
@@ -239,6 +240,23 @@ def load_urdf(path: Path, packages: dict[str, Path] | None = None) -> tuple[mujo
         # URDF semantics: a link without <inertial> has no mass. MuJoCo's default ("auto") would give it the mass of
         # its collision geoms at 1000 kg/m^3: ANYmal D's original URDF came out at 116.2 kg instead of 64.5 kg.
         spec.compiler.inertiafromgeom = mujoco.mjtInertiaFromGeom.mjINERTIAFROMGEOM_FALSE
+
+    # what MuJoCo's URDF import leaves out: the joints' springs and the closed loops (robotnode/mechanism.py). It makes every <mimic> an
+    # equality of joint angles; in a loop the two points are held together instead (the real linkage carries its forces through its pins)
+    mech = parse(root)
+    for name, (k, q0) in mech.springs.items():
+        joint = spec.joint(name)
+        joint.stiffness, joint.springref = np.r_[k, np.zeros(np.size(joint.stiffness) - 1)] if np.size(joint.stiffness) > 1 else k, q0
+    for x in mech.balancers:   # a tendon straight between the two points: it pulls above its free length, and cannot push
+        t = spec.add_tendon(name=f"balancer/{x['name']}", stiffness=x["k"], springlength=[0.0, x["s0"]], group=4)
+        for k in "ab":
+            t.wrap_site(spec.body(x[k]).add_site(name=f"balancer/{x['name']}/{k}", pos=x["p" + k], size=[0.003] * 3, group=4).name)
+    for loop in mech.loops:
+        for e in [e for e in spec.equalities if e.type == mujoco.mjtEq.mjEQ_JOINT and {e.name1, e.name2} & set(loop["joints"])
+                  and (e.name1 in loop["joints"])]:
+            spec.delete(e)
+        a, b = (spec.body(loop[k]).add_site(name=f"loop/{loop['name']}/{k}", pos=loop["p" + k], size=[0.003] * 3, group=4) for k in "ab")
+        spec.add_equality(type=mujoco.mjtEq.mjEQ_CONNECT, objtype=mujoco.mjtObj.mjOBJ_SITE, name=f"loop/{loop['name']}", name1=a.name, name2=b.name)
 
     # 2. visuals back, one geom per material
     n_textured = n_colored = 0

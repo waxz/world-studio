@@ -228,16 +228,21 @@ class Monitor:
             return {}
         raise ValueError(f"no monitor action {name}")
 
-    def event(self) -> dict:
-        """The selected robot's new plot samples (each once), its link."""
+    def event(self, group: list | tuple = ()) -> dict:
+        """The selected robot's new plot samples (each once), its link. With a mirror (its group of robots): the others' states too."""
         with self.lock:
             if self.selected is None:
                 return {"robot": None, "states": [], "cmds": [], "link": None}
             r = self.robots[self.selected]
             s, c, r.ev_state, r.ev_cmd, r.ev_t_state, r.ev_t_cmd = r.samples(r.ev_state, r.ev_cmd, r.ev_t_state,
                                                                              r.ev_t_cmd)
+            others = {}
+            for n in group if self.selected in group else ():
+                if n != self.selected:
+                    x = self.robots[n]
+                    others[n], _, x.ev_state, x.ev_cmd, x.ev_t_state, x.ev_t_cmd = x.samples(x.ev_state, x.ev_cmd, x.ev_t_state, x.ev_t_cmd)
             snap = r.live.snapshot() if r.live is not None else None
-            return {"robot": self.selected, "states": s, "cmds": c,
+            return {"robot": self.selected, "states": s, "cmds": c, "others": others,
                     "link": None if snap is None else {"connected": snap["connected"], "rate": snap["rate"],
                                                        "t": snap["t"], "missed": snap["missed"],
                                                        "commands": r.live.n_cmds}}

@@ -19,7 +19,9 @@ function connSeen(ev) {   // app.js: each event from /api/events
   requestAnimationFrame(tick);
   document.addEventListener("visibilitychange", () => { CONN.lastFrame = 0; });   // a hidden tab draws nothing: not a stall
 })();
+function connFresh() { CONN.seen = []; CONN.rtt = []; CONN.frames = []; CONN.last = 0; }   // back from a pause of our own: no stall
 async function connPing() {   // a small request: the round trip to the studio
+  if (typeof LIVE !== "undefined" && LIVE.paused) return;
   const t = performance.now();
   try {
     await fetch("/api/config", { cache: "no-store" });
@@ -42,7 +44,7 @@ function connCompute() {
   const info = { perSec: ev.length / (CONN_WINDOW / 1000), maxGap, p50: connQ(ok, 0.5), p95: connQ(ok, 0.95), lost,
     fps: fr.length / (CONN_WINDOW / 1000), longFrames, worstFrame: Math.max(0, ...fr), hidden };
   let level = "good", why = "the link is steady";
-  if (hidden) { level = "wait"; why = "this tab is in the background"; }
+  if (hidden) { level = "wait"; why = "this tab is in the background (after 20 s it lets the live data and the 3D view go, until it is seen again)"; }
   else if (!CONN.last) { level = "wait"; why = "waiting for the first event"; }
   else if (quiet > 3000 || lost > 1) { level = "bad"; why = quiet > 3000 ? `no event for ${(quiet / 1000).toFixed(1)} s: the studio or the network is not answering` : `${lost} requests got no answer`; }
   else if (maxGap > 1500) { level = "bad"; why = `the events stopped for ${(maxGap / 1000).toFixed(1)} s`; }

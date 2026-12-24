@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -110,7 +111,9 @@ def prepare(source: Path | str, args: dict | None = None, packages: list | None 
     stem = source.name.split(".")[0]
     out.urdf = folder / f"{stem}.urdf"
     if not out.urdf.exists() or out.urdf.read_text() != flat:
-        out.urdf.write_text('<?xml version="1.0"?>\n' + flat)
+        part = out.urdf.with_name(f"{out.urdf.name}.{os.getpid()}.{threading.get_ident()}")   # whole or not at all: the runner, the controller and
+        part.write_text('<?xml version="1.0"?>\n' + flat)                                       # the studio start together and read the same file
+        os.replace(part, out.urdf)
     (folder / "source.json").write_text(json.dumps({"source": str(source), "args": args or {},
                                                     "packages": {k: str(v) for k, v in out.packages.items()}}))
     return out

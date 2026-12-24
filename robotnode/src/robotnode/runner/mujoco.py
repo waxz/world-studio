@@ -5,12 +5,18 @@ dryrun's MuJoCo backend drives them (the code copied here, robotnode needs no dr
   implicit     each joint a MuJoCo position actuator: control q* + (kd dq* + tau_ff) / kp, gain kp, bias -kp q - kd dq,
                force range +-effort_limit. The PD is inside the step (implicit in kd with the implicitfast
                integrator), so a stiff servo on a light wrist stays stable at the time step. The default.
+  stepper      implicit, as a hybrid stepper: the detent's stiffness (the actuator's kp, robotnode.actuator) whatever gains the
+               command carries, the target rounded to the microstep, no feed-forward torque (the driver takes steps only).
   pd_dc_motor  explicit: robotnode.actuator's DCMotorPD each step (PD on the encoder's angle, the DC motor's torque-speed line,
                the effort limit, a torque delay of delay_steps), applied as a joint torque.
 
 Both: the joints' armature, viscous damping and Coulomb friction (dof_armature, dof_damping, dof_frictionloss), the
 encoder bias (the angle published is the encoder's: PACE's conventions, robotnode.actuator.frames). A joint commanded
 with no target angle (or kp 0) gets only kd's damping and the feed-forward torque.
+
+Linkages, belts, springs (the URDF's, robotnode/mechanism.py): a motor that turns two joints (theta = q1 + n q2) is an actuator on a fixed
+tendon of that length: its gains, effort limit, armature, damping and friction are the motor's own, and the joints get tau = G^T u. A
+command's target and feed-forward torque are turned into the motors' (G q, G^-T tau). Kind implicit only.
 
 Self-contacts (runner.collision.simulator): off, no pair of the robot's own bodies collides (MuJoCo collides a mesh's
 convex hull, so concave links meet where the real ones do not; the runner's Coal check judges instead). On, every pair
@@ -25,6 +31,7 @@ from pathlib import Path
 import numpy as np
 
 from robotnode.config import Config
+from robotnode.mechanism import read
 
 
 def actuator(cfg: Config) -> dict:
@@ -64,8 +71,15 @@ def build_model(robots: list, scene, timestep: float, name: str = "world", log=p
             world.attach(spec, prefix=f"{ns}/", frame=frame)
             add_sensors(world, cfg, ns)
             if implicit:
+                mech = read(cfg.robot.urdf)
                 for j in cfg.robot.joints:
-                    world.add_actuator(name=f"{ns}/servo/{j}", target=f"{ns}/{j}", trntype=mujoco.mjtTrn.mjTRN_JOINT,
+                    kind = mujoco.mjtTrn.mjTRN_JOINT
+                    if j in mech.couplings:   # this motor turns two joints: its angle is a fixed tendon's length
+                        kind, j1, (j2, n) = mujoco.mjtTrn.mjTRN_TENDON, mech.couplings[j][0], mech.pulls[j]
+                        t = world.add_tendon(name=f"{ns}/{j}")
+                        t.wrap_joint(f"{ns}/{j1}", 1.0)
+                        t.wrap_joint(f"{ns}/{j2}", n)
+                    world.add_actuator(name=f"{ns}/servo/{j}", target=f"{ns}/{j}", trntype=kind,
                                        gaintype=mujoco.mjtGain.mjGAIN_FIXED, biastype=mujoco.mjtBias.mjBIAS_AFFINE)
         scene(world)
         for x, y in exclude:
@@ -194,13 +208,18 @@ class MujocoRobot:
         if cfg.runner.joint_controller:
             from robotnode.plugins import load
 
-            base = cfg.path.parent if cfg.path else None
+            base = cfg.folder
             self.custom = load(cfg.runner.joint_controller, base)(cfg, list(cfg.robot.joints))
             if hasattr(self.custom, "reset"):
                 self.custom.reset()
             log(f"[mujoco] joint controller: {cfg.runner.joint_controller} (the torque each step, clipped to the "
                 "effort limits)")
-        self.implicit = a["kind"] == "implicit" and self.custom is None
+        self.implicit = a["kind"] in ("implicit", "stepper") and self.custom is None
+        self.stepper = a["kind"] == "stepper" and self.custom is None
+        if self.stepper:
+            from robotnode.actuator import StepperTarget
+
+            self.stepper = StepperTarget(a, float(cfg.runner.dt))
         if shared is None:
             self.ns, self.shared = "robot", False
             self.m, self.d, self.qa, self.da, self.act, self.info = build(cfg, self.implicit, log)
@@ -221,6 +240,13 @@ class MujocoRobot:
                             for sd in cfg.sensors for p in ("a", "b")]
         self.kp, self.kd = a["kp"], a["kd"]  # the runner's gains when a command has none
         self.effort = a["effort_limit"]
+        self.mech = read(cfg.robot.urdf)
+        self.G = self.mech.motor_matrix(cfg.robot.joints)   # motor angles = G q (None: each motor its own joint)
+        if self.G is not None:
+            if a["kind"] != "implicit" or self.custom is not None or np.any(np.asarray(a["encoder_bias"], float)):
+                raise ValueError("coupled motors (a linkage or belt over two joints): actuator kind implicit only, no joint_controller, "
+                                 "no encoder_bias")
+            self.Gti = np.linalg.inv(self.G.T)
         self.enc_offset, self.shift = frames(a["encoder_bias"], a["bias_convention"])
         m = self.m
         m.dof_armature[self.da] = a["armature"]
@@ -232,6 +258,21 @@ class MujocoRobot:
         # it (the Drive study's back-drive, drive_verify's breakaway). Joint limits keep theirs (jnt_solref).
         m.dof_solref[self.da] = [2.0 * float(m.opt.timestep), 1.0]
         m.dof_solimp[self.da] = [0.9999, 0.9999, 0.001, 0.5, 2.0]
+        if self.G is not None:   # a coupled motor's rotor and friction turn with the motor, not with its joint
+            for k, j in enumerate(cfg.robot.joints):
+                if j in self.mech.couplings:
+                    t = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_TENDON, f"{self.ns}/{j}")
+                    m.tendon_armature[t], m.tendon_damping[t], m.tendon_frictionloss[t] = a["armature"][k], a["damping"][k], a["friction"][k]
+                    m.tendon_solref_fri[t], m.tendon_solimp_fri[t] = [2.0 * float(m.opt.timestep), 1.0], [0.9999, 0.9999, 0.001, 0.5, 2.0]
+                    m.dof_armature[self.da[k]] = m.dof_damping[self.da[k]] = m.dof_frictionloss[self.da[k]] = 0.0
+        self._followers = []   # (qpos, leader's qpos, multiplier, offset): put where the leader says at a start or a reset
+        for f in self.mech.led(cfg.robot.joints):
+            lead, mul, off = self.mech.followers[f]
+            i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.ns}/{f}")
+            self._followers.append((int(m.jnt_qposadr[i]), int(self.qa[self.names.index(lead)]), mul, off, int(m.jnt_dofadr[i])))
+        for i in range(m.neq):   # the loops' pins and the belts' teeth: as stiff as the step allows
+            if (m.equality(i).name or "").startswith(f"{self.ns}/loop/") or self._ties_follower(i):
+                m.eq_solref[i], m.eq_solimp[i] = [2.0 * float(m.opt.timestep), 1.0], [0.9999, 0.9999, 0.001, 0.5, 2.0]
         if self.implicit:
             for k, i in enumerate(self.act):
                 if np.isfinite(self.effort[k]):
@@ -242,6 +283,7 @@ class MujocoRobot:
             self.motor = make_motor(a, self.enc_offset, self.dt)
         self.tau = np.zeros(len(self.names))
         self.d.qpos[self.qa] = np.asarray(cfg.robot.initial, float) + self.shift  # initial: the encoder's angles
+        self._place_followers()
         mujoco.mj_forward(self.m, self.d)
         held = self._hold_passive()
         if held:
@@ -256,6 +298,26 @@ class MujocoRobot:
                     f"chatters between its limits): give the joints their armature, a smaller dt, or kind implicit")
         log(f"[mujoco] {cfg.robot.name}: {self.info['mass']:.2f} kg, actuator {a['name']} ({a['kind']}), "
             f"self-contacts {'on' if self.info['self_contacts'] else 'off'}")
+
+    def _ties_follower(self, i: int) -> bool:
+        m = self.m
+        return int(m.eq_type[i]) == int(self.mj.mjtEq.mjEQ_JOINT) and int(m.jnt_dofadr[m.eq_obj1id[i]]) in {f[4] for f in self._followers}
+
+    def _place_followers(self) -> None:
+        for qa, lead, mul, off, dof in self._followers:
+            self.d.qpos[qa], self.d.qvel[dof] = mul * self.d.qpos[lead] + off, 0.0
+
+    def loop_error(self) -> dict[str, float]:
+        """How far the two points of each closed loop are apart now (m): the simulator's constraint error."""
+        out = {}
+        for x in self.mech.loops:
+            a, b = (self.d.site(f"{self.ns}/loop/{x['name']}/{k}").xpos for k in "ab")
+            out[x["name"]] = float(np.linalg.norm(a - b))
+        return out
+
+    def motor_torque(self) -> np.ndarray:
+        """Each motor's torque at its gearbox output, N m (joint order; a coupled motor's is not its joint's)."""
+        return self.d.actuator_force[self.act].copy() if self.implicit else self.tau.copy()
 
     def _hold_passive(self) -> list[str]:
         """The robot's joints the config does not drive (a gripper's fingers): held at 0 (inside their range), where the controller's and the
@@ -278,7 +340,7 @@ class MujocoRobot:
             if int(m.jnt_bodyid[j]) not in mine or int(m.jnt_type[j]) not in (2, 3):   # slide, hinge
                 continue
             dof, qa = int(m.jnt_dofadr[j]), int(m.jnt_qposadr[j])
-            if dof in driven:
+            if dof in driven or dof in {f[4] for f in self._followers}:   # a follower moves with its leader
                 continue
             x0 = float(np.clip(0.0, *m.jnt_range[j])) if m.jnt_limited[j] else 0.0
             mi = max(float(diag[dof]), 1e-6)
@@ -293,13 +355,15 @@ class MujocoRobot:
 
     def state(self):
         d = self.d
-        tau = d.actuator_force[self.act] + d.qfrc_applied[self.da] if self.implicit else self.tau
+        tau = d.actuator_force[self.act] if self.implicit else self.tau
+        tau = (tau if self.G is None else self.G.T @ tau) + (d.qfrc_applied[self.da] if self.implicit else 0.0)
         return float(d.time), d.qpos[self.qa] - self.shift, d.qvel[self.da].copy(), np.array(tau, float)
 
     def set_state(self, q: np.ndarray) -> None:
         """The joints put at q (the encoder's angles), at rest: a reset, not a motion."""
         self.d.qpos[self.qa] = np.asarray(q, float) + self.shift
         self.d.qvel[self.da] = 0.0
+        self._place_followers()
         if self.motor is not None and hasattr(self.motor, "reset"):
             self.motor.reset()
         self.mj.mj_forward(self.m, self.d)
@@ -328,6 +392,11 @@ class MujocoRobot:
     def apply(self, q, dq, tau_ff, kp, kd) -> None:
         """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""
         m, d = self.m, self.d
+        if self.stepper:   # open loop: the steps to the commanded angle, held by the detent; the command's gains and torque unused
+            q = self.stepper(q)
+            kp, kd, tau_ff = self.stepper.kp, self.stepper.kd, np.zeros_like(tau_ff)
+        if self.G is not None:   # the joints' command as the motors': angles G q (NaN where a joint has none), torques G^-T tau
+            q, dq, tau_ff = self.G @ q, self.G @ dq, self.Gti @ tau_ff
         pos = np.isfinite(q) & (kp > 0)
         if self.implicit:
             for k, a in enumerate(self.act):
@@ -339,7 +408,8 @@ class MujocoRobot:
                     m.actuator_gainprm[a, 0] = 0.0
                     m.actuator_biasprm[a, :3] = [0.0, 0.0, -kd[k]]
                     d.ctrl[a] = 0.0
-            d.qfrc_applied[self.da] = np.where(pos, 0.0, kd * dq + tau_ff)
+            rest = np.where(pos, 0.0, kd * dq + tau_ff)
+            d.qfrc_applied[self.da] = rest if self.G is None else self.G.T @ rest
             return
         qs, dqs = d.qpos[self.qa], d.qvel[self.da]
         if self.custom is not None:
@@ -397,6 +467,18 @@ class MujocoRobot:
         if b < 0:
             raise KeyError(f"no body {link} in the simulator (links fixed to their parent are merged)")
         return self.d.xpos[b].copy(), self.d.xmat[b].reshape(3, 3).copy(), self.d.xipos[b].copy()
+
+    def point_motion(self, link: str, point, u) -> tuple[float, float | None]:
+        """A point of a link (world, m) along the unit direction u: its speed (m/s) and its apparent mass (kg), 1 / (a M^-1 a) with a = J^T u,
+        the rotors' inertia in M; None where a force along u cannot move it."""
+        m, d = self.m, self.d
+        b = self.mj.mj_name2id(m, self.mj.mjtObj.mjOBJ_BODY, f"{self.ns}/{link}")
+        J, w = np.zeros((3, m.nv)), np.zeros((1, m.nv))
+        self.mj.mj_jac(m, d, J, None, np.asarray(point, float), b)
+        a = np.asarray(u, float) @ J
+        self.mj.mj_solveM(m, d, w, a[None])
+        aw = float(a @ w[0])
+        return float(a @ d.qvel), 1.0 / aw if aw > 1e-9 else None
 
     def set_wrenches(self, wrenches: dict) -> None:
         """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's

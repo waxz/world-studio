@@ -7,7 +7,7 @@
 // Uses app.js's helpers and tasks.js's state.
 
 const CM = {
-  mode: "position", until: 0, timer: null, help: true,
+  mode: "position", until: 0, timer: null, help: false,
   kp_scale: 1, kd_scale: 1, gravity: true, ramp: 0.5, max_force: 30, max_torque: 3, joint_damping: 1,
   stiffness: [300, 300, 300, 3, 3, 3], damping: [40, 40, 40, 0.3, 0.3, 0.3], wrench: [0, 0, 0, 0, 0, 0], axes: ["z"], frame: "base",
   jkp: {}, jkd: {}, jtau: {}, law: {}, tabsSig: "",
@@ -110,13 +110,16 @@ function buildCompliance() {
     const isF = (i) => force && CM.axes.includes(CM_AX[i]);
     const tbl = [h("span", {}), ...CM_AX.map((a, i) => h("span", { class: "cm-h" }, a, h("small", {}, i < 3 ? "m" : "rad")))];
     if (force) {
-      tbl.push(h("span", { class: "cm-k", title: "tick the axes the force acts on: their stiffness is off, the wrench is the command" }, "force axis"),
-        ...CM_AX.map((a) => h("span", { class: "cm-c" }, h("button", { class: "cm-axis" + (CM.axes.includes(a) ? " on" : ""), title: `force control on ${a}`,
+      tbl.push(h("span", { class: "cm-k cm-fax", id: "cm-force-axes", title: "tick the axes the force acts on: their stiffness is off, the wrench is the command" }, "force axis"),
+        ...CM_AX.map((a) => h("span", { class: "cm-c cm-fax" }, h("button", { class: "cm-axis" + (CM.axes.includes(a) ? " on" : ""), title: `force control on ${a}`,
           onclick: () => { CM.axes = CM_AX.filter((x) => (x === a ? !CM.axes.includes(a) : CM.axes.includes(x))); cmLater(); buildCompliance(); } }, CM.axes.includes(a) ? "force" : "hold"))));
     }
     tbl.push(...cmRow(`stiffness`, "stiffness", "spring: pull per metre (N/m) or per radian (N·m/rad) of error; off on force axes", "10", isF));
     tbl.push(...cmRow("damping", "damping", "resistance to speed (N·s/m, N·m·s/rad): must be above 0", "1"));
     if (force) tbl.push(...cmRow("wrench", "wrench", "the command on the force axes: N for x y z, N·m for the rotations", "0.5", (i) => !isF(i)));
+    if (force) kids.push(h("div", { class: "cm-row" }, h("button", { class: "btn small", onclick: cmBalance,
+      title: "the simulated tool presses on nothing, so it keeps moving: a Disturb push opposite to the asked force gives it something to press on. The tool then stands and the force the mode commands is the push's, opposite (the Agreement card checks it)" }, "Balance with a push"),
+      h("span", { class: "hint" }, "a Disturb push on the tool, opposite to the asked force, for 8 s")));
     kids.push(h("div", { class: "cm-tbl" }, ...tbl));
     kids.push(h("div", { class: "cm-units" }, `stiffness ${CM_UNITS.stiffness.join(" · ")}  |  damping ${CM_UNITS.damping.join(" · ")}` + (force ? `  |  wrench ${CM_UNITS.wrench.join(" · ")}` : "")));
     kids.push(h("div", { class: "cm-row" },
@@ -199,13 +202,12 @@ function renderCompliance() {
     host.dataset.built = "1";
     host.replaceChildren(
       h("div", { class: "cm-head" }, h("span", { class: "cm-title" }, "Teleop control"), h("span", { id: "cm-pill", class: "pill neutral" }, ""),
+        h("button", { class: "cm-q", title: "show or hide what the mode does", onclick: () => { CM.help = !CM.help; renderCompliance(); } }, "?"),
         h("button", { id: "cm-go", class: "btn small primary", style: "margin-left:auto" }, "")),
       h("div", { class: "cm-tabs", id: "cm-mode" }),
-      h("div", { class: "cm-how" }, h("span", { id: "cm-how" }, ""),
-        h("button", { class: "cm-q", title: "show or hide the explanation", onclick: () => { CM.help = !CM.help; renderCompliance(); } }, "?")),
+      h("div", { class: "cm-how" }, h("span", { id: "cm-how" }, "")),
       h("div", { id: "cm-body", class: "cm-body" }),
-      h("div", { id: "cm-read", class: "cm-read hidden" }), h("div", { id: "cm-err", class: "hint" }),
-      h("div", { id: "cm-view", class: "cm-row cm-view" }));
+      h("div", { id: "cm-read", class: "cm-read hidden" }), h("div", { id: "cm-err", class: "hint" }));
     $("#cm-go").addEventListener("click", () => (cmCtl() || cmTask() ? cmStop() : cmStart()));
   }
   cmTabs();
@@ -219,8 +221,42 @@ function renderCompliance() {
   pill.textContent = (ctl ? "teleop" : "no teleop") + (run ? ` · ${cmInfo(run.params && run.params.mode || CM.mode).label}` : "");
   pill.className = "pill " + (run ? "good" : ctl ? "mid" : "neutral");
   for (const b of $("#cm-mode").querySelectorAll("button")) { const on = b.dataset.m === CM.mode; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); }
-  $("#cm-how").textContent = cmInfo(CM.mode).how;
-  $("#cm-how").parentElement.classList.toggle("collapsed", !CM.help);
+  const how = cmInfo(CM.mode).how, lead = "Tick the force axes";
+  if ($("#cm-how").dataset.mode !== CM.mode) {   // (built when the mode changes, not every update: its links stay clickable)
+  $("#cm-how").dataset.mode = CM.mode;
+  if (CM.mode === "force" && how.startsWith(lead))   // the words lead to the axes' buttons
+    $("#cm-how").replaceChildren(h("button", { class: "cm-jump", title: "go to the force-axis buttons", onclick: cmJumpAxes }, lead), how.slice(lead.length));
+  else $("#cm-how").textContent = how;
+  if (CM.mode !== "position" && CM.mode !== "joint")   // the way to try it: a push on the tool now, or the push test in the simulator
+    $("#cm-how").append(h("span", { class: "cm-try" }, " Try it: ",
+      h("button", { class: "cm-jump", title: "the Disturb card: set a push on the tool and start it", onclick: () => { if (typeof dsTool === "function") dsTool(); guideJump("#tk-side-start"); } }, "push the tool now"),
+      " (Disturb) or ", h("button", { class: "cm-jump", title: "the Push test card: the same push in a fresh simulator, as a curve per mode", onclick: () => guideJump("#pt-run") }, "run the push test"), "."));
+  }
+  $("#cm-how").parentElement.classList.toggle("hidden", !CM.help);
   if ($("#cm-body").dataset.sig !== CM.mode + ed.joints.join() + CM.axes.join()) buildCompliance();
   cmReadout();
+}
+
+// the force mode balanced: a Disturb push at the tool, opposite to the asked wrench, so the tool has something to press on: it stands, and the
+// mode's commanded force is the push's, opposite
+function cmBalance() {
+  const T = st().teleop, ed = edState();
+  if (!T || !T.tool || !ed) { toast("error", "no tool pose yet: is the robot running?"); return; }
+  const w = CM.wrench.map((v, i) => (CM.axes.includes(CM_AX[i]) ? +v || 0 : 0));
+  if (w.every((v) => Math.abs(v) < 1e-9)) { toast("info", "the asked force is 0 on the force axes: nothing to balance"); return; }
+  // a wrench in the tool frame: a push in the tool link's own frame (it turns with the tool, staying opposite); in the base frame: a world push
+  const set = (id, v) => { const e = $(id); if (e) { e.value = String(+(+v).toFixed(3)); e.dispatchEvent(new Event("change")); } };
+  const link = $("#ds-link"), fr = $("#ds-frame");
+  if (link) { link.value = ed.tip; link.dispatchEvent(new Event("change")); }
+  if (fr) { fr.value = CM.frame === "tool" ? "link" : "world"; fr.dispatchEvent(new Event("change")); }
+  ["x", "y", "z"].forEach((a, i) => { set(`#ds-p${a}`, 0); set(`#ds-f${a}`, -w[i]); set(`#ds-t${a}`, -w[3 + i]); });
+  set("#ds-dur", 8);
+  startSide();
+}
+
+function cmJumpAxes() {   // the force help's "Tick the force axes": to the buttons, and make them blink
+  const row = $("#cm-force-axes"); if (!row) return;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  document.querySelectorAll(".cm-fax").forEach((e) => { e.classList.remove("cm-flash"); void e.offsetWidth; e.classList.add("cm-flash"); });
+  setTimeout(() => { const b = document.querySelector(".cm-fax .cm-axis"); if (b) b.focus({ preventScroll: true }); }, 400);
 }

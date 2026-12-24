@@ -40,6 +40,66 @@ def quat_rpy(wxyz) -> np.ndarray:
     return np.array([roll, pitch, yaw])
 
 
+COIL = 120   # line pieces of a balancer's coil
+
+
+def coil(a, b, turns: int = 12, radius: float = 0.007) -> np.ndarray:
+    """A helix from a to b with straight ends: COIL x 2 x 3 points."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    d = b - a
+    n = d / max(float(np.linalg.norm(d)), 1e-9)
+    e1 = np.cross(n, [0.0, 1.0, 0.0] if abs(n[1]) < 0.9 else [1.0, 0.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    t = np.linspace(0.0, 1.0, COIL + 1)
+    w = np.clip((np.minimum(t, 1 - t) - 0.1) / 0.02, 0.0, 1.0) * radius   # the ends run on the axis
+    f = 2 * np.pi * turns * t
+    P = a + t[:, None] * d + w[:, None] * (np.cos(f)[:, None] * e1 + np.sin(f)[:, None] * np.cross(n, e1))
+    return np.stack([P[:-1], P[1:]], axis=1).astype(np.float32)
+
+
+PULL_COLORS = ((8, 60, 235), (150, 6, 160), (225, 0, 70))   # a balancer's coil (linear light): slack, half, the most it pulls: blue, purple, pink
+
+
+def pull_color(x: float) -> tuple[int, int, int]:
+    """The coil's colour at a share x of its most pull (a colour of its own: the rings' green, orange and red speak of the motors)."""
+    x = float(np.clip(x, 0.0, 1.0)) * 2
+    a, b = (np.array(PULL_COLORS[i], float) for i in ((0, 1) if x <= 1 else (1, 2)))
+    return tuple(int(v) for v in np.round(a + (b - a) * (x if x <= 1 else x - 1)))
+
+
+def pull_arrows(a, b, pull: float) -> np.ndarray:
+    """The spring's force on its two ends, as arrows (6 x 2 x 3 points) that end at a and b and point inward: 0.5 mm a newton, at most 15 cm."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    d = (b - a) / max(float(np.linalg.norm(b - a)), 1e-9)
+    side = np.cross(d, [0.0, 1.0, 0.0] if abs(d[1]) < 0.9 else [1.0, 0.0, 0.0])
+    side /= np.linalg.norm(side)
+    L = min(0.0005 * max(pull, 0.0), 0.15)
+    H, out = min(0.02, 0.5 * L), []
+    for p, u in ((a, d), (b, -d)):
+        out += [[p - L * u, p], [p, p - H * u + 0.5 * H * side], [p, p - H * u - 0.5 * H * side]]
+    return np.array(out, np.float32)
+
+
+RING = 48   # line pieces of a joint's torque ring
+# as the viewer takes a line's colours: linear light, so darker numbers than they look (a CSS 22, 163, 74 green is 2, 93, 17 here)
+RING_COLORS = {"idle": (80, 90, 105), "ok": (2, 93, 17), "mid": (235, 88, 1), "bad": (190, 3, 3)}
+
+
+def load_level(x: float | None) -> str:
+    """A torque's share of the motor's rated (continuous) torque, as a colour's name: ok below 50 %, mid to 100 %, bad above."""
+    return "idle" if x is None else "ok" if x < 0.5 else "mid" if x <= 1.0 else "bad"
+
+
+def ring(x: float | None, radius: float) -> tuple[np.ndarray, np.ndarray]:
+    """A ring about z from x, filled to the share x (1 and more: all of it) in its colour, the rest pale: points (RING, 2, 3), colours (RING, 2, 3)."""
+    f = np.linspace(0.0, 2 * np.pi, RING + 1)
+    P = radius * np.stack([np.cos(f), np.sin(f), 0 * f], axis=1)
+    n = 0 if x is None else int(np.clip(np.ceil(x * RING), 1, RING))
+    C = np.empty((RING, 2, 3), np.uint8)
+    C[:n], C[n:] = RING_COLORS[load_level(x)], (140, 146, 156)
+    return np.stack([P[:-1], P[1:]], axis=1).astype(np.float32), C
+
+
 class Scene:
     """The project's robots (each at its base, /robots/<name>) and its world (/world, the world frame)."""
 
@@ -62,7 +122,7 @@ class Scene:
         s.add_light_hemisphere("/lights/fill", sky_color=(238, 244, 255), ground_color=(120, 126, 138), intensity=0.55)
         s.add_light_directional("/lights/key", color=(255, 250, 240), intensity=1.1, cast_shadow=True,
                                 position=(4.0, -3.0, 6.0))
-        self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True}
+        self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True, "torque": True}
         self.ground = s.add_grid("/ground", width=6.0, height=6.0, cell_size=0.1, section_size=1.0,
                                  visible=world.ground, **FLOOR)
         self.robots: dict[str, dict] = {}  # name -> {"cfg", "kin", "urdf", "index", "q", "tip", "points", "plan"}
@@ -353,9 +413,62 @@ class Scene:
                              "tip": tip, "points": [], "plan": None}
         s.add_label(f"{self.root(name)}/label", name, position=(0.0, 0.0, 1.1), anchor="bottom-center",
                     font_screen_scale=1.2, depth_test=False)  # the robot's name over its base
+        if kin is not None:
+            self.robots[name]["pull_max"] = kin.pull_max()
+            for b in kin.mech.balancers:   # its coil, drawn anew at every pose
+                self.robots[name].setdefault("arrows", []).append(s.add_line_segments(
+                    f"{self.root(name)}/balancer/{b['name']}/force", np.zeros((6, 2, 3), np.float32), colors=PULL_COLORS[0], thickness=0.006,
+                    visible=self.display["torque"]))
+                self.robots[name].setdefault("coils", []).append(s.add_line_segments(
+                    f"{self.root(name)}/balancer/{b['name']}", np.zeros((COIL, 2, 3), np.float32), colors=PULL_COLORS[0], line_width=3.0))
+                self.robots[name].setdefault("pulls", []).append([s.add_label(
+                    f"{self.root(name)}/balancer/{b['name']}/pull", "", anchor="bottom-center", font_screen_scale=0.9, depth_test=False,
+                    visible=self.display["torque"]), None])
+            self._add_rings(name, kin)
         self.set_points(name)
         self.show_robot(name, cfg.robot.initial)
         self.frame_camera()
+
+    def _add_rings(self, name: str, kin) -> None:
+        """A ring about each driven joint's axis: how much of its motor's rated torque it gives (set_loads)."""
+        import pinocchio as pin
+
+        s, r, data = self.server.scene, self.robots[name], kin.model.createData()
+        radius = float(np.clip(0.11 * (kin.reach or 0.6), 0.03, 0.12))
+        r["rings"], r["ring_data"] = [], data
+        for k, i in enumerate(kin.order):
+            J = pin.computeJointJacobian(kin.model, data, pin.neutral(kin.model), i)[:, kin.model.joints[i].idx_v]   # in the joint's own frame
+            axis = J[3:] if np.linalg.norm(J[3:]) > 0.5 else J[:3]
+            turn = pin.Quaternion.FromTwoVectors(np.array([0.0, 0.0, 1.0]), axis / np.linalg.norm(axis)).toRotationMatrix()
+            path = f"{self.root(name)}/torque/{k + 1}"
+            P, C = ring(None, radius)
+            h = s.add_line_segments(path, P, colors=C, thickness=0.13 * radius, visible=self.display["torque"])
+            label = s.add_label(f"{path}/label", f"J{k + 1}", position=(0.0, 0.0, 0.0), anchor="center-center", font_screen_scale=0.8,
+                                depth_test=False, visible=self.display["torque"])
+            r["rings"].append({"h": h, "label": label, "joint": i, "turn": turn, "radius": radius, "shown": None})
+
+    def set_loads(self, name: str, loads) -> None:
+        """Each joint's torque as a share of its motor's rated torque (None: not known). Sent only where the shown percent changed."""
+        if not self.display["torque"]:
+            return
+        for k, g in enumerate(self.robots[name].get("rings", [])):
+            x = None if loads is None else loads[k]
+            pct = None if x is None or not np.isfinite(x) else int(round(100 * x))
+            if g["shown"] == (pct,):
+                continue
+            g["shown"] = (pct,)
+            _, C = ring(None if pct is None else pct / 100, g["radius"])
+            g["h"].colors = C
+            g["label"].text = f"J{k + 1}" if pct is None else f"J{k + 1} {pct}%"
+            g["label"].visible = pct is None or pct >= 5   # a joint that gives next to nothing: its ring alone
+
+    def set_kin(self, name: str, kin) -> None:
+        """The robot's model read again (a spring changed): its springs drawn by it."""
+        r = self.robots[name]
+        if r["kin"] is None or kin is None:
+            return
+        r["kin"], r["pull_max"] = kin, kin.pull_max()
+        self.show_robot(name, r["q"][r["index"]])
 
     def set_base(self, name: str, pos) -> None:
         self.robots[name]["base"].position = tuple(float(v) for v in pos)
@@ -371,6 +484,25 @@ class Scene:
         if r["kin"] is not None:
             import pinocchio as pin
 
+            for i, (h, (a, b, _, pull, _)) in enumerate(zip(r.get("coils", []), r["kin"].balancers(q))):
+                h.points = coil(a, b)
+                c = np.array(pull_color(pull / max(r["pull_max"][i], 1e-9)), np.uint8)
+                h.colors = np.broadcast_to(c, (COIL, 2, 3))
+                if self.display["torque"]:
+                    r["arrows"][i].points, r["arrows"][i].colors = pull_arrows(a, b, pull), np.broadcast_to(c, (6, 2, 3))
+            if self.display["torque"]:   # the spring's pull, and the most it gives one joint
+                for g, x in zip(r.get("pulls", []), r["kin"].spring_loads(q)):
+                    text = f"spring {x['pull']:.0f} N, {x['tau']:+.1f} N m on J{x['joint'] + 1}"
+                    if g[1] != text:
+                        g[0].text = g[1] = text
+                    g[0].position = tuple((x["a"] + x["b"]) / 2 + [0.0, 0.0, 0.07])   # above the coil
+            if r.get("rings") and self.display["torque"]:
+                kin, data = r["kin"], r["ring_data"]
+                pin.forwardKinematics(kin.model, data, kin._q(q))
+                for g in r["rings"]:
+                    M = data.oMi[g["joint"]]
+                    w = pin.Quaternion(M.rotation @ g["turn"])
+                    g["h"].position, g["h"].wxyz = tuple(M.translation), (w.w, w.x, w.y, w.z)
             p, R = r["kin"].tip_pose(q)
             quat = pin.Quaternion(R)
             r["tip"].position = tuple(p)
@@ -513,7 +645,7 @@ class Scene:
                                                        colors=np.asarray(colors, np.uint8), point_size=size, point_shape="circle")
 
     GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45),
-                    "shadow": (0.75, 0.35, 0.95, 0.32), "push": (0.55, 0.6, 0.7, 0.35)}
+                    "shadow": (0.75, 0.35, 0.95, 0.32), "push": (0.55, 0.6, 0.7, 0.35), "pushtest": (0.95, 0.45, 0.1, 0.45)}
 
     def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
         """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a
@@ -569,6 +701,15 @@ class Scene:
             if r["plan"] is not None:
                 r["plan"].visible = d["plan"]
             r["tip"].visible = d["tip"] and r["kin"] is not None
+            for g in r.get("rings", []):
+                g["h"].visible = d["torque"]
+                g["label"].visible = d["torque"] and (g["shown"] in (None, (None,)) or g["shown"][0] >= 5)
+            for g in r.get("pulls", []):
+                g[0].visible = d["torque"]
+            for h in r.get("arrows", []):
+                h.visible = d["torque"]
+            if "torque" in kw and d["torque"]:   # they stood still while hidden
+                self.show_robot(r["cfg"].robot.name, r["q"][r["index"]])
         for h in self.objects.values():
             h.visible = d["world"]
         for hs in getattr(self, "asset_nodes", {}).values():
@@ -600,6 +741,19 @@ class Scene:
         for client in self.server.get_clients().values():
             client.camera.position = tuple(c + np.asarray(at[view]) * k)
             client.camera.look_at = tuple(c)
+
+    def camera_of(self, view: str) -> dict | None:
+        """One page's own camera (its view's id: web.py's split_view), or None: not connected, or its camera not known yet."""
+        conns = getattr(getattr(self.server, "_websock_server", None), "_live_connections", None) or {}
+        for i, client in self.server.get_clients().items():
+            req = getattr(conns.get(i), "request", None)
+            if req is not None and req.headers.get("X-Studio-View") == view:
+                try:
+                    c = client.camera
+                    return {k: [round(float(x), 4) for x in getattr(c, k)] for k in ("position", "look_at", "up_direction")}
+                except Exception:  # noqa: BLE001 - no camera message from it yet
+                    return None
+        return None
 
     def guard_viser(self, secret: str) -> bool:
         """Only the page (through web.py's proxy, which adds X-Studio-Proxy) may open the 3D view's websocket: viser's

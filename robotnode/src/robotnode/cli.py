@@ -389,7 +389,7 @@ def _send_task(cfg, a, log) -> int:
         from robotnode.replay import clean, design_from, generate
 
         design = design_from(cfg, a.replay)
-        t, q, initial = generate(design, list(cfg.robot.joints), base=cfg.path.parent if cfg.path else None)
+        t, q, initial = generate(design, list(cfg.robot.joints), base=cfg.folder)
         kept = clean(design)
         kept.pop("imported", None)  # (the waypoints go on link.task; a CSV's file name stays)
         tid = client.start_replay(t, q, tid=a.id, initial=initial, settle=design.get("settle"),

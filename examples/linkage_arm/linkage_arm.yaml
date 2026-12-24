@@ -1,0 +1,32 @@
+# A six-joint arm with a parallelogram linkage (elbow motor in the turret), a belt (wrist motor at the elbow) and a shoulder spring.
+# The mechanism is in the URDF (docs/urdf-linkage-belt-spring.md); nothing of it is repeated here.
+robot:
+  name: linkage_arm
+  urdf: model/linkage_arm.urdf
+  joints: [base_joint, shoulder_joint, elbow_joint, wrist_pitch_joint, wrist_yaw_joint, wrist_roll_joint]   # not the followers (crank, rod, pulley)
+  tip: tcp
+  initial: [0.0, 0.3, 0.3, 0.6, 0.3, 0.0]
+  base_pos: [0.0, 0.0, 0.0]
+runner:
+  kind: mujoco              # Isaac and the hardware runner refuse this robot: they do not model loops, couplings and springs yet
+  dt: 0.001
+  speed: 1.0
+  publish_every: 4
+  actuator: linkage_arm_actuator.yaml
+  command_timeout: 0.2
+  collision: {simulator: false, check: coal, margin: 0.003, on_hit: hold}
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  feedforward: true
+  friction_comp: false      # it feeds the friction forward joint by joint; two of these motors turn two joints each
+  max_speed: 1.0
+  max_acc: 3.0
+  max_jerk: 30.0
+  max_lin_speed: 0.15
+  max_lin_acc: 0.6
+  max_lin_jerk: 3.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0

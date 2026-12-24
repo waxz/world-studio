@@ -140,7 +140,7 @@ def test_the_user_library_adds_edits_and_deletes_motors_and_states_override_the_
     lib.delete_user(f, "my_joint")
     assert "my_joint" not in {r["id"] for r in lib.catalog(f)}
     assert {"damiao_dm_j8009_2ec", "damiao_dm_j4310_2ec"} <= {r["id"] for r in lib.catalog()}
-    assert "armature" in lib.preset("damiao_dm_j4310_2ec")["estimated"]
+    assert "armature" in lib.preset("damiao_dm_j8009p_2ec")["estimated"] and "armature" not in lib.preset("damiao_dm_j4310_2ec")["estimated"]   # only the second has a source
 
 
 def test_a_drive_mass_change_puts_the_mass_on_the_parent_link_and_the_config_reads_the_derived_model(tmp_path):
@@ -377,3 +377,31 @@ def test_deflection_balances_the_push_and_meets_the_slope_for_a_light_one(tmp_pa
     assert abs(d["along_mm"] - d["linear_along_mm"]) > 0.01 * abs(d["linear_along_mm"])   # a hard push is not the slope
     still = deflection(kin, q, [0, None], F)
     assert still["converged"] and still["moved_mm"] == 0.0
+
+
+def test_a_push_in_the_links_frame_turns_with_it(tmp_path):
+    """deflection(frame="link"): the force in the link's own axes. On a rigid arm it asks the joints for what the same force turned into
+    the world frame does; on a compliant one the link turns as it gives, so the answer differs from the world push a little, and both balance."""
+    from robotnode.drive_arch import deflection
+
+    kin = kin_of(tmp_path, TWO_LINK, ["j1", "j2"])
+    q = np.array([0.3, -0.6])
+    f_link = np.array([0.0, 0.0, -2.0])
+    _, R = kin.tip_pose(q)
+    rigid = [None] * len(q)
+    a = deflection(kin, q, rigid, f_link, frame="link")
+    b = deflection(kin, q, rigid, R @ f_link)
+    np.testing.assert_allclose(a["tau_push"], b["tau_push"], atol=1e-9)
+    soft = [40.0, 15.0]
+    c = deflection(kin, q, soft, f_link, frame="link")
+    assert c["converged"]
+    x = np.asarray(c["x"])
+    _, Rx = kin.tip_pose(x)
+    from robotnode.drive_arch import push_jacobian
+
+    Jv, Jw, _ = push_jacobian(kin, x, None, None)
+    z = np.zeros(len(q))
+    res = np.asarray(soft) * (x - q) + kin.inverse_dynamics(x, z, z) - kin.inverse_dynamics(q, z, z) - Jv.T @ (Rx @ f_link)
+    assert np.max(np.abs(res)) < 1e-6   # balanced with the force turned as the link stands at x
+    with pytest.raises(ValueError, match="world or link"):
+        deflection(kin, q, soft, f_link, frame="tool")

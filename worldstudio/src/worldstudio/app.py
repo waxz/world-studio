@@ -44,6 +44,7 @@ import numpy as np
 
 from worldstudio.debug import DEBUG
 from robotnode.config import SHAPES, Config, WorldObject, load, world_from_dict
+from robotnode.mechanism import per_joint_only, why_not_per_joint
 
 FOLLOW, SLIDERS = "follow", "sliders"  # (the older names of the pose shown: the robot, the preview)
 
@@ -138,6 +139,9 @@ def save_world(path: Path, world) -> None:
     Path(path).write_text(out)
 
 
+SINGULAR = (5.0, 10.0)   # rad/s of a joint for a slow move of the tool (Kinematics.singularity): near a singular pose, at one
+
+
 class RobotView:
     """One of the project's robots in the studio: its model and kinematics, the robot's pose (measured), the preview
     (the sliders, IK), driving it from the preview, its verify report, its IK target, its clearances to itself and the
@@ -158,6 +162,7 @@ class RobotView:
         self.q0 = np.asarray(cfg.robot.initial, float)
         self.q_sliders = self.q0.copy()  # the preview's pose
         self.q_shown = self.q0.copy()  # the robot's pose (measured; with no state: the preview's)
+        self._sing = None   # the singular warning's level shown
         self.preview = False
         self.driver = None
         self.drive_note = ""
@@ -168,8 +173,9 @@ class RobotView:
         self.moved = False  # its base moved here: its runner takes it when it starts again
         self.shapes = None
         self.clearance = {"self": None, "world": None}
-        self.clearance_at = 0.0
+        self.clearance_at, self.clearance_every, self.clearance_q = 0.0, 0.2, None   # (when, how often, at which pose)
         self.shown_frames = None
+        self.load, self.load_at, self._budget = None, (0.0, None), None   # each motor's torque over its rated one; (when, the states counted then)
         self.sensor_values: dict[str, float] = {}  # the newest link.sensors (the robot's and the world's sensors)
         self.sensor_r = None
         self.loads = None   # the joints' bearing loads (robotnode/joint_loads.py), when runner.joint_loads is on
@@ -242,6 +248,45 @@ class RobotView:
                 "frames": s["frames"], "missed": s["missed"], "note": s["note"], "status": s["status"],
                 "q": _v(s["q"]) if s["q"] is not None else None,
                 "broadcast": getattr(getattr(self.live.state_r, "sub", None), "broadcast", None)}
+
+    def budget(self) -> np.ndarray:
+        """What each motor may give all day: its rated torque, its peak where the config has no rated one (N m)."""
+        if self._budget is None:
+            j = self.actuator_state().get("joints")
+            if j:
+                self._budget = np.array([x["rated_torque"] or x["effort_limit"] or np.nan for x in j], float)
+            else:
+                e = [next(m.effort for m in self.model.joints if m.name == n) for n in self.cfg.robot.joints]
+                self._budget = np.array([x if x and np.isfinite(x) else np.nan for x in e], float)
+        return self._budget
+
+    def update_load(self, now: float) -> None:
+        """The motors' load for the 3D rings: the RMS torque of the last half second over the rated torque. With no runner: what holding the
+        shown pose takes, by the model. A runner that stopped sending: not known."""
+        tau = None
+        if self.offline:
+            if self.kin is not None:
+                z = np.zeros(len(self.q_sliders))
+                tau = self.kin.inverse_dynamics(self.q_sliders, z, z)[None]
+        else:
+            at, seen = self.load_at
+            n = self.live.n_states
+            if n == seen:
+                if now - at > 2.0:
+                    self.load = None
+                return
+            self.load_at = (now, n)
+            with self.live.lock:
+                last = self.live.states[-1][1]
+                tau = np.array([s[4] for s in list(self.live.states)[-600:] if last - 0.5 <= s[1] <= last], float)
+        if tau is None or not np.all(np.isfinite(tau)):
+            self.load = None
+            return
+        G = None if self.kin is None else self.kin.mech.motor_matrix(self.cfg.robot.joints)
+        if G is not None:   # a linkage or belt over two joints: the motors' own torques, tau = G^T u
+            tau = np.linalg.solve(G.T, tau.T).T
+        x = np.sqrt(np.mean(tau ** 2, axis=0)) / self.budget()
+        self.load = [float(v) if np.isfinite(v) else None for v in x]
 
     def update_clearance(self) -> None:
         from worldstudio.verify import WorldShapes, self_distances
@@ -509,7 +554,8 @@ class RobotView:
             from robotnode.drive_arch import deflection
 
             try:
-                out["deflection"] = deflection(kin, q, kp if stiff is None else stiff, data["force"], data.get("torque"), data.get("link") or None, data.get("point"))
+                out["deflection"] = deflection(kin, q, kp if stiff is None else stiff, data["force"], data.get("torque"), data.get("link") or None, data.get("point"),
+                                               frame=data.get("frame") or "world")
             except ValueError as e:
                 out["deflection"] = {"error": str(e)}
         out.update(joints_names=list(self.cfg.robot.joints), q=[float(v) for v in q], tip=self.cfg.robot.tip,
@@ -604,7 +650,7 @@ class RobotView:
         """The robot's card: what the tabs show of it (Explore's tree too)."""
         cfg, m = self.cfg, self.model
         rep = self.report
-        return {"name": self.name, "urdf": str(cfg.robot.urdf), "mass": _f(m.mass(), 3), "joints": self.joints(),
+        return {"name": self.name, "urdf": str(cfg.robot.urdf), "no_study": why_not_per_joint(cfg.robot.urdf, cfg.robot.joints), "mass": _f(m.mass(), 3), "joints": self.joints(),
                 "tip": cfg.robot.tip, "base_pos": _v(cfg.robot.base_pos), "root": self.tree["root"],
                 "links": list(self.tree["links"].values()), "urdf_joints": list(self.tree["joints"].values()),
                 "collision_shapes": 0 if m.geom is None else len(m.geom.geometryObjects),
@@ -618,12 +664,70 @@ class RobotView:
                     "errors": rep.errors, "warnings": rep.warnings,
                     "findings": [{"level": f.level, "check": f.check, "message": f.message} for f in rep.findings]}}
 
+    def live_state_load(self) -> list | None:
+        return None if self.load is None else [None if x is None else round(x, 4) for x in self.load]
+
     def live_state(self) -> dict:
         return {"q": _v(self.q_pose), "robot_q": _v(self.q_shown), "mode": self.mode, "preview": self.preview,
                 "sensors": {k: round(v, 4) for k, v in self.sensor_values.items() if not k.startswith("jl_")},
                 "loads": None if self.loads is None else self.loads.state(),
                 "offline": self.offline, "link": self.link(), "clearance": dict(self.clearance),
-                "tip": self.tip(), "drive": self.driver is not None}
+                "tip": self.tip(), "drive": self.driver is not None, "motor_load": self.live_state_load(),
+                "singular": self.singular(), "springs": self.springs_now()}
+
+    def singular(self) -> dict | None:
+        """The singular pose the arm (the preview while it is on) is near, for the page's warning: level near | at, by the joint speed a slow move
+        of the tool would take there (Kinematics.singularity). None: far from one."""
+        s = None if self.kin is None else self.kin.singularity(self.q_pose)
+        if s is None:
+            return None
+        ease = {None: 1.0, "near": 0.9, "at": 0.9}   # leaves a level a little later than it enters it: no flicker at the edge
+        near, at = SINGULAR
+        self._sing = "at" if s["speed"] > at * (ease["at"] if self._sing == "at" else 1.0) else \
+            "near" if s["speed"] > near * (ease["near"] if self._sing else 1.0) else None
+        if self._sing is None:
+            return None
+        return {"level": self._sing, "speed": round(min(s["speed"], 9999.0), 1), "turn": s["turn"], "axis": [round(float(x), 2) + 0.0 for x in s["axis"]],
+                "joints": s["joints"], "preview": self.preview}
+
+    def springs_now(self) -> dict | None:
+        """The model's springs at the pose shown, for the Drives card: each one's pull and torque, and what the joints' motors hold."""
+        if self.kin is None or not (self.kin.mech.balancers or self.kin.mech.springs):
+            return None
+        q, z = np.asarray(self.q_pose, float), np.zeros(len(self.q_pose))
+        names, out = list(self.cfg.robot.joints), []
+        for spec, x in zip(self.kin.mech.balancers, self.kin.spring_loads(q)):
+            i = x["joint"]
+            lever = None if x["length"] < 1e-9 else self.kin.spring_lever(q, spec["name"], i)
+            out.append({"name": spec["name"], "a": spec["a"], "b": spec["b"], "k": spec["k"], "s0": spec["s0"], "length": x["length"], "pull": x["pull"],
+                        "joint": i, "tau": x["tau"], "lever": lever})
+        for j, (k, q0) in self.kin.mech.springs.items():
+            if j in names:
+                i = names.index(j)
+                out.append({"at": j, "k": k, "q0": q0, "q": float(q[i]), "joint": i, "tau": -k * (float(q[i]) - q0)})
+        hold = self.kin.inverse_dynamics(q, z, z)
+        src = self.cfg.robot.source_urdf or self.cfg.robot.urdf
+        return {"rows": out, "hold": [round(float(x), 4) for x in hold], "rated": [None if not np.isfinite(x) else float(x) for x in self.budget()],
+                "file": Path(src).name}
+
+    def spring_edit(self, rows: list[dict]) -> Path:
+        """The springs' numbers into the model's own URDF (mechanism.edit_springs); the file goes back if the model does not read."""
+        from robotnode.mechanism import edit_springs
+
+        src = Path(self.cfg.robot.source_urdf or self.cfg.robot.urdf)
+        if src.suffix.lower() != ".urdf":
+            raise ValueError(f"{src.name} is not a plain URDF: edit the springs in the file")
+        old = src.read_bytes()
+        eol = "\r\n" if b"\r\n" in old else "\n"
+        new = edit_springs(old.decode("utf-8").replace("\r\n", "\n"), rows)
+        src.write_bytes(new.replace("\n", eol).encode("utf-8"))
+        try:
+            self.reload_model()
+        except Exception:
+            src.write_bytes(old)
+            self.reload_model()
+            raise
+        return src
 
     def close(self) -> None:
         if self.driver is not None:
@@ -682,7 +786,9 @@ class WorldApp:
         self.scene.on_teleop = lambda name, pos, wxyz: self._teleop_dragged(dragged, name, pos, wxyz)
         self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
         from worldstudio.loadtest import LoadTest
+        from worldstudio.mirror import Mirror
 
+        self.mirror = Mirror(self)
         self.loadtest = LoadTest(self)
         self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
         self.line = None  # robotnode line (the conveyors moving parcels): its topics, when the project has a line
@@ -691,6 +797,7 @@ class WorldApp:
 
             self.line = LineClient(self.project.line, bus)
         self._line_sig = None
+        self._loads_at = 0.0
         self._undo: list = []  # the world and the layout before each edit (undo, redo)
         self._redo: list = []
         from worldstudio.fieldbus import Fieldbus
@@ -809,7 +916,7 @@ class WorldApp:
                         "world": {"ground": self.world.ground, "objects": [object_dict(o) for o in self.world.objects],
                                   "assets": self.assets_state(), "library": self.library_state(), "shapes": dict(SHAPES)},
                         "selection": self.selection, "display": dict(self.scene.display), "message": self.message,
-                        "teleop": self.teleop.state(), "replay": self.replay_state(), "tasks": self.tasks.state(),
+                        "teleop": self.teleop.state(), "replay": self.replay_state(), "mirror": self.mirror.state(), "tasks": self.tasks.state(),
                         "monitor": self.monitor.state(), "line": None if self.line is None else self.line.snapshot(),
                         "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
                         "fieldbus": self.fieldbus.state(), "studio": self._studio_state(), **self.live_state()}
@@ -828,7 +935,7 @@ class WorldApp:
                 "drive_note": rv.drive_note, "selection": self.selection, "display": dict(self.scene.display),
                 "report": card["report"], "verifying": rv.verifying, "target": dict(rv.target),
                 "plan_error": rv.plan_error, "message": self.message, "teleop": self.teleop.state(),
-                "replay": self.replay_state(), "tasks": self.tasks.state(), "loadtest": self.loadtest.state(), "monitor": self.monitor.state(),
+                "replay": self.replay_state(), "mirror": self.mirror.state(), "tasks": self.tasks.state(), "loadtest": self.loadtest.state(), "monitor": self.monitor.state(),
                 "line": None if self.line is None else self.line.snapshot(),
                 "layout": self.layout.state(), "undo": len(self._undo), "redo": len(self._redo),
                 "fieldbus": self.fieldbus.state(), "studio": self._studio_state(),
@@ -919,7 +1026,7 @@ class WorldApp:
                     self.emit({"type": "live", "estop": self.estop, "problems": DEBUG.count, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
-                               "tasks": self.tasks.state(), "monitor": self.monitor.event(), "model": self._model_tau(),
+                               "tasks": self.tasks.state(), "mirror": self.mirror.event(), "monitor": self.monitor.event(self.mirror.group), "model": self._model_tau(),
                                "recordings": self.monitor.state()["robots"]})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
                 if repr(e) != failed:
@@ -942,9 +1049,20 @@ class WorldApp:
                             self._show_preview(rv)
                 if rv.driver is not None:
                     rv.driver.step(rv.q_sliders, rv.live)
-                if now - rv.clearance_at > 0.2:
+                if now - rv.clearance_at > rv.clearance_every:   # again when the arm or its world changed (clearance_at 0), five times a second at most
+                    q, fresh = np.array(rv.q_pose, float), rv.clearance_at == 0.0 or rv.shapes is None
                     rv.clearance_at = now
-                    rv.update_clearance()
+                    if fresh or rv.clearance_q is None or np.max(np.abs(q - rv.clearance_q)) > 1e-4:
+                        t = time.perf_counter()
+                        rv.update_clearance()
+                        rv.clearance_q = q
+                        # fine meshes take 0.2 s a pose: at most a fifth of the time goes here, or the page waits for its answers
+                        rv.clearance_every = max(0.2, 5.0 * len(self.robots) * (time.perf_counter() - t))
+            if self.scene.display["torque"] and now - self._loads_at > 0.2:
+                self._loads_at = now
+                for rv in self.robots.values():
+                    rv.update_load(now)
+                    self.scene.set_loads(rv.name, rv.load)
             beams = False
             for rv in self.robots.values():
                 frames = rv.sensor_r.read() if rv.sensor_r is not None else []
@@ -1005,12 +1123,177 @@ class WorldApp:
         self.scene.close()
 
     # ---- actions ----------------------------------------------------------------------------------------------------
+    # ---- the benchmark (robotnode/benchmark.py): a design is a robot config of the workspace; its runs are its report, JSON lines in
+    # <workspace>/reports/benchmark/<config name>.jsonl, loaded back to compare designs side by side ----
+    def _bench_dir(self) -> Path:
+        return self._sketch_lib_dir().parent / "reports" / "benchmark"
+
+    def _bench_designs(self) -> list[Path]:
+        """The robot configs of the workspace (a folder's *.yaml with robot: and controller: at the top): the designs a bench can run."""
+        root = self._sketch_lib_dir().parent
+        out = [f.resolve() for f in sorted(root.glob("*/*.yaml")) if self._bench_is_design(f)]
+        cur = self.cur.cfg.path
+        if cur is not None and Path(cur).resolve() not in out:
+            out.insert(0, Path(cur).resolve())
+        return out
+
+    def _bench_is_design(self, f: Path) -> bool:
+        """One file: a robot's config? (Read again only when it changed: reading them all takes seconds over a Windows drive from WSL.)"""
+        if f.suffix != ".yaml" or f.name == "project.yaml" or f.name.endswith((".design.yaml", "_actuator.yaml")):
+            return False
+        cache = self.__dict__.setdefault("_bench_known", {})
+        try:
+            st = f.stat()
+            key = (st.st_mtime_ns, st.st_size)
+            if cache.get(str(f), (None,))[0] != key:
+                head = f.read_text(encoding="utf-8", errors="replace")[:20000].splitlines()
+                cache[str(f)] = (key, "robot:" in head and "controller:" in head)
+        except OSError:
+            return False
+        return cache[str(f)][1]
+
+    def _bench_design(self, data: dict) -> Path:
+        """data's config (a design's path as bench_list gives it; none: the robot the studio shows), one of the designs."""
+        want = data.get("config")
+        if not want:
+            if self.cur.cfg.path is None:
+                raise ValueError("the robot's config is not a file: save it first")
+            return Path(self.cur.cfg.path).resolve()
+        p = Path(str(want)).resolve()
+        cur = Path(self.cur.cfg.path).resolve() if self.cur.cfg.path is not None else None
+        root = self._sketch_lib_dir().parent.resolve()   # (this one file checked, not the whole workspace)
+        if p != cur and not (p.parent.parent == root and self._bench_is_design(p)):
+            raise ValueError(f"{want}: not a robot config of the workspace")
+        return p
+
+    def _bench_file(self, cfg: Path) -> Path:
+        return self._bench_dir() / f"{cfg.stem}.jsonl"
+
+    def _bench_read(self, cfg: Path) -> list[dict]:
+        import json
+
+        f = self._bench_file(cfg)
+        if not f.exists():
+            return []
+        out = []
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    def _bench_write(self, cfg: Path, runs: list[dict]) -> None:
+        import json
+
+        f = self._bench_file(cfg)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in runs), encoding="utf-8")
+        tmp.replace(f)
+
+    def _bench_commit(self, cfg: Path, batch: str = "") -> dict:
+        """The commit the design is at, and whether files are changed since: once a batch (git status takes seconds from WSL)."""
+        import subprocess
+
+        cwd = cfg.parent
+        seen = self.__dict__.get("_bench_git")
+        if batch and seen and seen[0] == (batch, str(cwd)):
+            return seen[1]
+        out = {"commit": None, "dirty": None}
+        try:
+            out["commit"] = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=cwd, capture_output=True, text=True, timeout=10).stdout.strip() or None
+            # (git status over a Windows drive from WSL is slow: given its own time, and the commit kept if it runs out)
+            out["dirty"] = bool(subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=cwd, capture_output=True, text=True, timeout=60).stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
+        self._bench_git = ((batch, str(cwd)), out)
+        return out
+
+    def _bench(self, op: str, data: dict) -> dict:
+        """list: the benches, the designs (with how many runs each report holds) and the one the studio shows; load {config}: a design's
+        report; run {bench, config, batch, label, conditions, job}: one bench on a design in a process of its own, added to its report; delete {config, batch}:
+        a batch out of the report; label {config, batch, label}: a batch's name."""
+        import datetime
+        import json
+        import os
+        import subprocess
+        import sys
+
+        from robotnode.benchmark import BENCHES, CONDITIONS, LIMITS, MARK, conditions
+        from robotnode.codesign import JOB, JOB_LIMITS, job
+
+        if op == "list":
+            root = self._sketch_lib_dir().parent
+            cur = Path(self.cur.cfg.path).resolve() if self.cur.cfg.path is not None else None
+            designs = []
+            for f in self._bench_designs():
+                runs = self._bench_read(f)
+                try:
+                    rel = str(f.relative_to(root.resolve()))
+                except ValueError:
+                    rel = str(f)
+                designs.append({"config": str(f), "name": f.stem, "rel": rel, "runs": len(runs), "last": max((r.get("time", "") for r in runs), default=None),
+                                "current": f == cur})
+            return {"benches": BENCHES, "designs": designs, "folder": str(self._bench_dir()), "conditions": CONDITIONS, "limits": LIMITS, "job": JOB, "job_limits": JOB_LIMITS}
+        if op == "load":
+            f = self._bench_design(data)
+            return {"config": str(f), "name": f.stem, "runs": self._bench_read(f)}
+        if op == "run":
+            bench = str(data.get("bench") or "")
+            if bench not in BENCHES:
+                raise ValueError(f"no bench {bench}")
+            f = self._bench_design(data)
+            cond = conditions(data.get("conditions"))   # (checked here: a wrong value is said at once, not by the process)
+            work = job(data.get("job"))
+            c = load(f)
+            per_joint_only(c.robot.urdf, c.robot.joints)
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+            run = subprocess.run([sys.executable, "-m", "robotnode.benchmark"], input=json.dumps({"config": str(f), "bench": bench, "conditions": cond, "job": work}),
+                                 capture_output=True, text=True, timeout=900, env=env)
+            if run.returncode != 0:
+                raise ValueError(f"{f.stem}: " + (run.stderr.strip().splitlines() or ["the bench failed"])[-1])
+            res = json.loads(run.stdout.rsplit(MARK, 1)[-1])
+            res.update(design=f.stem, config=str(f), batch=str(data.get("batch") or datetime.datetime.now().strftime("%Y%m%d-%H%M%S")),
+                       label=str(data.get("label") or ""), time=datetime.datetime.now().isoformat(timespec="seconds"), **self._bench_commit(f, str(data.get("batch") or "")))
+            runs = self._bench_read(f)
+            runs.append(res)
+            self._bench_write(f, runs)
+            return {"run": res}
+        if op == "delete":
+            f, b = self._bench_design(data), str(data.get("batch") or "")
+            runs = self._bench_read(f)
+            keep = [r for r in runs if r.get("batch") != b]
+            self._bench_write(f, keep)
+            return {"removed": len(runs) - len(keep)}
+        if op == "label":
+            f, b, lab = self._bench_design(data), str(data.get("batch") or ""), str(data.get("label") or "")[:80]
+            runs = self._bench_read(f)
+            for r in runs:
+                if r.get("batch") == b:
+                    r["label"] = lab
+            self._bench_write(f, runs)
+            return {}
+        raise ValueError(f"no bench action {op}")
+
     def action(self, name: str, data: dict) -> dict:
         data = dict(data or {})
+        if name == "mirror":
+            out = self.mirror.set(self._robot(data.get("robot")), data.get("to"))
+            self.changed()
+            return out
+        out = self._action(name, data)
+        self.mirror.after(name, data, out)
+        return out
+
+    def _action(self, name: str, data: dict) -> dict:
+        data = dict(data)
         if name == "estop":
             return self._estop(True)
         if name == "estop_reset":
             return self._estop(False)
+        if name == "view_camera":   # where one page's own 3D view looks from (it lets the view go in the background, and comes back to it)
+            return {"camera": self.scene.camera_of(str(data.get("view") or ""))}
         if name == "set_mode":
             mode = str(data.get("mode"))
             if mode not in ("edit", "play"):
@@ -1038,6 +1321,9 @@ class WorldApp:
                 return {}
             except (KeyError, ValueError) as e:
                 raise ValueError(str(e).strip("'\"")) from None
+        if name in ("drive_arch", "push_predict", "agreement", "drive_compare", "drive_sweep", "drive_backdrive", "drive_ratio_sweep", "loadtest_start", "loadtest_scan"):
+            c = self.robots.get(data.get("robot") or "", self.cur).cfg
+            per_joint_only(c.robot.urdf, c.robot.joints)
         if name == "drive_arch":  # the Drive architecture card (Control tab): the tip's apparent mass and give
             return self.cur.drive_arch(data)
         if name == "push_predict":   # the Disturb card's push by the model: the balance of the drives' springs (the actuator's kp), gravity and the push
@@ -1049,7 +1335,8 @@ class WorldApp:
             rows = v.actuator_state().get("joints") or []
             kp = [float(r.get("kp") or 0.0) for r in rows]
             ref = data.get("q_ref") or data["q"]   # the springs pull to the drives' target (the command), else the pose given
-            out = deflection(v.kin, ref, kp, data.get("force") or [0, 0, 0], data.get("torque"), data.get("link") or None, data.get("point"), ff=data.get("ff"))
+            out = deflection(v.kin, ref, kp, data.get("force") or [0, 0, 0], data.get("torque"), data.get("link") or None, data.get("point"), ff=data.get("ff"),
+                             frame=data.get("frame") or "world")
             out["change"] = (np.asarray(out["x"]) - np.asarray(data["q"], float)).tolist()   # from the pose the arm stood in
             fr = [float(r.get("friction") or 0.0) for r in rows]
             out["band"] = [f / k if k > 0 else 0.0 for f, k in zip(fr, kp)]   # rad: dry friction stops a joint up to f/kp short of the balance
@@ -1070,6 +1357,43 @@ class WorldApp:
             out = self.cur.drive_sweep(data, poses["q"])
             out.update(ranges=poses["ranges"], colliding=poses["colliding"], below_base=poses["below_base"], q=poses["q"])
             return out
+        if name == "push_test":  # the arm pushed and let go in a fresh simulator, per control mode (robotnode/push_test.py)
+            from robotnode.push_test import MODES, push_test
+
+            modes = [m for m in (data.get("modes") or MODES) if m in MODES] or list(MODES)
+            u = data.get("direction") or [0.0, 0.0, -1.0]
+            args = dict(force=float(np.clip(float(data.get("force", 10.0)), 0.1, 200.0)), direction=[float(v) for v in u], modes=modes,
+                        push=float(np.clip(float(data.get("push", 2.0)), 0.2, 6.0)), after=float(np.clip(float(data.get("after", 2.0)), 0.2, 6.0)),
+                        stiffness=data.get("stiffness"), damping=data.get("damping"), profile=str(data.get("profile") or "step"),
+                        freq=float(np.clip(float(data.get("freq") or 1.0), 0.1, 50.0)), ramp=float(np.clip(float(data.get("ramp", 0.05) or 0.0), 0.0, 3.0)))
+            if self.cur.cfg.path is not None:   # a process of its own: the studio's threads would starve it (8x slower in here)
+                import json
+                import os
+                import subprocess
+                import sys
+
+                env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+                run = subprocess.run([sys.executable, "-m", "robotnode.push_test"], input=json.dumps({"config": str(self.cur.cfg.path), "args": args}),
+                                     capture_output=True, text=True, timeout=600, env=env)
+                if run.returncode != 0:
+                    raise ValueError((run.stderr.strip().splitlines() or ["the push test failed"])[-1])
+                from robotnode.push_test import MARK
+
+                return json.loads(run.stdout.rsplit(MARK, 1)[-1])
+            return push_test(self.cur.cfg, force=float(np.clip(float(data.get("force", 10.0)), 0.1, 200.0)), direction=u, modes=modes,
+                             push=float(np.clip(float(data.get("push", 2.0)), 0.2, 6.0)), after=float(np.clip(float(data.get("after", 2.0)), 0.2, 6.0)),
+                             stiffness=data.get("stiffness"), damping=data.get("damping"), profile=str(data.get("profile") or "step"),
+                             freq=float(np.clip(float(data.get("freq") or 1.0), 0.1, 50.0)),
+                             ramp=float(np.clip(float(data.get("ramp", 0.05) or 0.0), 0.0, 3.0)))
+        if name.startswith("bench_"):  # the benchmark (robotnode/benchmark.py): one test in one click, every run kept to compare
+            return self._bench(name[len("bench_"):], data)
+        if name == "push_ghost":  # the push test's arm at one moment, see-through in the 3D view, and the push as an arrow; no q: hidden
+            q, robot = data.get("q"), self.cur.name
+            self.scene.ghost(robot, self.cur.cfg, None if q is None else np.asarray(q, float), key="pushtest")
+            pos, f = data.get("pos"), data.get("force")
+            self.scene.set_arrow(robot, "pushtest", None if q is None or pos is None else np.asarray(pos, float),
+                                 None if f is None else np.asarray(f, float), color=(234, 88, 12))
+            return {}
         if name == "drive_backdrive":  # what moves the tip, by direction, at the pose and over sampled poses
             Q = None
             if int(data.get("samples", 0)) > 1:
@@ -1080,6 +1404,22 @@ class WorldApp:
             return self.cur.drive_ratio_sweep(data, poses["q"])
         if name.startswith("study_"):  # saved runs of the drive study: <workspace>/reports/drive_study/<name>.json (+ .md)
             return self._study(name, data)
+        if name == "spring_save":   # the Drives card's springs, into the URDF; every robot on that file follows
+            from robotnode.mechanism import read
+
+            me = self._rv(data.get("robot"))
+            src = me.spring_edit([dict(x) for x in data.get("springs") or []])
+            same = [rv for rv in self.robots.values() if Path(rv.cfg.robot.source_urdf or rv.cfg.robot.urdf) == src]
+            for rv in same:
+                if rv is not me:
+                    rv.reload_model()
+                tr = self.teleop.robots.get(rv.name)
+                if tr is not None:
+                    tr.cfg.robot.urdf, tr.cfg.robot.source_urdf = rv.cfg.robot.urdf, rv.cfg.robot.source_urdf
+                    tr._kins.clear()
+                self.scene.set_kin(rv.name, rv.kin)
+            self.changed()
+            return {"saved": str(src), "robots": [rv.name for rv in same], "notes": read(src).notes()}
         if name in ("actuator_suggest", "actuator_save"):  # the Model card's gains, armature and delay (the actuator file)
             out = self.cur.actuator_edit(name, data)
             if name == "actuator_save":
@@ -1163,6 +1503,10 @@ class WorldApp:
             else:
                 self.line.send("command", dict(data.get("params") or {}))
             return {}
+        if name == "mirror_match":
+            out = self.mirror.match(self._robot(data.get("robot")))
+            self.changed()
+            return out
         if name.startswith("replay_"):  # the replay editor's helpers
             return self._replay_action(name[len("replay_"):], data)
         if name.startswith("loadtest_"):
@@ -1222,7 +1566,7 @@ class WorldApp:
     @staticmethod
     def _moves(name: str, data: dict) -> bool:
         """Does this action command a robot (or the line)? An e-stop refuses those."""
-        return (name in ("preview_go", "line_command") or (name == "drive" and bool(data.get("on")))
+        return (name in ("preview_go", "line_command", "mirror_match") or (name == "drive" and bool(data.get("on")))
                 or (name == "tasks_start") or name in TELEOP_COMMANDS)
 
     def _estop(self, on: bool) -> dict:
@@ -2058,6 +2402,7 @@ class WorldApp:
                 self.changed()
             return
         dragged(name, pos, wxyz)
+        self.mirror.targets(name)
 
     # ---- tasks (tasks.py), the replay editor (replay.py) ------------------------------------------------------------
     def replay_limits(self, name: str) -> dict:
@@ -2121,7 +2466,7 @@ class WorldApp:
             d = design_from(tr.cfg, str(data["name"]))
             if d.get("csv") and not d.get("imported"):
                 f = Path(d["csv"]).expanduser()
-                f = f if f.is_absolute() or not tr.cfg.path else Path(tr.cfg.path).parent / f
+                f = f if f.is_absolute() or not tr.cfg.folder else tr.cfg.folder / f
                 d["imported"] = parse_csv(f.read_text(), joints, bool(d.get("degrees", False)))
             return {"design": d}
         if name == "ghost":  # a designed pose, drawn as a see-through robot

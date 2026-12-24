@@ -6,6 +6,9 @@ project's nodes that autostart (unless --no-run: then none; each can still be st
     workspace_list                     -> {workspaces, projects (workspace.scan), current}
     workspace_open {path}              a project of the workspaces opened
     workspace_new {name, workspace?}   a new project folder (a ground), opened
+    workspace_robots                   -> {robots}: the ones that can be added (robots.py)
+    workspace_robot_add {config, pos}  one put into the open project at x, y: the file written, the project opened again
+    workspace_robot_remove {name}      one taken out of it
     nodes_start {names?}               the open project's nodes: these, or the ones that autostart (Run)
     nodes_stop {names?}                these, or all
     nodes_restart {names?}             these stopped and started again, or all (the autostart ones too): they read their files afresh
@@ -110,6 +113,14 @@ class Studio:
                 raise PermissionError(f"{w}: not a workspace")
             path = ws.new_project(w, str(data.get("name") or "project"))
             return self.open(path)
+        if name in ("workspace_robots", "workspace_robot_add", "workspace_robot_remove"):  # robots of the open project (robots.py)
+            from worldstudio import robots
+
+            if name == "workspace_robots":
+                return {"robots": robots.library(self.workspaces)}
+            if not self.app.project.path:
+                raise RuntimeError("no project file to write the robot into")
+            return robots.add(self, data["config"], data["pos"]) if name == "workspace_robot_add" else robots.remove(self, str(data["name"]))
         names = [str(x) for x in data["names"]] if data.get("names") is not None else None
         if name == "nodes_start":
             return {"nodes": self.nodes.start(self.app.project, names)}

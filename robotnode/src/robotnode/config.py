@@ -30,6 +30,9 @@
       publish_every: 2                                 # steps between states (250 Hz)
       actuator: ur5e_actuator.yaml                     # how the joints are driven: a file, or the keys inline
       command_timeout: 0.2                             # s without a new command: held where it is (actuator's kp, kd)
+      sensor: {delay: 0.002, noise: 0.0001, encoder_bits: 14}   # optional: what the controller reads, as from a real drive: late
+                                                       # (s), noisy (rad; noise_dq rad/s, noise_tau N m), rounded (2 pi / 2^bits); seed
+                                                       # (runner/sensor.py); the physics and the recordings keep the true state
       joint_controller: plugins/pd_gravity.py:PDGravity  # optional, MuJoCo: your torque law each step (plugins.py)
       collision:
         simulator: false                               # the simulator's own self-contacts (MuJoCo: meshes as hulls)
@@ -47,6 +50,10 @@
       max_speed: 1.0                                   # rad/s per joint (reach line: m/s of the tool)
       max_acc: 3.0
       max_jerk: 30.0                                   # teleop: rad/s^3 per joint (an S-curve)
+      friction_comp: true                              # the actuator's friction and damping fed forward as the arm moves, and an
+                                                       # integrator at rest (capped at the friction): no dead band of friction / kp
+      ik: auto                                         # inverse kinematics: auto (closed form where the arm has one of its
+                                                       # layouts, else numeric) | closed | numeric (control/ik_closed.py)
       max_lin_speed: 0.25                              # teleop line: m/s of the end-effector
       max_lin_acc: 1.0                                 # m/s^2
       max_lin_jerk: 5.0                                # m/s^3
@@ -185,6 +192,7 @@ class RunnerConfig:
     joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
     hardware: dict = field(default_factory=dict)  # kind hardware: the motors (robotnode/runner/hardware.py)
     joint_loads: bool = False  # MuJoCo, Isaac: the 6-DOF reaction at every joint (robotnode/joint_loads.py); off: no extra sensors
+    sensor: dict = field(default_factory=dict)  # what the controller reads, as a real drive: delay, noise, encoder_bits (runner/sensor.py)
 
 
 @dataclass
@@ -204,6 +212,8 @@ class ControllerConfig:
     max_speed: float = 1.0
     max_acc: float = 3.0
     max_jerk: float = 30.0  # teleop: rad/s^3 per joint
+    ik: str = "auto"  # inverse kinematics: auto | closed | numeric
+    friction_comp: bool = True  # the drives' friction and damping (the actuator's) fed forward, and an integrator at rest (control/teleop.py)
     max_lin_speed: float = 0.25  # teleop line: the end-effector, m/s
     max_lin_acc: float = 1.0
     max_lin_jerk: float = 5.0
@@ -220,6 +230,7 @@ class ControllerConfig:
 
 
 SHAPES = {"box": 3, "cylinder": 2, "sphere": 1}
+IK_METHODS = ("auto", "closed", "numeric")
 CONTROLLERS = ("reach", "task", "teleop", "replay")  # task: the task controller; teleop, replay: the same, with a
 # teleop task from the start (the older configs)
 
@@ -252,6 +263,7 @@ class Config:
     world: WorldConfig = field(default_factory=WorldConfig)
     sensors: list[SensorConfig] = field(default_factory=list)
     replays: dict[str, dict] = field(default_factory=dict)  # replay designs by name (robotnode/replay.py)
+    folder: Path | None = None  # where the file names in it start: its own folder, or the one's it extends
     bearings: dict[str, dict] = field(default_factory=dict)  # per joint (or default): span, offset, rated_radial, rated_axial, rated_moment
 
     def sensor_channels(self) -> list[str]:
@@ -276,11 +288,44 @@ def _hardware(hw, base: Path) -> dict:
     return hw
 
 
+def _sensor(d) -> dict:
+    from robotnode.runner.sensor import parse
+
+    return parse(d)
+
+
 def load(path: str | Path) -> Config:
     import yaml
 
     path = Path(path).resolve()
-    return from_dict(yaml.safe_load(path.read_text()) or {}, path.parent, path)
+    d, folder = read(path)
+    return from_dict(d, folder, path)
+
+
+def read(path: str | Path) -> tuple[dict, Path]:
+    """A config's YAML and the folder its file names start at. `extends: OTHER.yaml` (at the top level): another robot like that one. The
+    other's keys, with this file's on top; not its data link topics (they follow robot.name, so both can run at once; link.joints is
+    kept). The file names in both start at the other's folder."""
+    import yaml
+
+    path = Path(path).resolve()
+    d = yaml.safe_load(path.read_text()) or {}
+    if not isinstance(d, dict) or "extends" not in d:
+        return d, path.parent
+    base = (path.parent / Path(str(d.pop("extends"))).expanduser()).resolve()
+    under = yaml.safe_load(base.read_text()) or {}
+    if "extends" in under:
+        raise ValueError(f"{path.name}: extends {base.name}, which extends another file: name that one")
+    if not (d.get("robot") or {}).get("name"):
+        raise ValueError(f"{path.name}: extends needs a robot.name of its own")
+    joints = (under.pop("link", None) or {}).get("joints")
+    if joints:
+        under["link"] = {"joints": joints}
+
+    def onto(a: dict, b: dict) -> dict:
+        return {**a, **{k: onto(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v for k, v in b.items()}}
+
+    return onto(under, d), base.parent
 
 
 def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
@@ -342,7 +387,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
                           actuator=dict(act), actuator_folder=act_folder, actuator_file=act_file, collision=collision,
                           isaac=dict(rn.get("isaac") or {}), joint_loads=bool(rn.get("joint_loads", False)), joint_controller=str(rn.get("joint_controller") or ""),
-                          hardware=_hardware(rn.get("hardware"), base))
+                          hardware=_hardware(rn.get("hardware"), base), sensor=_sensor(rn.get("sensor")))
     c = d.get("controller") or {}
     points = []
     for k, p in enumerate(c.get("points") or []):
@@ -360,6 +405,9 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
     path_kind = str(c.get("path", "joint"))
     if path_kind not in ("joint", "line", *planners):
         raise ValueError(f"controller.path is {path_kind}: joint, line{''.join(', ' + k for k in planners)}")
+    ik = str(c.get("ik", "auto"))
+    if ik not in IK_METHODS:
+        raise ValueError(f"controller.ik is {ik}: {', '.join(IK_METHODS)}")
     if str(c.get("kind", "reach")) not in CONTROLLERS:
         raise ValueError(f"controller.kind is {c.get('kind')}: {' or '.join(CONTROLLERS)}")
     ctrl = ControllerConfig(kind=str(c.get("kind", "reach")), rate=float(c.get("rate", 250.0)),
@@ -367,7 +415,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                             kd=_vec(c.get("kd"), n, "controller.kd", np.nan),
                             feedforward=bool(c.get("feedforward", True)), path=path_kind,
                             max_speed=float(c.get("max_speed", 1.0)), max_acc=float(c.get("max_acc", 3.0)),
-                            max_jerk=float(c.get("max_jerk", 30.0)),
+                            max_jerk=float(c.get("max_jerk", 30.0)), ik=ik, friction_comp=bool(c.get("friction_comp", True)),
                             max_lin_speed=float(c.get("max_lin_speed", 0.25)), max_lin_acc=float(c.get("max_lin_acc", 1.0)),
                             max_lin_jerk=float(c.get("max_lin_jerk", 5.0)),
                             max_ang_speed=float(c.get("max_ang_speed", 1.0)), max_ang_acc=float(c.get("max_ang_acc", 3.0)),
@@ -400,7 +448,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                 raise ValueError(f"runner.joint_loads: {', '.join(missing)} not in the URDF")
             sensors += [SensorConfig(sensor_name(j), "force_torque", info[j][0]) for j in robot.joints]
     return Config(robot, link, runner, ctrl, path, world_from_dict(d.get("world") or {}, base), sensors,
-                  {str(k): dict(v) for k, v in replays.items()}, bearings)
+                  {str(k): dict(v) for k, v in replays.items()}, folder=base if path else None, bearings=bearings)
 
 
 def world_from_dict(w: dict, base: Path | None = None) -> WorldConfig:

@@ -1,0 +1,76 @@
+# written by tools/export_design.py from docs/design-validation/optimize.json: do not edit by hand
+name: co-design drives (catalogue values)
+kind: mit
+motors: [robstride_rs06, robstride_rs06, robstride_rs06, robstride_rs00, robstride_rs00, robstride_rs00]   # ids in robotnode/actuator_library.yaml (the price)
+kp:
+- 300
+- 450
+- 300
+- 60
+- 60
+- 30
+kd:
+- 15
+- 22
+- 15
+- 3
+- 3
+- 1.5
+motor_peak:
+- 4.44444
+- 4.44444
+- 4.44444
+- 1.55556
+- 1.55556
+- 1.55556
+motor_rated:
+- 1.35802
+- 1.35802
+- 1.35802
+- 0.55556
+- 0.55556
+- 0.55556
+ratio:
+- 9.0
+- 9.0
+- 9.0
+- 10.0
+- 10.0
+- 10.0
+current: 0.85
+efficiency:
+- 0.9
+- 0.9
+- 0.9
+- 0.9
+- 0.9
+- 0.9
+armature:
+- 0.00998
+- 0.00998
+- 0.00998
+- 0.00157
+- 0.00157
+- 0.00157
+damping: 0.1
+friction:
+- 0.55
+- 0.55
+- 0.55
+- 0.25
+- 0.25
+- 0.25
+mit_ranges:
+  p: 12.57
+  kp: 500
+  kd: 5
+mit_bits:
+  p: 16
+  v: 12
+  kp: 12
+  kd: 12
+  t: 12
+cmd_delay_steps: 2
+loop_steps: 1
+current_tau: 0.002
+delay_steps: 1

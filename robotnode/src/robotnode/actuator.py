@@ -78,8 +78,24 @@ class ActuatorSpec(_Strict):
                    effort limit (IdealPDActuator)
       implicit     Isaac Lab's ImplicitActuator: the simulator's own joint drive does the PD inside its solver (PhysX
                    drive stiffness kp, damping kd, max force = effort limit; MuJoCo: a position actuator, kp and kv,
-                   force range +-effort). No torque-speed line, no delay; the encoder bias shifts the target."""
-    kind: Literal["pd_dc_motor", "implicit", "mit"] = "pd_dc_motor"
+                   force range +-effort). No torque-speed line, no delay; the encoder bias shifts the target.
+      stepper      a hybrid stepper through its gearing, open loop: the driver turns the commanded angle into steps (rounded to
+                   the microstep, 2 pi / (360 / step_angle x microsteps x ratio) at the joint) and the rotor's magnetic detent holds
+                   it there. Its stiffness is the motor's, not a gain: torque x pole pairs (360 / (4 step_angle), 50 for 1.8 deg)
+                   x ratio at the joint, up to the joint's torque (effort_limit, from motor_torque x current x ratio x efficiency).
+                   No feed-forward torque (the driver takes steps only), no gains from the controller; kd: the damping the
+                   driver and the motor's back-EMF give. Run as `implicit` (inside the solver: stable however stiff). A load past
+                   the torque slips the joint while it lasts (a real stepper loses those steps for good: not modelled).
+
+    Not in the simulator's step (robotnode/geometry_errors.py: applied where the arm is measured, the benchmark's true angles; the
+    drives' encoders sit before the gearing or there are none, so the controller never sees them), 0 (off) unless set:
+      backlash          rad at the joint (any kind), the gearing's play (belts, planetary stages; 5 arcmin = 0.00145 rad): the link
+                        rests half the play off the motor, on the side the drive's torque pushes it to
+      microstep_error   kind stepper: the microsteps' error, as a share of a full step: microstep_error x a full step x
+                        sin(4 x the electrical angle) (the torque curve's 4th harmonic; nil at the full steps). ~0.05: a good driver
+    sensor: what the drives report, the hardware's own (runner/sensor.py's keys: delay, noise, noise_dq, noise_tau, encoder_bits):
+      the runner reads the joints through it; runner.sensor overrides it key by key, the benchmark's conditions replace it."""
+    kind: Literal["pd_dc_motor", "implicit", "mit", "stepper"] = "pd_dc_motor"
     # What the drive takes from the controller each cycle (see command_support): "mit" = q*, dq*, kp, kd and a feed-forward torque
     # per joint (a torque-capable drive: impedance and force control possible); "pd" = a position setpoint with the drive's own
     # gains (a PD servo: position control only). None: "mit" for kind mit, else "pd". Say "mit" for a PD-law drive whose real
@@ -109,6 +125,8 @@ class ActuatorSpec(_Strict):
     # the mass of each joint's drive (kg) and of the drive the URDF was drawn with: the difference is put on the joint's parent link (drive_mass.py)
     drive_mass: PerJoint | None = None
     urdf_drive_mass: PerJoint | None = None
+    # each joint's motor by its id in actuator_library.yaml, joint order (a note: only the co-design metrics read it, for the price)
+    motors: list[str] | None = None
     damping: PerJoint = 0.0  # N m s/rad
     friction: PerJoint = 0.0  # N m (Coulomb)
     encoder_bias: PerJoint = 0.0  # rad
@@ -119,6 +137,12 @@ class ActuatorSpec(_Strict):
     cmd_delay_steps: int = 0  # steps from the command's issue to the drive using it
     loop_steps: int = 1  # the drive recomputes its torque every this many steps (its loop rate = 1 / (loop_steps dt))
     current_tau: float = 0.0  # s; the current loop's time constant (0: the torque is applied as computed)
+    # kind stepper: the motor's full step and the driver's microsteps
+    step_angle: float = 1.8  # deg, the motor's full step (1.8: 200 steps a turn, 50 pole pairs)
+    microsteps: int = 16  # the driver's microsteps a full step
+    backlash: PerJoint = 0.0  # rad at the joint: the gearing's play (measured, geometry_errors.py); 0: none
+    microstep_error: float = 0.0  # kind stepper: a share of a full step (0.05: a good driver's floor); 0: exact microsteps
+    sensor: dict = {}  # what the drives report (runner/sensor.py): delay, noise, encoder_bits...; runner.sensor overrides
     from_file: str | None = None  # a PACE model file (pace_repro / pace_safety JSON): fills the joint parameters
     name: str = ""
 
@@ -196,10 +220,36 @@ def actuator_arrays(act: ActuatorSpec, joints: list[str], urdf_effort: np.ndarra
         out["mit_bits"] = {k: int(a["mit_bits"].get(k, 0)) for k in ("p", "v", "kp", "kd", "t")}
         out["cmd_delay_steps"], out["loop_steps"] = int(a["cmd_delay_steps"]), max(int(a["loop_steps"]), 1)
         out["current_tau"] = float(a["current_tau"])
+    if act.kind == "stepper":
+        if ra is None or (mt is None and mp is None and a["effort_limit"] is None):
+            raise ValueError("a stepper needs its ratio and its torque (motor_torque, or effort_limit at the joint)")
+        if not (0 < act.step_angle <= 90) or act.microsteps < 1:
+            raise ValueError("a stepper's step_angle is 0 to 90 deg and its microsteps 1 or more")
+        if act.cmd_delay_steps or act.loop_steps != 1 or act.current_tau or out["delay_steps"]:
+            raise ValueError("a stepper has no delay_steps, cmd_delay_steps, loop_steps or current_tau (its driver steps at once)")
+        poles = 360.0 / (4.0 * act.step_angle)
+        out["kp"] = out["effort_limit"] * poles * out["ratio"]            # the detent's stiffness at the joint, N m/rad
+        out["step"] = 2 * np.pi / (360.0 / act.step_angle * act.microsteps * out["ratio"])   # a microstep at the joint, rad
+        out["saturation"] = np.full(len(joints), np.inf)
+        if not 0 <= act.microstep_error <= 0.5:
+            raise ValueError("a stepper's microstep_error: 0 to 0.5 of a full step")
+        out["poles"] = poles
+        out["full_step"] = np.radians(act.step_angle) / out["ratio"]          # a full step at the joint, rad
+        out["microstep_error"] = float(act.microstep_error)
+        out["stepper_notes"] = [f"stepper: {act.microsteps} microsteps of {act.step_angle} deg; stiffness "
+                                f"{', '.join(f'{k:.0f}' for k in out['kp'])} N m/rad at the joints"]
+    elif act.microstep_error:
+        raise ValueError("microstep_error belongs to kind stepper (its microsteps)")
+    out["backlash"] = per_joint(a["backlash"], joints)
+    if np.any(out["backlash"] < 0) or np.any(out["backlash"] > 0.1):
+        raise ValueError("backlash: 0 to 0.1 rad at the joint (5 arcmin = 0.00145 rad)")
+    from robotnode.runner.sensor import parse as _sensor
+
+    out["sensor"] = _sensor(act.sensor, "actuator.sensor")
     out["bias_convention"] = a["bias_convention"]
     out["name"] = name
     out["kind"] = act.kind
-    out["notes"] = []
+    out["notes"] = out.pop("stepper_notes", [])
     if act.kind == "implicit":
         if act.cmd_delay_steps or act.loop_steps != 1 or act.current_tau:
             raise ValueError("cmd_delay_steps, loop_steps and current_tau belong to kind mit")
@@ -327,6 +377,22 @@ class MITDrive(DCMotorPD):
         else:
             self.buf = self.buf[1:] + [self.tau_i.copy()]
         return tau_pd, tau_clip, self.buf[0]
+
+
+class StepperTarget:
+    """What a stepper drive (kind stepper) asks of the simulator's joint drive each step, the same in MuJoCo and Isaac: the commanded
+    angle rounded to the microstep; the stiffness and the damping are the drive's own (actuator_arrays' kp, kd), no feed-forward
+    torque. (The play and the microsteps' error are not here: robotnode/geometry_errors.py.)"""
+
+    def __init__(self, a: dict, dt: float):
+        self.kp, self.kd = np.asarray(a["kp"], float), np.asarray(a["kd"], float)
+        self.step = np.asarray(a["step"], float)
+
+    def __call__(self, q):
+        """q: the commanded angles (NaN: none). The joint drive's target."""
+        q = np.asarray(q, float)
+        ok = np.isfinite(q)
+        return np.where(ok, np.round(np.where(ok, q, 0.0) / self.step) * self.step, q)
 
 
 def make_motor(a: dict, enc_offset, dt: float) -> DCMotorPD:

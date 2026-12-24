@@ -47,6 +47,17 @@ def rpy_quat(rpy) -> tuple[float, float, float, float]:
     return tuple(float(x) for x in f(rpy))
 
 
+def _cmd_at(live) -> np.ndarray | None:
+    """The command that goes with the newest state (both carry the runner's time): the tool against its planned path is then the drives'
+    error, not a late message. None: no command within 20 ms of it. Clocks a second or more apart are not one clock: the newest command."""
+    cmds, now = live.cmds, live.states[-1][1] if live.states else None
+    last = cmds[-1]
+    if now is None or abs(last[1] - now) >= 1.0:
+        return last[2]
+    best = min((cmds[-i] for i in range(1, min(len(cmds), 300) + 1)), key=lambda c: abs(c[1] - now))
+    return best[2] if abs(best[1] - now) <= 0.02 else None
+
+
 class TeleopRobot:
     def __init__(self, cfg: Config, live, bus=None, main: bool = False):
         from worldstudio.app import urdf_tree
@@ -102,7 +113,7 @@ class TeleopRobot:
         from robotnode.plugins import load
 
         out = []
-        base = cfg.path.parent if cfg.path else None
+        base = cfg.folder
         for name, spec in cfg.controller.compliance.items():
             try:
                 cls = load(spec, base)
@@ -445,10 +456,10 @@ class Teleop:
         return {}
 
     def _a_clear(self) -> dict:
-        r = self.robot
-        r.trail.clear()
-        r.trail_t = -np.inf
-        self.scene.set_trail(r.name, None)
+        for r in self.robots.values():   # every robot's: another one's old path would come back with it
+            r.trail.clear()
+            r.trail_t = -np.inf
+            self.scene.set_trail(r.name, None)
         return {}
 
     # ---- the loop (app.py's, about 30 times a second) ----
@@ -495,7 +506,12 @@ class Teleop:
         elif q is not None and r.joint_goal is not None:  # a joint target: how far each joint is from it
             err = {"joint_max": round(float(np.max(np.abs(r.joint_goal - q))), 6)}
         snap = r.live.snapshot() if r.live is not None else None
-        return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])},
+        planned = None  # where the controller's command puts the tool now: the planned path's point (the plots)
+        if r.live is not None and r.live.cmds:
+            qc = _cmd_at(r.live)
+            if qc is not None and np.all(np.isfinite(qc)):
+                planned = _r(r.kin().tip_pose(np.asarray(qc, float))[0])
+        return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])}, "planned": planned,
                 "joints": None if q is None else _r(q, 6),
                 "joint_goal": None if r.joint_goal is None else _r(r.joint_goal, 6),
                 "target": None if r.target is None else {

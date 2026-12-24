@@ -1,0 +1,76 @@
+# written by tools/export_design.py from docs/design-validation/optimize.json: do not edit by hand
+name: co-design drives (catalogue values)
+kind: mit
+motors: [robstride_rs06, robstride_rs06, cubemars_ak70_9_v3_kv60, cubemars_ake60_8_kv80, cubemars_ake60_8_kv80, cubemars_ake60_8_kv80]
+kp:
+- 300
+- 450
+- 300
+- 60
+- 60
+- 30
+kd:
+- 15
+- 22
+- 15
+- 3
+- 3
+- 1.5
+motor_peak:
+- 4.44444
+- 4.44444
+- 3.60494
+- 1.73611
+- 1.73611
+- 1.73611
+motor_rated:
+- 1.35802
+- 1.35802
+- 1.04938
+- 0.69444
+- 0.69444
+- 0.69444
+ratio:
+- 9.0
+- 9.0
+- 9.0
+- 8.0
+- 8.0
+- 8.0
+current: 0.85
+efficiency:
+- 0.9
+- 0.9
+- 0.855
+- 0.9
+- 0.9
+- 0.9
+armature:
+- 0.00998
+- 0.00998
+- 0.00702
+- 0.00414
+- 0.00414
+- 0.00414
+damping: 0.1
+friction:
+- 0.55
+- 0.55
+- 0.9
+- 0.25
+- 0.25
+- 0.25
+mit_ranges:
+  p: 12.57
+  kp: 500
+  kd: 5
+mit_bits:
+  p: 16
+  v: 12
+  kp: 12
+  kd: 12
+  t: 12
+cmd_delay_steps: 2
+loop_steps: 1
+current_tau: 0.002
+delay_steps: 1

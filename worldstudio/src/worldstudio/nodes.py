@@ -10,8 +10,8 @@ the others wait for their ▶ in the page.
 A node's output line "[stats] {json}" is its performance (the gateway's, the demo client's): kept as its stats (the
 newest, in state()) and their history (history(name): the last 15 min), not in its log.
 
-The nodes' Python: WORLDSTUDIO_SIM_PY (else SIM_PY, else ~/.venv-robotnode/bin/python): MuJoCo, Pinocchio, fastmq;
-Isaac's: ISAAC_PY. Their PYTHONPATH: robotnode, linkmsg and fastmq (FASTMQ_PY, else where this process found fastmq).
+The nodes' Python: this page's own (MuJoCo, Pinocchio, fastmq), or WORLDSTUDIO_SIM_PY;
+Isaac's: ~/.venv-isaac, or ISAAC_PY. Their PYTHONPATH: robotnode, linkmsg and fastmq (FASTMQ_PY, else where this process found fastmq).
 Their topics: the studio's STUDIO_LINK_NS. Each node's output is kept (the last lines) for the page.
 """
 
@@ -40,6 +40,14 @@ def _python(var: str, *fallbacks: str) -> str | None:
         if v and Path(v).expanduser().is_file():
             return str(Path(v).expanduser())
     return None
+
+
+def node_python(kind: str) -> str | None:
+    """The nodes' Python: two environments. sim (MuJoCo, the controllers): the one this page runs in; isaac: ~/.venv-isaac. WORLDSTUDIO_SIM_PY
+    and ISAAC_PY name others."""
+    if kind == "isaac":
+        return _python("ISAAC_PY", "~/.venv-isaac/bin/python")
+    return _python("WORLDSTUDIO_SIM_PY", os.environ.get("SIM_PY", "")) or sys.executable
 
 
 def environment() -> dict:
@@ -306,8 +314,7 @@ class Nodes:
             self.stop()
             self.project = project
             env = environment()
-            pythons = {"sim": _python("WORLDSTUDIO_SIM_PY", os.environ.get("SIM_PY", ""), "~/.venv-robotnode/bin/python"),
-                       "isaac": _python("ISAAC_PY")}
+            pythons = {k: node_python(k) for k in ("sim", "isaac")}
             cwd = Path(project.path).parent
             self.notes = []
             self.nodes = [Node(s, pythons[s["python"]], env, cwd) for s in plan(project, self.notes)]

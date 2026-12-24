@@ -72,9 +72,8 @@ python -m robotnode runner examples/robots/ur5e_reach.yaml        # the runner (
 python -m robotnode controller examples/robots/ur5e_reach.yaml    # the controller (Pinocchio), exits when done
 ```
 
-On w1: `controller` runs in `~/.venv-studio`; `runner` in `~/.venv-mujoco4` with `collision.check: none` (it has no
-Pinocchio), or in a venv with MuJoCo, Pinocchio and fastmq for the Coal check; `selftest` and the tests need MuJoCo and
-Pinocchio. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
+Two Python environments run everything: MuJoCo's (`~/.venv`, on w1 `~/.venv-mujoco4`: MuJoCo, Pinocchio, Coal, viser) and Isaac
+Sim's (`~/.venv-isaac`: the same packages beside isaacsim). `../worldstudio/run.sh setup` makes the first. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
 `{STUDIO_LINK_NS}_{name}` (default `studio_ur5e_state`, ...), so the studio can show the arm.
 
 `../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `runner`, `controller`,
@@ -706,8 +705,8 @@ stepped once), against Coal's collision test on the URDF's meshes:
   gives every mesh a convex hull (`runner.isaac.approximation`, `hull_vertex_limit` set it).
 - dryrun's own Isaac backend still puts the filter on joined pairs.
 
-On w1 `~/.venv-isaac` has no fastmq: `sim` over fastmq needs it on PYTHONPATH (a copy of `~/.venv-studio`'s
-`fastmq/`, same Python 3.12); `local` does not need it.
+`~/.venv-isaac` has no fastmq of its own: `sim` over fastmq takes the build in `~/dev/fastmq-multi` (`run.sh` puts it on PYTHONPATH, the same
+Python 3.12); `local` does not need it.
 
 ## The real robot: `runner.kind: hardware` (or `--runner hardware`)
 

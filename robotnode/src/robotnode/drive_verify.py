@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from robotnode.mechanism import read
+
 TOL = {"model": 1e-6, "static hold": 0.01, "payload": 0.02, "payload accel": 0.01, "back-drive push": 0.02, "back-drive twist": 0.02,
        "tip mass": 0.02, "contact": 0.01, "monitor": 0.01, "clamp peak": 0.03, "clamp left": 0.02}
 
@@ -34,6 +36,9 @@ def mujoco_arm(urdf, joints, jref=None, tip_body=None, tip_off=None):
 
     from robotnode.urdf.mujoco import load_robot
 
+    mech = read(urdf)
+    if mech.couplings or mech.loops:
+        raise ValueError(f"{urdf}: the drive check welds every joint the config does not drive: not for coupled motors or closed loops")
     spec = load_robot(urdf, "fixed")[0]
     spec.compiler.fusestatic = False      # keep the payload body (a body without a joint would be merged into its parent)
     gone = {j.name for j in spec.joints if j.name not in joints}
@@ -157,7 +162,7 @@ def sim_hold(arm: _Arm, q0, push, lim, t=2.0, ramp=0.6, dt=2e-4, kp=None) -> boo
     for k in range(int(t / dt)):
         mj.mj_forward(m, d)
         q, qd = d.qpos[arm.adr], d.qvel[arm.dof]
-        g = d.qfrc_bias[arm.dof]                          # gravity (+ Coriolis) of the arm as it is
+        g = (d.qfrc_bias - d.qfrc_spring)[arm.dof]        # gravity (+ Coriolis) of the arm as it is, less what the URDF's springs carry
         f = 0.5 - 0.5 * np.cos(np.pi * min(1.0, k * dt / ramp))
         e = q0 - q
         integ = np.clip(integ + ki * e * dt, -2 * lim, 2 * lim)

@@ -723,7 +723,7 @@ class Layout:
     def start(self, mode: str, asset: str | None = None, yaw_deg: float = 0.0, index: int | None = None) -> dict:
         from robotnode.assets.library import CATALOG
 
-        modes = (*SKETCH_MODES, "place", "along", "point", "drawing")
+        modes = (*SKETCH_MODES, "place", "along", "point", "drawing", "robot")
         if mode not in modes:
             raise ValueError(f"a tool: {', '.join(modes)}")
         kind = None
@@ -740,7 +740,7 @@ class Layout:
             self._click_on = True
         self.tool = {"mode": mode, "asset": asset, "kind": kind, "yaw_deg": float(yaw_deg), "points": [], "last": None,
                      "note": "", "start": None, "chain": [], "index": None if index is None else int(index)}
-        if mode != "drawing":
+        if mode not in ("drawing", "robot"):
             self.last_tool = (mode, asset, float(yaw_deg))
         self.tool["hint"] = self.hint()
         self._draw_tool()
@@ -826,6 +826,8 @@ class Layout:
                  "arc": ["arc: its centre", "arc: where it starts (or type the radius)", "arc: where it ends (the shorter way)"],
                  "trim": ["trim: click the piece to cut away"], "extend": ["extend: click near the end of a line"],
                  "erase": ["erase: click a line or arc"], "point": ["measure: click a point"],
+                 "robot": [f"{Path(what).name}: click where it stands (on the floor or a bench)",
+                           f"{Path(what).name}: Add it here, or click another place"],
                  "drawing": ["drawing: click where its anchor goes (its crop's lower-left corner)"]}[mode]
         return hints[min(n, len(hints) - 1)]
 
@@ -951,6 +953,9 @@ class Layout:
         elif mode == "along":
             t["points"] = []
             self._along(hit)
+        elif mode == "robot":  # the place only: the page then asks for the robot there (robots.py), which opens the project again
+            t["points"] = [hit["point"]]
+            t["note"] = f"at {hit['point'][0]:.3f}, {hit['point'][1]:.3f} m"
         elif mode == "place":
             self._place(hit)
         t["hint"] = self.hint()

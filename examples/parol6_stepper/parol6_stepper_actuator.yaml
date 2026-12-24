@@ -1,0 +1,25 @@
+# The PAROL6's own drives: NEMA17 hybrid steppers through belts and planetary gears, open loop (no encoders), as the real arm is built
+# (Source Robotics). A stepper is not a servo: its driver turns the commanded angle into microsteps and the rotor's magnetic detent holds
+# it there, with a stiffness of the motor's torque x 50 pole pairs x the ratio at the joint (robotnode.actuator, kind stepper): about
+# 9000 N m/rad at the shoulder, where the PD design's servo has 120. That stiffness, not a gain against friction, is what gives the real
+# arm its 0.1 mm repeatability.
+name: parol6 steppers (NEMA17, open loop)
+kind: stepper
+motor_torque: [0.65, 0.65, 0.45, 0.45, 0.45, 0.16]   # N m, holding torque at the rated current (NEMA17, the manual), as parol6_pd
+current: 0.85
+hold: [0.70, 0.80, 0.80, 0.80, 0.80, 0.88]
+ratio: [6.4, 20.0, 18.095, 4.0, 4.0, 10.0]
+efficiency: 0.8
+step_angle: 1.8           # deg: 200 full steps a turn
+microsteps: 16            # the driver's (an assumption: the manual does not say)
+kp: 0                     # (a stepper's stiffness comes from its torque, worked out: this is not used)
+# the damping the driver and the motor's back-EMF give: a damping ratio of 0.5 at the start pose (an assumption: steppers ring;
+# measure a step response on the arm to set it)
+kd: [8.8, 36.4, 13.9, 0.58, 0.54, 0.61]
+# what-ifs, off until measured (robotnode.actuator, kind stepper): the gearing's play at each joint, rad (5 arcmin = 0.00145), and
+# the microsteps' error as a share of a full step (0.05: a good driver's floor)
+backlash: 0.0
+microstep_error: 0.0
+armature: [2.3e-4, 2.3e-3, 1.9e-3, 9.1e-5, 9.1e-5, 5.7e-4]   # rotor inertia x ratio^2, as parol6_pd
+damping: 0.05
+friction: 0.05

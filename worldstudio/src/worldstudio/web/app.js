@@ -56,7 +56,8 @@ const act = async (name, body = {}) => {   // the sketches edited in the browser
   return api("/api/" + name, body);
 };
 
-function toast(kind, text) {
+function toast(kind, text) {   // the same message again: the one shown starts anew, not a pile of it
+  for (const x of $("#toasts").children) if (x.textContent === String(text)) x.remove();
   const t = h("div", { class: `toast ${kind}`, role: kind === "error" ? "alert" : "status", onclick: () => t.remove() }, text);
   $("#toasts").append(t);
   setTimeout(() => t.remove(), kind === "error" ? 7000 : 3500);
@@ -102,6 +103,7 @@ function renderTop() {
   const s = st(), P = s.project;
   $("#cfg-name").textContent = P.name;
   $("#cfg-meta").textContent = `${s.robots.length} robot${s.robots.length === 1 ? "" : "s"} · ${s.world.objects.length} objects · ${P.path || "no project file: " + ((s.robots[0] && s.robots[0].config.path) || "")}`;
+  $("#cfg-meta").title = $("#cfg-meta").textContent;
   $("#cfg-dirty").classList.toggle("hidden", !s.config.dirty);
   $("#tab-dirty").textContent = s.config.dirty ? "•" : "";
   $("#tab-dirty").className = "count" + (s.config.dirty ? " warn" : "");
@@ -114,13 +116,15 @@ function renderTop() {
   ti.className = "count" + (rep && rep.errors ? " err" : rep && rep.warnings ? " warn" : "");
   if (s.message && s.message !== S.lastMessage) { toast("info", s.message); }
   S.lastMessage = s.message;
+  $("#torque-on").classList.toggle("active", !!s.display.torque);
+  $("#torque-on").setAttribute("aria-pressed", String(!!s.display.torque));
 }
 
 // ---------- the robot bar: the robot every tab shows; each robot's link and control task ----------
 function renderRobotbar() {
   const s = st();
-  const sig = s.selected + "|" + robotsAll().map((r) => { const c = ctlOf(r.name); return r.name + (c ? c.kind + c.id + c.state : ""); }).join(",");
-  for (const bar of [$("#robotbar"), $("#ctl-robots")]) {   // the bar above the tabs, and the Control tab's own choice
+  const sig = s.selected + "|" + mrGroup().join() + "|" + robotsAll().map((r) => { const c = ctlOf(r.name); return r.name + (c ? c.kind + c.id + c.state : ""); }).join(",");
+  for (const bar of [$("#robotbar")]) {   // Diagnose's; the Control tab has its own rows (mirror.js)
     if (!bar) continue;
     if (noRobot()) {
       bar.dataset.sig = "";
@@ -133,12 +137,15 @@ function renderRobotbar() {
         const c = ctlOf(r.name), sel = r.name === s.selected;
         return h("span", { class: "rchip" + (sel ? " active" : ""), title: `${r.name}: ${r.config.path}`, onclick: () => selectRobot(r.name) },
           h("span", { class: "dot-lg off", "data-rdot": r.name }), r.name,
+          mrGroup().includes(r.name) ? h("span", { class: "mr-tag", title: "mirrored: a command to one robot of the mirror goes to all of them" }, "mirror") : null,
+          h("span", { class: "sing-tag hidden", "data-sing": r.name, title: "this robot's arm is at, or near, a singular pose: some joints' motions cancel at the tool" }),
           c ? h("span", { class: "pill " + (c.state === "running" ? "mid" : "neutral"), title: `${c.kind} task ${c.id}: ${c.state}` }, c.kind) : null,
           c ? h("button", { class: "stop", title: `stop ${r.name}'s ${c.kind} task (the arm brought to rest and held)`,
             onclick: (ev) => { ev.stopPropagation(); act("tasks_stop", { robot: r.name, id: c.id }); } }, "■") : null);
       }));
     }
   }
+  renderMirror();
   updateRobotDots();
 }
 
@@ -397,7 +404,7 @@ function renderTree() {
         },
       }, h("span", { class: "twisty" }, twisty),
         r.kind === "object" ? h("span", { class: "dot", style: `background:${hex(r.color)}` })
-          : r.kind === "asset" ? h("span", { class: `cat-dot cat-${r.cat}`, title: r.cat }) : h("span", { class: "icon" }, icon[r.kind]),
+          : r.kind === "asset" ? h("span", { class: "icon", title: r.cat }, partIcon(r.a.asset, r.a.kind, r.cat)) : h("span", { class: "icon" }, icon[r.kind]),
         h("span", { class: "name" }, r.name),
         r.kind === "robot" && many && r.name === s.selected ? h("span", { class: "tag" }, "shown") : null,
         (r.kind === "joint" || r.kind === "link") && filtering && many ? h("span", { class: "tag" }, r.robot) : null,
@@ -630,13 +637,24 @@ function objectEditor(o) {
       h("button", { class: "btn small danger", onclick: () => act("world_remove", { name: o.name }) }, "Remove")));
 }
 
+// robots come and go by the project file, and the project opens again with its nodes (worldstudio/robots.py): this page reloads itself then
+async function robotChange(name, body, ask) {
+  if (!confirm(ask + " The project is saved" + (st().project.dirty ? " with your other changes" : "") + " and opens again: its robots stop and start.")) return false;
+  toast("info", "opening the project again…");
+  S.opening = true;
+  const r = await act(name, body);
+  if (r.ok) location.reload(); else S.opening = false;
+  return r.ok;
+}
+const robotRemove = (name) => st().studio && st().project.file ? h("button", { class: "btn small danger", title: "take this robot out of the project; its config file stays",
+  onclick: () => robotChange("workspace_robot_remove", { name }, `Take ${name} out of the project?`) }, "Remove") : null;
 function baseEditor(r) {   // where a robot stands (its base, the world frame)
   return h("div", { class: "editor" }, h("div", { class: "hint" }, "its base in the world frame, m; a runner takes it when it starts again"),
     h("div", { class: "xyz" }, ...r.base_pos.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
       h("input", { class: "num tiny", type: "number", step: 0.05, value: +v.toFixed(4),
         onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat()),
     r.moved ? h("div", { class: "hint warn-text" }, "moved: Save keeps it") : null,
-    h("div", { class: "sel-actions" }, h("button", { class: "btn small ghost", onclick: () => act("view", { view: "iso", robot: r.name }) }, "Look at it")));
+    h("div", { class: "sel-actions" }, h("button", { class: "btn small ghost", onclick: () => act("view", { view: "iso", robot: r.name }) }, "Look at it"), robotRemove(r.name)));
 }
 
 // ---------- Kinematics ----------
@@ -858,9 +876,14 @@ function onEvent(ev) {
     updateSensorLive();
     if (modeBefore !== ev.mode || (st() && st().preview !== ev.preview)) { st().preview = ev.preview; renderDetails(); }
     if (S.tab === "diag" && !S.pointerDown && performance.now() - (S.diagAt || 0) > 700) { S.diagAt = performance.now(); renderKin(); renderLink(); }   // 1.4 a second, never between a press and its click
+    MR.live = ev.mirror;   // before the plots sample: the robots of the same moment
     teleopLive(ev.teleop);
     plotsLive(ev.monitor);
     if (typeof tasksLive === "function") tasksLive(ev.tasks);
+    mirrorLive(ev.mirror);
+    noteSingular(ev.robots_live);
+    springLive();
+    $("#cr-resetj").classList.toggle("hidden", !ev.selected || !!(ev.robots_live[ev.selected] || {}).offline);
     if (typeof recordingsLive === "function") recordingsLive(ev.recordings);
     if (typeof lineLive === "function") lineLive(ev.line);
   }
@@ -904,9 +927,10 @@ function foldKey(box) {
   const sibs = pane ? [...pane.querySelectorAll(".card, .dg-group")] : [];
   return `${pane ? pane.id : "x"}:${box.id || sibs.indexOf(box)}`;
 }
+const foldSave = (store, box, folded) => { if (folded) store[foldKey(box)] = 1; else if (box.dataset.fold) store[foldKey(box)] = 0; else delete store[foldKey(box)]; };   // (data-fold: folded until opened)
 function wireFolds() {
   const saved = foldStore();
-  for (const box of $$(".tabpane .card, .tabpane .dg-group")) if (saved[foldKey(box)]) box.classList.add("collapsed");
+  for (const box of $$(".tabpane .card, .tabpane .dg-group")) box.classList.toggle("collapsed", foldKey(box) in saved ? !!saved[foldKey(box)] : box.classList.contains("collapsed") || !!box.dataset.fold);
   const sync = () => {   // each fold title: a button that says whether its block is open
     for (const t of $$(".tabpane .card > .card-title, .tabpane .dg-group > .dg-title")) {
       const box = t.parentElement;
@@ -926,7 +950,7 @@ function wireFolds() {
       for (const c of b.closest(".tabpane").querySelectorAll(".card, .dg-group")) {
         if (c.classList.contains("no-collapse")) continue;
         c.classList.toggle("collapsed", to);
-        if (to) store[foldKey(c)] = 1; else delete store[foldKey(c)];
+        foldSave(store, c, to);
       }
       try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
     });
@@ -942,7 +966,7 @@ function wireFolds() {
     const store = foldStore();
     const targets = ev.shiftKey ? [...box.closest(".tabpane").querySelectorAll(".card, .dg-group")].filter((b) => !b.classList.contains("no-collapse")) : [box];
     const to = !box.classList.contains("collapsed");
-    for (const b of targets) { b.classList.toggle("collapsed", to); if (to) store[foldKey(b)] = 1; else delete store[foldKey(b)]; }
+    for (const b of targets) { b.classList.toggle("collapsed", to); foldSave(store, b, to); }
     try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
   });
 }
@@ -998,6 +1022,7 @@ function wire() {
   $("#pv-go").addEventListener("click", () => act("preview_go"));
   $("#pv-off").addEventListener("click", () => act("preview", { on: false }));
   $$("#views button").forEach((b) => b.addEventListener("click", () => act("view", { view: b.dataset.v, robot: S.viewOn === "*" ? "*" : null })));
+  $("#torque-on").addEventListener("click", () => act("display", { torque: !$("#torque-on").classList.contains("active") }));
   $$("#view-on button").forEach((b) => b.addEventListener("click", () => {
     S.viewOn = b.dataset.on;
     $$("#view-on button").forEach((x) => x.classList.toggle("active", x === b));
@@ -1043,16 +1068,51 @@ function wire() {
   wire();
   wireTeleop();
   const cfg = await api("/api/config");
-  $("#viser").src = cfg.viser_path;   // the 3D view, through this page's own port
+  LIVE.path = `${cfg.viser_path}~${LIVE.id}/`;   // the 3D view, through this page's own port; the id: which view is this page's
+  $("#viser").src = LIVE.path;
   $("#btn-logout").classList.toggle("hidden", !cfg.signed_in);
   if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r));   // the other scripts (loaded after this one) are there
   await loadState();
-  const es = new EventSource("/api/events");
+  liveEvents(true);
+  document.addEventListener("visibilitychange", liveSeen);
+  document.addEventListener("freeze", livePause);   // the browser puts this tab to sleep now
+  liveSeen();
+})();
+
+// ---------- the live streams (the events, the 3D view's websocket) while this tab is in the background ----------
+// A tab the browser has put to sleep keeps its connections but reads nothing. Behind WSL that blocks more than this tab: once the studio stops,
+// Windows' relay waits for the sleeping tab and passes nobody on to the next studio on that port. So a tab out of sight for LIVE.after lets both
+// go, and takes them again when it is seen. Requests (and the tests that run by them) are not touched.
+const LIVE = { es: null, id: Math.random().toString(36).slice(2, 12), path: "", after: 20000, timer: 0, paused: false, cam: null };
+
+function liveEvents(fresh) {   // fresh: the page has just loaded its state; a reconnect loads it again
+  const es = LIVE.es = new EventSource("/api/events");
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onerror = () => { $("#link-text").textContent = "the studio is not answering"; $("#link-dot").className = "dot-lg off"; };
-  let first = true;
-  es.onopen = () => { if (first && S.state) { first = false; return; } first = false; loadState(); };   // the page just loaded its state: only a reconnect loads it again
-})();
+  es.onopen = () => { if (fresh && S.state) { fresh = false; return; } fresh = false; loadState(); };
+}
+function liveSeen() {
+  clearTimeout(LIVE.timer);
+  if (!document.hidden) return liveResume();
+  if (LIVE.paused) return;
+  api("/api/view_camera", { view: LIVE.id }).then((r) => { if (r && r.camera) LIVE.cam = r.camera; }).catch(() => {});   // where this page looks from: viser's page forgets it
+  LIVE.timer = setTimeout(livePause, LIVE.after);
+}
+function livePause() {
+  if (LIVE.paused || !document.hidden) return;
+  LIVE.paused = true;
+  clearTimeout(LIVE.timer);
+  LIVE.es.close();
+  $("#viser").contentWindow.location.replace("about:blank");   // (replace: no step in the tab's history)
+}
+function liveResume() {
+  if (!LIVE.paused) return;
+  LIVE.paused = false;
+  connFresh();
+  liveEvents(false);
+  const c = LIVE.cam, q = c ? `?initialCameraPosition=${c.position}&initialCameraLookAt=${c.look_at}&initialCameraUp=${c.up_direction}` : "";
+  $("#viser").contentWindow.location.replace(LIVE.path + q);
+}
 
 // ---------- Teleop ----------
 // The plots are small multiples: a row a joint, columns position | velocity | torque, one time axis (the last W s).
@@ -1103,23 +1163,71 @@ function renderTeleop() {
   renderTeleopNow(T);
 }
 
+// a target the arm cannot reach: red, and it flashes when it comes (4 times, then stays red), in the cards and over the 3D view
+const UNREACH = { at: 0, on: false };
+const isUnreachable = (m) => /^(unreachable|(joint )?target refused)/.test(m || "");
+const flashDelay = () => `animation-delay:${UNREACH.on ? Math.min(0, UNREACH.at - performance.now()) : 0}ms`;   // a text rebuilt while dragging goes on with the same flash
+function ctlMessage(m) {
+  if (!isUnreachable(m)) return h("span", { class: "hint" }, m);
+  return h("span", { class: "unreach", role: "alert", style: flashDelay() }, h("b", {}, "Target not reachable"), " ", m.replace(/^unreachable: /, ""));
+}
+function noteUnreachable(m) {
+  const on = isUnreachable(m), bar = $("#unreach-bar"), now = performance.now();
+  if (on && (!UNREACH.on || (m !== UNREACH.text && now - UNREACH.at > 2000))) {
+    UNREACH.at = now;
+    bar.classList.remove("unreach");
+    void bar.offsetWidth;   // the flash from its start
+  }
+  UNREACH.on = on; UNREACH.text = m;
+  bar.classList.toggle("hidden", !on);
+  bar.classList.toggle("unreach", on);
+  if (on) bar.textContent = "Target not reachable: " + (/position alone is reachable/.test(m) ? "the tool cannot point that way there. Turn the target, or follow the position only."
+    : /^unreachable/.test(m) ? "out of reach, or a joint limit. The arm keeps its last target." : m);
+}
+
+// near a singular pose (app.py singular()): amber near it, red and flashing at it, over the 3D view; a tag on every robot's chip
+const singAxis = (a) => { const i = a.findIndex((x) => Math.abs(x) > 0.95); return i >= 0 ? "xyz"[i] : `(${a.map((x) => x.toFixed(1)).join(", ")})`; };
+function singText(s) {
+  const j = s.joints.map((i) => i + 1), names = j.length > 1 ? `joints ${j.slice(0, -1).join(", ")} and ${j[j.length - 1]}` : `joint ${j[0]}`;
+  const way = `${s.turn ? "turn about" : "move along"} ${singAxis(s.axis)}`;
+  return s.level === "at" ? `Singular pose: the tool can hardly ${way}; ${names} cancel out. Bend the arm another way.`
+    : `Near a singular pose: to ${way} slowly takes ${s.speed.toFixed(0)} rad/s from ${names}.`;
+}
+function noteSingular(live) {
+  const bar = $("#sing-bar"), me = live && live[st() && st().selected], s = me && me.singular, lvl = s ? s.level : "";
+  if (bar.dataset.lvl !== lvl) {   // the flash from its start, once each time the arm comes to one
+    bar.dataset.lvl = lvl;
+    bar.className = !s ? "hidden" : s.level === "at" ? "unreach" : "near-sing";
+  }
+  if (s) {
+    const t = (s.preview ? "Preview: " : "") + singText(s);
+    if (bar.textContent !== t) bar.textContent = t;
+    bar.title = "singular: some joints' motions cancel at the tool, so it cannot go one way however fast they turn. The figure: the joint speed for 0.1 m/s (or 0.5 rad/s) of the tool in its worst direction, in the robot's base frame";
+  }
+  for (const el of document.querySelectorAll("[data-sing]")) {
+    const x = live && live[el.dataset.sing] && live[el.dataset.sing].singular;
+    el.className = "sing-tag" + (x ? (x.level === "at" ? " at" : "") : " hidden");
+    el.textContent = x ? (x.level === "at" ? "singular" : "near singular") : "";
+  }
+}
+
 function renderTeleopNow(T) {
   const r = tpRobot();
   if (!r) return;
   const run = T.run;
   // the teleop task: the commands below need one; the first command starts it when the arm holds
   const c = ctlOf(T.selected);
-  const task = c && c.kind === "teleop" ? h("span", { class: "pill good", title: `teleop task ${c.id}: the targets go to the controller` }, `teleop task ${c.id} · ${c.state}`)
+  const task = c && c.kind === "teleop" ? null
     : c ? h("span", { class: "pill bad", title: "a teleop command is refused while it runs" }, `${c.kind} task ${c.id} runs: stop it to teleoperate`)
       : h("span", { class: "pill neutral", title: "the first command (send, drag, jog) starts a teleop task" }, "no teleop task: the first command starts one");
-  const sig = [task.textContent, run ? run.command + run.phase + (run.message || "") : "-", r.target_topic].join("|");
+  const sig = [task ? task.textContent : "", run ? run.command + run.phase + (run.message || "") : "-", r.target_topic].join("|");
   if ($("#tp-run").dataset.sig !== sig) {
     $("#tp-run").dataset.sig = sig;
-    $("#tp-run").replaceChildren(task,
-      run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the controller's RunStatus" },
+    $("#tp-run").title = `targets on ${r.target_topic}`;
+    $("#tp-run").replaceChildren(...[task,
+      run && !task ? null : run ? h("span", { class: "pill " + (run.phase === "hold" ? "good" : run.phase === "move" ? "mid" : "neutral"), title: "the controller's RunStatus" },
         `${run.command} · ${run.phase}`) : h("span", { class: "pill neutral" }, "no controller"),
-      run && run.message ? h("span", { class: "hint" }, run.message) : null,
-      h("span", { class: "hint", style: "margin-left:auto" }, `targets on ${r.target_topic}`));
+      run && run.message ? ctlMessage(run.message) : null].filter(Boolean));
   }
   const tool = T.tool, tg = T.target;
   const fill = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v; };
@@ -1401,9 +1509,11 @@ function plotHover(ev, c) {
 
 function teleopLive(ev) {
   if (!ev || !st()) return;
-  Object.assign(st().teleop, { tool: ev.tool, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
+  Object.assign(st().teleop, { tool: ev.tool, planned: ev.planned, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
     joints: ev.joints, joint_goal: ev.joint_goal });
+  noteUnreachable(ev.run && ev.run.message);
   if (S.tab === "control") renderTeleopNow(st().teleop);
+  if (typeof cmpSample === "function") cmpSample();   // the teleop panel's plot: every live event, drawn when the panel is
 }
 
 // the Monitor's live plots: its robot's samples, each once (monitor.py)
@@ -1414,7 +1524,28 @@ function plotsLive(ev) {
   if (restart(TP.states, ev.states)) { TP.states = []; TP.cmds = []; }
   TP.states = cut(TP.states.concat(ev.states));
   TP.cmds = cut(TP.cmds.concat(ev.cmds));
+  othersLive(ev.others || {});
   if (!TP.paused) drawPlots(false);
+}
+
+// the mirrored robots' states beside them (TP.others: name -> rows, each on its own robot's clock); the history once, when one joins
+function othersLive(add) {
+  const old = TP.others || {};
+  TP.others = {};
+  for (const [n, rows] of Object.entries(add)) {
+    let o = old[n];
+    if (!o) {
+      o = { rows: [], robot: TP.robot };
+      act("monitor_history", { robot: n, window: TP.keep }).then((r) => {   // what came before; the live rows follow it
+        if (r.ok && r.robot === n) { const t = o.rows.length ? o.rows[0][0] : Infinity; o.rows = r.states.filter((x) => x[0] < t).concat(o.rows); }
+      });
+    } else if (o.rows.length && rows.length && rows[0][0] < o.rows[o.rows.length - 1][0] - 0.5) o.rows = [];   // its runner started again
+    o.rows = o.rows.concat(rows);
+    const t1 = o.rows.length ? o.rows[o.rows.length - 1][0] : 0;
+    let i = 0; while (i < o.rows.length && o.rows[i][0] < t1 - TP.keep) i++;
+    if (i) o.rows = o.rows.slice(i);
+    TP.others[n] = o;
+  }
 }
 
 function rebuildPlots() {  // the columns or the joints shown changed
@@ -1454,7 +1585,7 @@ function wireTeleop() {
   $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
   $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
-  $("#tp-clear").addEventListener("click", () => act("teleop_clear"));
+  for (const b of ["#tp-clear", "#v-clear-path"]) $(b).addEventListener("click", () => act("teleop_clear"));
   $("#tp-csv").addEventListener("click", teleopCsv);
   $("#tp-from").addEventListener("click", () => act("teleop_from_tool").then(teleopStarted));
   $("#tp-send").addEventListener("click", () => {

@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from robotnode.mechanism import balancer_state, read
+
 
 class PinURDF:
     """A URDF in Pinocchio (mimic joints as mimic): its joints with one speed, in Pinocchio's order."""
@@ -103,6 +105,7 @@ class RobotModel:
         kin = PinURDF.load(prep.urdf)
         if kin.mimic:
             warnings.append(f"mimic joints ({', '.join(kin.mimic)}) follow their leaders; they are not commanded")
+        warnings += read(prep.urdf).notes()
         model = kin.model
         chosen = [j["name"] for j in kin.joints if j["nv"] == 1] if names == "all" else list(names)
         joints = []
@@ -184,7 +187,12 @@ class RobotModel:
         pin, model, data = self.kin.pin, self.kin.model, self.kin.data
         model.gravity.linear = np.asarray(g, float)
         tau = pin.computeGeneralizedGravity(model, data, self.full_q(q))
-        return np.asarray(tau)[self._idx_v]
+        mech = read(self.urdf)
+        k, q0 = mech.spring_arrays(self.names)
+        out = np.asarray(tau)[self._idx_v] + k * (np.asarray(q, float) - q0)   # less what the springs give
+        for *_, pull, ds in balancer_state(pin, model, model.createData(), mech.balancers, self.full_q(q)) if mech.balancers else []:
+            out = out + pull * ds[self._idx_v]
+        return out
 
     def inertia_diag(self, q: np.ndarray) -> np.ndarray:
         """The joint-space mass matrix's diagonal at a pose (kg m^2): how much each joint moves."""
@@ -214,10 +222,11 @@ class RobotModel:
         import hashlib
         import json
         import os
+        import re
 
-        names = self.pair_names()
+        names = self.pair_names()   # (a balancer spring has no shape: changing it needs no new scan)
         lo, hi = np.maximum(self.lower, -np.pi), np.minimum(self.upper, np.pi)
-        key = hashlib.sha256(json.dumps([Path(self.urdf).read_text(), self.names, lo.round(9).tolist(),
+        key = hashlib.sha256(json.dumps([re.sub(r"<spring_link\b.*?</spring_link>\s*", "", Path(self.urdf).read_text(), flags=re.S), self.names, lo.round(9).tolist(),
                                          hi.round(9).tolist(), names, margin, samples, seed]).encode()).hexdigest()[:20]
         path = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser() / "robotnode" / "guard" / f"{key}.json"
         if cache and path.exists():

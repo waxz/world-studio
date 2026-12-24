@@ -47,7 +47,7 @@ function renderProject() {
   pjDetail();
   $("#proj-world").replaceChildren(...(s.world.objects.length ? s.world.objects.map((o) => h("span", { class: "chip", onclick: () => { select({ kind: "object", name: o.name }); openTab("explore"); } },
     h("span", { class: "dot", style: `display:inline-block;width:8px;height:8px;border-radius:50%;background:${hex(o.color)}` }), o.name)) : [h("span", { class: "hint" }, "no objects")]));
-  const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frames" };
+  const labels = { visual: "visual meshes", collision: "collision shapes", world: "world", points: "points", plan: "planned path", tip: "tool frames", torque: "motor torque rings" };
   $("#display").replaceChildren(...Object.entries(s.display).map(([k, v]) =>
     h("label", { class: "switch mini" }, h("input", { type: "checkbox", checked: v, onchange: (ev) => act("display", { [k]: ev.target.checked }) }), h("span"), labels[k] || k)));
   $("#proj-text-title").textContent = P.file ? P.path.split("/").pop() : `${s.robots[0].config.path.split("/").pop()} (no project file)`;
@@ -96,7 +96,7 @@ function pjDetail() {
     return box.replaceChildren(
       head("robot", r.name, pjNode(node) ? pjStatus(pjNode(node)) : null,
         shown ? null : h("button", { class: "btn small", onclick: () => selectRobot(r.name) }, "Show"),
-        h("button", { class: "btn small ghost", onclick: () => openTab("kinematics") }, "Kinematics")),
+        h("button", { class: "btn small ghost", onclick: () => openTab("kinematics") }, "Kinematics"), robotRemove(r.name)),
       kv(["joints", `${r.joints.length} · tip ${r.tip || "–"} · ${fmt(r.mass, 1)} kg`], ["base", vec(r.base_pos, 3) + " m" + (r.moved ? " (moved)" : "")],
         ["runner", `${ru.kind} · ${fmt(ru.dt * 1000, 1)} ms`], ["controller", `${co.kind} · ${co.rate} Hz`], ["config", c.path.split("/").pop()]),
       r.plan_error ? h("div", { class: "issue error" }, h("b", {}, "plan"), r.plan_error) : null,

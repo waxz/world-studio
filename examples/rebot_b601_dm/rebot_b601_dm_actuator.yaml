@@ -8,6 +8,7 @@
 # in the data given: 0 here, so the model is less sluggish than the real joint.
 name: rebot b601-dm Damiao DM4340P x3 + DM4310 x3 (implicit PD)
 kind: implicit
+motors: [damiao_dm_j4340p_2ec_24v, damiao_dm_j4340p_2ec_24v, damiao_dm_j4340p_2ec_24v, damiao_dm_j4310_2ec, damiao_dm_j4310_2ec, damiao_dm_j4310_2ec]   # ids in robotnode/actuator_library.yaml (the price)
 kp: [200, 300, 200, 40, 40, 20]
 kd: [10, 15, 10, 2, 2, 1]
 # The motors' own (rotor-side) ratings, worked back from the quoted OUTPUT torques (they already carry the gearing's losses) at the

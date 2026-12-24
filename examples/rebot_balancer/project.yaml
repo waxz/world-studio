@@ -1,0 +1,12 @@
+# The reBot with a balancer spring beside the plain one: the same motors, the same pose, two shoulder torques.
+#   worldstudio/run.sh project examples/rebot_balancer
+project:
+  name: reBot with a balancer spring
+  description: "a spring from the turning base to the upper arm carries most of the arm's own weight; the plain arm beside it to compare"
+robots:
+  - {config: rebot_balancer.yaml, base_pos: [0, 0, 0.025]}
+  - {config: ../rebot_b601_rs/rebot_b601_rs.yaml, base_pos: [0, 0.6, 0.025]}
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [1.2, 1.4, 0.04], pos: [0.2, 0.3, 0.0], color: [0.45, 0.5, 0.42]}

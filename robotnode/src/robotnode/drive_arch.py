@@ -102,14 +102,16 @@ def push_jacobian(kin, q, link=None, point=None) -> tuple[np.ndarray, np.ndarray
     return Jv - skew @ Jw, Jw, o + r
 
 
-def deflection(kin, q, stiffness, force, torque=None, link=None, point=None, iters: int = 40, ff=None) -> dict:
+def deflection(kin, q, stiffness, force, torque=None, link=None, point=None, iters: int = 40, ff=None, frame: str = "world") -> dict:
     """How far the arm really gives under a push, not just the small-push slope analyse() gives: a force (N) and a torque (N m), base frame,
     at a point on a link (its origin plus `point`, the link's frame; default: the tip), as the Disturb card pushes. The drives hold the
     pose q like springs (stiffness per joint, N m/rad; 0, None or inf: rigid) with their gravity feed-forward taken at q, so the arm settles
     where  K (x - q) + g(x) - g(q) = Jv(x)^T F + Jw(x)^T T  (Newton's method on the compliant joints). As the arm bends its lever grows and
     gravity pulls further, so a large push bends it more than the slope says. converged False: no balance found (the push folds the arm).
     along_mm: the point's move along the force; linear_along_mm: the slope's answer (the springs alone, uJ K^-1 J^T F).
-    q is where the springs pull to (the drives' target); ff: their feed-forward torque (default: gravity at q). x: the pose it settles in."""
+    q is where the springs pull to (the drives' target); ff: their feed-forward torque (default: gravity at q). x: the pose it settles in.
+    frame: world (the force and torque keep their direction, like a weight) or link (given in the link's axes: they turn with it as the
+    arm gives, so the balance is solved with the link's turn; the runner's disturbance takes the same frame)."""
     q = np.asarray(q, float)
     n = q.size
     k = np.array([np.inf if v in (None, 0) else float(v) for v in stiffness], float)
@@ -120,9 +122,19 @@ def deflection(kin, q, stiffness, force, torque=None, link=None, point=None, ite
     g0 = kin.inverse_dynamics(q, z, z) if ff is None else np.asarray(ff, float)
     idx = np.flatnonzero(soft)
 
+    if frame not in ("world", "link"):
+        raise ValueError(f"frame is {frame}: world or link")
+
+    def wrench(x):   # the force and torque in the base frame at the pose x
+        if frame == "world":
+            return F, T
+        R = (kin.tip_pose(x) if link is None else kin.frame_pose(x, link))[1]
+        return R @ F, R @ T
+
     def load(x):
         Jv, Jw, _ = push_jacobian(kin, x, link, point)
-        return Jv.T @ F + Jw.T @ T
+        Fw, Tw = wrench(x)
+        return Jv.T @ Fw + Jw.T @ Tw
 
     def res(x):
         return (k * (x - q))[idx] + (kin.inverse_dynamics(x, z, z) - g0)[idx] - load(x)[idx]
@@ -146,7 +158,8 @@ def deflection(kin, q, stiffness, force, torque=None, link=None, point=None, ite
     Jv0, _, p0 = push_jacobian(kin, q, link, point)
     _, _, p1 = push_jacobian(kin, x, link, point)
     fn = float(np.linalg.norm(F))
-    u = F / fn if fn > 0 else np.zeros(3)
+    F0 = wrench(q)[0]
+    u = F0 / fn if fn > 0 else np.zeros(3)   # the direction it starts in
     dq_lin = np.where(soft, tau0 / np.where(soft, k, 1.0), 0.0)
     return {"converged": bool(ok), "dq": (x - q).tolist(), "x": x.tolist(), "dq_linear": dq_lin.tolist(), "tip_mm": ((p1 - p0) * 1e3).tolist(),
             "along_mm": float(u @ (p1 - p0) * 1e3), "moved_mm": float(np.linalg.norm(p1 - p0) * 1e3),

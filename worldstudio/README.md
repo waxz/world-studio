@@ -98,7 +98,7 @@ project's tasks), shows each channel (clients, writer, images a second each way,
 newest output's age, dropped, refused, rejected, watchdog trips, safe states on a disconnect), each client, the demo's
 phase and feedback, charts of the last 3 minutes, and where the performance log is (`logs/gateway_perf.csv` beside
 the project, a row a channel a second).
-The nodes' Python: `WORLDSTUDIO_SIM_PY` (run.sh sets it to the sim venv's), Isaac's `ISAAC_PY`. Robot configs given
+Two Python environments: MuJoCo's, for the page and the nodes (`WORLDSTUDIO_SIM_PY` names another for the nodes), and Isaac's (`~/.venv-isaac`, or `ISAAC_PY`). Robot configs given
 directly (`python -m worldstudio CONFIG ...`) still open as before: no workspace, no switching, no nodes.
 
 The example workspace, `examples` ([its README](../examples/README.md)): a project folder each
@@ -117,16 +117,16 @@ The example workspace, `examples` ([its README](../examples/README.md)): a proje
 | `project [PROJECT \| CONFIG ...]` (or `tasks`, `teleop`) | the page with a project's robots (default `examples/two_arm_cell`), or the configs given, and a runner and a task controller per robot; a project's runners and controllers get `--project` (its world, each robot's place) |
 | `local [CONFIG]` | runner and controller in one process, as fast as it goes: a check, exit 0 when every point is reached |
 | `isaac [CONFIG]` | the same in Isaac Sim |
-| `test` | worldstudio's tests (studio venv), then linkmsg's and robotnode's (sim venv) |
+| `test` | worldstudio's, linkmsg's and robotnode's tests |
 
 `demo` and `drive` prefix each program's output (`[studio]`, `[sim]`, `[control]`); Ctrl-C stops them all. CONFIG is a
 robotnode config, `examples/robots/ur5e_reach.yaml` by default. The settings are environment variables:
 
 | variable | default | |
 |---|---|---|
-| `STUDIO_PY` | `~/.venv-studio/bin/python` | the page's Python: viser, pinocchio, coal |
-| `SIM_VENV` | `~/.venv-robotnode` | the runner's and the controller's venv (`setup` makes it) |
-| `ISAAC_PY` | `~/.venv-isaac/bin/python` | Isaac Sim's Python |
+| `SIM_VENV` | `~/.venv`, else `~/.venv-mujoco4` | MuJoCo's environment: the page with its 3D viewer, the MuJoCo runner, the controllers (`setup` makes it) |
+| `ISAAC_PY` | `~/.venv-isaac/bin/python` | Isaac Sim's environment: its runner (the page runs there too: viser is in both) |
+| `STUDIO_PY` | `SIM_VENV`'s | the page's Python, when it is to be another |
 | `FASTMQ` | `~/dev/fastmq-multi` | fastmq with broadcast mode (branch `multi-consumer`); `build/python` goes on `PYTHONPATH` |
 | `HOST`, `PORT` | `127.0.0.1`, `8090` | the page. The main studio's default is 8090 too: set `PORT` to run both |
 | `STUDIO_LINK_NS` | `studio` | the topics' prefix: `studio_ur5e_state`, ... |
@@ -239,15 +239,30 @@ the robot to it (a home task, the robot's own limits); *Clear* ends it. With no 
 | Monitor | what a recording keeps; recordings plotted, looked at closer, sliced and exported: below |
 
 **Tasks and Control** (robotnode/tasks.py): the Tasks tab holds the Nodes card and the Tasks table; the Control tab
-starts with the robot to control (the same choice as the robot bar above the tabs) and holds Now, Control and
-Alongside, Record and Model (below). In order:
-- **Now.** The chosen robot's two nodes (controller, runner), up or down, and its control task (kind, phase,
-  progress, message, Stop). With none, the controller holds the arm.
+starts with the robot to control (the same choice as the robot bar above the tabs) and has four pages: **Operate** (Control, Push the
+arm, Record), **Loads** (Load check, Bearing loads), **Tests** (Load test, Drive study, Push test, Benchmark, Agreement; folded until
+opened) and **Setup** (Springs, where the URDF has one; Drives, Actuator library, Model). A link in a card's *?* opens the right page.
+- **Charts** (web/jointmon.js, web/cmplot.js): one dock under the 3D view, on every tab, opened and closed with the chart button in the top
+  bar. *Joints*: every joint's torque against its limits, now and at its worst; *Tool*: the tool, its target and its planned path; *Error*
+  (*Force* in a force mode); *Difference*: only with the mirror on. On a phone-sized window it comes after the controls.
+  *Hide* leaves only the dock's bar, *Show* brings the charts back. *Clear path*, over the 3D view, clears the tool's blue line.
+- **Robots in the Layout tab** (robots.py): the Place card's robot tiles are the workspace's robot configs. Choose one, click its place in the 2D plan (or
+  the 3D view, or type `x,y`), then *Add it here*. It stands on the bench, work table or floor under the click. The project file is saved and opened again, so all
+  its robots stop and start. The same robot again: a small config beside the project file (`extends: ../rebot_b601_rs/rebot_b601_rs.yaml`, its own
+  `robot.name`), with data link topics of its own; it shares the first one's model and drive file. *Remove*: the robot's card in Project or Explore. A base
+  has a position only, no turn. Real arms (`runner.kind: hardware`) are not offered: their motors would start with the project.
+- **Charts** float over the lower edge of the 3D view, which keeps its size when they are shown or hidden. The parts' icons: icons.js.
+- **A tab in the background** lets the live data and the 3D view go after 20 s, and takes them again, with the same camera, when it is seen (app.js,
+  `LIVE`). Why: a tab the browser has put to sleep keeps its connections but reads nothing; behind WSL, Windows' relay (wslrelay) then waits for it once
+  the studio has stopped, and passes nobody on to the next studio on that port (inside WSL it answers, from Windows the page never loads). `run.sh`
+  notices such a stuck port, says so and takes the next free one (with `PORT` set it only says so); closing the old tabs frees it.
+- **Robots and mirror** (mirror.py): a row per robot. Its switch, or *all*, sends the chosen robot's commands to it too, to any number of arms with
+  the same kinds of joint. Where an arm's joint turns the other way in its URDF, the sign is turned; an angle it cannot reach is refused and named.
 - **Tasks table.** Each task as its node says it goes: state (pending, running, done, stopped, error), phase,
   progress, how long it took, message, result (samples, the file saved). A task asked for and not taken by its node
   yet shows as pending (*asked*), and after 3 s as an error (*is it running?*). *Active* (the default: what runs) or
   *All*; *Clear ended* hides the tasks that ended. *Stop* on what runs; *Monitor* opens a task's recording.
-- **Control:** one task at a time; starting one stops the one running. Its title shows what drives the arm now (a
+- **Control:** one task at a time; starting one stops the one running; with none, the controller holds the arm. A node that is down is named here. Its title shows what drives the arm now (a
   pulsing dot, the kind, state, phase, progress; or *holding*) and quick *Hold*, *Home* (the config's home) and
   *■ Stop*. The start button says what it does (*Hold*, *Go home*, *Start teleop*, *Start replay*), and the line under
   it what the task does and what it would stop.
@@ -271,14 +286,14 @@ Alongside, Record and Model (below). In order:
     recorded, with the design that made it (and its name) kept beside the recording. **Designs in the config:** a
     design is saved by name into the robot's config (`replays:`, *Save to config*), loaded back (*Load*) or removed;
     `python -m robotnode task CONFIG --replay NAME` runs it the same way from a terminal (robotnode/replay.py).
-- **Alongside:** tasks that run beside the control task (disturb; a recording runs beside it too). Its title says which run (a pulsing dot,
+- **Push the arm** (alongside): tasks that run beside the control task (disturb; a recording runs beside it too). Its title says which run (a pulsing dot,
   the kind, its progress, or *nothing alongside*) and *■ Stop* stops them all; the control task goes on.
   - *Disturb* (the runner): a force and torque on a link (world frame, at its centre of mass), for a duration or
     until stopped, ramped on and off (MuJoCo and Isaac runners). While it acts, a red arrow at the link shows it in the 3D view.
   - *Record* (the controller): every control step, for a duration or until stopped (what it keeps: Monitor).
 - **Record** (its own card): *● Record* (or *■ Stop*) with what to keep (the Monitor's channels) and how long. **Live**:
   a row per joint with the command (position, speed, feed-forward torque) and the feedback (position, speed, torque)
-  now. **Recording**: pick one of the robot's recordings, slice it (from / to, *All*), choose the data to export (the
+  now (Loads page, Load check). **Recording**: pick one of the robot's recordings, slice it (from / to, *All*), choose the data to export (the
   feedback and command quantities, the joints, the signal groups: target, goal, sensors) and get it as CSV, JSON or NPZ
   (`GET /api/export` takes `cols=q,dq,tau,q_cmd,dq_cmd,tau_ff`, `joints=a,b` and `signals=target,goal,<sensor>`, each
   optional). The plots, the closer look and *Save slice* stay in Monitor (*Monitor* opens the recording there).
@@ -542,7 +557,7 @@ actuator file; restart the runner to make the simulation itself use them.
 
 ## Seeing the bottleneck: the Control tab's live monitor
 
-Apply a disturbance to the end point (Control tab, *Alongside*, *Disturb*: a force and a torque on the tool link, held for a time) and
+Apply a disturbance to the end point (Control tab, *Push the arm*: a force and a torque on the tool link, held for a time) and
 watch the *Live* table of the Record card: for every joint the command and the feedback now, the margin to the nearest position limit, the
 speed and the torque as a share of the limits, the largest torque since *Reset peaks*, and above the table the joint that is nearest its
 torque limit (*bottleneck now*). Green is within the threshold, amber over it (the Monitor's thresholds: position margin 5 %, speed 90 %,

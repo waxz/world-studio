@@ -31,6 +31,119 @@ def _vec(x, n, default=0.0):
     return np.array([default if v is None else float(v) for v in x], float)
 
 
+def _compliance_push_rows(kin, lp, friction) -> list[dict]:
+    """A Disturb push under impedance or force control: the mode, not the drives' springs, holds the tool, so its own law is
+    the model (robotnode.control.compliance): standing still, K e + W = 0 on the stiff axes (the tool gives way by the push
+    over the stiffness: e = -W / K), and on force mode's free axes the commanded force is what holds the push (F = -W):
+    a push equal and opposite to the asked force balances it, and the tool stands. W is the push as a wrench at the tool
+    (its force, and its torque plus the lever from the tool to where it acts). The joints' dry friction can carry part of
+    it standing still: the tolerance has it, seen at the tool (J^+T friction)."""
+    G = "Disturb"
+    c, p = lp["control"], lp["params"]
+    mode, cp = c["mode"], c["params"]
+    lab = "impedance" if mode == "cartesian_impedance" else "force control"
+    if not lp.get("settled") or c.get("error") is None or c.get("force") is None:
+        return [_row(G, f"the push under {lab}", "Disturb (simulator)", f"the {lab} law", None, None, None, "", False,
+                     skip="the arm had not settled when the push ended (a longer push settles)" + ("" if mode == "cartesian_impedance" else
+                          "; under force control it settles only when the push balances the asked force (the force card's Balance)"))]
+    q1 = np.asarray(lp["q1"], float)
+    F = np.asarray(p.get("force") or [0, 0, 0], float)
+    T = np.asarray(p.get("torque") or [0, 0, 0], float)
+    tip = kin.model.frames[kin.tip].name
+    link = p.get("link") or tip
+    pl, Rl = kin.frame_pose(q1, link)
+    at = pl + Rl @ np.asarray(p.get("point") or [0, 0, 0], float)
+    if p.get("frame") == "link":   # given in the link's axes: turned with it, where it stood
+        F, T = Rl @ F, Rl @ T
+    pt, Rt = kin.tip_pose(q1)
+    W = np.concatenate([F, T + np.cross(at - pt, F)])
+    K = np.asarray(cp.get("stiffness") or [300, 300, 300, 3, 3, 3], float).copy()
+    free = [ "x y z rx ry rz".split().index(a) for a in (cp.get("axes") or ["z"])] if mode == "force" else []
+    K[free] = 0.0
+    e = np.asarray(c["error"], float)
+    Fc = np.asarray(c["force"], float)
+    J = kin.jacobian(q1)
+    slack = np.abs(np.linalg.pinv(J.T)) @ np.asarray(friction, float)   # the wrench the joints' friction can hold, at the tool
+    rows = []
+    stiff = [i for i in range(6) if K[i] > 0]
+    for idx, unit, k, what in (([i for i in stiff if i < 3], "mm", 1e3, "tool give"), ([i for i in stiff if i >= 3], "°", np.degrees(1.0), "tool turn")):
+        if not idx:
+            continue
+        pred, meas = -W[idx] / K[idx] * k, e[idx] * k
+        tol = np.maximum(0.5 if unit == "mm" else 0.5, 0.05 * np.abs(pred)) + slack[idx] / K[idx] * k
+        d = np.abs(pred - meas)
+        names = ["x", "y", "z", "rx", "ry", "rz"]
+        rows.append(_row(G, f"{what} under the push ({lab}, {' '.join(names[i] for i in idx)})", "Disturb (simulator)", f"the {lab} spring: push / stiffness",
+                         np.round(meas, 2).tolist(), np.round(pred, 2).tolist(), float(d.max()), unit, bool(np.all(d <= tol)),
+                         f"stiffness {', '.join(f'{K[i]:g}' for i in idx)}; tolerance has the joints' dry friction"
+                         + ("; here the friction outweighs this soft spring: it holds the tool where it stands, so this row checks little"
+                            if np.max(slack[idx] / K[idx] * k) > 3 * max(float(np.max(np.abs(pred))), 0.5) else "")))
+    if free:
+        w = np.asarray(cp.get("wrench") or [0] * 6, float)
+        if cp.get("frame") == "tool":
+            w = np.concatenate([Rt @ w[:3], Rt @ w[3:]])
+        names = ["x", "y", "z", "rx", "ry", "rz"]
+        unbal = np.abs(w[free] + W[free])
+        if np.any(unbal > 0.3 + slack[free]):
+            rows.append(_row(G, "force control: the commanded force against the push", "Disturb (simulator)", "the force law", None, None, None, "N", False,
+                             skip=f"the push ({', '.join(f'{W[i]:.1f}' for i in free)} N on {' '.join(names[i] for i in free)}) does not balance the asked force "
+                                  f"({', '.join(f'{w[i]:.1f}' for i in free)} N): the tool keeps moving. Balance it: the force card's 'Balance with a push'"))
+        else:
+            d = np.abs(Fc[free] + W[free])
+            rows.append(_row(G, f"force control: the commanded force holds the push ({' '.join(names[i] for i in free)})", "Disturb (simulator)", "the force law (F = -push)",
+                             np.round(Fc[free], 2).tolist(), np.round(-W[free], 2).tolist(), float(d.max()), "N", bool(np.all(d <= 0.3 + slack[free])),
+                             "the push balances the asked force: the tool stands, and the force the mode commands is the push's, opposite"))
+    return rows
+
+
+def _ik_rows(kin, q, samples: int = 50) -> list[dict]:
+    """The closed-form inverse kinematics (robotnode.control.ik_closed) against the numeric one: the tool's pose at q,
+    and at poses sampled over the joint ranges, solved by both from the same seed: the joints the two give (one of the
+    closed form's solutions; at a singular pose, a straight wrist or elbow, where many joint vectors give it, the
+    pose), and whether both find every reachable one."""
+    G = "Inverse kinematics"
+    lay = kin.closed.layout
+    if lay is None:
+        return [_row(G, "closed form against numeric", "closed form", "numeric", None, None, None, "", False,
+                     skip="the arm has neither closed-form layout (joints 2-4 parallel with 5-6 meeting, or a spherical wrist): numeric only")]
+    lab = {"parallel3": "joints 2-4 parallel, 5 and 6 meeting", "spherical": "a spherical wrist"}[lay]
+
+    def compare(qt, seed):
+        p, R = kin.tip_pose(qt)
+        qc, _, _ = kin.ik(p, R, seed, method="closed")
+        try:
+            qn, _, _ = kin.ik(p, R, seed, method="numeric")
+        except ValueError:
+            return qc, None, None, False
+        sols = kin.closed.solve(p, R)
+        dj = min(float(np.max(np.abs((x - qn + np.pi) % (2 * np.pi) - np.pi))) for x in sols)
+        p2, R2 = kin.tip_pose(qn)
+        singular = np.linalg.svd(kin.jacobian(qn), compute_uv=False).min() < 0.02
+        ok = np.linalg.norm(p2 - p) < 1e-4 and np.linalg.norm(R2 - R) < 2e-3 and (dj < 1e-2 or singular)
+        return qc, qn, dj, ok
+
+    rows = []
+    qc, qn, dj, ok = compare(q, q)
+    rows.append(_row(G, f"this pose's joints ({lab})", "closed form", "numeric", np.round(np.degrees(qc), 3).tolist(),
+                     None if qn is None else np.round(np.degrees(qn), 3).tolist(), None if dj is None else float(np.degrees(dj)), "°", ok,
+                     "both from the arm's joints"))
+    rng = np.random.default_rng(0)
+    worst, bad, missed = 0.0, 0, 0
+    for _ in range(samples):
+        qt = rng.uniform(kin.lower, kin.upper)
+        _, qn, dj, ok = compare(qt, rng.uniform(kin.lower, kin.upper))
+        if qn is None:
+            missed += 1
+        else:
+            worst = max(worst, dj if dj < 1 else 0.0)
+            bad += not ok
+    rows.append(_row(G, f"{samples} poses over the joint ranges, from far seeds", "closed form", "numeric", None, None, float(np.degrees(worst)), "°",
+                     bad == 0 and missed <= max(1, samples // 25),
+                     f"{samples - missed} found by both" + (f"; {missed} by the closed form only (the numeric solver's restarts missed them)" if missed else "")
+                     + (f"; {bad} differ" if bad else "")))
+    return rows
+
+
 def agreement(app, data: dict) -> dict:
     """data: rated, peak (N m per joint, the limits the page shows), jref, stiffness, friction, ratio, efficiency (the Drives card's), drive_mass,
     urdf_drive_mass, accel (m/s^2, the Drive study's), verify (bool: run the MuJoCo checks)."""
@@ -95,12 +208,18 @@ def agreement(app, data: dict) -> dict:
     lp = app.tasks.last_push.get(name)
     if lp is None:
         rows.append(_row("Disturb", "joint change under the push", "Disturb (simulator)", "Tip feel's balance", None, None, None, "°", False, skip="no push yet: start one on the Disturb card, then check again"))
+    elif str((lp.get("params") or {}).get("profile") or "step").startswith("sine"):
+        rows.append(_row("Disturb", "joint change under the push", "Disturb (simulator)", "Tip feel's balance", None, None, None, "°", False,
+                         skip="the last push was a sine: it never stands still to compare; push with a step or an S-curve"))
+    elif lp.get("control") and lp["control"].get("mode") in ("cartesian_impedance", "force"):
+        rows.extend(_compliance_push_rows(kin_sim, lp, sim["friction"]))
     else:
         p = lp["params"]
         q0, q1 = np.asarray(lp["q0"], float), np.asarray(lp["q1"], float)
         try:
             ref = np.asarray(lp["q_cmd"], float) if lp.get("q_cmd") else q0     # the springs pull to the drives' target
-            dfl = da.deflection(kin_sim, ref, sim["kp"], p.get("force") or [0, 0, 0], p.get("torque"), p.get("link") or None, p.get("point"), ff=lp.get("ff"))
+            dfl = da.deflection(kin_sim, ref, sim["kp"], p.get("force") or [0, 0, 0], p.get("torque"), p.get("link") or None, p.get("point"), ff=lp.get("ff"),
+                                 frame=p.get("frame") or "world")
             pred, meas = np.degrees(np.asarray(dfl["x"]) - q0), np.degrees(q1 - q0)
             d = np.abs(pred - meas)
             tol = np.maximum(TOL_DEG, 0.03 * np.abs(pred)) + np.degrees(sim["friction"] / np.where(sim["kp"] > 0, sim["kp"], np.inf))   # friction stops a joint short by up to f/kp
@@ -150,6 +269,9 @@ def agreement(app, data: dict) -> dict:
         if a is None or b is None:
             continue
         rows.append(_row("Tip feel", lab, "Tip feel", "Drive study sweep", a, b, abs(a - b), unit, abs(a - b) <= 1e-9 * max(1.0, abs(a))))
+
+    # ---- 4b. inverse kinematics: the closed form against the numeric solver, at this pose and at sampled ones
+    rows.extend(_ik_rows(kin_sim, q))
 
     # ---- 5. the Drive study's equations against MuJoCo at this pose (robotnode.drive_verify)
     if data.get("verify", True) and np.all(np.isfinite(rated)):

@@ -1450,6 +1450,7 @@ def test_projects_list_their_simulators_and_one_that_is_missing_is_not_opened(tm
     from worldstudio.studio import Studio
 
     monkeypatch.delenv("ISAAC_PY", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))                 # no ~/.venv-isaac either
     ws._PROBES.clear()
     (tmp_path / "ok").mkdir()
     (tmp_path / "ok/project.yaml").write_text("project: {name: ok}\nworld: {ground: true}\n")
@@ -1577,7 +1578,15 @@ def test_the_page_names_its_scripts_by_version_and_has_the_joint_monitor():
 
     page = _versioned((STATIC / "index.html").read_bytes()).decode()
     assert '/static/jointmon.js?v=' in page and '/static/monitor.js?v=' in page and 'id="btn-jm"' in page
-    assert 'id="cr-lim"' in page and '|| "light"' in page
+    assert 'id="jm-panel"' in page and '|| "light"' in page   # the charts' dock, under the 3D view
+    # the Control tab: every card with a title is on one of its four pages, and each page has a button and a card
+    import re
+
+    tab = page[page.index('<section id="tab-control"'):page.index('<section id="tab-fieldbus"')]
+    cards = [c for c in re.findall(r'<div class="card(?: [^"]*)?"[^>]*>', tab) if "ctl-robot" not in c]
+    pages = [re.search(r'data-page="(\w+)"', c) for c in cards]
+    assert len(cards) == 14 and all(pages), [c for c, m in zip(cards, pages) if not m]
+    assert {m.group(1) for m in pages} == set(re.findall(r'data-ctl="(\w+)"', tab)) == {"operate", "loads", "tests", "setup"}
 
 
 def test_the_parol6_isaac_project_needs_isaac_and_shares_the_mit_drive():
@@ -1792,3 +1801,407 @@ def test_the_drives_limits_are_saved_to_the_actuator_file_and_any_motor_takes_a_
     p = app.action("actuator_preset", {"motor": "cubemars_ak80_8_kv60", "gearbox": "planetary_5"})
     q = app.action("actuator_preset", {"motor": "cubemars_ak80_8_kv60"})
     assert p["ratio"] == pytest.approx(q["ratio"] * 5) and p["peak_torque"] == pytest.approx(q["peak_torque"] * 5 * 0.95, rel=0.1) and p["armature"] > q["armature"] * 20
+
+
+def test_the_benchmark_keeps_a_report_per_design(tmp_path, monkeypatch):
+    """bench_*: the designs are the workspace's robot configs (and the one shown); a design's report is reports/benchmark/<config>.jsonl,
+    read back, relabelled and cut by batch; a config outside the workspace is refused."""
+    import json
+
+    from worldstudio.app import WorldApp
+
+    cfg = load(EXAMPLE)
+    app = WorldApp(cfg, None, bus=Bus(), log=lambda *a: None)
+    monkeypatch.setattr(app, "_sketch_lib_dir", lambda: tmp_path / "sketches")
+    (tmp_path / "arm").mkdir()
+    other = tmp_path / "arm" / "arm_b.yaml"
+    other.write_text("robot:\n  name: b\ncontroller:\n  kind: task\n")
+    (tmp_path / "arm" / "project.yaml").write_text("robot:\ncontroller:\n")   # not a design
+    got = app.action("bench_list", {})
+    names = [d["name"] for d in got["designs"]]
+    assert names[0] == "ur5e_reach" and got["designs"][0]["current"] and "arm_b" in names and "project" not in names
+    rep = tmp_path / "reports" / "benchmark" / "arm_b.jsonl"
+    rep.parent.mkdir(parents=True)
+    rep.write_text("".join(json.dumps({"bench": b, "batch": k, "label": "", "time": f"2026-01-0{i}", "metrics": {}}) + "\n"
+                           for i, (b, k) in enumerate([("ik", "one"), ("tracking", "one"), ("ik", "two")], 1)))
+    assert len(app.action("bench_load", {"config": str(other)})["runs"]) == 3
+    app.action("bench_label", {"config": str(other), "batch": "two", "label": "stiffer"})
+    assert app.action("bench_delete", {"config": str(other), "batch": "one"})["removed"] == 2
+    left = app.action("bench_load", {"config": str(other)})["runs"]
+    assert [(r["batch"], r["label"]) for r in left] == [("two", "stiffer")]
+    with pytest.raises(ValueError, match="not a robot config of the workspace"):
+        app.action("bench_load", {"config": str(tmp_path.parent / "elsewhere.yaml")})
+    with pytest.raises(ValueError, match="no bench"):
+        app.action("bench_run", {"bench": "nope"})
+    assert "codesign" in got["benches"] and got["job"]["load"] == 2.0 and set(got["job_limits"]) < set(got["job"])
+    with pytest.raises(ValueError, match="job load"):                        # a wrong job is said at once
+        app.action("bench_run", {"bench": "codesign", "config": str(other), "job": {"load": -1}})
+
+
+def test_linkage_arm_verifies_and_per_joint_studies_refuse_it():
+    """examples/linkage_arm: coupled motors and a spring. Verify counts them (motor torques); a study of one motor a joint says no."""
+    from robotnode.mechanism import per_joint_only, why_not_per_joint
+    from robotnode.project import apply, load_project
+    from worldstudio.verify import verify
+
+    folder = Path(__file__).resolve().parents[2] / "examples/linkage_arm"
+    proj = load_project(folder / "project.yaml")
+    c = apply(load(folder / "linkage_arm.yaml"), proj, proj.robots[0])
+    rep = verify(c)
+    assert rep.errors == 0 and rep.warnings == 0
+    assert any("closed loop rod_pin" in f.message for f in rep.findings)
+    assert any("the motor of elbow_joint: 3.1 of 20" in f.message for f in rep.findings)
+    with pytest.raises(ValueError, match="one motor a joint"):
+        per_joint_only(c.robot.urdf, c.robot.joints)
+    assert "coupled motors" in why_not_per_joint(c.robot.urdf, c.robot.joints)   # the page shows it in the studies' cards
+    u = _cfg()
+    assert why_not_per_joint(u.robot.urdf, u.robot.joints) is None
+    per_joint_only(u.robot.urdf, u.robot.joints)   # a plain arm passes
+
+
+def test_rebot_balancer_verifies_and_the_studies_count_its_spring():
+    """examples/rebot_balancer: the shoulder holds less than the plain arm; the drive study's equations agree with MuJoCo with the spring in both."""
+    from robotnode import drive_verify
+    from robotnode.control.kinematics import Kinematics
+    from robotnode.mechanism import why_not_per_joint
+    from worldstudio.scene import COIL, coil
+    from worldstudio.verify import verify
+
+    ex = Path(__file__).resolve().parents[2] / "examples"
+    c, p = load(ex / "rebot_balancer/rebot_balancer.yaml"), load(ex / "rebot_b601_rs/rebot_b601_rs.yaml")
+    rep = verify(c)
+    assert rep.errors == 0 and any("balancer shoulder" in f.message for f in rep.findings)
+    assert why_not_per_joint(c.robot.urdf, c.robot.joints) is None
+    q, z = np.array([0.0, 2.2, 1.6, 0.4, 0.0, 0.0]), np.zeros(6)
+    g, g0 = (Kinematics(x.robot.urdf, x.robot.joints, x.robot.tip).inverse_dynamics(q, z, z)[1] for x in (c, p))
+    assert abs(g) < 0.3 * abs(g0)
+    m, d, dof, adr = drive_verify.mujoco_arm(c.robot.urdf, c.robot.joints, None)
+    import mujoco
+
+    d.qpos[adr] = q
+    mujoco.mj_forward(m, d)
+    assert abs((d.qfrc_bias - d.qfrc_spring)[dof][1] - g) < 1e-3
+    a, b = np.zeros(3), np.array([0.0, 0.0, 0.1])
+    P = coil(a, b)
+    assert P.shape == (COIL, 2, 3) and np.allclose(P[0, 0], a) and np.allclose(P[-1, 1], b, atol=1e-6)
+
+
+def test_motor_torque_rings(world_app, monkeypatch):
+    """A ring at every joint: the RMS torque of the last half second over the motor's rated torque; the model's holding torque with no runner;
+    a runner that stops: not known."""
+    from worldstudio.scene import RING, RING_COLORS, load_level, ring
+
+    app, robot = world_app
+    rv, n = app.cur, 6
+    assert [load_level(x) for x in (None, 0.2, 0.7, 1.0, 1.01)] == ["idle", "ok", "mid", "mid", "bad"]
+    P, C = ring(0.5, 0.1)
+    assert P.shape == (RING, 2, 3) and tuple(C[0, 0]) == RING_COLORS["mid"] and tuple(C[RING // 2, 0]) != RING_COLORS["mid"]
+    app.step()   # no state yet
+    q, z, lim = np.asarray(app.cfg.robot.initial, float), np.zeros(n), rv.budget()
+    assert lim.shape == (n,) and np.all(lim > 0)
+    np.testing.assert_allclose(rv.load, np.abs(rv.kin.inverse_dynamics(rv.q_sliders, z, z)) / lim, atol=1e-9)
+    share = np.array([0.1, -0.6, 1.5, 0.0, 0.2, -0.3])
+    for k in range(5):
+        robot.publish(1.0 + 0.01 * k, q, z, share * lim)
+    app.live.poll()
+    app._loads_at = 0.0
+    app.step()
+    np.testing.assert_allclose(rv.load, np.abs(share), atol=1e-6)
+    rings = app.scene.robots[rv.name]["rings"]
+    assert [g["label"].text for g in rings] == ["J1 10%", "J2 60%", "J3 150%", "J4 0%", "J5 20%", "J6 30%"]
+    assert np.all(rings[2]["h"].colors == RING_COLORS["bad"]) and rings[2]["label"].visible and not rings[3]["label"].visible
+    assert rv.live_state()["motor_load"][2] == pytest.approx(1.5)
+    app.action("display", {"torque": False})
+    assert not rings[0]["h"].visible and not rings[0]["label"].visible
+    app.action("display", {"torque": True})
+    assert rings[0]["h"].visible
+    rv.load_at = (time.monotonic() - 3.0, rv.load_at[1])   # nothing new for 3 s
+    app._loads_at = 0.0
+    app.step()
+    assert rv.load is None and rings[0]["label"].text == "J1"
+
+
+def test_mirror_sends_one_robots_commands_to_the_other():
+    """mirror.py: targets, tasks, pushes and stops of either arm go to both; a robot that cannot follow is refused or named; off: alone again.
+    The balancer's label: the pull and the torque it gives the shoulder."""
+    pytest.importorskip("viser")
+    from worldstudio.app import WorldApp
+    from worldstudio.live import Live
+
+    ex = Path(__file__).resolve().parents[2] / "examples"
+    bus = Bus()
+    cs = [load(ex / "rebot_balancer/rebot_balancer.yaml"), load(ex / "rebot_b601_rs/rebot_b601_rs.yaml"), load(str(TELEOP[0]))]
+    a, b, other = (c.robot.name for c in cs)
+    app = WorldApp(cs[0], live=Live(cs[0], bus=bus), bus=bus, log=lambda *x: None, extras=[(c, Live(c, bus=bus)) for c in cs[1:]])
+    try:
+        q = np.array([0.0, 2.2, 1.6, 0.4, 0.0, 0.0])
+        arms = {c.robot.name: RobotSide(c, bus) for c in cs}
+        for n in arms:
+            app.robots[n].live.poll()
+        for n in (a, b):
+            arms[n].publish(1.0, q, np.zeros(6), np.zeros(6))
+            app.robots[n].live.poll()
+        app.step()
+        tr, tk = app.teleop.robots, app.tasks.robots
+        kinds = lambda n: [(x["kind"], x["params"]) for x in tk[n].requested.values()]  # noqa: E731
+
+        app.action("teleop_target", {"pos": [0.3, 0.0, 0.4], "rpy": [0, 1.2, 0]})   # off: alone
+        assert tr[a].target is not None and tr[b].target is None and app.mirror.event() is None
+        assert app.action("mirror", {"robot": a, "to": [b]})["group"] == [a, b]
+        app.action("teleop_jog", {"axis": "z", "step": 0.02})   # the target, not the step: the other had none
+        np.testing.assert_allclose(tr[b].target["pos"], tr[a].target["pos"])
+        np.testing.assert_allclose(tr[b].target["rpy"], tr[a].target["rpy"])
+        assert tr[b].sent >= 1 and [k for k, _ in kinds(b)] == ["teleop"]
+        app.action("teleop_joint_jog", {"joint": "joint2", "step": 0.1})
+        np.testing.assert_allclose(tr[b].joint_goal, tr[a].joint_goal)
+        assert tr[b].target is None and tr[other].joint_goal is None
+
+        push = {"link": "gripper_end", "force": [0, 0, -10.0], "torque": [0, 0, 0], "frame": "world", "duration": 1.0}
+        tid = app.action("tasks_start", {"robot": b, "kind": "disturb", "params": push})["id"]   # from the other one: both ways
+        assert ("disturb", push) in kinds(a) and ("disturb", push) in kinds(b)
+        stopped = []
+        for n in (a, b):
+            tk[n].stop = lambda i, n=n: stopped.append((n, i))
+        app.action("tasks_stop", {"robot": b, "id": tid})
+        aid = next(i for i, x in tk[a].requested.items() if x["kind"] == "disturb")
+        assert stopped == [(b, tid), (a, aid)]
+        app.action("tasks_start", {"robot": a, "kind": "home", "params": {}})
+        assert dict(kinds(b))["home"]["q"] == app.mirror._home(a)
+        app.action("tasks_start", {"robot": a, "kind": "record", "params": {}})
+        assert "record" not in dict(kinds(b)) and not kinds(other)
+
+        app.tasks.robots[b].tables["controller"] = {7: {"id": 7, "kind": "replay", "state": "running", "exclusive": True, "node": "controller"}}
+        tk[a].requested.clear()
+        tk[b].requested.clear()
+        app.action("teleop_target", {"pos": [0.3, 0.0, 0.4]})   # b replays: it does not follow, a goes on
+        assert "replay" in app.mirror.errors[b] and "did not follow" in app.message and tr[a].target is not None
+
+        ev = app.monitor.event(app.mirror.group)   # the charts: the other's states beside the robot shown, each once
+        assert ev["robot"] == a and list(ev["others"]) == [b] and len(ev["others"][b]) == 1 and len(ev["others"][b][0]) == 19
+        assert app.monitor.event(app.mirror.group)["others"][b] == [] and app.monitor.event()["others"] == {}
+        ev = app.mirror.event()["robots"]
+        assert ev[a]["target"]["pos"] == [0.3, 0.0, 0.4] and set(ev[b]) >= {"tool", "target", "planned"}
+        assert ev[a]["springs"][0]["pull"] > 100 and ev[a]["springs"][0]["joint"] == 1 and not ev[b]["springs"]
+        z = np.zeros(6)
+        gain = abs(app.robots[b].kin.inverse_dynamics(q, z, z)[1] - app.robots[a].kin.inverse_dynamics(q, z, z)[1])
+        assert abs(ev[a]["springs"][0]["tau"]) == pytest.approx(gain, abs=0.2)   # (the post's own mass is on the turning base: nothing at the shoulder)
+        label = app.scene.robots[a]["pulls"][0][0]
+        assert label.text.startswith(f"spring {ev[a]['springs'][0]['pull']:.0f} N") and label.text.endswith("on J2")
+        app.action("mirror", {"robot": a, "to": []})
+        app.action("tasks_start", {"robot": a, "kind": "hold", "params": {}})
+        assert "hold" not in dict(kinds(b))
+        app.action("estop", {})
+        with pytest.raises(RuntimeError, match="E-stop"):
+            app.action("mirror_match", {"robot": a})
+    finally:
+        app.stop()
+
+
+def test_a_page_finds_its_own_3d_view_again():
+    """A page lets the 3D view go in the background and comes back to its own camera: the view's id in the path reaches viser as a header, and
+    names that page's camera among the open ones."""
+    from types import SimpleNamespace as NS
+
+    from worldstudio.scene import Scene
+    from worldstudio.web import STATIC, split_view
+
+    assert split_view("/~ab12/") == ("/", "ab12") and split_view("/~ab12") == ("/", "ab12") and split_view("/~ab12?x=1") == ("/?x=1", "ab12")
+    assert split_view("/assets/a.js") == ("/assets/a.js", None) and split_view("/~a%0d%0aX: y/") == ("/~a%0d%0aX: y/", None)
+    cam = lambda x: NS(camera=NS(position=(x, 0.0, 1.0), look_at=(0.0, 0.0, 0.0), up_direction=(0.0, 0.0, 1.0)))  # noqa: E731
+    conn = lambda v: NS(request=NS(headers={"X-Studio-View": v} if v else {}))  # noqa: E731
+    server = NS(get_clients=lambda: {1: cam(1.0), 2: cam(2.0), 3: NS()}, _websock_server=NS(_live_connections={1: conn(None), 2: conn("ab12"), 3: conn("new")}))
+    of = lambda v: Scene.camera_of(NS(server=server), v)  # noqa: E731
+    assert of("ab12") == {"position": [2.0, 0.0, 1.0], "look_at": [0.0, 0.0, 0.0], "up_direction": [0.0, 0.0, 1.0]}
+    assert of("gone") is None and of("new") is None
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert js.count("new EventSource(") == 1 and 'addEventListener("freeze", livePause)' in js
+
+
+def test_mirror_goes_to_several_robots_and_turns_the_signs_of_joints_that_turn_the_other_way():
+    """Three arms: rebot_b601_dm's URDF turns every joint the other way, so the same angles would fold it onto itself; its signs are turned, an
+    angle out of its range is refused and named while the third goes on, and clearing the path clears every robot's."""
+    pytest.importorskip("viser")
+    from worldstudio.app import WorldApp
+    from worldstudio.live import Live
+
+    ex = Path(__file__).resolve().parents[2] / "examples"
+    bus = Bus()
+    cs = [load(ex / f"{n}/{n}.yaml") for n in ("rebot_balancer", "rebot_b601_rs", "rebot_b601_dm")]
+    a, b, dm = (c.robot.name for c in cs)
+    app = WorldApp(cs[0], live=Live(cs[0], bus=bus), bus=bus, log=lambda *x: None, extras=[(c, Live(c, bus=bus)) for c in cs[1:]])
+    try:
+        q = np.array([0.3, 1.8, 1.4, 0.4, 0.2, 0.5])
+        arms = {c.robot.name: RobotSide(c, bus) for c in cs}
+        for n in arms:
+            app.robots[n].live.poll()
+        for n in arms:
+            arms[n].publish(1.0, q if n != dm else -q, np.zeros(6), np.zeros(6))
+            app.robots[n].live.poll()
+        app.step()
+        tr, tk, m = app.teleop.robots, app.tasks.robots, app.mirror
+        assert app.action("mirror", {"robot": a, "to": [b, dm]})["group"] == [a, b, dm]
+        assert m.signs(a, b).tolist() == [1] * 6 and m.signs(a, dm).tolist() == [-1] * 6
+        np.testing.assert_allclose(tr[dm].kin().tip_pose(m.joints(a, dm, q))[0], tr[a].kin().tip_pose(q)[0], atol=0.05)   # (the links differ a little)
+        app.action("teleop_target", {"pos": [0.3, 0.0, 0.4], "rpy": [0, 1.2, 0]})
+        for n in (b, dm):
+            np.testing.assert_allclose(tr[n].target["pos"], tr[a].target["pos"])
+        app.action("teleop_joint_jog", {"joint": "joint2", "step": 0.1})
+        np.testing.assert_allclose(tr[b].joint_goal, tr[a].joint_goal)
+        np.testing.assert_allclose(tr[dm].joint_goal, -tr[a].joint_goal)
+        home = lambda n: [x["params"]["q"] for x in tk[n].requested.values() if x["kind"] == "home"][-1]  # noqa: E731
+        app.action("tasks_start", {"robot": a, "kind": "home", "params": {"q": q.tolist()}})
+        np.testing.assert_allclose(home(b), q)
+        np.testing.assert_allclose(home(dm), -q)
+        assert not m.errors
+        far = [0.0, 1.0, 1.0, -1.57, 0.0, 0.0]
+        tr[dm].upper = tr[dm].upper.copy()
+        tr[dm].upper[3] = 1.0
+        app.action("tasks_start", {"robot": a, "kind": "home", "params": {"q": far}})   # joint4 would have to go to 1.57
+        np.testing.assert_allclose(home(b), far)
+        np.testing.assert_allclose(home(dm), -q)
+        assert "joint4 cannot go to 1.57" in m.errors[dm] and b not in m.errors
+
+        tk[dm].tables["runner"] = {9: {"id": 9, "kind": "collision", "state": "running", "exclusive": False, "node": "runner", "message": "holding: x"}}
+        ev = m.event()["robots"]
+        assert ev[dm]["stuck"] == "holding: x" and ev[b]["stuck"] is None and ev[dm]["signs"] == [-1] * 6
+        for n in (a, dm):
+            tr[n].trail.append(np.zeros(3))
+        app.action("teleop_clear", {})
+        assert not tr[a].trail and not tr[dm].trail
+    finally:
+        app.stop()
+
+
+def test_springs_are_shown_and_changed(tmp_path):
+    """The Drives card's springs: their numbers now, saved into the URDF (a copy's), and every view following; the coil's colour and its two
+    arrows; a refused number leaves the file as it was. The singular warning's levels."""
+    import shutil
+
+    pytest.importorskip("viser")
+    from worldstudio.app import SINGULAR, WorldApp
+    from worldstudio.scene import PULL_COLORS, pull_arrows, pull_color
+
+    ex = Path(__file__).resolve().parents[2] / "examples"
+    shutil.copytree(ex / "rebot_b601_rs", tmp_path / "rebot_b601_rs", ignore=shutil.ignore_patterns("recordings", "reports"))
+    shutil.copytree(ex / "rebot_balancer", tmp_path / "rebot_balancer")
+    app = WorldApp(load(tmp_path / "rebot_balancer/rebot_balancer.yaml"), log=lambda *x: None)
+    try:
+        rv, urdf = app.cur, tmp_path / "rebot_balancer/model/rebot_balancer.urdf"
+        rv.q_sliders = np.array([0.0, 2.2, 1.6, 0.4, 0.0, 0.0])
+        app.step()
+        s = rv.live_state()["springs"]
+        x = s["rows"][0]
+        assert (round(x["pull"], 1), round(x["tau"], 2), x["joint"]) == (166.6, -9.61, 1) and s["file"] == urdf.name
+        assert x["lever"] * x["pull"] == pytest.approx(x["tau"]) and s["hold"][1] == pytest.approx(-1.88, abs=0.01)
+        plain = s["hold"][1] + x["tau"]
+        assert "singular" in rv.live_state() and rv.singular() is None
+
+        old = urdf.read_bytes()
+        with pytest.raises(ValueError):
+            app.action("spring_save", {"springs": [{"name": "shoulder", "k": -1, "s0": 0}]})
+        assert urdf.read_bytes() == old
+        out = app.action("spring_save", {"springs": [{"name": "shoulder", "k": 1000.0, "s0": 0.02}]})
+        assert out["robots"] == [rv.name] and app.scene.robots[rv.name]["kin"] is rv.kin
+        s = rv.live_state()["springs"]
+        y = s["rows"][0]
+        assert y["pull"] == pytest.approx(1000 * (x["length"] - 0.02)) and s["hold"][1] + y["tau"] == pytest.approx(plain, abs=1e-3)   # the arm's own weight is as it was
+
+        assert [pull_color(v) for v in (0, 0.5, 1, 2)] == [*PULL_COLORS, PULL_COLORS[2]]
+        P = pull_arrows([0, 0, 0], [0.1, 0, 0], 100.0)
+        np.testing.assert_allclose(P[0], [[-0.05, 0, 0], [0, 0, 0]], atol=1e-7)   # each ends at the spring's end and points inward
+        np.testing.assert_allclose(P[3], [[0.15, 0, 0], [0.1, 0, 0]], atol=1e-7)
+        app.action("display", {"torque": False})
+        assert not app.scene.robots[rv.name]["arrows"][0].visible
+
+        class Kin:
+            speed = 0.0
+            def singularity(self, q):
+                return {"speed": self.speed, "turn": True, "axis": np.array([0, 0, 1.0]), "joints": [3, 5]}
+        kin, rv.kin = rv.kin, Kin()
+        seen = []
+        for v in (1, SINGULAR[0] * 0.95, SINGULAR[0] * 1.05, SINGULAR[0] * 0.95, SINGULAR[1] * 1.05, SINGULAR[1] * 0.95, 1):   # it leaves a level later than it came
+            rv.kin.speed = v
+            seen.append((rv.singular() or {}).get("level"))
+        rv.kin = kin
+        assert seen == [None, None, "near", "near", "at", "at", None]
+    finally:
+        app.stop()
+
+
+def test_planned_path_goes_with_the_state_shown():
+    """The tool less its planned path is the drives' error: the command of the state's time, not the newest message."""
+    from types import SimpleNamespace
+
+    from worldstudio.teleop import _cmd_at
+
+    q = [np.full(2, float(i)) for i in range(4)]
+    live = lambda ts, tc: SimpleNamespace(states=[(1, ts, q[0], q[0], q[0])], cmds=[(i, t, q[i], q[0], q[0]) for i, t in enumerate(tc)])
+    assert _cmd_at(live(1.05, [1.00, 1.05, 1.10]))[0] == 1.0  # a command that came ahead of its state waits
+    assert _cmd_at(live(1.20, [1.00, 1.05, 1.10])) is None  # the commands are late: no point rather than a wrong one
+    assert _cmd_at(live(99.0, [1.00, 1.05, 1.10]))[0] == 2.0  # another clock: the newest
+
+
+def test_robots_are_added_to_a_project_and_taken_out(tmp_path):
+    """Layout's robot tiles (robots.py): a robot put on what stands under the click, the project written and opened again; a second one of the
+    same kind with its own name and data link topics; refusals that leave the file as it was."""
+    pytest.importorskip("viser")
+    import shutil
+
+    from robotnode.config import load
+    from robotnode.project import load_project
+    from worldstudio.studio import Studio
+
+    ex = Path(__file__).resolve().parents[2] / "examples"
+    w = tmp_path / "w"
+    for n in ("robots", "rebot_b601_rs"):
+        shutil.copytree(ex / n, w / n, ignore=shutil.ignore_patterns("recordings", "reports", "*.npz"))
+    (w / "cell").mkdir()
+    pf = w / "cell/project.yaml"
+    pf.write_text("project:\n  name: cell   # kept\nrobots: []\nworld:\n  ground: true\n  objects:\n"
+                  "    - {name: bench, shape: box, size: [1, 1, 0.04], pos: [0, 0, 0.3], color: [0.5, 0.5, 0.5]}\n")
+    studio = Studio([w], log=lambda *a: None, no_link=True, run_nodes=False)
+    studio.web = type("W", (), {"app": None})()
+    studio.web.app = studio.start(pf)
+    act = lambda action, **kw: studio.app.action(action, kw)  # noqa: E731
+    try:
+        lib = {r["file"]: r for r in act("workspace_robots")["robots"]}
+        assert {"rebot_b601_rs/rebot_b601_rs.yaml", "robots/crx10ia_teleop.yaml"} <= set(lib) and "robots/ur5e_reach.yaml" not in lib
+        arm, crx = lib["rebot_b601_rs/rebot_b601_rs.yaml"]["config"], lib["robots/crx10ia_teleop.yaml"]["config"]
+        act("layout_tool", mode="robot", asset="rebot_b601_rs")
+        act("layout_point", x=0.1, y=0.2, snap="free", radius=0)
+        t = act("layout_point", x=0.2, y=0.2, snap="free", radius=0)["tool"]
+        assert t["mode"] == "robot" and t["points"] == [[0.2, 0.2]]   # another click moves the place
+        one = act("workspace_robot_add", config=arm, pos=t["points"][0])
+        assert one["name"] == "rebot_b601_rs" and one["base_pos"][:2] == [0.2, 0.2] and one["base_pos"][2] == pytest.approx(0.325, abs=2e-3)
+        assert studio.web.app is studio.app and studio.app.selected == "rebot_b601_rs" and "# kept" in pf.read_text()
+        crx_at = act("workspace_robot_add", config=crx, pos=[2, 0])["base_pos"]
+        assert crx_at[2] == pytest.approx(-0.745, abs=2e-3)   # on the floor by its base, 0.75 m above its URDF's origin
+        two = act("workspace_robot_add", config=arm, pos=[-0.3, 0])
+        assert two["name"] == "rebot_b601_rs_2" and [r["name"] for r in studio.app.state()["robots"]] == ["rebot_b601_rs", "crx10ia", "rebot_b601_rs_2"]
+        a, b = load(arm), load(w / "cell/rebot_b601_rs_2.yaml")
+        assert b.robot.urdf == a.robot.urdf and b.runner.actuator_file == a.runner.actuator_file and list(b.controller.kp) == list(a.controller.kp)
+        assert b.link.command == "rebot_b601_rs_2_command" and not {b.link.state, b.link.target, b.link.tasks} & {a.link.state, a.link.target, a.link.tasks}
+        text = pf.read_text()
+        for bad, why in ((dict(config=arm, pos=[0.25, 0.2]), "stands there"), (dict(config=str(w / "x.yaml"), pos=[1, 1]), "not a robot")):
+            with pytest.raises(ValueError, match=why):
+                act("workspace_robot_add", **bad)
+        with pytest.raises(ValueError, match="no robot nobody"):
+            act("workspace_robot_remove", name="nobody")
+        opened, studio.open = studio.open, lambda p: (_ for _ in ()).throw(RuntimeError("does not open"))
+        with pytest.raises(RuntimeError):
+            act("workspace_robot_add", config=arm, pos=[3, 3])
+        studio.open = opened
+        assert pf.read_text() == text and not (w / "cell/rebot_b601_rs_3.yaml").exists() and len(studio.app.project.robots) == 3
+        act("workspace_robot_remove", name="rebot_b601_rs")
+        assert [Path(r.config).stem for r in load_project(pf).robots] == ["crx10ia_teleop", "rebot_b601_rs_2"]
+    finally:
+        studio.close()
+
+
+def test_every_part_has_an_icon_and_the_charts_float():
+    from robotnode.assets.library import CATALOG
+    from worldstudio.web import STATIC
+
+    icons = (STATIC / "icons.js").read_text(encoding="utf-8")
+    assert not [n for n in (*CATALOG, "robot") if f"\n  {n}: " not in icons] and "/static/icons.js" in (STATIC / "index.html").read_text(encoding="utf-8")
+    assert ".dock { position: absolute" in (STATIC / "app.css").read_text(encoding="utf-8")

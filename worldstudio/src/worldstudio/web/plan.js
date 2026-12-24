@@ -82,9 +82,9 @@ function planFit() {
 }
 function planResize() {
   const c = plCanvas(), r = c.parentElement.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  if (Math.round(r.width) === PL.W && Math.round(r.height) === PL.H) return;
+  if (!r.width || (Math.round(r.width) === PL.W && Math.round(r.height) === PL.H && c.width === Math.round(PL.W * dpr))) return;   // (dpr: another screen, or the browser's zoom)
   PL.W = Math.round(r.width); PL.H = Math.round(r.height);
-  c.width = PL.W * dpr; c.height = PL.H * dpr; c.style.width = `${PL.W}px`; c.style.height = `${PL.H}px`;
+  c.width = Math.round(PL.W * dpr); c.height = Math.round(PL.H * dpr); c.style.width = `${PL.W}px`; c.style.height = `${PL.H}px`;
 }
 
 // ---------- the sketches, edited here and sent when an edit is done ----------
@@ -282,6 +282,12 @@ async function plcConfirm() {
   PLC.yaw = yaw * Math.PI / 180;   // the next one starts turned the same way
   renderLayoutTool(); planDraw();
 }
+function plRobotGhost(g, p, set) {   // a robot to add: where its base goes (as the project's robots are drawn)
+  const s = plW2S(p[0], p[1]), r = Math.max(6, 0.25 * PL.k), c = set ? "#22b35a" : D("#a78bfa", "#7c3aed");
+  g.save(); g.strokeStyle = c; g.lineWidth = 2; g.fillStyle = set ? "rgba(34,179,90,.18)" : "rgba(124,58,237,.12)"; if (!set) g.setLineDash([5, 3]);
+  g.beginPath(); g.arc(s[0], s[1], r, 0, 2 * Math.PI); g.fill(); g.stroke();
+  plText(g, `${LY.robot ? LY.robot.name : "robot"}  ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`, s[0] + r + 4, s[1] + 4, c, 12, "left"); g.restore();
+}
 function plcGhost(g, hit) {   // the preview: the part's outline at the place and direction, an arrow for its direction
   const t = plcActive();
   if (!t) return;
@@ -460,6 +466,7 @@ function toolEnter() {
     if (CT.points.length || CT.chain.length) { CT.points = []; CT.chain = []; CT.start = null; renderLayoutTool(); planDraw(); return; }
     ctStop(); return;
   }
+  if (serverTool() && serverTool().mode === "robot") { lyRobotAdd(); return; }
   if (serverTool()) act("layout_finish"); else lyRepeat();
 }
 function toolUndoPoint() {
@@ -530,6 +537,7 @@ function plPreview(q) {
 // ---------- drawing ----------
 function planDraw() { if (!PL.raf) PL.raf = requestAnimationFrame(() => { PL.raf = 0; planPaint(); }); }
 function planPaint() {
+  planResize();
   const c = plCanvas();
   if (!c || $("#plan").classList.contains("hidden")) return;
   const g = c.getContext("2d"), dpr = window.devicePixelRatio || 1;
@@ -628,6 +636,7 @@ function plToolLayer(g) {
     g.strokeStyle = "#2563eb"; g.lineWidth = 1.5;
     for (const p of t.points) { const s = plW2S(p[0], p[1]); g.strokeRect(s[0] - 4, s[1] - 4, 8, 8); }
   }
+  if (t && t.mode === "robot" && (t.points.length || hit)) plRobotGhost(g, t.points.length ? t.points[0] : hit.point, !!t.points.length);
   if (PL.box) {   // the erase window: left to right inside (solid blue), right to left crossing (dashed green)
     const [a, b] = PL.box, cross = b[0] < a[0];
     g.save(); g.fillStyle = cross ? "rgba(22,163,74,0.08)" : "rgba(37,99,235,0.08)"; g.strokeStyle = cross ? "#16a34a" : "#2563eb";

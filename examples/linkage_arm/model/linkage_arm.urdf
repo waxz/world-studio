@@ -1,0 +1,118 @@
+<?xml version="1.0"?>
+<!-- made by tools/build_linkage_arm.py: change it there. The tags: docs/urdf-linkage-belt-spring.md -->
+<robot name="linkage_arm">
+  <material name="grey"><color rgba="0.35 0.38 0.42 1"/></material>
+  <material name="light"><color rgba="0.80 0.82 0.85 1"/></material>
+  <material name="blue"><color rgba="0.10 0.42 0.75 1"/></material>
+  <material name="orange"><color rgba="0.90 0.42 0.05 1"/></material>
+  <material name="green"><color rgba="0.10 0.62 0.40 1"/></material>
+  <material name="dark"><color rgba="0.12 0.12 0.14 1"/></material>
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0.05"/><mass value="4.0"/><inertia ixx="0.0114333" iyy="0.0114333" izz="0.0162" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.05" rpy="0 0 0"/><geometry><cylinder radius="0.09" length="0.1"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0 0 0.05" rpy="0 0 0"/><geometry><cylinder radius="0.09" length="0.1"/></geometry></collision>
+  </link>
+  <joint name="base_joint" type="revolute"><parent link="base_link"/><child link="turret"/><origin xyz="0 0 0.10"/><axis xyz="0 0 1"/>
+    <limit lower="-3.0" upper="3.0" effort="20" velocity="3"/></joint>
+  <link name="turret">
+    <inertial><origin xyz="0 0 0.06"/><mass value="3.0"/><inertia ixx="0.0061" iyy="0.0061" izz="0.005" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.03" rpy="0 0 0"/><geometry><cylinder radius="0.075" length="0.06"/></geometry><material name="light"/></visual>
+    <visual><origin xyz="0 0 0.09" rpy="0 0 0"/><geometry><box size="0.07 0.05 0.12"/></geometry><material name="light"/></visual>
+    <visual><origin xyz="0 -0.05 0.12" rpy="1.570796 0 0"/><geometry><cylinder radius="0.045" length="0.035"/></geometry><material name="grey"/></visual>
+    <visual><origin xyz="0 0.07 0.12" rpy="1.570796 0 0"/><geometry><cylinder radius="0.045" length="0.02"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0 0 0.03" rpy="0 0 0"/><geometry><cylinder radius="0.075" length="0.06"/></geometry></collision>
+  </link>
+  <!-- the spring: torque -k (q - q0) beside the shoulder motor -->
+  <joint name="shoulder_joint" type="revolute"><parent link="turret"/><child link="upper_arm"/><origin xyz="0 0 0.12"/><axis xyz="0 1 0"/>
+    <limit lower="-0.9" upper="1.3" effort="40" velocity="3"/>
+    <dynamics damping="0" friction="0" spring_stiffness="6.703" spring_reference="0"/></joint>
+  <link name="upper_arm">
+    <inertial><origin xyz="0 0 0.15"/><mass value="0.9"/><inertia ixx="0.00687" iyy="0.0069375" izz="0.0003075" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.15" rpy="0 0 0"/><geometry><box size="0.05 0.04 0.3"/></geometry><material name="blue"/></visual>
+    <visual><origin xyz="0 -0.03 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.034" length="0.012"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0.15" rpy="0 0 0"/><geometry><box size="0.05 0.04 0.3"/></geometry></collision>
+  </link>
+  <joint name="motor4_mount" type="fixed"><parent link="upper_arm"/><child link="motor4"/><origin xyz="0 -0.075 0.3"/></joint>
+  <link name="motor4">
+    <inertial><origin xyz="0 0 0"/><mass value="0.35"/><inertia ixx="0.000115267" iyy="0.0001372" izz="0.000115267" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.028" length="0.04"/></geometry><material name="grey"/></visual>
+  </link>
+  <!-- the linkage: turret - crank - rod - forearm. The crank hangs on the upper arm in the tree (same axis as the shoulder), so its angle is the elbow's -->
+  <joint name="elbow_joint" type="revolute"><parent link="upper_arm"/><child link="forearm"/><origin xyz="0 0 0.3"/><axis xyz="0 1 0"/>
+    <limit lower="-1.1" upper="1.1" effort="40" velocity="3"/></joint>
+  <link name="forearm">
+    <inertial><origin xyz="0.10999999999999999 0 0"/><mass value="0.6"/><inertia ixx="0.00014125" iyy="0.0073" izz="0.00728125" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.10999999999999999 0 0" rpy="0 0 0"/><geometry><box size="0.38 0.035 0.04"/></geometry><material name="light"/></visual>
+    <visual><origin xyz="-0.08 0.025 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.008" length="0.05"/></geometry><material name="dark"/></visual>
+    <visual><origin xyz="0.15 -0.045 0.0225" rpy="0 0.0500 0"/><geometry><box size="0.3 0.008 0.002"/></geometry><material name="dark"/></visual>
+    <visual><origin xyz="0.15 -0.045 -0.0225" rpy="0 -0.0500 0"/><geometry><box size="0.3 0.008 0.002"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.10999999999999999 0 0" rpy="0 0 0"/><geometry><box size="0.38 0.035 0.04"/></geometry></collision>
+  </link>
+  <joint name="elbow_joint_crank" type="revolute"><parent link="upper_arm"/><child link="crank"/><origin xyz="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-1.1" upper="1.1" effort="40" velocity="3"/><mimic joint="elbow_joint" multiplier="1" offset="0"/></joint>
+  <link name="crank">
+    <inertial><origin xyz="-0.04 0.05 0"/><mass value="0.15"/><inertia ixx="9.0625e-06" iyy="8.78125e-05" izz="8.125e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="-0.04 0.05 0" rpy="0 0 0"/><geometry><box size="0.1 0.01 0.025"/></geometry><material name="orange"/></visual>
+  </link>
+  <joint name="elbow_joint_rod" type="revolute"><parent link="crank"/><child link="rod"/><origin xyz="-0.08 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-1.1" upper="1.1" effort="40" velocity="3"/><mimic joint="elbow_joint" multiplier="-1" offset="0"/></joint>
+  <link name="rod">
+    <inertial><origin xyz="0 0.05 0.15"/><mass value="0.12"/><inertia ixx="0.00090064" iyy="0.00090144" izz="2.08e-06" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0.05 0.15" rpy="0 0 0"/><geometry><box size="0.012 0.008 0.3"/></geometry><material name="orange"/></visual>
+    <visual><origin xyz="0 0.05 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.01" length="0.014"/></geometry><material name="dark"/></visual>
+    <visual><origin xyz="0 0.05 0.3" rpy="1.570796 0 0"/><geometry><cylinder radius="0.01" length="0.014"/></geometry><material name="dark"/></visual>
+  </link>
+  <!-- closes the loop: the rod's end stays at the forearm's lever -->
+  <loop_joint name="rod_pin"><link1 link="rod" xyz="0 0.05 0.3"/><link2 link="forearm" xyz="-0.08 0.05 0"/></loop_joint>
+  <!-- the belt: the small pulley (motor 4's shaft) at the elbow, the large one on the wrist: ratio R2 / R1 -->
+  <joint name="wrist_pitch_joint" type="revolute"><parent link="forearm"/><child link="wrist"/><origin xyz="0.3 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-1.9" upper="1.9" effort="20" velocity="5"/></joint>
+  <link name="wrist">
+    <inertial><origin xyz="0.03 0 0"/><mass value="0.45"/><inertia ixx="0.0001875" iyy="0.00033375" izz="0.00033375" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.035 0 0" rpy="0 0 0"/><geometry><box size="0.07 0.05 0.05"/></geometry><material name="blue"/></visual>
+    <visual><origin xyz="0 -0.045 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.027999999999999997" length="0.012"/></geometry><material name="green"/></visual>
+    <visual><origin xyz="0.015 -0.045 0" rpy="0 0 0"/><geometry><box size="0.026 0.014 0.004"/></geometry><material name="light"/></visual>
+    <collision><origin xyz="0.035 0 0" rpy="0 0 0"/><geometry><box size="0.07 0.05 0.05"/></geometry></collision>
+  </link>
+  <joint name="wrist_pitch_joint_pulley" type="revolute"><parent link="forearm"/><child link="pulley"/><origin xyz="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-4" upper="4" effort="20" velocity="10"/><mimic joint="wrist_pitch_joint" multiplier="2" offset="0"/></joint>
+  <link name="pulley">
+    <inertial><origin xyz="0 -0.045 0"/><mass value="0.03"/><inertia ixx="2.0475e-06" iyy="3.375e-06" izz="2.0475e-06" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 -0.045 0" rpy="1.570796 0 0"/><geometry><cylinder radius="0.018" length="0.012"/></geometry><material name="green"/></visual>
+    <visual><origin xyz="0.0075 -0.045 0" rpy="0 0 0"/><geometry><box size="0.015 0.014 0.004"/></geometry><material name="light"/></visual>
+  </link>
+  <joint name="wrist_yaw_joint" type="revolute"><parent link="wrist"/><child link="hand"/><origin xyz="0.08 0 0"/><axis xyz="0 0 1"/>
+    <limit lower="-1.8" upper="1.8" effort="6" velocity="5"/></joint>
+  <link name="hand">
+    <inertial><origin xyz="0.02 0 0"/><mass value="0.35"/><inertia ixx="0.000118125" iyy="0.000164063" izz="0.000164063" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.024" length="0.06"/></geometry><material name="grey"/></visual>
+    <visual><origin xyz="0.025 0 0" rpy="0 0 0"/><geometry><box size="0.05 0.04 0.04"/></geometry><material name="light"/></visual>
+    <collision><origin xyz="0.025 0 0" rpy="0 0 0"/><geometry><box size="0.05 0.04 0.04"/></geometry></collision>
+  </link>
+  <joint name="wrist_roll_joint" type="revolute"><parent link="hand"/><child link="tool"/><origin xyz="0.05 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-3.1" upper="3.1" effort="6" velocity="5"/></joint>
+  <link name="tool">
+    <inertial><origin xyz="0.03 0 0"/><mass value="0.25"/><inertia ixx="7.8125e-05" iyy="0.000114063" izz="0.000114063" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01 0 0" rpy="0 1.570796 0"/><geometry><cylinder radius="0.025" length="0.02"/></geometry><material name="grey"/></visual>
+    <visual><origin xyz="0.045 0.018 0" rpy="0 0 0"/><geometry><box size="0.05 0.012 0.03"/></geometry><material name="dark"/></visual>
+    <visual><origin xyz="0.045 -0.018 0" rpy="0 0 0"/><geometry><box size="0.05 0.012 0.03"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.01 0 0" rpy="0 1.570796 0"/><geometry><cylinder radius="0.025" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="tcp_joint" type="fixed"><parent link="tool"/><child link="tcp"/><origin xyz="0.07 0 0"/></joint>
+  <link name="tcp"/>
+  <!-- who turns what: motor 3 (turret) turns shoulder + crank; motor 4 (upper arm) turns elbow + small pulley -->
+  <transmission name="elbow_linkage">
+    <type>transmission_interface/FourBarLinkageTransmission</type>
+    <joint name="shoulder_joint"><role>joint1</role><hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface><mechanicalReduction>1</mechanicalReduction></joint>
+    <joint name="elbow_joint_crank"><role>joint2</role><hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface><mechanicalReduction>1</mechanicalReduction></joint>
+    <actuator name="motor2"><role>actuator1</role><mechanicalReduction>1</mechanicalReduction></actuator>
+    <actuator name="motor3"><role>actuator2</role><mechanicalReduction>1</mechanicalReduction></actuator>
+  </transmission>
+  <transmission name="wrist_belt">
+    <type>transmission_interface/FourBarLinkageTransmission</type>
+    <joint name="elbow_joint"><role>joint1</role><hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface><mechanicalReduction>1</mechanicalReduction></joint>
+    <joint name="wrist_pitch_joint_pulley"><role>joint2</role><hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface><mechanicalReduction>1</mechanicalReduction></joint>
+    <actuator name="motor3_"><role>actuator1</role><mechanicalReduction>1</mechanicalReduction></actuator>
+    <actuator name="motor4"><role>actuator2</role><mechanicalReduction>1</mechanicalReduction></actuator>
+  </transmission>
+</robot>

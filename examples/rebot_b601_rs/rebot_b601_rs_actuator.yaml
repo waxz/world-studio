@@ -5,6 +5,7 @@
 # states the rated torque needs the specified aluminium heat sink (one listing). The gains are not identified on the real arm.
 name: rebot b601-rs RobStride RS06 x3 + RS00 x3 (implicit PD)
 kind: implicit
+motors: [robstride_rs06, robstride_rs06, robstride_rs06, robstride_rs00, robstride_rs00, robstride_rs00]   # ids in robotnode/actuator_library.yaml (the price)
 kp: [300, 450, 300, 60, 60, 30]
 kd: [15, 22, 15, 3, 3, 1.5]
 # The motors' own (rotor-side) ratings, worked back from the quoted OUTPUT torques (they already carry the gearing's losses) at the

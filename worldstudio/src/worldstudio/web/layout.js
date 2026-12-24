@@ -12,7 +12,7 @@
 
 const LY_OSNAPS = ["endpoint", "midpoint", "center", "intersection", "nearest"];
 const LY_KEYS = { l: "line", r: "rect", c: "circle", a: "arc", t: "trim", x: "extend", e: "erase", m: "point", p: "place" };
-const LY = { wired: null };
+const LY = { wired: null, robots: null, robot: null };   // robots: the ones that can be added; robot: the one chosen (else the part in #ly-asset)
 const lyState = () => st() && st().layout;
 const lyTool = () => curTool();
 const lyPost = (name, body) => fetch("/api/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -23,13 +23,21 @@ function renderLayout() {
   if (!L) return;
   const lib = s.world.library || [], sel = $("#ly-asset");
   if (lib.length && !lib.some((x) => x.name === sel.value)) sel.value = lib[0].name;
-  const grid = $("#ly-assets"), asig = lib.map((x) => x.name).join();
+  if (LY.robots === null && S.tab === "layout" && s.studio && s.project.file) {
+    LY.robots = [];
+    act("workspace_robots").then((r) => { if (r.ok) { LY.robots = r.robots; renderLayout(); } });
+  }
+  const bots = LY.robots || [];
+  const grid = $("#ly-assets"), asig = lib.map((x) => x.name).join() + "|" + bots.map((x) => x.config + x.ok).join();
   if (grid.dataset.sig !== asig) {
     grid.dataset.sig = asig;
     const cats = [...new Set(lib.map((x) => x.category))];
-    grid.replaceChildren(...cats.flatMap((c) => [h("div", { class: "ag-cat" }, h("span", { class: `cat-dot cat-${c}` }), c),
+    const title = (x) => bots.some((o) => o !== x && o.name === x.name) ? x.file.split("/").pop().replace(/\.yaml$/, "") : x.name;
+    grid.replaceChildren(...(bots.length ? [h("div", { class: "ag-cat" }, h("span", { class: "cat-dot cat-robot" }), "robot"),
+      ...bots.map((x) => h("button", { class: "ag-tile", "data-robot": x.config, disabled: !x.ok, title: x.ok ? `${x.name}: ${x.joints} joints, from ${x.file}` : x.help,
+        onclick: () => { LY.robot = x; lyAssetChosen(); lyStartKey("place"); } }, partIcon("robot", "", "robot"), h("span", {}, title(x).replace(/_/g, " "))))] : []), ...cats.flatMap((c) => [h("div", { class: "ag-cat" }, h("span", { class: `cat-dot cat-${c}` }), c),
       ...lib.filter((x) => x.category === c).map((x) => h("button", { class: "ag-tile", "data-asset": x.name, title: `${x.name}: ${x.description}`,
-        onclick: () => { sel.value = x.name; lyAssetChosen(); lyStartKey("place"); } }, x.name.replace(/_/g, " ")))]));
+        onclick: () => { LY.robot = null; sel.value = x.name; lyAssetChosen(); lyStartKey("place"); } }, partIcon(x.name, x.kind, x.category), h("span", {}, x.name.replace(/_/g, " "))))]));
   }
   lyAssetChosen();
   renderLayoutTool();
@@ -54,14 +62,16 @@ function renderLayout() {
 }
 function lyAssetChosen() {   // the chosen part: its tile lit, its words
   const cur = (st().world.library || []).find((x) => x.name === $("#ly-asset").value);
-  $("#ly-asset-desc").textContent = cur ? `${cur.name} · ${cur.description}` : "";
-  for (const b of $$("#ly-assets .ag-tile")) b.classList.toggle("on", !!cur && b.dataset.asset === cur.name);
+  const bot = LY.robot;
+  $("#ly-asset-desc").textContent = bot ? `${bot.name} · ${bot.joints} joints · ${bot.file}` : cur ? `${cur.name} · ${cur.description}` : "";
+  for (const b of $$("#ly-assets .ag-tile")) b.classList.toggle("on", bot ? b.dataset.robot === bot.config : !!cur && b.dataset.asset === cur.name);
+  $("#ly-along").disabled = !!bot;
 }
 function renderLayoutTool() {   // the command bar: the browser's tool (a sketch's) or the server's (placing)
   const t = curTool();
   $("#ly-toolbar").classList.toggle("hidden", !t);
   if (t) {
-    const name = t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE" : t.mode === "angle" ? "MEASURE ANGLE" : t.mode === "length" ? "MEASURE LENGTH"
+    const name = t.mode === "robot" ? `ADD ROBOT ${LY.robot ? LY.robot.name : ""}` : t.mode === "place" || t.mode === "along" ? `${t.mode === "along" ? "ALONG" : "PLACE"} ${t.asset}` : t.mode === "point" ? "MEASURE" : t.mode === "angle" ? "MEASURE ANGLE" : t.mode === "length" ? "MEASURE LENGTH"
       : t.mode === "drawing" ? "PLACE DRAWING" : t.mode === "rect3" ? "RECT BY 3 POINTS" : t.mode === "rect" && t.angle ? `RECT ${t.angle}°` : t.mode.toUpperCase();
     $("#ly-mode").textContent = name;
     $("#ly-hint").textContent = (typeof plcHint === "function" && plcHint()) || t.hint;
@@ -75,12 +85,13 @@ function renderLayoutTool() {   // the command bar: the browser's tool (a sketch
     $("#ly-close").disabled = !(t.segments >= 2);
     $("#ly-undo-pt").disabled = !(t.points.length || t.segments);
     const n = t.sel ? t.sel.size : 0;
-    $("#ly-finish").textContent = t.mode === "erase" ? `Erase ${n} ⏎` : typeof PLC !== "undefined" && PLC.fixed ? "Place it ⏎" : "Done ⏎";
+    $("#ly-finish").textContent = t.mode === "robot" ? "Add it here ⏎" : t.mode === "erase" ? `Erase ${n} ⏎` : typeof PLC !== "undefined" && PLC.fixed ? "Place it ⏎" : "Done ⏎";
     $("#ly-finish").classList.toggle("danger", t.mode === "erase");
-    $("#ly-finish").disabled = t.mode === "erase" && !n;
+    $("#ly-finish").disabled = (t.mode === "erase" && !n) || (t.mode === "robot" && !t.points.length);
+    $("#ly-finish").classList.toggle("primary", t.mode === "robot" && !!t.points.length);
   }
   for (const b of $$("#ly-sketch button")) b.classList.toggle("active", !!t && t.mode === b.dataset.m);
-  $("#ly-place").classList.toggle("active", !!t && t.mode === "place");
+  $("#ly-place").classList.toggle("active", !!t && (t.mode === "place" || t.mode === "robot"));
   const tc = $("#tab-ly");
   tc.textContent = t ? "✎" : ""; tc.className = "count" + (t ? " warn" : "");
   const s = st();
@@ -184,7 +195,13 @@ function lyUndo(redo = false) {   // the sketches' own steps first (made here); 
   if (skUndo(redo)) { renderLayout(); return; }
   act(redo ? "redo" : "undo");
 }
-const lyStartKey = (mode) => mode === "place" ? lyStart("place", { asset: $("#ly-asset").value, yaw_deg: 0 }) : lyStart(mode);
+async function lyRobotAdd() {   // the chosen robot at the place clicked: the server finds the height, writes the project and opens it again
+  const t = serverTool(), bot = LY.robot;
+  if (!t || t.mode !== "robot" || !t.points.length || !bot) return;
+  const [x, y] = t.points[t.points.length - 1];
+  await robotChange("workspace_robot_add", { config: bot.config, pos: [x, y] }, `Add ${bot.name} at ${x.toFixed(2)}, ${y.toFixed(2)} m?`);
+}
+const lyStartKey = (mode) => mode === "place" && LY.robot ? lyStart("robot", { asset: LY.robot.name }) : mode === "place" ? lyStart("place", { asset: $("#ly-asset").value, yaw_deg: 0 }) : lyStart(mode);
 const lySnaps = (body) => act("layout_snaps", body);
 function lyFocusInput() { if (S.tab === "layout") $("#ly-input").focus(); }
 function lyToggle(which) {

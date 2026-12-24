@@ -62,7 +62,7 @@ class LineMove:
             s, _, _ = quintic(tk / self.T if self.T > 0 else 1.0)
             p = p0 + s * (np.asarray(p1) - p0)
             R = pin.exp3(s * turn) @ R0
-            q, _, _ = kin.ik(p, R, q)
+            q, _, _ = kin.ik(p, R, q, restarts=0)  # along the line from the last point: no jump to another configuration
             qs.append(q)
         self.q = np.array(qs)
         self.dq = np.gradient(self.q, self.t, axis=0) if n > 2 else np.zeros_like(self.q)

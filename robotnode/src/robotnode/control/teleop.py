@@ -122,7 +122,7 @@ class Teleop:
         # your planners (controller.planners, plugins.py): name -> an instance
         from robotnode.plugins import load
 
-        base = cfg.path.parent if cfg.path else None
+        base = cfg.folder
         self.plugins = {name: load(spec, base)(cfg, self.kin) for name, spec in self.c.planners.items()}
         for name, spec in self.c.planners.items():
             log(f"[teleop] planner {name}: {spec}")
@@ -164,6 +164,19 @@ class Teleop:
         for name, spec in self.c.compliance.items():
             log(f"[teleop] control law {name}: {spec}")
         self.comp = Compliance(len(cfg.robot.joints), self.laws)  # the control mode (the compliance task, beside the exclusive one)
+        # the drives' friction and damping (the actuator's: the simulator's model, the real drives' identified values): compensated
+        from robotnode.actuator import per_joint
+
+        act = cfg.runner.actuator or {}
+        joints = list(cfg.robot.joints)
+        try:
+            self._fric = np.abs(per_joint(act.get("friction"), joints, 0.0))
+            self._damp = np.abs(per_joint(act.get("damping"), joints, 0.0))
+            arm = act.get("armature")
+            self._arm = np.zeros(len(joints)) if isinstance(arm, str) else np.abs(per_joint(arm, joints, 0.0))   # a file name: the model's own
+        except (ValueError, TypeError):
+            self._fric = self._damp = self._arm = np.zeros(len(joints))
+        self._fi = np.zeros(len(joints))   # the integrator at rest (N m per joint)
         self.comp.guard = self._stability_guard()
         self.comp_task: int | None = None
         self._comp_sent = 0.0
@@ -194,6 +207,7 @@ class Teleop:
     def kin(self, frame: str) -> Kinematics:
         if frame not in self._kins:
             self._kins[frame] = Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), frame)
+            self._kins[frame].ik_method = self.cfg.controller.ik
         return self._kins[frame]
 
     @property
@@ -343,7 +357,7 @@ class Teleop:
 
         act = self.cfg.runner.actuator or {}
         spec = ActuatorSpec(**{"kind": "implicit", **act})
-        if spec.kind == "implicit":
+        if spec.kind in ("implicit", "stepper"):
             return None
         n, dt = len(self.cfg.robot.joints), float(self.cfg.runner.dt)
         arm = np.broadcast_to(np.asarray(spec.armature, float), (n,)).copy()
@@ -404,6 +418,11 @@ class Teleop:
         self.board.add(req, t, "running")
         self._last_key = self._last_jkey = None
         if kind == "hold":
+            if params.get("here") and self.meas is not None:   # from where the arm is (a reset moved it), not from where it was commanded
+                self.q, init = np.asarray(self.meas.q, float).copy(), np.asarray(self.cfg.robot.initial, float)
+                if params["here"] == "initial" and np.max(np.abs(self.q - init)) < 0.2:
+                    self.q = init.copy()   # put back there: without the little it sagged since, held with no gravity compensation
+                self.v, self.a = np.zeros_like(self.q), np.zeros_like(self.q)
             self._hold_here()
             self.board.update(req["id"], phase="hold", message="held")
         elif kind == "home":
@@ -670,6 +689,13 @@ class Teleop:
             goal, _, _ = kin.ik(np.asarray(pos, float), R, q0=self.goal if self.goal is not None else seed)
         except ValueError as e:
             self.message = f"unreachable: {e}"
+            if R is not None:  # the position alone? then it is the orientation the joints cannot turn to: say so
+                try:
+                    kin.ik(np.asarray(pos, float), None, q0=self.goal if self.goal is not None else seed)
+                    self.message += ("; the position alone is reachable: the tool cannot point that way there "
+                                     "(turn the target, or follow the position only)")
+                except ValueError:
+                    pass
             return False
         new_frame = self.target is None or self.target["frame"] != frame or "joints" in self.target
         self.goal = goal
@@ -916,11 +942,47 @@ class Teleop:
             if self.comp_task is not None and time.monotonic() - self._comp_sent > 0.1:
                 self._comp_sent = time.monotonic()
                 self.board.update(self.comp_task, message=self._comp_message(), result={**self.comp.info})
+        cmd = self._friction_comp(cmd, dt, self.comp.active and kind in ("teleop", "hold", None))
         self._step_records(float(t), cmd)
         if self.control is not None and self.control["kind"] == "teleop":
             self.board.update(self.control["id"], phase=out["phase"], message=out["message"] or "following targets")
         self.board.publish(float(t))
         return cmd, out
+
+    FRICTION_V = 0.01   # rad/s: the friction feed-forward's smooth sign (tanh(v / FRICTION_V)), no chatter about zero
+    FRICTION_KI = 5.0   # 1/s: the integrator's gain at rest, a multiple of kp (N m per rad per s)
+
+    def _friction_comp(self, cmd: dict, dt: float, compliant: bool) -> dict:
+        """The drives' dry friction and viscous damping (the actuator's) compensated, so the arm meets its target instead of stopping
+        anywhere within friction / kp of it, and follows its plan instead of lagging it:
+          moving (the plan's speed): friction sign(dq*) + damping dq* fed forward, and the rotors' inertia (armature ddq*: the
+                   reflected rotor inertia the URDF, and so the RNEA feed-forward, does not have)
+          at rest: an integrator on the joint's error, capped at the joint's friction (it cannot push harder than the friction it
+                   overcomes: no hunting), reset as the next move starts
+          a compliance mode (impedance, force, your law): friction sign(dq) from the measured speed only, so a pushed tool moves as
+                   if there were none; no integrator, which would stiffen the arm against the give the mode is for
+        controller.friction_comp false, no friction in the actuator or no state yet: the command as it is."""
+        f, b = self._fric, self._damp
+        if not self.c.friction_comp or self.meas is None or not (np.any(f > 0) or np.any(b > 0) or np.any(self._arm > 0)):
+            return cmd
+        tau = np.zeros_like(self._fi) if cmd.get("tau_ff") is None else np.asarray(cmd["tau_ff"], float).copy()
+        if compliant:
+            dq = np.asarray(self.meas.dq, float)
+            if np.all(np.isfinite(dq)):
+                tau = tau + f * np.tanh(dq / self.FRICTION_V)
+            self._fi[:] = 0.0
+        else:
+            vd = np.asarray(cmd["dq"], float)
+            moving = np.abs(vd) > 1e-4
+            tau = tau + f * np.tanh(vd / self.FRICTION_V) + b * vd
+            if self.a is not None and np.all(np.isfinite(self.a)) and cmd.get("tau_ff") is not None:
+                tau = tau + self._arm * np.asarray(self.a, float)   # (with the RNEA feed-forward: its inertia, the rotors' added)
+            e = np.asarray(cmd["q"], float) - np.asarray(self.meas.q, float)
+            kp = np.asarray(cmd.get("kp") if cmd.get("kp") is not None and np.all(np.isfinite(cmd["kp"])) else self._base_gains()[0], float)
+            if np.all(np.isfinite(e)):
+                self._fi = np.where(moving, 0.0, np.clip(self._fi + self.FRICTION_KI * kp * e * dt, -f, f))
+            tau = tau + self._fi
+        return {**cmd, "tau_ff": tau}
 
     def _step_forward(self, dt: float):
         """A forward task's step: the frame through the guard (control/forward.py); the command kept as the arm's

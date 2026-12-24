@@ -47,6 +47,8 @@ from pathlib import Path
 
 import numpy as np
 
+from robotnode.mechanism import only_mujoco
+
 KEYS = {"driver", "motorlab", "joints", "sign", "offset", "kp", "kd", "max_velocity", "max_torque", "range", "margin",
         "overshoot", "timeouts", "motor_timeout"}
 STOP_SIGNALS = ("SIGTERM", "SIGHUP", "SIGQUIT")  # made a KeyboardInterrupt while the motors are on (SIGINT is one)
@@ -121,6 +123,7 @@ class HardwareRobot:
     fake adapter), else opened from runner.hardware.driver."""
 
     def __init__(self, cfg, log=print, driver=None):
+        only_mujoco(cfg.robot.urdf, "the hardware runner")
         hw = dict(cfg.runner.hardware or {})
         unknown = set(hw) - KEYS
         if unknown:

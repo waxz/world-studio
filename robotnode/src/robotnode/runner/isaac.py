@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from robotnode.config import Config
+from robotnode.mechanism import only_mujoco
 
 BIG = 1e9
 _APP = None
@@ -131,6 +132,7 @@ def add_world(stage, cfg: Config) -> None:
 
 class IsaacRobot:
     def __init__(self, cfg: Config, log=print):
+        only_mujoco(cfg.robot.urdf, "the Isaac runner")
         if cfg.runner.joint_controller:
             raise ValueError("runner.joint_controller: the MuJoCo runner only, for now (runner.kind mujoco)")
         app()
@@ -150,7 +152,12 @@ class IsaacRobot:
         self.names, self.dt = list(cfg.robot.joints), float(cfg.runner.dt)
         nj = len(self.names)
         self.act_cfg = a = actuator(cfg)
-        self.implicit = a["kind"] == "implicit"
+        self.implicit = a["kind"] in ("implicit", "stepper")   # (a stepper: its detent stiffness as the drive's)
+        self.stepper = None
+        if a["kind"] == "stepper":
+            from robotnode.actuator import StepperTarget
+
+            self.stepper = StepperTarget(a, float(cfg.runner.dt))
         self.kp, self.kd = a["kp"], a["kd"]
         self.effort = np.asarray(a["effort_limit"], float)
         self.enc_offset, self.shift = frames(a["encoder_bias"], a["bias_convention"])
@@ -316,6 +323,9 @@ class IsaacRobot:
         """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""
         av, idx = self.av, self.idx
         qs, dqs = self._q()
+        if self.stepper is not None:   # as in MuJoCo: the microsteps, the drive's own stiffness; no feed-forward
+            q = self.stepper(q)
+            kp, kd, tau_ff = self.stepper.kp, self.stepper.kd, np.zeros_like(np.asarray(tau_ff, float))
         pos = np.isfinite(q) & (kp > 0)
         kp = np.where(pos, kp, 0.0)
         target = np.where(pos, q, qs + self.enc_offset)
@@ -428,6 +438,18 @@ class IsaacRobot:
             f[0, ids[link]] += np.asarray(fl, float)
             tau[0, ids[link]] += np.asarray(tl, float)
         self.wrench = (f, tau) if np.any(f) or np.any(tau) else None
+
+    def link_frame(self, link: str):
+        """A link's frame in the world: its origin (3,), rotation (3, 3) and its body's centre of mass (3,), as MujocoRobot.link_frame."""
+        if link in self.links:
+            k, off, Rk = self.links.index(link), np.zeros(3), np.eye(3)
+        elif link in self.frames:
+            (k, off), Rk = self.frames[link], np.asarray(self.frame_rot.get(link, np.eye(3)), float)
+        else:
+            raise KeyError(f"no link {link} in the simulator (its links: {', '.join(self.links)})")
+        tf = np.asarray(self.av.get_link_transforms(), float)[0, k]
+        R = _rot(tf[3:7])
+        return tf[:3] + R @ off, R @ Rk, tf[:3] + R @ np.asarray(self.av.get_coms(), float)[0, k, :3]
 
     def _apply_wrenches(self) -> None:
         f, tau = self.wrench

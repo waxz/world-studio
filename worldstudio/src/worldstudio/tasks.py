@@ -161,7 +161,8 @@ class Tasks:
                 continue
             self._draw_mark(name, tr, q)
             run = next((x for x in r.tables["runner"].values() if x["kind"] == "disturb" and x["state"] == "running"), None)
-            self._push_ghost(name, tr, q, run is not None, (run or {}).get("params"))
+            ctl = next((x for x in r.tables["controller"].values() if x["kind"] == "compliance" and x["state"] == "running"), None)
+            self._push_ghost(name, tr, q, run is not None, (run or {}).get("params"), ctl)
             for tid, x in live.items():
                 p = x.get("params") or {}
                 try:
@@ -170,7 +171,15 @@ class Tasks:
                     continue
                 if p.get("point") is not None:   # the arrow ends where the force acts: the link's origin plus the offset (the link's frame)
                     pos = pos + R @ np.asarray(p["point"], float)
-                self.scene.set_arrow(name, tid, pos, np.asarray(p.get("force") or [0, 0, 0], float), scale=self.teleop.arrow_scale)
+                f = np.asarray(p.get("force") or [0, 0, 0], float)
+                if p.get("frame") == "link":   # the link's axes: the arrow turns with it
+                    f = R @ f
+                dur = p.get("duration")
+                if dur and x.get("progress") is not None:   # the profile's share now (a sine swings the arrow), from the task's progress
+                    from robotnode.runner.base import disturb_gain
+
+                    f = f * disturb_gain(p.get("profile") or "step", float(x["progress"]) * float(dur), float(dur), float(p.get("ramp") or 0.0), float(p.get("freq") or 1.0))
+                self.scene.set_arrow(name, tid, pos, f, scale=self.teleop.arrow_scale)
                 shown.add(tid)
 
     def _draw_mark(self, name: str, tr, q) -> None:
@@ -190,7 +199,7 @@ class Tasks:
         self._mark_at[name] = key
         self.scene.set_mark(name, (o, p, R))
 
-    def _push_ghost(self, name: str, tr, q, pushing: bool, params=None) -> None:
+    def _push_ghost(self, name: str, tr, q, pushing: bool, params=None, ctl=None) -> None:
         """While a push lasts, and 3 s after, a see-through copy of the arm where it stood when the push began: the arm's give
         is the gap between the two."""
         import time
@@ -218,8 +227,11 @@ class Tasks:
             lp = self.last_push.get(name)
             same = lp is not None and lp.get("q0") == g["q0"].tolist()
             if still or not (same and lp.get("settled")):
+                # a compliance mode running (impedance, force): it, not the drives' springs, holds the arm against the push
+                mode = None if ctl is None else {"mode": (ctl.get("params") or {}).get("mode"), "params": dict(ctl.get("params") or {}),
+                                                 "error": (ctl.get("result") or {}).get("error"), "force": (ctl.get("result") or {}).get("force")}
                 self.last_push[name] = {"q0": g["q0"].tolist(), "q1": np.asarray(q, float).tolist(), "params": dict(params or {}),
-                                        "q_cmd": g.get("q_cmd"), "ff": g.get("ff"), "settled": still, "t": now}
+                                        "q_cmd": g.get("q_cmd"), "ff": g.get("ff"), "settled": still, "t": now, "control": mode}
         elif g is not None:
             if g["end"] is None:
                 g["end"] = now

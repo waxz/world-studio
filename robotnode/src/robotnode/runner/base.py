@@ -38,11 +38,23 @@ class Runner:
         self.cmd_at = None  # wall time the newest command came
         self.hold_q = None
         self.held = False
+        self.put_back = None   # after a reset: (the pose, until when): the controller's commands for the old pose are not obeyed
         self.commands = 0
         self.guard = self._guard() if cfg.runner.collision.check == "coal" else None
         self.hits: list[dict] = []  # a hit: pair, from t, to t, closest m
         self._hit = None  # the hit going on
         self.tripped = False
+        # what the controller reads (runner.sensor: a real drive's delay, noise, encoder): the physics and the tasks keep the true state
+        from robotnode.runner.sensor import SensorModel
+
+        # the drives' own (the actuator's sensor:, the hardware's defaults), runner.sensor's values over them key by key
+        from robotnode.runner.sensor import parse
+
+        reads = {**parse((cfg.runner.actuator or {}).get("sensor") or {}, "actuator.sensor"), **cfg.runner.sensor}
+        self.sensor = SensorModel(reads) if reads and cfg.runner.kind != "hardware" else None
+        if self.sensor is not None and not self.sensor.active:
+            self.sensor = None
+        self.watchers: list = []  # callables (t, q, dq, tau) at the publish rate, the true state: what follows the arm outside the physics
         self.trip_task = 0  # the task row that says the collision check holds the robot (until a reset)
         from robotnode.tasks import RequestInbox, TaskBoard
 
@@ -121,10 +133,19 @@ class Runner:
                     self.log(f"[runner] no command for {self.cfg.runner.command_timeout:g} s: holding where it is")
             return self.hold_q, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
         c = self.cmd
+        if self.put_back is not None:   # the controller goes on from the old pose until it is told (a hold with here:)
+            pose, until = self.put_back
+            if now < until and np.max(np.abs(np.asarray(c.q, float) - pose)) > 0.05:
+                return pose, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
+            self.put_back = None
         fill = lambda a, d: np.where(np.isfinite(a), a, d)  # noqa: E731
         return c.q, fill(c.dq, 0.0), fill(c.tau_ff, 0.0), fill(c.kp, self.kp), fill(c.kd, self.kd)
 
-    # ---- tasks: reset, disturb -------------------------------------------------------------------------------------
+    # ---- tasks: reset, disturb (its force over time: disturb_gain, below the class) -------------------------------------------------------------------------------------
+    def _reading(self, t, q, dq, tau):
+        """What the controller is sent: the true state, or (runner.sensor) the late, noisy, rounded reading."""
+        return (t, q, dq, tau) if self.sensor is None else self.sensor.read(t, q, dq, tau)
+
     def _reset(self, req: dict, t: float, p: dict) -> None:
         """Put the joints back (all to the initial pose, or the named ones, or to p["q"]), speeds zero; clear the collision
         hold and the forces. The cause of a freeze is in the result: a collision hold (the pair), or none."""
@@ -148,11 +169,14 @@ class Runner:
         if self.tripped:
             cause = " - ".join(self._hit["pair"]) if self._hit else "collision"
         self.robot.set_state(q)
+        if self.sensor is not None:
+            self.sensor.reset()
         self.disturb.clear()
         if getattr(self.robot, "set_wrenches", None) is not None:
             self.robot.set_wrenches({})
             self._wrenched = False
         self.tripped, self._hit, self.held, self.cmd = False, None, False, None
+        self.put_back = (q.copy(), time.monotonic() + 2.0)
         if self.guard is not None:
             self.guard.check(q)  # the pose the joints are in now
         if self.trip_task:
@@ -168,8 +192,7 @@ class Runner:
         for req in self.requests.poll():
             if req["action"] == "stop":
                 if req["id"] in self.disturb:
-                    self.disturb.pop(req["id"])
-                    self.board.end(req["id"], t, "stopped", "stopped")
+                    self.board.end(req["id"], t, "stopped", "stopped", **_touch(self.disturb.pop(req["id"])))
                     self.log(f"[task] {req['id']} stopped")
                 continue
             if KINDS.get(req["kind"], {}).get("node") != "runner":
@@ -192,17 +215,46 @@ class Runner:
                 at_point = given and hasattr(self.robot, "link_frame")
                 if given and not at_point and np.any(point):
                     raise ValueError(f"the {self.cfg.runner.kind} runner applies a force at the centre of mass only (no point offset)")
+                # the direction: world (fixed, like a weight) or link (the link's own axes: it turns with the link)
+                frame = str(p.get("frame") or "world")
+                if frame not in ("world", "link"):
+                    raise ValueError(f"frame is {frame}: world or link")
+                if frame == "link" and not hasattr(self.robot, "link_frame"):
+                    raise ValueError(f"the {self.cfg.runner.kind} runner applies a force in the world frame only")
                 dur = p.get("duration")
                 dur = None if dur in (None, "", 0) else float(dur)
+                profile = str(p.get("profile") or "step")
+                if profile not in PROFILES:
+                    raise ValueError(f"profile is {profile}: {', '.join(PROFILES)}")
+                freq = float(p.get("freq", 1.0) or 1.0)
+                if profile in ("sine", "sine_pos") and not 0 < freq <= 50:
+                    raise ValueError("freq: above 0 and at most 50 Hz")
+                body = None
+                if p.get("contact") is not None:   # a soft body touching the arm: `force` is only its direction (robotnode/contact.py)
+                    from robotnode.contact import BodyContact
+
+                    if not np.any(f) or np.any(tau) or frame != "world":
+                        raise ValueError("contact: force gives the direction (not zero, the world frame), and no torque")
+                    if not hasattr(self.robot, "link_frame"):
+                        raise ValueError(f"the {self.cfg.runner.kind} runner cannot say where a link is: no contact")
+                    try:
+                        body = BodyContact(**dict(p["contact"]))
+                    except TypeError as e:
+                        raise ValueError(f"contact: k, m, loss, press, speed, gap ({e})") from None
+                    f = f / np.linalg.norm(f)
                 self.robot.set_wrenches({link: (np.zeros(3), np.zeros(3))})  # the link is there
             except (ValueError, KeyError) as e:
                 self.board.refuse(req, t, f"refused: {e}")
                 self.log(f"[task] {req['id']} disturb refused: {e}")
                 continue
-            self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "point": point if at_point else None, "t0": t, "duration": dur,
-                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0)}
-            self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m on {link}" + (f" at {np.round(point * 1000, 1).tolist()} mm from its origin" if at_point else "")
-                           + (f" for {dur:g} s" if dur else " until stopped"))
+            self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "point": point if at_point else None, "t0": t, "duration": dur, "frame": frame,
+                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0), "profile": profile, "freq": freq, "contact": body}
+            if body is not None:
+                self.board.add(req, t, "running", f"a soft body ({body.k / 1000:g} N/mm, {'trapped' if body.m is None else f'{body.m:g} kg'}) on {link}, pushing along {np.round(f, 2).tolist()}")
+                self.log(f"[task] {req['id']} contact: {link}, {p['contact']}")
+                continue
+            self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m ({frame} frame) on {link}" + (f" at {np.round(point * 1000, 1).tolist()} mm from its origin" if at_point else "")
+                           + (f" for {dur:g} s" if dur else " until stopped") + ("" if profile == "step" else f", {PROFILES[profile]}" + (f" at {freq:g} Hz" if profile.startswith("sine") else "")))
             self.log(f"[task] {req['id']} disturb: {link}, force {f.tolist()} N, torque {tau.tolist()} N m")
         if not self.disturb and not getattr(self, "_wrenched", False):
             return
@@ -211,17 +263,31 @@ class Runner:
             e = t - d["t0"]
             if d["duration"] is not None and e >= d["duration"]:
                 self.disturb.pop(tid)
-                self.board.end(tid, t, "done", "done", applied=d["duration"])
+                self.board.end(tid, t, "done", "done", applied=d["duration"], **_touch(d))
                 continue
-            r = d["ramp"]  # smooth on and off: no impulse
-            k = 1.0 if r <= 0 else min(e / r, 1.0, (d["duration"] - e) / r if d["duration"] is not None else 1.0)
-            k = max(k, 0.0)
-            w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
-            tau_k = k * d["tau"]
-            if d.get("point") is not None:   # the force at the link's origin plus the point: about the centre of mass, plus (p - com) x f
+            if d.get("contact") is not None:
                 o, R, com = self.robot.link_frame(d["link"])
-                tau_k = tau_k + np.cross(o + R @ d["point"] - com, k * d["f"])
-            w[0], w[1] = w[0] + k * d["f"], w[1] + tau_k
+                at = com if d["point"] is None else o + R @ d["point"]
+                x = float(at @ d["f"])
+                mass = getattr(self.robot, "point_motion", None)   # (the point's speed and apparent mass along the push; without: from its places)
+                v, m = mass(d["link"], at, d["f"]) if mass is not None else ((x - d.get("x", x)) / self.robot.dt, None)
+                f_k = d["contact"].step(x, v, self.robot.dt, m) * d["f"]
+                d["x"] = x
+                w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
+                w[0], w[1] = w[0] + f_k, w[1] + np.cross(at - com, f_k)
+                if d["duration"] is not None:
+                    self.board.update(tid, progress=round(min(e / d["duration"], 1.0), 3))
+                continue
+            k = disturb_gain(d.get("profile", "step"), e, d["duration"], d["ramp"], d.get("freq", 1.0))
+            w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
+            f_k, tau_k = k * d["f"], k * d["tau"]
+            if d.get("point") is not None or d.get("frame") == "link":
+                o, R, com = self.robot.link_frame(d["link"])
+                if d.get("frame") == "link":   # given in the link's axes: turned with the link, this step
+                    f_k, tau_k = R @ f_k, R @ tau_k
+                if d.get("point") is not None:   # the force at the link's origin plus the point: about the centre of mass, plus (p - com) x f
+                    tau_k = tau_k + np.cross(o + R @ d["point"] - com, f_k)
+            w[0], w[1] = w[0] + f_k, w[1] + tau_k
             if d["duration"] is not None:
                 self.board.update(tid, progress=round(min(e / d["duration"], 1.0), 3))
         self.robot.set_wrenches({k: tuple(v) for k, v in wrenches.items()})
@@ -231,8 +297,12 @@ class Runner:
         t, q, dq, tau = self.robot.state()
         self._tasks(t)
         self.board.publish(t)
+        if self.sensor is not None:
+            self.sensor.push(t, q, dq, tau)
         if self.k % self.cfg.runner.publish_every == 0:
-            self.side.publish(t, q, dq, tau)
+            self.side.publish(*self._reading(t, q, dq, tau))
+            for w in self.watchers:
+                w(t, q, dq, tau)
             if self.sensor_w is not None:
                 self.sensor_w.write(t=t, values=self.robot.sensors())
             if self.guard is not None:
@@ -274,4 +344,36 @@ class Runner:
         except KeyboardInterrupt:
             self.log("[runner] stopped")
         t, q, dq, tau = self.robot.state()
-        self.side.publish(t, q, dq, tau)
+        self.side.publish(*self._reading(t, q, dq, tau))
+
+
+def _touch(d: dict) -> dict:
+    """What a contact did (its task's result): the largest force (N), depth (mm) and the impulse (N s)."""
+    c = d.get("contact")
+    return {} if c is None else {"peak_n": round(c.peak, 2), "depth_mm": round(1e3 * c.depth, 3), "impulse_ns": round(c.impulse, 4)}
+
+
+PROFILES = {"step": "a step (ramped over `ramp` s)", "smooth": "an S-curve (smoothstep over `ramp` s, on and off)",
+            "sine": "a sine about zero (+F to -F)", "sine_pos": "a sine from 0 to F (1 - cos)"}
+
+
+def disturb_gain(profile: str, e: float, duration, ramp: float, freq: float = 1.0) -> float:
+    """The share of the disturb's force (and torque) at e s from its start: its profile over time, the same in the runner, the push test
+    and the page's preview.
+      step      0 to 1 linearly over ramp, held, and down over ramp before the end (ramp 0: a true step)
+      smooth    the same with a smoothstep (3 s^2 - 2 s^3): no jump in the force's rate either
+      sine      sin(2 pi freq e): the force swings +F to -F; eased in and out over ramp
+      sine_pos  (1 - cos(2 pi freq e)) / 2: 0 to F and back, never pulling the other way"""
+    r = max(float(ramp), 0.0)
+    left = float("inf") if duration is None else float(duration) - e
+    s = 1.0 if r <= 0 else max(0.0, min(e / r, 1.0, left / r))   # the envelope's linear part
+    if profile == "smooth":
+        return s * s * (3.0 - 2.0 * s)
+    if profile == "sine":
+        env = s * s * (3.0 - 2.0 * s)
+        return env * float(np.sin(2.0 * np.pi * freq * e))
+    if profile == "sine_pos":
+        off = 1.0 if r <= 0 else max(0.0, min(1.0, left / r))   # (it starts at 0 by itself; eased out at the end)
+        return 0.5 * (1.0 - float(np.cos(2.0 * np.pi * freq * e))) * off * off * (3.0 - 2.0 * off) * (1.0 if left > 0 else 0.0)
+    return s
+

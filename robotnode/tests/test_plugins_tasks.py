@@ -285,6 +285,16 @@ def test_disturb_task_in_mujoco():
     assert _table(board)[a]["state"] == "done" and "from its origin" in _table(board)[b]["message"]
     assert t_off > 1.0 and t_off > 5 * t_axis   # 20 N x 0.1 m = 2 N m on the last joint
     runner.run(duration=1.2, poll=node.poll)
+    # the same push in the link's own frame (its x axis): the same torque, and the board says the frame
+    c = client.start("disturb", link="wrist_3_link", force=[20.0, 0, 0], point=[0, 0.1, 0], frame="link", duration=0.6, ramp=0.05)
+    runner.run(duration=0.4, poll=node.poll)
+    t_link = abs((runner.robot.state()[3] - tau1)[5])
+    assert "link frame" in _table(board)[c]["message"]
+    assert abs(t_link - t_off) < 0.1 * t_off
+    runner.run(duration=1.2, poll=node.poll)
+    wrong = client.start("disturb", link="wrist_3_link", force=[0, 0, 1], frame="tool")
+    runner.run(duration=0.05, poll=node.poll)
+    assert _table(board)[wrong]["state"] == "error" and "world or link" in _table(board)[wrong]["message"]
     bad = client.start("disturb", link="nope", force=[0, 0, 1])
     runner.run(duration=0.05, poll=node.poll)
     tab = _table(board)
@@ -312,6 +322,30 @@ def test_reset_task_puts_the_joints_back_and_clears_a_collision_hold():
     bad = client.start("reset", q=[0.0])  # the wrong number of angles
     runner.run(duration=0.05, poll=node.poll)
     assert _table(board)[bad]["state"] == "error"
+
+
+def test_after_a_reset_the_arm_stays_there():
+    """The controller still commands the old pose when the runner puts the joints back: the arm must not spring back to it, and a hold with
+    here: goes on from the new pose."""
+    pytest.importorskip("mujoco")
+    from robotnode.tasks import TaskClient
+
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    bus, runner, node = _sim(cfg)
+    client, init = TaskClient(cfg, bus), np.asarray(cfg.robot.initial, float)
+    runner.run(duration=0.2, poll=node.poll)
+    away = init + np.array([0.4, -0.3, 0.3, 0, 0, 0])
+    client.start("home", q=away.tolist())
+    runner.run(duration=4.0, poll=node.poll)
+    np.testing.assert_allclose(runner.robot.state()[1], away, atol=0.02)
+    client.start("reset")
+    for _ in range(4):
+        runner.run(duration=0.1, poll=node.poll)
+        np.testing.assert_allclose(runner.robot.state()[1], init, atol=0.04)   # (it sags a little: no gravity compensation yet)
+    client.start("hold", here="initial")
+    runner.run(duration=1.0, poll=node.poll)
+    assert runner.put_back is None   # the commands are obeyed again
+    np.testing.assert_allclose(runner.robot.state()[1], init, atol=0.005)
 
 
 def test_a_long_disturbance_can_be_stopped():

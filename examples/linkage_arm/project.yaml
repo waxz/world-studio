@@ -1,0 +1,11 @@
+# An example of a URDF with a closed linkage, a belt and a spring (docs/urdf-linkage-belt-spring.md).
+#   worldstudio/run.sh project examples/linkage_arm
+project:
+  name: Linkage arm
+  description: "six joints: parallelogram linkage to the elbow, belt to the wrist, spring at the shoulder"
+robots:
+  - {config: linkage_arm.yaml, base_pos: [0, 0, 0.025]}   # on a 5 mm plate: clear of the bench
+world:
+  ground: true
+  objects:
+    - {name: bench, shape: box, size: [0.9, 0.9, 0.04], pos: [0.2, 0, 0.0], color: [0.45, 0.5, 0.42]}

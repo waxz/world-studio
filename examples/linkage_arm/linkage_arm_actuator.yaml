@@ -1,0 +1,11 @@
+# The six motors, each at its own output. Motor 3 turns shoulder + elbow (the crank's angle to the turret), motor 4 elbow + 2 x wrist
+# pitch (its small pulley): their gains, limits, rotor inertia and friction are the motor's, not the joint's. Example values, no real motor.
+name: linkage arm motors
+kind: implicit
+kp: [300, 400, 400, 60, 60, 30]          # N m/rad
+kd: [15, 20, 15, 2, 3, 1.5]              # N m s/rad
+effort_limit: [20, 20, 20, 6, 6, 6]      # N m
+rated_torque: [7, 7, 7, 2, 2, 2]
+armature: [0.012, 0.012, 0.012, 0.002, 0.002, 0.002]   # kg m^2
+damping: 0.05
+friction: 0.05

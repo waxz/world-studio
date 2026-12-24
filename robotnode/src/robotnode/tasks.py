@@ -14,8 +14,11 @@ the request topic and serves the kinds it knows; each node publishes its task ta
     record    controller  no         duration (s; none: until stopped)    RecordSample every control step
     compliance controller no         mode (position, joint, cartesian_impedance, force), update, stiffness, damping, wrench, axes, ...
                                      the end-effector's control mode (control/compliance.py); stopping it: position control
-    disturb   runner      no         link, force [N], torque [N m] (world frame, at the link's centre of mass),
-                                     duration (s; none: until stopped), ramp (s)
+    disturb   runner      no         link, force [N], torque [N m] (profile: step, smooth, sine, sine_pos with freq [Hz]; frame: world, the default, a fixed direction like a weight;
+                                     or link, the link's own axes, turning with it), at the link's centre of mass,
+                                     duration (s; none: until stopped), ramp (s);
+                                     contact {k, m, loss, press, speed, gap}: not a planned push but a soft body touching the arm, its force from the
+                                     depth at every step; force is then only its direction (robotnode/contact.py)
 
 Exclusive tasks drive the arm: one at a time; a new one stops the one running (preempted). The others run beside
 them. Stopping an exclusive task brings the arm to rest as quickly as its limits allow, and holds it there.

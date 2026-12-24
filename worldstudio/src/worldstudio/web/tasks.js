@@ -20,7 +20,6 @@ const KIND_SAYS = {
 function renderTasks() {
   const T = tkState();
   if (!T) return;
-  $("#tk-who").textContent = `${T.selected}: its controller and runner`;
   for (const b of $$("#tk-kind button")) b.classList.toggle("active", b.dataset.kind === TK.kind);
   for (const k of ["hold", "home", "teleop", "replay"]) $(`#tk-ed-${k}`).classList.toggle("hidden", k !== TK.kind);
   const ed = edState();
@@ -109,6 +108,7 @@ function renderStartNote() {
   const c = tkRobot() && tkRobot().control;
   $("#tk-start").textContent = KIND_VERB[TK.kind];
   $("#tk-start").classList.toggle("hidden", TK.kind === "teleop");  // teleop starts and stops in its own panel (compliance.js)
+  $("#tk-start-note").classList.toggle("hidden", TK.kind === "teleop" ? !c || c.kind === "teleop" : !!c && c.kind === TK.kind);   // (the running task says it itself)
   $("#tk-start-note").textContent = KIND_SAYS[TK.kind] + (c && c.kind !== TK.kind ? `. Starting it stops the ${c.kind} task (${c.id}).`
     : c && c.kind === TK.kind ? `. A ${c.kind} task runs (${c.id}): a new one replaces it.` : ".");
 }
@@ -117,10 +117,11 @@ function renderStartNote() {
 // Shown while the push lasts and 3 s after
 const DS_PRED = { key: null, res: null, busy: false };
 function dsPredict(q0, params, lp) {    // the model's balance for this push (push_predict), once per push: about the drives' target when known
-  const key = JSON.stringify([q0.map((x) => +x.toFixed(5)), params.link, params.force, params.torque, params.point, lp && lp.q_cmd]);
+  const key = JSON.stringify([q0.map((x) => +x.toFixed(5)), params.link, params.force, params.torque, params.point, params.frame, lp && lp.q_cmd]);
+  if (typeof noStudy === "function" && noStudy(tkState() && tkState().selected)) return null;
   if (DS_PRED.key === key || DS_PRED.busy) return DS_PRED.key === key ? DS_PRED.res : null;
   DS_PRED.busy = true;
-  act("push_predict", { q: q0, q_ref: lp && lp.q_cmd, ff: lp && lp.ff, link: params.link, force: params.force, torque: params.torque, point: params.point })
+  act("push_predict", { q: q0, q_ref: lp && lp.q_cmd, ff: lp && lp.ff, link: params.link, force: params.force, torque: params.torque, point: params.point, frame: params.frame || "world" })
     .then((res) => { DS_PRED.key = key; DS_PRED.res = res && res.change ? res : null; })
     .finally(() => { DS_PRED.busy = false; const r = tkRobot(); if (r) dsEffect(r); });
   return null;
@@ -135,11 +136,15 @@ function dsEffect(r) {
   const live = (r.tasks || []).some((x) => x.kind === "disturb" && x.state === "running");
   const lp = r.last_push, held0 = !live && lp && lp.q1 && lp.q0 && lp.q0.every((a, i) => Math.abs(a - q0[i]) < 1e-9) ? lp.q1 : T.joints;   // ended: the pose the push held it in
   const held = held0, d = q0.map((a, i) => (held[i] - a) * unit(i).k), big = Math.max(...d.map(Math.abs));
-  const P = lp && lp.params && lp.params.force ? dsPredict(q0, lp.params, lp) : null;
+  const ctlMode = lp && lp.control && ["cartesian_impedance", "force"].includes(lp.control.mode) ? lp.control.mode : null;   // a compliance mode held the tool
+  const P = !ctlMode && lp && lp.params && lp.params.force ? dsPredict(q0, lp.params, lp) : null;
   const model = P ? P.change.map((x, i) => x * unit(i).k) : null, dd = model ? model.map((m, i) => d[i] - m) : null;
   const worst = dd ? Math.max(...dd.map(Math.abs)) : null, tol = (i) => 0.1 + (P && P.band ? P.band[i] * unit(i).k : 0);   // 0.1° plus friction / kp
   const agree = dd ? dd.every((v, i) => Math.abs(v) <= tol(i)) : false;
-  const say = !model ? null : h("div", { class: "hint" + (agree ? "" : live || !lp.settled ? "" : " warn") },
+  const say = ctlMode ? h("div", { class: "hint" }, `${ctlMode === "force" ? "Force control" : "Impedance"} held the tool, not the drives' springs, so the joint-spring model does not apply here. `,
+      ctlMode === "force" ? "Force control: on its force axes the tool keeps moving unless the push balances the asked force (Balance with a push, on the force card); then the force it commands is the push's, opposite. "
+        : "Impedance: the tool gives way by the push over the stiffness (8 N on 300 N/m: 27 mm). ", "The Agreement card checks the push against the mode's own law.")
+    : !model ? null : h("div", { class: "hint" + (agree ? "" : live || !lp.settled ? "" : " warn") },
     agree ? `The simulator and the model agree: within ${worst.toFixed(2)}° on every joint. ` : live && !lp.settled ? "The arm is still settling: the measured change nears the model's as it stills. "
       : `The simulator and the model differ by up to ${worst.toFixed(2)}°${lp.settled ? "" : " (the push ended before the arm settled: a longer push settles)"}. `,
     "The model: the drives held like springs (kp) about their target, with gravity and the push, solved as it is (Tip feel's Under-the-push tile solves the same); dry friction may stop a joint up to friction / kp short.");
@@ -161,6 +166,9 @@ function renderTasksLive() {
   renderStartNote();
   const node = (n, label, kind) => h("span", { class: "pill " + (r.nodes[n].up ? "good" : "neutral"), title: r.nodes[n].up ? `its task table came` : "no task table: is it running?" },
     `${label} ${r.nodes[n].up ? "up" : "down"} · ${kind}`);
+  const up = r.nodes.controller.up && r.nodes.runner.up;   // both up: nothing to say (what they are, in the title's tooltip)
+  $("#tk-nodes").classList.toggle("hidden", up);
+  $("#tk-running").title = `controller ${r.controller}, runner ${r.runner}`;
   $("#tk-nodes").replaceChildren(node("controller", "controller", r.controller), node("runner", "runner", r.runner));
   const c = r.control;
   const pct = (x) => (x.progress !== null && x.progress !== undefined ? Math.round(x.progress * 100) : null);
@@ -175,8 +183,7 @@ function renderTasksLive() {
     h("span", { class: "big" }, `${c.kind} · task ${c.id}`),
     h("span", { class: "pill " + STATE_PILL[c.state] }, c.state + (c.phase ? ` · ${c.phase}` : "")),
     c.progress !== null && c.progress !== undefined ? h("span", { class: "bar", title: `${Math.round(c.progress * 100)} %` }, h("i", { style: `width:${Math.round(c.progress * 100)}%` })) : null,
-    c.message ? h("span", { class: "hint" }, c.message) : null,
-    h("button", { class: "btn small danger", style: "margin-left:auto", onclick: () => act("tasks_stop", { robot: T.selected, id: c.id }) }, "Stop"),
+    c.message ? ctlMessage(c.message) : null,
   ] : [h("span", { class: "hint" }, "no control task: the controller holds the arm")]));
   }
   const live = (x) => ["pending", "running"].includes(x.state);
@@ -233,8 +240,35 @@ async function startControl() {
 function dsParams() {
   const v = (id) => +(($(id) || {}).value) || 0;
   return { link: ($("#ds-link") || {}).value || "", force: ["x", "y", "z"].map((a) => v(`#ds-f${a}`)), torque: ["x", "y", "z"].map((a) => v(`#ds-t${a}`)),
-    point: ["x", "y", "z"].map((a) => v(`#ds-p${a}`) / 1000) };
+    point: ["x", "y", "z"].map((a) => v(`#ds-p${a}`) / 1000), frame: ($("#ds-frame") || {}).value || "world",
+    profile: ($("#ds-profile") || {}).value || "step", freq: v("#ds-freq") || 1 };
 }
+
+// the disturb's force over time (robotnode/runner/base.py disturb_gain: the same)
+function dsGain(profile, e, dur, ramp, freq) {
+  const r = Math.max(ramp || 0, 0), left = dur ? dur - e : Infinity, ss = (x) => x * x * (3 - 2 * x);
+  const s = r <= 0 ? 1 : Math.max(0, Math.min(e / r, 1, left / r));
+  if (profile === "smooth") return ss(s);
+  if (profile === "sine") return ss(s) * Math.sin(2 * Math.PI * freq * e);
+  if (profile === "sine_pos") { const off = r <= 0 ? 1 : Math.max(0, Math.min(1, left / r)); return left > 0 ? 0.5 * (1 - Math.cos(2 * Math.PI * freq * e)) * ss(off) : 0; }
+  return s;
+}
+function dsProfileDraw() {   // a small picture of the force's share over the duration
+  const host = $("#ds-prof-plot"); if (!host) return;
+  const p = ($("#ds-profile") || {}).value || "step", f = +($("#ds-freq") || {}).value || 1;
+  $("#ds-freq-box").classList.toggle("hidden", !p.startsWith("sine"));
+  const dur = +($("#ds-dur") || {}).value || 0, ramp = +($("#ds-ramp") || {}).value || 0, T = dur > 0 ? dur : Math.max(2, 4 / f);
+  const W = 150, H = 34, ns = "http://www.w3.org/2000/svg", mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const lo = p === "sine" ? -1 : 0, Y = (v) => 3 + (1 - (v - lo) / (1 - lo)) * (H - 6);
+  let d = ""; for (let i = 0; i <= 200; i++) { const e = (i / 200) * T; d += `${i ? "L" : "M"}${(2 + (i / 200) * (W - 4)).toFixed(1)},${Y(dsGain(p, e, dur > 0 ? dur : null, ramp, f)).toFixed(1)}`; }
+  const svg = mk("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+  svg.append(mk("line", { x1: 2, x2: W - 2, y1: Y(0), y2: Y(0), stroke: "currentColor", opacity: ".25" }), mk("path", { d, fill: "none", stroke: "#dc2626", "stroke-width": 1.5 }));
+  host.replaceChildren(svg, h("span", { class: "hint" }, dur > 0 ? ` ${dur} s` : " (until stopped)"));
+}
+document.addEventListener("DOMContentLoaded", () => {
+  for (const id of ["#ds-profile", "#ds-freq", "#ds-dur", "#ds-ramp"]) { const e = $(id); if (e) e.addEventListener("input", () => { dsProfileDraw(); if (typeof dsQuick === "function") dsQuick(); }); }
+  dsProfileDraw();
+});
 
 async function startSide() {
   const T = tkState();
@@ -425,16 +459,7 @@ function actuatorTable(A, robot, edit = false) {   // edit: the Drives card (Con
   return out;
 }
 
-// the Control tab's jump bar: scroll to a card, opening it if it is collapsed
-document.addEventListener("click", (ev) => {
-  const b = ev.target.closest && ev.target.closest("#ctl-nav button");
-  if (!b) return;
-  const card = document.getElementById(b.dataset.go);
-  if (!card) return;
-  if (card.classList.contains("collapsed")) { const t = card.querySelector(".card-title"); if (t) t.click(); }
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.querySelectorAll("#ctl-nav button").forEach((x) => x.classList.toggle("on", x === b));
-});
+// (the Control tab's jump bar: guide.js, with every other tab's)
 
 
 // a pad to drag the disturbance with: the arrow's tip is the force in the plane shown (the third component stays as typed); the fields, and the Drive architecture, follow
@@ -469,7 +494,7 @@ function padDraw() {
 // the push in words and in two clicks: a direction, then how hard (the x y z fields below are the same numbers, for any other direction)
 const DS_DIRS = [["↓ down", [0, 0, -1], "like a weight on the tool"], ["↑ up", [0, 0, 1], "lifting the tool"], ["→ +x", [1, 0, 0], "along the world x axis"], ["← −x", [-1, 0, 0], ""], ["+y", [0, 1, 0], ""], ["−y", [0, -1, 0], ""]];
 function dsVec(p) { return ["x", "y", "z"].map((c) => Number(($(`#ds-${p}${c}`) || {}).value) || 0); }
-function dsSay(f, t) {   // the force and torque in words
+function dsWords(f, t) {   // the force and torque in words
   const m = Math.hypot(...f), mt = Math.hypot(...t), out = [];
   if (m > 1e-9) { const d = DS_DIRS.find(([, u]) => u.every((x, i) => Math.abs(x - f[i] / m) < 1e-6));
     const hz = Math.hypot(f[0], f[1]), el = Math.atan2(f[2], hz) * 180 / Math.PI;
@@ -502,7 +527,9 @@ function dsQuick() {
   const T = tkState(), sig = T && T.selected && $("#ds-link") && $("#ds-link").value ? `${T.selected}|${$("#ds-link").value}|${P.join(",")}` : "";
   if (sig && DS_MARK.sig !== sig) { DS_MARK.sig = sig; act("tasks_point", { robot: T.selected, link: $("#ds-link").value, point: P.map((v) => v / 1000) }); }
   const say = $("#ds-say");
-  if (say) say.replaceChildren(`${dsSay(f, t)} on ${link}${at}, ${dur > 0 ? `for ${dur} s` : "until stopped"}.`, h("span", { class: "hint" }, " For scale: 10 N is about a 1 kg weight; 1 N·m is 10 N on a 10 cm lever."));
+  const prof = ($("#ds-profile") || {}).value || "step", hz = +($("#ds-freq") || {}).value || 1;
+  const shape = prof === "smooth" ? ", eased in and out (S-curve)" : prof === "sine" ? `, swinging +/− at ${hz} Hz` : prof === "sine_pos" ? `, pulsing 0 to full at ${hz} Hz` : "";
+  if (say) say.replaceChildren(`${dsWords(f, t)} on ${link}${at}, ${dur > 0 ? `for ${dur} s` : "until stopped"}${shape}.`, h("span", { class: "hint" }, " For scale: 10 N is about a 1 kg weight; 1 N·m is 10 N on a 10 cm lever."));
 }
 document.addEventListener("DOMContentLoaded", () => {
   dsQuick();
@@ -510,3 +537,17 @@ document.addEventListener("DOMContentLoaded", () => {
   padDraw();
   for (const c of ["x", "y", "z"]) { const e = $("#ds-f" + c); if (e) e.addEventListener("change", () => { if (!PAD.drag) padDraw(); }); }
 });
+
+// the Disturb card's direction: the force and torque hints say which frame the numbers are in
+document.addEventListener("DOMContentLoaded", () => {
+  const f = $("#ds-frame");
+  if (!f) return;
+  const say = () => { const link = f.value === "link"; document.querySelectorAll(".ds-fhint").forEach((e, i) => { e.textContent = (i === 0 ? "N, " : "N·m, ") + (link ? "the link's own axes (turning with it)" : i === 0 ? "world frame (z up)" : "world frame"); }); };
+  f.addEventListener("change", say);
+  say();
+});
+
+function dsTool() {   // the Disturb card aimed at the controller's tool (its link), so a push from a control mode's help lands there
+  const sel = $("#ds-link"), ed = typeof edState === "function" ? edState() : null, tip = ed && ed.tip;
+  if (sel && tip && [...sel.options].some((o) => o.value === tip)) { sel.value = tip; sel.dispatchEvent(new Event("change")); }
+}

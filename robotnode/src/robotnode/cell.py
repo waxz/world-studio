@@ -89,7 +89,7 @@ class Cell:
             if abs(cfg.runner.dt - self.dt) > 1e-12:
                 log(f"[cell] {cfg.robot.name}: runner.dt {cfg.runner.dt * 1e3:g} ms; the cell steps every {self.dt * 1e3:g} ms")
             a = actuator(cfg)
-            implicit[cfg.robot.name] = a["kind"] == "implicit" and not cfg.runner.joint_controller
+            implicit[cfg.robot.name] = a["kind"] in ("implicit", "stepper") and not cfg.runner.joint_controller
         made = {}
 
         def scene(spec):

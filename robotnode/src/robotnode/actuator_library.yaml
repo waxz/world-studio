@@ -16,6 +16,8 @@
 #   rated_speed     rpm at the output, at rated_voltage
 #   confidence      datasheet: read from the maker's page; listing: a reseller's page (can differ by revision); typical: a typical figure for the frame, not this part
 #   source          where the numbers were read (2026-12-21)
+#   price_usd       the lowest single-piece shop price a web search of 2026-12-22 showed (shops differ by up to 2x; tax and shipping may be left out);
+#                   price_source: the shop. Left out where no price was found
 
 version: 1
 
@@ -36,6 +38,8 @@ motors:
     backdrive: 0.75
     backlash_deg: 0.38
     mass: 0.575
+    price_usd: 469.9
+    price_source: "cubemars.com"
     rated_speed: 243
     rated_voltage: 48
     confidence: datasheet
@@ -55,6 +59,8 @@ motors:
     backdrive: 0.51
     backlash_deg: 0.25            # 15 arcmin
     mass: 0.490
+    price_usd: 479.9
+    price_source: "cubemars.com"
     rated_speed: 390
     rated_voltage: 48
     confidence: datasheet
@@ -75,6 +81,8 @@ motors:
     backdrive: 0.48
     backlash_deg: 0.2
     mass: 0.621
+    price_usd: 398.9
+    price_source: "cubemars.com"
     rated_speed: 310
     rated_voltage: 48
     confidence: datasheet
@@ -94,6 +102,8 @@ motors:
     backdrive: 0.8
     backlash_deg: 0.3             # 18 arcmin
     mass: 0.540
+    price_usd: 398.9
+    price_source: "store.cubemars.com"
     rated_speed: 260
     rated_voltage: 48
     confidence: datasheet
@@ -113,6 +123,8 @@ motors:
     rotor_inertia: 2.435e-5       # 243.5 g cm^2
     backdrive: 0.2
     mass: 0.380
+    price_usd: 298.9
+    price_source: "cubemars.com"
     rated_speed: 233              # at 24 V (490 rpm at 48 V)
     rated_voltage: 24
     confidence: datasheet
@@ -132,6 +144,8 @@ motors:
     rotor_inertia: 1.002e-4       # 1002 g cm^2
     backdrive: null
     mass: 0.940
+    price_usd: 895
+    price_source: "picassointelligence.com"
     rated_speed: 235
     rated_voltage: 48
     confidence: datasheet
@@ -152,6 +166,8 @@ motors:
     backdrive: 0.1
     backlash_deg: 0.3
     mass: 0.262
+    price_usd: 175
+    price_source: "picassointelligence.com"
     rated_speed: 120
     rated_voltage: 24
     confidence: datasheet
@@ -191,6 +207,8 @@ motors:
     rotor_inertia: 6.4739e-5      # 647.39 g cm^2
     backdrive: null
     mass: 0.260
+    price_usd: 218.9
+    price_source: "store.cubemars.com"
     rated_speed: 180
     rated_voltage: 24
     confidence: datasheet
@@ -210,6 +228,8 @@ motors:
     rotor_inertia: 1.47175e-4     # 1471.75 g cm^2
     backdrive: null
     mass: 0.570
+    price_usd: 339.9
+    price_source: "store.cubemars.com"
     rated_speed: 150
     rated_voltage: 48
     confidence: datasheet
@@ -248,6 +268,8 @@ motors:
     rotor_inertia: 1.118e-4       # NOT in the manual: the CubeMars AK80-9's (same 9:1, similar frame) stands in
     estimated: [armature]
     mass: 0.930                   # 98 mm across, 61.7 mm high; 21 pole pairs
+    price_usd: 395
+    price_source: "aifitlab.com"
     rated_speed: 100              # no-load 160 rpm at 24 V, 320 rpm at 48 V
     rated_voltage: 24             # 24-48 V
     confidence: datasheet
@@ -263,13 +285,14 @@ motors:
     peak_current: 40.3            # Arms: 57 A peak (the maker quotes phase current as its peak); rated 14.3 A peak
     rated_current: 10.1
     kt: 0.122                     # the maker's 1.1 N m/Arms is at the output: / 9 at the motor
-    rotor_inertia: 1.2326e-4      # NOT in the manual: the CubeMars AK80-8's (a 9:1 / 8:1 planetary, 80 mm frame) stands in
-    estimated: [armature]
+    rotor_inertia: 1.4815e-4      # 0.012 kg m^2 at the output / 9^2: RobStride RS series specification, 2026-12-08 (github.com/RobStride/Product_Information); units measured by others: 0.020
     mass: 0.621                   # 88 x 88 x 49 mm; 28 poles
+    price_usd: 239
+    price_source: "rcdrone.top"
     rated_speed: 100              # the rated torque is at 100 rpm; no-load 480 rpm
     rated_voltage: 48             # 15-60 V
     confidence: datasheet
-    note: the maker's page gives no rotor inertia, resistance or inductance; back-EMF 7.6 Vrms/krpm
+    note: rated torque with a 200 x 200 mm aluminium plate; the full 36 N m up to 280 rpm (T-N curve, manual 2026-07-13); line resistance 0.23 ohm, 165 uH
     source: https://www.robstride.com/products/robStride06
 
   robstride_rs00:
@@ -281,13 +304,14 @@ motors:
     peak_current: 11.0            # Arms: 15.5 A peak (the maker quotes phase current as its peak); rated 4.7 A peak
     rated_current: 3.3
     kt: 0.148                     # the maker's 1.48 N m/Arms is at the output: / 10 at the motor
-    rotor_inertia: 1.5733e-5      # NOT in the manual: the CubeMars AK45-10's (10:1, 2.5 / 7 N m) stands in
-    estimated: [armature]
+    rotor_inertia: 1.0e-5         # 0.001 kg m^2 at the output / 10^2: RobStride RS series specification, 2026-12-08 (github.com/RobStride/Product_Information); units measured by others: 0.020
     mass: 0.310                   # 57 x 57 x 51 mm; 28 poles
+    price_usd: 125
+    price_source: "Seeed, by actuatorlist.com"
     rated_speed: 100              # no-load 315 rpm
     rated_voltage: 48             # 24-60 V
     confidence: datasheet
-    note: the maker's page gives no rotor inertia, resistance or inductance; back-EMF 9.5 Vrms/krpm
+    note: rated torque with a 150 x 150 mm aluminium plate; the full 14 N m up to 100 rpm, 9.5 at 200 rpm (T-N curve, manual 2026-07-13); line resistance 1.5 ohm, 750 uH
     source: https://www.robstride.com/products/robStride00
 
   damiao_dm_j4310_2ec:
@@ -300,9 +324,10 @@ motors:
     rated_current: 2.5
     resistance: 0.65
     inductance: 340.0e-6
-    rotor_inertia: 1.5733e-5      # NOT in the listing: the CubeMars AK45-10's (10:1, 2.5/7 N m) stands in
-    estimated: [armature]
+    rotor_inertia: 1.8e-5         # Seeed's table of DAMIAO's parameters (wiki.seeedstudio.com/damiao_series); not in the maker's manual
     mass: 0.300
+    price_usd: 125
+    price_source: "aifitlab.com"
     rated_speed: 120              # 200 rpm no-load at 24 V
     rated_voltage: 24
     confidence: datasheet
@@ -318,9 +343,10 @@ motors:
     rated_current: 2.5
     resistance: 0.76
     inductance: 317.0e-6
-    rotor_inertia: 1.5733e-5      # NOT in the manual: the J4310's stand-in (the same motor class)
-    estimated: [armature]
+    rotor_inertia: 2.0e-5         # Seeed's table of DAMIAO's parameters (wiki.seeedstudio.com/damiao_series); not in the maker's manual
     mass: 0.362                   # 57 mm across, 53.3 mm high (the J4310: 56 x 46 mm, 0.300 kg)
+    price_usd: 315
+    price_source: "roboticscenter.ai"
     rated_speed: 36               # 52 rpm no-load at 24 V, 100 rpm at 48 V; the same 9 / 27 N m at 24 and 48 V
     rated_voltage: 24
     confidence: datasheet
@@ -336,9 +362,10 @@ motors:
     rated_current: 2.5
     resistance: 0.88
     inductance: 360.0e-6
-    rotor_inertia: 2.435e-5       # NOT in the manual: the CubeMars AK60-6's (a 14 pole-pair, 60 mm frame) stands in
-    estimated: [armature]
+    rotor_inertia: 2.0e-5         # Seeed's table of DAMIAO's parameters (wiki.seeedstudio.com/damiao_series); not in the maker's manual
     mass: 0.375                   # the J4340 with a cross roller bearing: 57 mm across, 56.5 mm high
+    price_usd: 175
+    price_source: "aifitlab.com"
     rated_speed: 36
     rated_voltage: 24
     confidence: datasheet
@@ -355,8 +382,7 @@ motors:
     rated_current: 2.5
     resistance: 0.88
     inductance: 360.0e-6
-    rotor_inertia: 2.435e-5       # NOT in the manual: the CubeMars AK60-6's stands in
-    estimated: [armature]
+    rotor_inertia: 2.0e-5         # Seeed's table of DAMIAO's parameters (wiki.seeedstudio.com/damiao_series); not in the maker's manual
     mass: 0.375
     rated_speed: 36               # 100 rpm no-load at 48 V (52 at 24 V): the higher voltage buys speed, not torque
     rated_voltage: 48
@@ -364,35 +390,44 @@ motors:
     note: the maker's manual gives 9 / 27 N m at 48 V as at 24 V; a reseller listed 12 / 40 N m
     source: https://damiao.enactic.ai/en/products/hardware/dm-j4340p-2ec-v1.0
 
-  # ---- MyActuator RMD-X (reseller listings only: the maker's manual did not read; the figures differ between listings: check the revision) -------------
+  # ---- MyActuator RMD-X (the maker's product sheets; both are discontinued) -------------
   myactuator_rmd_x6_6:
-    name: MyActuator RMD-X6 1:6
+    name: MyActuator RMD-X6 1:6 V2 (X6-7)
     kind: qdd
     ratio: 6
     peak_torque: 7
     rated_torque: 3.5
     kt: 0.88                      # the listing's torque constant (the actuator's output side: it is larger than a motor's at this size)
-    rotor_inertia: 8.0e-5         # listing: 800 g cm^2 (another listing gives 6.8 kg cm^2 for the 1:8: not the same quantity)
-    mass: 0.335
-    rated_speed: 190
-    rated_voltage: 24
-    confidence: listing
+    rotor_inertia: 8.0e-5         # 800 g cm^2 (the maker's 2024-02-20 sheet; the later sheet's 4.8 kg cm^2 is this x the gear)
+    backdrive: 0.08
+    mass: 0.350
+    price_usd: 236
+    price_source: "robotshop.com, by thonrobot.com"
+    rated_speed: 400              # 670 rpm no-load
+    rated_voltage: 48
+    confidence: datasheet
+    note: discontinued
     kt_side: output
-    source: https://www.robotshop.com/products/myactuator-rmd-x6-16-rs485
+    source: https://www.myactuator.com/downloads-xseries (X6-7 product sheet, 2024-04-03)
 
   myactuator_rmd_x8_9:
-    name: MyActuator RMD-X8 V2 1:9
+    name: MyActuator RMD-X8 Pro 1:9 V2 (X8-25)
     kind: qdd
     ratio: 9
-    peak_torque: null
-    rated_torque: 9
-    kt: 2.09                      # the listing's torque constant (output side)
-    rotor_inertia: 2.6e-4         # listing: 2600 g cm^2
-    mass: 0.568
+    peak_torque: 25
+    rated_torque: 10
+    kt: 2.09                      # a listing's, of the plain X8 V2 (output side); the Pro's sheet gives none
+    rotor_inertia: 3.4e-4         # the sheet's 30.6 kg cm^2 / the gear, as on the X6 sheets (listings: 3400 g cm^2)
+    backdrive: 0.61
+    mass: 0.710
+    price_usd: 377
+    price_source: "robotshop.com, by thonrobot.com (X8 Pro V2)"
+    rated_speed: 110              # 254 rpm no-load
     rated_voltage: 48
-    confidence: listing
+    confidence: datasheet
+    note: discontinued
     kt_side: output
-    source: https://openelab.io listing of the RMD-X8 V2 1:9 (A00083)
+    source: https://www.myactuator.com/downloads-xseries (X8-25 product sheet, 2024-08-14)
 
   # ---- hybrid stepper motors (a bare motor: pick the gearbox ratio in the card) --------------------------------------------------------------------
   pololu_nema17_42x38_2267:

@@ -25,7 +25,11 @@ G = 9.81
 
 def _model(urdf: Path):
     import pinocchio as pin
+    from robotnode.mechanism import read
 
+    if read(urdf):
+        raise ValueError(f"{Path(urdf).name} has springs, balancers, coupled motors or closed loops: the link loads here are of the plain "
+                         "tree and would miss their forces")
     return pin.buildModelFromUrdf(str(urdf))
 
 

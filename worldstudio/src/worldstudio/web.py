@@ -29,6 +29,7 @@ import json
 import mimetypes
 import os
 import queue
+import re
 import secrets
 import socket
 import threading
@@ -115,6 +116,16 @@ class WorldWeb:
     def stop(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+def split_view(rest: str) -> tuple[str, str | None]:
+    """/~ID/... -> (/..., ID): a page names its own 3D view in the path (viser's page keeps the path for its websocket, not the query),
+    so that the page can ask where its camera is (scene.camera_of)."""
+    m = re.match(r"/~([A-Za-z0-9]{1,32})(?=[/?]|$)", rest)
+    if not m:
+        return rest, None
+    rest = rest[m.end():]
+    return (rest if rest.startswith("/") else "/" + rest), m.group(1)
 
 
 def _host_name(host: str | None) -> str:
@@ -448,6 +459,7 @@ class _Handler(BaseHTTPRequestHandler):
         rest = self.path[len("/viser"):] or "/"
         if not rest.startswith("/"):
             rest = "/" + rest
+        rest, view = split_view(rest)
         upgrade = self.headers.get("Upgrade", "").lower() == "websocket"
         try:
             upstream = socket.create_connection(("127.0.0.1", self.app.viser_port), timeout=10)
@@ -456,7 +468,7 @@ class _Handler(BaseHTTPRequestHandler):
         upstream.settimeout(None)
         lines = [f"{self.command} {rest} {self.request_version}"]
         for k, v in self.headers.items():
-            if k.lower() in ("x-studio-proxy", "cookie"):
+            if k.lower() in ("x-studio-proxy", "x-studio-view", "cookie"):
                 continue  # only ours; the session cookie is not for the 3D view's server
             if k.lower() == "host":
                 v = f"127.0.0.1:{self.app.viser_port}"
@@ -465,6 +477,8 @@ class _Handler(BaseHTTPRequestHandler):
             lines.append(f"{k}: {v}")
         if self.viser_secret:
             lines.append(f"X-Studio-Proxy: {self.viser_secret}")
+        if view:
+            lines.append(f"X-Studio-View: {view}")
         if not upgrade:
             lines.append("Connection: close")
         upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))

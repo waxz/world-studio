@@ -26,6 +26,7 @@ class Reach:
         if not self.c.points:
             raise ValueError("controller.points: none")
         self.kin = kin or Kinematics(cfg.robot.urdf, cfg.robot.joints, cfg.robot.tip)
+        self.kin.ik_method = cfg.controller.ik
         self.log = log
         self.commands = [f"point {k + 1}" for k in range(len(self.c.points))]
         self.phases = PHASES

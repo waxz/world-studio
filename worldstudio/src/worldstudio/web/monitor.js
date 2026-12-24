@@ -401,8 +401,8 @@ function renderCtlRecord(force) {
     }));
   }
   // the live table: a row per joint
-  const live = $("#cr-live"), lim2 = $("#cr-lim"), lsig = name + R.joints.join();
-  if (live.dataset.sig !== lsig || (lim2 && !lim2.firstChild)) {
+  const live = $("#cr-live"), lsig = name + R.joints.join();
+  if (live.dataset.sig !== lsig) {
     live.dataset.sig = lsig;
     const u = (j, q) => { const p = R.prismatic[j]; return q === "tau" ? (p ? "N" : "N m") : (p ? "mm" : "°") + (q === "dq" ? "/s" : ""); };
     const short = (jn) => jn.replace(/_joint$/, "");
@@ -414,14 +414,11 @@ function renderCtlRecord(force) {
     const th = (x, tip) => h("th", { title: tip || tips[x] || "" }, x);
     live.replaceChildren(
       h("tr", {}, h("th", {}), h("th", { colspan: 3, class: "grp", title: "what the controller sends" }, "command"), h("th", { colspan: 3, class: "grp", title: "what the joint does" }, "measured"),
-        h("th", { colspan: 2, class: "grp", title: "what the arm's model says the joint must give to hold this pose: gravity, less a running push's wrench at its link and point. Standing still, the simulator's torque agrees with it; moving, the arm's acceleration and the drives' damping add to the measured one" }, "model")),
-      h("tr", {}, th("joint"), th("position", "°"), th("speed", "°/s"), th("ff torque", "the feed-forward torque of the command, N m"), th("position", "°"), th("speed", "°/s"), th("torque", "N m"),
-        th("torque", "the model's holding torque, N m"), th("Δ", "measured less the model, N m: within 0.05 N m (or 3 % of rated) it agrees")),
-      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(0, 6), ...CR.cells[i].slice(12, 14))));
-    if (lim2) lim2.replaceChildren(   // the same measurements against the limits (guard: an older page without this table)
-      h("tr", {}, h("th", {}), h("th", { colspan: 2, class: "grp", title: "the joint's range and its speed limit" }, "range · speed"), h("th", { colspan: 2, class: "grp", title: "the measured torque now" }, "torque now of"), h("th", { colspan: 2, class: "grp", title: "the largest torque since Reset peaks" }, "worst since reset of")),
-      h("tr", {}, th("joint"), th("margin", tips["pos margin"]), th("speed", tips.speed), th("rated", tips["torque / rated"]), th("peak", tips["torque / peak"]), th("rated", tips["max / rated"]), th("peak", tips["max / peak"])),
-      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(6, 12))));
+        h("th", { colspan: 2, class: "grp", title: "what the arm's model says the joint must give to hold this pose: gravity, less a running push's wrench at its link and point. Standing still, the simulator's torque agrees with it; moving, the arm's acceleration and the drives' damping add to the measured one" }, "model"), h("th", { colspan: 2, class: "grp", title: "the joint's range and its speed limit" }, "of the limits")),
+      h("tr", {}, th("joint"), th("position", "°"), th("speed", "°/s"), th("ff τ", "the feed-forward torque of the command, N m"), th("position", "°"), th("speed", "°/s"), th("torque", "N m"),
+        th("torque", "the model's holding torque, N m"), th("Δ", "measured less the model, N m: within 0.05 N m (or 3 % of rated) it agrees"),
+        th("range", tips["pos margin"]), th("speed", tips.speed)),
+      ...R.joints.map((j, i) => h("tr", {}, h("td", { title: j }, short(j)), ...CR.cells[i].slice(0, 6), ...CR.cells[i].slice(12, 14), ...CR.cells[i].slice(6, 8))));
     live.title = "angles in °, speed in °/s, torque in N m (prismatic joints: mm, mm/s, N)";
   }
   driveBuild(R, name);
@@ -499,7 +496,7 @@ function driveBuild(R, name) {
     onchange: (ev) => driveSetOut(nm, j, k, ev.target.value) });
   CR.drv = R.joints.map((jn, j) => ({ name: jn, inputs: DRIVE_KEYS.map((k) => num(j, k)), peak: driveOut(name, j, "peak"), rated: driveOut(name, j, "rated"), tag: h("span", { class: "hint" }) }));
   body.replaceChildren(
-    h("details", { class: "how", open: "" }, h("summary", {}, "How to use the two tables"),
+    h("details", { class: "how" }, h("summary", {}, "How to use the tables"),
       h("div", {}, h("b", {}, "Torque limits"), " (edit here; Save writes the actuator file): a joint can push at most its motor's torque times the gearing. ", h("i", {}, "peak"),
         ": for a moment; above it the drive clips and the joint sags. ", h("i", {}, "rated"), ": continuously; above it the motor overheats. Change the motor, the current or the ratio and watch the ",
         h("b", {}, "Load check"), " and the ", h("b", {}, "Load test"), " above move against the new limits: does the bottleneck go away? The simulation has them when the runner restarts (",
@@ -520,6 +517,83 @@ function driveBuild(R, name) {
   $("#cr-act").dataset.sig = "";
   driveActuator(true);
   driveFill(name);
+}
+
+// ---- the Springs card (app.py springs_now): a balancer between two links or a coil at a joint, its numbers changed here ----
+const SPR = { draft: {}, sig: "", rows: [] };   // draft: robot -> spring -> {k, x0} (the free length in m, or the angle in rad)
+const springsNow = () => { const s = st(), l = s && S.live && S.live.robots_live && S.live.robots_live[s.selected]; return l ? l.springs : null; };
+const sprKey = (x) => x.name || "@" + x.at;
+function sprValues(robot, x) {   // the numbers in force: the draft's, else the file's; and what the spring would do with them at the pose now
+  const d = (SPR.draft[robot] || {})[sprKey(x)] || {}, k = d.k ?? x.k, x0 = d.x0 ?? (x.at ? x.q0 : x.s0);
+  const pull = x.at ? null : k * Math.max(0, x.length - x0);
+  return { k, x0, pull, tau: x.at ? -k * (x.q - x0) : pull * (x.lever || 0), changed: d.k !== undefined || d.x0 !== undefined };
+}
+function springLive() {
+  const host = $("#cr-springs"), s = st();
+  if (!host || !s || S.tab !== "control") return;
+  const robot = s.selected, now = springsNow();
+  const live = (S.live && S.live.robots_live) || {}, have = Object.keys(live).filter((n) => live[n].springs);   // no robot with a spring: no card
+  $("#cr-spring-card").classList.toggle("hidden", !have.length);
+  if (!now) {
+    const none = "none" + robot + have.join();
+    if (SPR.sig !== none) { SPR.sig = none; host.replaceChildren(h("div", { class: "hint" }, `${robot} has no spring in its URDF. `, ...have.map((n) => h("button", { class: "btn small", onclick: () => selectRobot(n) }, `Show ${n}'s`)))); }
+    return;
+  }
+  const sig = JSON.stringify([robot, now.file, now.rows.map((x) => [sprKey(x), x.k, x.s0, x.q0])]);
+  if (SPR.sig !== sig) { SPR.sig = sig; springBuild(host, robot, now); }
+  const extra = {};   // what the drafts add to each joint, over the file's springs
+  now.rows.forEach((x) => { extra[x.joint] = (extra[x.joint] || 0) + sprValues(robot, x).tau - x.tau; });
+  let any = false;
+  SPR.rows.forEach((r, i) => {
+    const x = now.rows[i], v = sprValues(robot, x), hold = now.hold[x.joint] - extra[x.joint], rated = now.rated[x.joint];
+    any = any || v.changed;
+    r.len.textContent = x.at ? `${(x.q * DEG).toFixed(1)}°` : `${(1000 * x.length).toFixed(0)} mm`;
+    const cell = (el, was, val, d, unit) => { el.replaceChildren(h("b", { class: v.changed ? "spr-new" : "" }, `${val.toFixed(d)} ${unit}`)); el.title = v.changed ? `with the file's numbers: ${was.toFixed(d)} ${unit}` : ""; };
+    if (x.at) r.pull.textContent = "–"; else cell(r.pull, x.pull, v.pull, 0, "N");
+    cell(r.tau, x.tau, v.tau, 2, "");
+    cell(r.hold, now.hold[x.joint], hold, 2, rated ? `(${Math.round(100 * Math.abs(hold) / rated)}%)` : "");
+    r.inputs.forEach((el) => el.classList.toggle("changed", v.changed && el.value !== el.dataset.file));
+  });
+  for (const b of host.querySelectorAll("button")) b.disabled = !any;
+}
+function springBuild(host, robot, now) {
+  const set = (x, key, scale) => (ev) => {
+    const v = Number(ev.target.value), all = (SPR.draft[robot] = SPR.draft[robot] || {}), d = (all[sprKey(x)] = all[sprKey(x)] || {});
+    if (ev.target.value === "" || !Number.isFinite(v) || (key === "k" && v <= 0) || (key === "x0" && !x.at && v < 0)) {
+      delete d[key]; ev.target.value = ev.target.dataset.file; toast("warn", key === "k" ? "the stiffness must be above 0" : "the free length is 0 or more");
+    } else if (ev.target.value === ev.target.dataset.file) delete d[key]; else d[key] = v / scale;
+    springLive();
+  };
+  const field = (x, key, val, scale, step, title) => {
+    const file = String(+(val * scale).toFixed(3)), d = ((SPR.draft[robot] || {})[sprKey(x)] || {})[key];
+    return h("input", { class: "num tiny cell", type: "number", step, value: d === undefined ? file : String(+(d * scale).toFixed(3)), "data-file": file, "data-spr": key, title, onchange: set(x, key, scale) });
+  };
+  SPR.rows = now.rows.map((x) => ({ x, len: h("td"), pull: h("td"), tau: h("td"), hold: h("td"), inputs: x.at
+    ? [field(x, "k", x.k, 1, "any", "N m/rad"), field(x, "x0", x.q0, DEG, "any", "degrees: the joint angle where the spring gives no torque")]
+    : [field(x, "k", x.k, 1, "any", "N/m: a stiffer spring pulls more at the same length"), field(x, "x0", x.s0, 1000, "any", "mm: the length at which it stops pulling. 0: the pull is stiffness × length (the coil's own length sits behind a roller)")] }));
+  const J = robotCard(robot).joints.map((j) => j.name || j);
+  host.replaceChildren(
+    h("div", { class: "hint" }, `Real: written to ${now.file}. The right-hand columns follow at once, at the pose shown.`),
+    h("table", { class: "t compact", id: "cr-spring-t" },
+      h("tr", {}, ...[["spring", ""], ["stiffness", "N/m between two links; N m/rad at a joint"], ["free", "the length (mm) or the joint angle (degrees) where it gives nothing"], ["now", "its length, or the joint's angle"],
+        ["pull", "stiffness × (length − free length)"], ["on joint, N m", "the torque it gives its joint"], ["motor holds, N m", "what the joint's motor must give to hold this pose, by the model, and its share of the rated torque"]].map(([t, tip]) => h("th", { title: tip }, t))),
+      ...SPR.rows.map((r) => h("tr", {}, h("td", { title: r.x.at ? `a coil at ${r.x.at}` : `from ${r.x.a} to ${r.x.b}` }, r.x.name || r.x.at, " ", h("span", { class: "hint" }, J[r.x.joint].replace(/_joint$/, ""))),
+        h("td", {}, r.inputs[0], h("span", { class: "hint" }, r.x.at ? " N m/rad" : " N/m")), h("td", {}, r.inputs[1], h("span", { class: "hint" }, r.x.at ? " °" : " mm")), r.len, r.pull, r.tau, r.hold))),
+    h("div", { class: "row-actions" },
+      h("button", { class: "btn small primary", id: "spr-restart", title: "write the springs into the URDF, then restart this robot's runner and controller, so that the simulation and the gravity compensation have them", onclick: () => springSave(robot, true) }, "Save and restart"),
+      h("button", { class: "btn small", id: "spr-save", title: "write the springs into the URDF; the simulation and the controller keep the old ones until they restart", onclick: () => springSave(robot, false) }, "Save to file"),
+      h("button", { class: "btn small", id: "spr-undo", onclick: () => { delete SPR.draft[robot]; SPR.sig = ""; springLive(); } }, "Undo the changes")));
+}
+async function springSave(robot, restart) {
+  const now = springsNow(); if (!now) return;
+  const springs = now.rows.filter((x) => sprValues(robot, x).changed).map((x) => { const v = sprValues(robot, x); return x.at ? { joint: x.at, k: v.k, q0: v.x0 } : { name: x.name, k: v.k, s0: v.x0 }; });
+  if (!springs.length) return;
+  const r = await act("spring_save", { robot, springs }); if (!r || r.ok === false) return;
+  delete SPR.draft[robot];
+  toast("ok", `saved to ${now.file}` + (restart ? "" : ": restart the runner and the controller to use it"));
+  if (!restart) return;
+  const names = ((S.live && S.live.nodes && S.live.nodes.nodes) || []).filter((x) => r.robots.some((n) => x.name === "runner " + n || x.name === "controller " + n) && x.running !== false).map((x) => x.name);
+  if (names.length) await act("nodes_restart", { names }); else toast("info", "no runner or controller of this robot is running here");
 }
 
 function driveFill(name) {
@@ -608,7 +682,7 @@ function crLive() {  // the newest command and feedback of each joint (5 times a
   const r = plotRobot();
   if (!r || r.name !== mnRobotName() || r.joints.length !== CR.cells.length) return;
   const n = r.joints.length, s = TP.states[TP.states.length - 1], c = TP.cmds[TP.cmds.length - 1];
-  const txt = (row, off, j, q) => { if (!row) return "–"; const v = row[1 + off * n + j]; return v === null || v === undefined || Number.isNaN(v) ? "–" : (v * q.k(r.prismatic[j])).toFixed(q.key === "pos" ? 2 : 3); };
+  const txt = (row, off, j, q) => { if (!row) return "–"; const v = row[1 + off * n + j]; return v === null || v === undefined || Number.isNaN(v) ? "–" : (v * q.k(r.prismatic[j])).toFixed(q.key === "vel" ? 1 : 2); };
   const lim = typeof sfLimits === "function" ? sfLimits(r.name, n) : [], th = SF.th;
   let worst = null;
   for (let j = 0; j < n; j++) {
@@ -638,9 +712,9 @@ function crLive() {  // the newest command and feedback of each joint (5 times a
   for (let j = 0; j < n; j++) {
     const cells = CR.cells[j], L = lim[j] || {};
     if (!M || M.robot !== r.name || !M.tau || M.tau.length !== n) { cells[12].textContent = cells[13].textContent = "–"; continue; }
-    cells[12].textContent = M.tau[j].toFixed(3);
+    cells[12].textContent = M.tau[j].toFixed(2);
     const fr = (M.friction || [])[j] || 0, d = M.measured[j] - M.tau[j], tol = Math.max(0.05, 0.03 * (L.rated || L.effort || 0)) + fr;
-    cells[13].textContent = M.still ? (d >= 0 ? "+" : "") + d.toFixed(3) : "moving";
+    cells[13].textContent = M.still ? (d >= 0.005 ? "+" : "") + (Math.abs(d) < 0.005 ? 0 : d).toFixed(2) : "moving";
     cells[13].className = "mono" + (M.still ? (Math.abs(d) <= tol ? " sf-ok" : " sf-warn") : "");
     cells[13].title = M.still ? `measured ${M.measured[j].toFixed(3)} less the model ${M.tau[j].toFixed(3)} N m${M.push ? " (the model counts the push)" : ""}${fr ? `. Standing still, the joint's dry friction (${fr.toFixed(3)} N m) can carry part of the load: the drive's torque is anywhere in the model ± ${fr.toFixed(3)}` : ""}` : "the arm is moving: the model holds for an arm standing still";
   }
@@ -752,7 +826,7 @@ function wireMonitor() {
     const res = await act("tasks_start", { robot, kind: "reset", params: {} });
     if (!res.ok) return;
     toast("info", "the joints put back; the arm is held there");
-    setTimeout(() => act("tasks_start", { robot, kind: "hold", params: {} }), 400);
+    setTimeout(() => act("tasks_start", { robot, kind: "hold", params: { here: "initial" } }), 400);
     CR.max = (CR.max || []).map(() => 0);
   });
   $("#zoom-close").addEventListener("click", () => { $("#zoom").classList.add("hidden"); $("#zoom-tip")?.remove(); });

@@ -1,7 +1,7 @@
 # The PAROL6 with MIT-mode drives on Isaac Sim (PhysX): the same robot, drives and gains as ../parol6_mit (its actuator file is shared), the
 # runner is Isaac's. Needs Isaac Sim's Python (the studio marks the project red and does not open it where isaacsim is missing), a GPU, and
 # ../parol6/model/. The bearing loads (joint_loads) come from PhysX's incoming joint force, as MuJoCo's give them.
-#   ISAAC_PY=~/.venv-isaac/bin/python worldstudio/run.sh project examples/parol6_isaac
+#   worldstudio/run.sh project examples/parol6_isaac
 #   OMNI_KIT_ACCEPT_EULA=YES ~/.venv-isaac/bin/python -m robotnode selftest examples/parol6_isaac/parol6_isaac.yaml --backend isaac \
 #       --target 0.30 0.05 0.25 --position-only --duration 10      (1.5 mm from the target on w1)
 robot:

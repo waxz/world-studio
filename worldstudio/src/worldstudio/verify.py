@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from robotnode.config import Config
+from robotnode.mechanism import read
 
 
 @dataclass
@@ -88,6 +89,8 @@ def verify(cfg: Config, margin: float | None = None, plan_dt: float = 0.02) -> R
     _mass(rep, cfg, model)
     if not _joints(rep, cfg, model):
         return rep
+    for note in read(cfg.robot.urdf).notes():
+        rep.add("ok", "mechanism", note)
     act = _actuator(rep, cfg)
     _gravity(rep, cfg, model, act)
     _self(rep, cfg, model, margin)
@@ -169,18 +172,22 @@ def _gravity(rep: Report, cfg: Config, model, act) -> None:
     q0 = np.asarray(cfg.robot.initial, float)
     sub = _sub(model, cfg)
     g = np.asarray(model.gravity(model_q(model, cfg, q0)))[sub]
+    G = read(cfg.robot.urdf).motor_matrix(cfg.robot.joints)
+    if G is not None:   # a linkage or belt: the actuator's limits and gains are the motors', so are these torques
+        g = np.linalg.solve(G.T, g)
+    names = [f"the motor of {j}" if G is not None else j for j in cfg.robot.joints]
     effort = act["effort_limit"] if act is not None else np.array([model.joints[i].effort for i in sub])
     ratio = np.abs(g) / np.where(effort > 0, effort, np.inf)
     worst = int(np.argmax(ratio))
     lvl = "error" if ratio[worst] > 1 else "warn" if ratio[worst] > 0.8 else "ok"
     rep.add(lvl, "gravity", f"holding the initial pose takes up to {ratio[worst] * 100:.0f}% of the effort limit "
-            f"({cfg.robot.joints[worst]}: {abs(g[worst]):.1f} of {effort[worst]:.0f} N m)")
+            f"({names[worst]}: {abs(g[worst]):.1f} of {effort[worst]:.0f} N m)")
     if act is not None:
         sag = np.abs(g) / np.where(act["kp"] > 0, act["kp"], np.inf)
         k = int(np.argmax(sag))
         rep.add("warn" if sag[k] > 0.05 else "ok", "gravity",
                 f"held on the actuator's kp alone (before the first command), it sags up to {sag[k] * 1e3:.1f} mrad "
-                f"({cfg.robot.joints[k]})")
+                f"({names[k]})")
 
 
 # ---- shapes ---------------------------------------------------------------------------------------------------------

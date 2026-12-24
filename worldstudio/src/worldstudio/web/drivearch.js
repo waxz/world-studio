@@ -13,7 +13,7 @@ function daPush() {
 // runner applies them); with no force and no torque there, 10 N down at the tip
 function daPushBody() {
   const P = daPush(), D = typeof dsParams === "function" ? dsParams() : null;
-  if (D && (D.force.some((x) => x) || D.torque.some((x) => x))) return { u: P.u, force: D.force, torque: D.torque, link: D.link || null, point: D.point };
+  if (D && (D.force.some((x) => x) || D.torque.some((x) => x))) return { u: P.u, force: D.force, torque: D.torque, link: D.link || null, point: D.point, frame: D.frame };
   return { u: P.u, force: P.u.map((x) => x * P.f) };
 }
 
@@ -51,9 +51,23 @@ function daBody(R) {   // jref and stiffness per joint: Jm and N give Jm N^2, el
   return { jref, stiffness: stiff, ...daPushBody(), ...daMasses(R) };
 }
 
+// a robot the per-joint studies do not hold for (coupled motors, joint springs; the server says why): their cards show the reason, nothing is asked
+const noStudy = (name) => { const r = ((st() && st().robots) || []).find((x) => x.name === name); return (r && r.no_study) || null; };
+function studyGate() {
+  const why = noStudy(typeof mnRobotName === "function" ? mnRobotName() : null);
+  for (const id of ["lt-card", "hs-card", "ag-card"]) {
+    const card = $("#" + id), old = card && card.querySelector(":scope > .study-note");
+    if (!card || (old ? old.textContent : null) === (why ? `Not for this robot: ${why}.` : null)) continue;
+    if (old) old.remove();
+    card.classList.toggle("study-off", !!why);
+    if (why) card.append(h("div", { class: "hint study-note" }, `Not for this robot: ${why}.`));
+  }
+}
+
 async function daRun(force) {
   const card = $("#da-card"), name = typeof mnRobotName === "function" ? mnRobotName() : null;
-  if (!card || !name || S.tab !== "control" || DA.busy) return;
+  if (!card || !name || S.tab !== "control" || DA.busy || noStudy(name)) return;
+  if (!force && DA.failed && DA.failed.name === name && performance.now() - DA.failed.at < 10000) return;   // it failed: not twice a second again
   const first = !DA.last || DA.robot !== name;
   if (!force && !first && !DA.follow) return;
   if (!force && card.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
@@ -61,6 +75,7 @@ async function daRun(force) {
   try {
     const body = first ? daPushBody() : daBody(name);
     const r = await act("drive_arch", body);
+    DA.failed = r && r.ok === false ? { name, at: performance.now() } : null;
     if (r && r.ok !== false && r.joints) {
       if (first) { DA.last = r; DA.robot = name; }
       if (DA.robot !== name) DA.hist = [];
@@ -151,7 +166,7 @@ function daDraw(name) {
 
 document.addEventListener("DOMContentLoaded", () => {
   for (const k of ["fx", "fy", "fz"]) { const e = $("#ds-" + k); if (e) e.addEventListener("change", () => daRun(true)); }
-  setInterval(() => daRun(false), 500);
+  setInterval(() => { studyGate(); daRun(false); }, 500);
 });
 
 // the history of the tip's mass and give over the last seconds, like the joint monitor: the mass (total and the links alone) in one chart, the give in another

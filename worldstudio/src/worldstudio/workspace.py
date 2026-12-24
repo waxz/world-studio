@@ -50,24 +50,21 @@ def _has_module(python: str, module: str) -> bool:
 
 
 def simulator_status(name: str) -> dict:
-    """Whether a simulator can run here: {"name", "ok", "help"}. mujoco: the module in the nodes' Python (WORLDSTUDIO_SIM_PY, else
-    SIM_PY, else ~/.venv-robotnode, else this Python); isaac: Isaac Sim's Python (ISAAC_PY) with isaacsim in it. Others (builtin,
+    """Whether a simulator can run here: {"name", "ok", "help"}. mujoco: the module in the nodes' Python (nodes.node_python:
+    this one, or WORLDSTUDIO_SIM_PY); isaac: Isaac Sim's (~/.venv-isaac, or ISAAC_PY) with isaacsim in it. Others (builtin,
     hardware): nothing to check."""
-    import sys
-
-    from worldstudio.nodes import _python
+    from worldstudio.nodes import node_python
 
     if name == "mujoco":
-        py = _python("WORLDSTUDIO_SIM_PY", os.environ.get("SIM_PY", ""), "~/.venv-robotnode/bin/python") or sys.executable
+        py = node_python("sim")
         if _has_module(py, "mujoco"):
             return {"name": name, "ok": True, "help": ""}
         return {"name": name, "ok": False, "help": f"MuJoCo is not installed in {py}: pip install mujoco there (worldstudio/run.sh setup "
                                                     "makes the simulation venv), or point WORLDSTUDIO_SIM_PY at a Python that has it."}
     if name == "isaac":
-        py = _python("ISAAC_PY")
+        py = node_python("isaac")
         if py is None:
-            return {"name": name, "ok": False, "help": "Isaac Sim's Python is not set: set ISAAC_PY to the python of a venv with isaacsim "
-                                                        "(worldstudio/run.sh isaac uses ~/.venv-isaac/bin/python), or open the project on a "
+            return {"name": name, "ok": False, "help": "No Isaac Sim here: no ~/.venv-isaac. Set ISAAC_PY to the python of a venv with isaacsim, or open the project on a "
                                                         "machine that has Isaac Sim."}
         if not _has_module(py, "isaacsim"):
             return {"name": name, "ok": False, "help": f"isaacsim is not installed in {py}: pip install isaacsim there."}
@@ -78,6 +75,8 @@ def simulator_status(name: str) -> dict:
 def simulators_of(path: Path, d: dict) -> list[str]:
     """The simulators a project needs, read from its YAML and its robots' configs (runner.kind): robots' kinds, the cell's, the
     project's own `simulator:`, MuJoCo for a line (its flow is MuJoCo's). 'builtin' and 'hardware' are listed, not checked."""
+    from robotnode.config import read
+
     sims: list[str] = []
     add = lambda s: sims.append(str(s)) if s and str(s) not in sims else None   # noqa: E731
     add(d.get("simulator"))
@@ -85,7 +84,7 @@ def simulators_of(path: Path, d: dict) -> list[str]:
     for r in d.get("robots") or []:
         cfg = r.get("config") if isinstance(r, dict) else r
         try:
-            c = yaml.safe_load((path.parent / str(cfg)).expanduser().read_text()) or {}
+            c, _ = read((path.parent / str(cfg)).expanduser())
             add((c.get("runner") or {}).get("kind") or "mujoco")
         except Exception:  # noqa: BLE001  (a missing config: opening the project says so)
             continue
