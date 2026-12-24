@@ -1,0 +1,117 @@
+{
+ "run": "20261224-090623_study-links",
+ "files": {
+  "README.md": {
+   "sha256": "11ab1b5482a222a4fc5dba261996318e3a6c381f1b3517fa988825d5a2c75ce5",
+   "bytes": 1429
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_cad_fem.py": {
+   "sha256": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+   "bytes": 3571
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "code/tools/study_links.py": {
+   "sha256": "6920ec929abcaad825683c546c83ccf613be9492e8a40d854e0dd6595d076b73",
+   "bytes": 19577
+  },
+  "environment.json": {
+   "sha256": "74bad73e70300115d793a48ab323c80389005104bf18d5b09d889158e838d563",
+   "bytes": 1072
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/3D_Printed_Parts/1-SPACE-UP.step": {
+   "sha256": "93b47637115b646ca3ffa26046ea08ab023991ce269a251c89b7c9ad4fa0f9ea",
+   "bytes": 162503
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-2_3.step": {
+   "sha256": "25bb7264d759ffe7fd841952051609655b237c08ce205e7f55cee83909a2e381",
+   "bytes": 175096
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-L.step": {
+   "sha256": "fde00a1337b93119b630c78a7a876652359ad79967ce8c2a6576cb9b91ca24da",
+   "bytes": 236856
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-R.step": {
+   "sha256": "7423990e77c81a9b5b297c62d1d96a7bf17c8ae3b2a43958e77d755a9fd14fd6",
+   "bytes": 246567
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650
+  },
+  "log.txt": {
+   "sha256": "e34e7bc89c64748e06c405864cdc8a438272bf96cfd352f5773c5d82697a5854",
+   "bytes": 3658
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/checks.csv": {
+   "sha256": "d7eaad93702b387243900a0c547f81df4cfb92ba7bff661d265b12b305b83436",
+   "bytes": 327
+  },
+  "raw/checks.npz": {
+   "sha256": "052e258f8d2279e8e7a6c333c570bd5fd011433fe9ca39401ab280312d5b2ccc",
+   "bytes": 599
+  },
+  "raw/links.csv": {
+   "sha256": "c7fdfaf010f4d74a0f16459c1ddc9524db533e1a9655c0725e879deac5f6b1bc",
+   "bytes": 3448
+  },
+  "raw/links.npz": {
+   "sha256": "293a92ca7f9cd3978987074f79343f592134e21508cfef0f2a4190ef940b54a9",
+   "bytes": 3918
+  },
+  "raw/payload_effect.csv": {
+   "sha256": "694bd295d07db8ed7a4898d33e08791124b2ae4541ee6604ff2b38c38174cae9",
+   "bytes": 1449
+  },
+  "raw/payload_effect.npz": {
+   "sha256": "848ca2d2ba96f3d37afec9525efe250967e9710d7f2ab595c7410f5126837367",
+   "bytes": 1533
+  },
+  "raw/solver_check.csv": {
+   "sha256": "b614b0e037778061d151afa48062c5693f4ccea58ec616f25c468f7f21eb7b7e",
+   "bytes": 153
+  },
+  "raw/solver_check.npz": {
+   "sha256": "b71fac06de7286191df207847de716d7334b61a471c5224ff597e502fd69558c",
+   "bytes": 505
+  },
+  "raw/test_T0b.csv": {
+   "sha256": "b017a7555ea17103aea00f4a153b1f7cf6ab75c999630f9025e8f63b9cc08a68",
+   "bytes": 584
+  },
+  "raw/test_T0b.npz": {
+   "sha256": "48071a54c9c1d097ac761cd51b3105b45cf962877f5e054c6e3fdcf6530f8977",
+   "bytes": 928
+  },
+  "report.html": {
+   "sha256": "a6e5ab7cd7db782ea41508cf8811b202b32466ccbb0c285b3b084f9cfb0ecae3",
+   "bytes": 6896
+  },
+  "report.xlsx": {
+   "sha256": "ad4c5d09b94c2768fa3431e33499cc6e25181397e0374240dd3d4e82db1220d2",
+   "bytes": 24529
+  },
+  "settings.json": {
+   "sha256": "8b89e05adc45a361c2e6d428ae355ad1b0d51a33d04a4c6917d0b998cf56dee7",
+   "bytes": 5232
+  }
+ }
+}

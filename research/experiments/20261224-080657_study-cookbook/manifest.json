@@ -1,0 +1,165 @@
+{
+ "run": "20261224-080657_study-cookbook",
+ "files": {
+  "README.md": {
+   "sha256": "d8602795b21b01216f15f28d23f99dc66d22e97c0522a867ac62398cdbf71ee5",
+   "bytes": 1564
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_cad_fem.py": {
+   "sha256": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+   "bytes": 3571
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "code/tools/study_cookbook.py": {
+   "sha256": "b6c35ed059595c3c50171593986a2e18358882d0c61569900964ddebef0d05f7",
+   "bytes": 25127
+  },
+  "environment.json": {
+   "sha256": "d103bd1a0f696a368783e0d3f504f0de0506b226d76ad8b58d46252532eb14c0",
+   "bytes": 1075
+  },
+  "inputs/docs/design-validation/link_section.json": {
+   "sha256": "d2174e71dd2e272486a00aa6e5760ec23973d5e3a7f6f1c666d936df93654123",
+   "bytes": 879
+  },
+  "log.txt": {
+   "sha256": "481b94a6c6aeb158a7ca88c2044a1edcf90580f539002e18241d4a41122dfe87",
+   "bytes": 4243
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/bearing_span.csv": {
+   "sha256": "cad2a5e7e0ae163b091fa51a821792aecfcb06b27676e4a563de11365a977141",
+   "bytes": 242
+  },
+  "raw/bearing_span.npz": {
+   "sha256": "ec0f9b4faaab6aa1988c122319031c2ae4a314796712c2aab079905ad23f21a6",
+   "bytes": 1098
+  },
+  "raw/calibration.csv": {
+   "sha256": "90a3e756318ab33374243c237c0e1e72e68b4daa3df69fafe89afe176bcba6e1",
+   "bytes": 778
+  },
+  "raw/calibration.npz": {
+   "sha256": "5827a931b3ca13d62f0364d501069e3273afd4975a95fe4684220368b721e4fa",
+   "bytes": 1429
+  },
+  "raw/first_estimate.csv": {
+   "sha256": "5b349d1103903f319f72835afee2abe23bbae57cd1ca4313e8ae1995307c185c",
+   "bytes": 123
+  },
+  "raw/first_estimate.npz": {
+   "sha256": "7c6f9bdf932040e1137e76d7eb0402add9c4ce15ccbfd0c09e896a733148836a",
+   "bytes": 659
+  },
+  "raw/material_index.csv": {
+   "sha256": "349e4888dd081bd657abab84ffb17ae5d66d389eb8ce33a5fc1f9f39b7f40a1f",
+   "bytes": 389
+  },
+  "raw/material_index.npz": {
+   "sha256": "b9bcb72dcf481c8594ddc5ddee2cdf837fb5420a8c491270c50bc2da933c8930",
+   "bytes": 997
+  },
+  "raw/motor_choice.csv": {
+   "sha256": "bec1d30413f14df8e7f9587255ba452f76efbda110293097ce24ff4cceca3766",
+   "bytes": 1580
+  },
+  "raw/motor_choice.npz": {
+   "sha256": "accb8c07f55b97f0bf443db6f8b164f24f8ad2c3b1d0fb5a31a5ab62269660dd",
+   "bytes": 2519
+  },
+  "raw/pareto.csv": {
+   "sha256": "a1187b40bed0329529e35a4e410ad9fb930517e7f122005767b9b824645a0504",
+   "bytes": 27927
+  },
+  "raw/pareto.npz": {
+   "sha256": "03fa066d8a6c3c57497f92ffcf6005a1162b575fd82213b49d2608bb5ba3bdb4",
+   "bytes": 7330
+  },
+  "raw/rebot_deflection.csv": {
+   "sha256": "46fe88f037ab07754d2531254c32b11e34cf3a43645ceceffdd84c9f23b01eeb",
+   "bytes": 363
+  },
+  "raw/rebot_deflection.npz": {
+   "sha256": "2d3cc65744552a45646f9adc1e9b4e18b77a2b507ecbb5e2a1d16b166d37f9eb",
+   "bytes": 835
+  },
+  "raw/robust.csv": {
+   "sha256": "a44de56eca180a392653d884416c47a5fa73225a34674c66b15453fddb2dd795",
+   "bytes": 178
+  },
+  "raw/robust.npz": {
+   "sha256": "11ac37a715323ffd342bcb504759fa0e547ce5fa588816f787a9eb6b68c0e167",
+   "bytes": 893
+  },
+  "raw/screws.csv": {
+   "sha256": "f20b1b53679b4865af5ae41cc156c8482259cdd1065c1f2e764fc85f50994e50",
+   "bytes": 232
+  },
+  "raw/screws.npz": {
+   "sha256": "c0ed6cf8a90ba9a4dd7444d5e59b56696afe6ddd7615ee7252d0c58028f2ade1",
+   "bytes": 906
+  },
+  "raw/shoulder.csv": {
+   "sha256": "f14ee27df279e4a85c603b533c61c79db08fa97ff6666ad0de62e7774afcff91",
+   "bytes": 145
+  },
+  "raw/shoulder.npz": {
+   "sha256": "154e6c05c07aa3a205de0094be947f2e1c8b6b1b8b040fe61b5c427828f8d259",
+   "bytes": 1236
+  },
+  "raw/solver_check.csv": {
+   "sha256": "66cd8daa37b6bbc809ac0f10cafd5feef3984571d2efb2451e12c9536a5c7992",
+   "bytes": 153
+  },
+  "raw/solver_check.npz": {
+   "sha256": "9e5c752d1109380e75e17f9657e46d0787e2a9f5ffdfb3918808d2965612c3be",
+   "bytes": 504
+  },
+  "raw/stiffness_budget.csv": {
+   "sha256": "67eb7a5a4b2ccf7d626a5e791fad68442be18746edf59f8923bfb201cc105760",
+   "bytes": 265
+  },
+  "raw/stiffness_budget.npz": {
+   "sha256": "b08edb6a8e1d10f12ded5e769136afe58673ff3fa7da2af254d6c11d6d29df3f",
+   "bytes": 732
+  },
+  "raw/tolerances.csv": {
+   "sha256": "4b480f4454afd870de980c1d7e490b2d970a819022c65468f9014c0b70d203b9",
+   "bytes": 431
+  },
+  "raw/tolerances.npz": {
+   "sha256": "94972e6c47f8cd55f7fe8f976ac7350f7d02e8e37dfceb9d32308294b943e25b",
+   "bytes": 897
+  },
+  "raw/tube_material.csv": {
+   "sha256": "f9f0daa0271cad742e61650071591661d4557d496022c37b538d045eb48057a3",
+   "bytes": 926
+  },
+  "raw/tube_material.npz": {
+   "sha256": "821459b4a890537c5f365cf817d866758939dd1a86e015648ee3bdacf35ed342",
+   "bytes": 1365
+  },
+  "report.html": {
+   "sha256": "4f3aada16d179b98ac0d92aeb3091b2e5e91cbf6221debc6c4a42660dec746a1",
+   "bytes": 11448
+  },
+  "report.xlsx": {
+   "sha256": "82810435c376b18f6f4689e2bf68917d792e7ea0f93b7b46f18b7c336fb98f1e",
+   "bytes": 62686
+  },
+  "settings.json": {
+   "sha256": "23b4a99ff6436929bbffe89f00f7f26a2395e7e5d0c1a76b6bab622eb7d6d5ba",
+   "bytes": 8736
+  }
+ }
+}

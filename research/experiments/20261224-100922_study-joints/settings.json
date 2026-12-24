@@ -1,0 +1,380 @@
+{
+ "name": "study-joints",
+ "question": "Do the screws and bearings of the reBot B601-RS hold 2 kg and the motors' peak torque, and can the project's finite-element tool calculate them?",
+ "note": "",
+ "settings": {
+  "friction": 0.15,
+  "screw_friction": 0.12,
+  "payload_kg": 2,
+  "poses": 20000,
+  "seed": 1,
+  "speed_rad_s": [
+   1,
+   1,
+   1,
+   1.5,
+   1.5,
+   1.5
+  ],
+  "acceleration_rad_s2": [
+   3,
+   3,
+   3,
+   5,
+   5,
+   5
+  ],
+  "motor_bearing_behind_face_mm": 8
+ },
+ "started": "2026-12-24T10:09:22-05:00",
+ "tables": {
+  "joint_loads": {
+   "rows": 12,
+   "note": "largest of 20,000 random poses inside the joint limits, those left out that need more than a motor's peak torque; 2 kg at the gripper's end; tilt about the joint's origin",
+   "columns": {
+    "state": {
+     "type": "<U6",
+     "unit": "",
+     "about": ""
+    },
+    "joint": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "torque_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "tilt_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "radial_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "axial_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    }
+   }
+  },
+  "flanges": {
+   "rows": 45,
+   "note": "largest screw and pin; holds = 0: no balance found",
+   "columns": {
+    "flange": {
+     "type": "<U21",
+     "unit": "",
+     "about": ""
+    },
+    "case": {
+     "type": "<U29",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "<U6",
+     "unit": "",
+     "about": ""
+    },
+    "load_Nm": {
+     "type": "int64",
+     "unit": "N m",
+     "about": ""
+    },
+    "holds": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "preload_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "open_share": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "slip_share": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "turn_mrad": {
+     "type": "float64",
+     "unit": "mrad",
+     "about": ""
+    },
+    "screw_pull_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "screw_side_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "pin_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    }
+   }
+  },
+  "elbow_screws": {
+   "rows": 12,
+   "note": "elbow torque 9.97 N m; screws as rigid spots, printed box as in study-links",
+   "columns": {
+    "where": {
+     "type": "<U12",
+     "unit": "",
+     "about": ""
+    },
+    "screw": {
+     "type": "<U6",
+     "unit": "",
+     "about": ""
+    },
+    "side_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "along_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "per_Nm": {
+     "type": "float64",
+     "unit": "N per N m",
+     "about": ""
+    }
+   }
+  },
+  "screw_hold": {
+   "rows": 30,
+   "note": "preload at 90 % of the yield strength, screw friction 0.12; elbow from the body model, others: force = torque / (number x radius), confirmed by the contact model",
+   "columns": {
+    "where": {
+     "type": "<U30",
+     "unit": "",
+     "about": ""
+    },
+    "screws": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "grade": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "state": {
+     "type": "<U12",
+     "unit": "",
+     "about": ""
+    },
+    "torque_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "force_per_screw_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "friction_holds_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "share": {
+     "type": "float64",
+     "unit": "",
+     "about": "most loaded screw over its friction grip"
+    },
+    "share_average": {
+     "type": "float64",
+     "unit": "",
+     "about": "average of the screws; above 1 the joint slides as a whole"
+    },
+    "pins": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "thread": {
+   "rows": 3,
+   "note": "M3 in the 3 mm plate of aluminium 5052 (shear strength 138 MPa, handbook value for H32)",
+   "columns": {
+    "item": {
+     "type": "<U22",
+     "unit": "",
+     "about": ""
+    },
+    "force_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    }
+   }
+  },
+  "bearings": {
+   "rows": 12,
+   "note": "6803: C = 2,470 N, C0 = 1,460 N; life if the worst load acted all the time",
+   "columns": {
+    "state": {
+     "type": "<U6",
+     "unit": "",
+     "about": ""
+    },
+    "joint": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "motor_bearing_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "ball_bearing_6803_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "play_um": {
+     "type": "float64",
+     "unit": "um",
+     "about": ""
+    },
+    "static_safety": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "life_h_at_10rpm": {
+     "type": "float64",
+     "unit": "h",
+     "about": ""
+    },
+    "pressure_MPa": {
+     "type": "float64",
+     "unit": "MPa",
+     "about": ""
+    },
+    "shaft_moves_um": {
+     "type": "float64",
+     "unit": "um",
+     "about": ""
+    }
+   }
+  },
+  "base": {
+   "rows": 2,
+   "note": "needle thrust bearing AXK5578, mean roller radius 33.25 mm; limit in which the motor's own bearing resists no tilt",
+   "columns": {
+    "state": {
+     "type": "<U6",
+     "unit": "",
+     "about": ""
+    },
+    "tilt_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "weight_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "pull_on_motor_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "tilt_that_weight_holds_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "roller_ring_share": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "checks": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "check": {
+     "type": "<U48",
+     "unit": "",
+     "about": ""
+    },
+    "over_known": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "tool_limits": {
+   "rows": 3,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U37",
+     "unit": "",
+     "about": ""
+    },
+    "value": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "unit": {
+     "type": "<U4",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "The four M3 screws between elbow motor bracket and forearm plate are the weakest screw joint: they have no pins, and the most loaded one reaches 1.16 of the friction grip with 2 kg at rest and 2.4 at peak motor torque (A2-70, friction 0.15 assumed).",
+  "The base motor's own bearing may have to hold up to 1083 N of pull, because the thrust bearing only pushes. Its rating is not published."
+ ],
+ "ended": "2026-12-24T10:15:41-05:00",
+ "seconds": 378.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_joints.py"
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "run": "20261224-130050_arm-limits",
+ "files": {
+  "README.md": {
+   "sha256": "d393fa54f6915b81001a7ba1449dd0b463f7721ec62cd06b0415ce968b6c0c29",
+   "bytes": 326
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_arm_limits.py": {
+   "sha256": "a7e22e0d8e09c9a7a020dd1071fba4ed8362b19f1e9e0a3597f51d42e39db5ca",
+   "bytes": 8854
+  },
+  "code/tools/study_open_arms.py": {
+   "sha256": "8a69979e69849ebc4af022035ac04b326dcf7ba46ac5a6c58b8c187f9c11c9ef",
+   "bytes": 21344
+  },
+  "environment.json": {
+   "sha256": "578c058af032394b2c61e75ca9cac95c7d2cdfdf9ddf69e3e053d2fca92f8c5c",
+   "bytes": 953
+  },
+  "inputs/examples/parol6/model/parol6_print.urdf": {
+   "sha256": "b242feee43938c59b666aade15f32ba6a09d0ad19c7a2f3d8b456e7575a444d0",
+   "bytes": 18299
+  },
+  "inputs/examples/rebot_b601_dm/model/rebot_b601_dm.urdf": {
+   "sha256": "7505d07d36b2e1dcaa85748a1aa719a95a62fc2c4d703a67e44225bfdae11cfb",
+   "bytes": 17188
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "inputs/examples/robots/openarm_v2/openarm_v2_left.urdf": {
+   "sha256": "56aab75d5910c7efc399db22c7eeffd06c2ba09b2ebfa8ed7071f42d8d01a2be",
+   "bytes": 8574
+  },
+  "inputs/research/papers/cad_files/faze4/Faze4-Robotic-arm-master/URDF_FAZE4/urdf/Final_light_assembly_URDF.urdf": {
+   "sha256": "554a2a5f58674e3040fdeeefed463538a00921882fd6a3667606eb03fe778ce8",
+   "bytes": 8607
+  },
+  "inputs/research/papers/cad_files/so101/urdf/so101_new_calib.urdf": {
+   "sha256": "3a65d2d35e68a8d2f0c2cc176d19b884506543c93ba72980145b80abe276022c",
+   "bytes": 16231
+  },
+  "log.txt": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  "settings.json": {
+   "sha256": "54d8ad71fd1dc563c5b1730dddfdcaabb90671e6958315d3d28a35a255e18c9b",
+   "bytes": 3602
+  }
+ }
+}

@@ -89,7 +89,7 @@ The two arms use their metal very differently (@fig:open, @tab:mass). In OpenArm
 
 = A closer look: two plates or one tube? <sec:plates>
 
-reBot's upper arm consists of two plates, 3 mm thick and 40 mm wide, with 236 mm between the joints. In the middle both plates step inwards by 15 mm. A hollow printed box fills the space between them (@fig:plate). The plates were calculated with finite elements: one joint is held, the other is loaded.
+reBot's upper arm consists of two plates, 3 mm thick and 40 mm wide, with 236 mm between the joints. In the middle both plates step inwards by 15 mm. A hollow printed box (ABS, 30 % filled) lies between them (@fig:plate). Four screws on each side hold it near its ends. The plates were calculated with finite elements: one joint is held, the other is loaded.
 
 #figure(image("figures/rebot_plate.png", width: 50%), caption: [The two plates of the upper arm (orange) and the printed box between them (green).]) <fig:plate>
 
@@ -101,13 +101,13 @@ reBot's upper arm consists of two plates, 3 mm thick and 40 mm wide, with 236 mm
   [Two straight strips, no spacer], [195], [0.14], [3.31], [2.5],
   [Closed tube 67 #sym.times 65.5 mm, wall 0.83 mm], [176], [0.040], [0.039], [0.32],
   [Same tube, wall 2 mm], [417], [0.017], [0.017], [0.14],
-  table.hline()), caption: [Movement of the elbow end. A small number means a stiff arm. The real arm lies between the first two rows.]) <tab:stiff>
+  table.hline()), caption: [Movement of the elbow end. A small number means a stiff arm. The stiff spacer is an ideal case: it ties the middles of both plates together at three screws. The real printed box is held near its ends.]) <tab:stiff>
 
 *The step is the weak point.* A straight strip resists a force in its own plane well. At the sloped part of the step, the same bending moment partly turns into twisting of a thin strip, and a thin strip resists twist badly. The pair becomes $1.21 \/ 0.14 = 9$ times softer in the lifting direction. A stiff spacer stops the twist of the arm (30.5 to 1.6 mrad), but recovers only a factor of 1.6 in the lifting direction.
 
 *The tube is far better, but hard to build.* With the same mass it is 19 times stiffer than the best case of the plates. Its wall would be only 0.83 mm thick, which dents easily and cannot hold screws. The motors must also fit inside or at the ends. Plates are cheap, and motors slide in from the side. This is a likely reason why low-cost arms use them.
 
-#hand[does it matter?][A payload of 3 kg presses with 29 N. The upper arm of reBot then bends at the elbow by $0.29 dot 0.78 = 0.23$ mm (stiff spacer) to $0.29 dot 1.21 = 0.35$ mm (no spacer). This is more than the stated repeatability of 0.1 mm. A steady bend repeats itself and can be corrected by calculation, so that it does not harm repeatability directly. It does matter for absolute accuracy, and for vibration.]
+#hand[does it matter?][A payload of 3 kg presses with 29 N. The upper arm of reBot then bends at the elbow by about $0.29 dot 0.87 = 0.25$ mm with its printed box and $0.29 dot 1.15 = 0.34$ mm without it (later calculation, run `20261224-090623_study-links`). This is more than the stated repeatability of 0.1 mm. A steady bend repeats itself and can be corrected by calculation, so that it does not harm repeatability directly. It does matter for absolute accuracy, and for vibration.]
 
 *Limits of the calculation.* The grip at the joints is ideal, and motors, screws and covers are left out. The method was tested on a plain bar: bending agrees with theory within 1 %, twist within 4 %. A finer mesh changes the plate results by about 1 %. No real arm was measured.
 
@@ -126,7 +126,7 @@ The rules follow from the measurements above. Rules marked with (\*) are enginee
 + *Build each drive as one unit* that can be exchanged with its seal. (\*)
 + *Count the screws.* An arm has 170 to 200. Each needs locking liquid or another lock, and a known torque. (\*)
 
-*First use in this project.* The upper arm of reBot is a good test object for the co-design study. Two changes are cheap to try: straight plates with a wider spacing, and a metal box in place of the printed one. The calculation above gives the expected gain, and a load test with a weight and a dial gauge can check it.
+*First use in this project.* The upper arm of reBot is a good test object for the co-design study. Two changes are cheap to try: straight plates with a wider spacing, and a metal box in place of the printed one. *Both were calculated later* (run `20261224-090623_study-links`): with 2 kg at the stretched tool, both links together let the tool drop about 6.1 mm today, 0.96 mm with straight plates alone, and 0.59 mm with an aluminium tube between them. The files are in `research/closed-link`. A load test with a weight and a dial gauge can check it.
 
 *What the files cannot answer.* Wall thickness, gear type and bearing size of the closed arms are not in the files. A cut-open or worn-out arm, or the spare-part lists, would be needed.
 

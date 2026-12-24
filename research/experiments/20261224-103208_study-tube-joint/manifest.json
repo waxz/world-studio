@@ -1,0 +1,85 @@
+{
+ "run": "20261224-103208_study-tube-joint",
+ "files": {
+  "README.md": {
+   "sha256": "16916253dd85111f35eeb5b1532cbf9c9a6ab98e1c2b03f3afbaba61c380cdf3",
+   "bytes": 1441
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/fea_joint.py": {
+   "sha256": "abef7bdbbd8d9db0863c4ca522c0dfd7efb722db365e5b5a673154984ce964c4",
+   "bytes": 24748
+  },
+  "code/tools/study_cad_fem.py": {
+   "sha256": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+   "bytes": 3571
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "code/tools/study_links.py": {
+   "sha256": "6920ec929abcaad825683c546c83ccf613be9492e8a40d854e0dd6595d076b73",
+   "bytes": 19577
+  },
+  "code/tools/study_tube_joint.py": {
+   "sha256": "25a410d69a1daf57bc23e8787ae60d833f25c40319d258def4cdf4e68559d7a4",
+   "bytes": 8844
+  },
+  "environment.json": {
+   "sha256": "696b8af60aab89b08016ba3e083af91912a89c950a96e30b29010744a2efc98f",
+   "bytes": 1263
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650
+  },
+  "log.txt": {
+   "sha256": "746296b076d43806dd1a6ebfde6b15f5514b60cdd55b14e9c2b715e31e803173",
+   "bytes": 6997
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/fasteners.csv": {
+   "sha256": "f802a319fb27729c157d177872c385fee9b9a367d0cbb42d07f33ecc6ee6af82",
+   "bytes": 14746
+  },
+  "raw/fasteners.npz": {
+   "sha256": "2dc761687ae089885d4a7d471ec1dfeaa070f2ece2a9d551c1677f71f8b0dc93",
+   "bytes": 5125
+  },
+  "raw/mesh_check.csv": {
+   "sha256": "c16c6efaaecb9a13de7e6c4d670ce1e3bec614f408bd382672d314a0986c01e2",
+   "bytes": 3975
+  },
+  "raw/mesh_check.npz": {
+   "sha256": "c94df2c81edda2867fb32fe4fed4b4e2b62f30a96f8012d4fc52d6884c3e1564",
+   "bytes": 2796
+  },
+  "report.html": {
+   "sha256": "a9bf544a599c582e46c9445056988d992ea345fb412abdd1caa3ceb8b13ac9a5",
+   "bytes": 4724
+  },
+  "report.xlsx": {
+   "sha256": "534fc70e3cdcbb6b7dc8b7996aae1bfa82c23d3dff2f0ccb8b55d6d60a6fb8d2",
+   "bytes": 23823
+  },
+  "settings.json": {
+   "sha256": "04f2157e13165c475790a7b3a350a66a9574bdfa640117faf39f8baa03e6fbcb",
+   "bytes": 3090
+  }
+ }
+}

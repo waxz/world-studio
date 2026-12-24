@@ -23,25 +23,25 @@
   #v(0.5em)
   #text(size: 12pt)[A calculation study based on the reBot B601-RS, covering peak and rated torque, link length, wall thickness and mounting geometry]
   #v(0.2em)
-  Version 8, 24 December 2026
+  Version 12, 24 December 2026
 ]
 #[#set text(size: 10pt); #set par(leading: 0.58em, spacing: 0.8em)
-#include "v8/00-abstract.typ"]
+#include "v12/00-abstract.typ"]
 #pagebreak()
 #[#set text(size: 8.7pt); #set par(leading: 0.3em, spacing: 0.34em)
 #outline(depth: 2, indent: auto)]
 #pagebreak()
-#include "v8/01-why.typ"
-#include "v8/02-requirements.typ"
-#include "v8/03-robots.typ"
-#include "v8/04-case.typ"
-#include "v8/05-problem.typ"
-#include "v8/06-related.typ"
-#include "v8/07-method.typ"
-#include "v8/08-results.typ"
-#include "v8/09-contribution.typ"
-#include "v8/10-plan.typ"
-#include "v8/11-conclusion.typ"
+#include "v12/01-why.typ"
+#include "v12/02-requirements.typ"
+#include "v12/03-robots.typ"
+#include "v12/04-case.typ"
+#include "v12/05-problem.typ"
+#include "v12/06-related.typ"
+#include "v12/07-method.typ"
+#include "v12/08-results.typ"
+#include "v12/09-contribution.typ"
+#include "v12/10-plan.typ"
+#include "v12/11-conclusion.typ"
 #[#set text(size: 9.3pt); #set par(spacing: 0.8em)
 #bibliography("refs.bib", style: "ieee", title: "References")]
-#include "v8/99-appendix.typ"
+#include "v12/99-appendix.typ"

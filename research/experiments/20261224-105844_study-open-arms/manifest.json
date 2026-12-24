@@ -1,0 +1,253 @@
+{
+ "run": "20261224-105844_study-open-arms",
+ "files": {
+  "README.md": {
+   "sha256": "7f6407e8a41c6bb3a37f40c143056de464225936132d44ac69ef772239502b93",
+   "bytes": 4198
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "code/tools/study_open_arms.py": {
+   "sha256": "3f712ddb65afa0706fe511b95fb7b0cf0e06208d1eec4e0819fa75c7622e3c26",
+   "bytes": 19607
+  },
+  "environment.json": {
+   "sha256": "ea806fe271352f1cf50e673fc32177652170c75aa20b9ec9db1425b41a2f62db",
+   "bytes": 953
+  },
+  "inputs/examples/parol6/model/parol6_print.urdf": {
+   "sha256": "b242feee43938c59b666aade15f32ba6a09d0ad19c7a2f3d8b456e7575a444d0",
+   "bytes": 18299
+  },
+  "inputs/examples/rebot_b601_dm/model/rebot_b601_dm.urdf": {
+   "sha256": "7505d07d36b2e1dcaa85748a1aa719a95a62fc2c4d703a67e44225bfdae11cfb",
+   "bytes": 17188
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "inputs/examples/robots/openarm_v2/openarm_v2_left.urdf": {
+   "sha256": "56aab75d5910c7efc399db22c7eeffd06c2ba09b2ebfa8ed7071f42d8d01a2be",
+   "bytes": 8574
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/1-O-CLIP.step": {
+   "sha256": "77159f440189c835eb361212e56f3eb98ce415ef4eb7d1e120b4cc46063fb493",
+   "bytes": 172657
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-CD.step": {
+   "sha256": "eeeb12ac2aae3266368f6a290387936a6f2e29fafc401432d61d05d0c9b40b61",
+   "bytes": 195787
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-2_3.step": {
+   "sha256": "25bb7264d759ffe7fd841952051609655b237c08ce205e7f55cee83909a2e381",
+   "bytes": 175096
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-L.step": {
+   "sha256": "fde00a1337b93119b630c78a7a876652359ad79967ce8c2a6576cb9b91ca24da",
+   "bytes": 236856
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-R.step": {
+   "sha256": "7423990e77c81a9b5b297c62d1d96a7bf17c8ae3b2a43958e77d755a9fd14fd6",
+   "bytes": 246567
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-4_5-L.step": {
+   "sha256": "641fe2099505d79b76282c8d1d116d7b8c6ce280ce03385baa06dc5144c469b7",
+   "bytes": 159970
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-4_5-R.step": {
+   "sha256": "236446b974a35f7bb4fa05d083b18abfbc3cc8e43e5109c69a7a2d82c1e042a7",
+   "bytes": 184954
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-M7-ROTOR.step": {
+   "sha256": "f9f5b2ec2d5442bbb9dfa301afc21bc0d2b54c72941a6677ac97ac63e7deca97",
+   "bytes": 63451
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-M7-STATOR.step": {
+   "sha256": "ee5c2f9aa285ff9b306514a9f2aaef65d441c4ced69c6f0a4b9fa08355390609",
+   "bytes": 120202
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-Motor_Back_Spacer.step": {
+   "sha256": "6dbf20c7e293874247d7bb748bc6f137f8cb091d3a68e1d67cf7e04fed12bbfd",
+   "bytes": 34553
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RACK-1M.step": {
+   "sha256": "e8d676ee5c78f891efa2fe649e3a2d4b81b0e2ff07f5d2932616c370045ba678",
+   "bytes": 358007
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RAIL-BASE-1.step": {
+   "sha256": "7ac1ef509fcbfa9ea2e1ca04cb0e6e14cf392cdfa8621f940555477595290f31",
+   "bytes": 87598
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM-ROTOR-L.step": {
+   "sha256": "d35504fe2c86e5a5001804c78aef1af2384cd29753edd1e9097632593d1d7c90",
+   "bytes": 462378
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM-ROTOR-R.step": {
+   "sha256": "4176ebb8cca3332ca3a0497182cc30335159e2e085aa4cf42d14f26da54a2afa",
+   "bytes": 449669
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM1-ROTOR-1.step": {
+   "sha256": "4ad55290cbc5cfb539d3313620ee6b1f76e0d43c6e7d9c68911716d717218b51",
+   "bytes": 276962
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM1-STATOR-2.step": {
+   "sha256": "4e82ad5170200bfef5bd20459f0034bdc17526bb486ffed16fc4cb11433638dd",
+   "bytes": 280042
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM2-STATOR-1.step": {
+   "sha256": "54d37223c0a5c375585b713dbaf002b82c256a7260f835d39d3ee5e16ebf9ee9",
+   "bytes": 150963
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM2-STATOR-2.step": {
+   "sha256": "0fa8a185d006f5dcf9b041fe9fa9773735b55877cb8ddc12a5b2c3c28a858c29",
+   "bytes": 222123
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM5-STATOR.step": {
+   "sha256": "2eb5052979cf4bdea8a39d94bbd37f625539ae7d3824ac43605065f0590d2ed8",
+   "bytes": 98592
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM6-RORATOR-1.step": {
+   "sha256": "59a5f502b153fd781e1608992bb1eb464b8bc104d86b69d761403ba1f7218ef0",
+   "bytes": 86977
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM6-RORATOR-2.step": {
+   "sha256": "a99400bbd16482d7f7b1986ed5412c2509a520a9ee2f78c955d658e118ff8792",
+   "bytes": 78828
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SLIDER-FIX.step": {
+   "sha256": "a3872654115cfbfcdde338913f40b509f5b60313129b890fbc4946ae3d904b45",
+   "bytes": 29363
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-M4-STATOR.step": {
+   "sha256": "de18694319e3a66912da66a9cfeff022bbb893cda885cf4e3e93af7154e37068",
+   "bytes": 70344
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-Upper-Limit_L.stp": {
+   "sha256": "428b95015196a8cf16ff4d0ef1fcc6ccd3864639a2de4918b95d12cb6a6b69a2",
+   "bytes": 131835
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-Upper-Limit_R.stp": {
+   "sha256": "06b413e10efc51d8ab8ba5ebdd442695196d6cab987a17426be8f868fe4f7900",
+   "bytes": 163438
+  },
+  "inputs/research/papers/cad_files/so101/urdf/so101_new_calib.urdf": {
+   "sha256": "3a65d2d35e68a8d2f0c2cc176d19b884506543c93ba72980145b80abe276022c",
+   "bytes": 16231
+  },
+  "inputs/research/requirements/open_arm_reports.csv": {
+   "sha256": "81a39b068ff938051406ae6572a7e4ea43ae8a853ba5f882111c10854c2fbe03",
+   "bytes": 3127
+  },
+  "log.txt": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/bends.csv": {
+   "sha256": "edec9dd7c2a0f2c424b8262a97802bce8ef39925ed5fc14032cd9c2cf4d29c18",
+   "bytes": 1218
+  },
+  "raw/bends.npz": {
+   "sha256": "13abc649cca738d92db6d73aecb0fb105f77e3dddf728a2ac2f99bf5ea5f3e17",
+   "bytes": 1331
+  },
+  "raw/claims.csv": {
+   "sha256": "5f8019bd961855029aad40bfa1d1031e8208e0b795455a915b68fab0ff27eb17",
+   "bytes": 1314
+  },
+  "raw/claims.npz": {
+   "sha256": "cb148ad4cfccf4c37857a3d098d19a0ab006d0e1b914eac80a7598cb185fcaaf",
+   "bytes": 2422
+  },
+  "raw/corners.csv": {
+   "sha256": "593e9e05b1384b5a6b6d49b7a4539f7d9d853859c4959c27385d1e112505aa81",
+   "bytes": 16345
+  },
+  "raw/corners.npz": {
+   "sha256": "eaa1272419ecd36a76422e1d5ee92e42f0334dc4f1175886232272a09ea97461",
+   "bytes": 3235
+  },
+  "raw/holes.csv": {
+   "sha256": "8d67878be24d72c7e0d2a309aa69656f264ccd333ae7d5a94afa8a500125bc4d",
+   "bytes": 35511
+  },
+  "raw/holes.npz": {
+   "sha256": "b30362e2077b5b88c27fbf01d0cc53491534fbf0b278f322a1bf756b4371e2d1",
+   "bytes": 4784
+  },
+  "raw/making.csv": {
+   "sha256": "f630b3814396c7387b011a9e88036f7fcdbd360bf88d632464bdeb49b5809eb7",
+   "bytes": 502
+  },
+  "raw/making.npz": {
+   "sha256": "54c8cfff581056a11c621f3c6aa09299045affa4ede90c655e36e39ff760d789",
+   "bytes": 4047
+  },
+  "raw/parts.csv": {
+   "sha256": "bbffe52c44c9f5759aeeb6199d7e91457a5bc274110d6977ddeac41d87610ead",
+   "bytes": 2788
+  },
+  "raw/parts.npz": {
+   "sha256": "b4f090d04bd4c130a6c9b59be3b9f5a02561c505cb13eb0626d9f0b7b5ae1934",
+   "bytes": 2175
+  },
+  "raw/play.csv": {
+   "sha256": "65c1cdc8bc39d7ff776ccc13a36e71ac02c1086a83e1a631f390f0fb1e1e5140",
+   "bytes": 276
+  },
+  "raw/play.npz": {
+   "sha256": "34656620fc77af250cb10b46a704f1f60f455d90196ed3faba9d46e9ffbc8d85",
+   "bytes": 937
+  },
+  "raw/printed_links.csv": {
+   "sha256": "8a1f965def4c71659120eff5d5d0baa6d48aed9d862439affd70a02a08f917fc",
+   "bytes": 375
+  },
+  "raw/printed_links.npz": {
+   "sha256": "72a6e4d9fd894585767003574181da386c4ae9bae3fdf8a988a8ab480207bac6",
+   "bytes": 2090
+  },
+  "raw/torque.csv": {
+   "sha256": "ae02e81307373d9af24016828e3380fcba6d6bf3e945f397aafb8ebb9590abce",
+   "bytes": 2138
+  },
+  "raw/torque.npz": {
+   "sha256": "62d1f663d3d090ebe41f9666a723c3cb46c8604ddb1801ff58f26668cf9b6865",
+   "bytes": 5447
+  },
+  "report.html": {
+   "sha256": "5f51cb18d85931909f118b387d4b1278b59c531d89af30e64dd2f3b53acb869d",
+   "bytes": 20239
+  },
+  "report.xlsx": {
+   "sha256": "6dfdc18f8270eacfe4335e9c4d31fe39b4ea7cb7745ced4b6dbbe0c684a94f17",
+   "bytes": 66807
+  },
+  "settings.json": {
+   "sha256": "e65a09442ca8357eb22021ae032ff3a37b95b36cb4b138e92b4fb3796a7b1d79",
+   "bytes": 20530
+  }
+ }
+}

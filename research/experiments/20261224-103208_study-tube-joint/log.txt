@@ -1,0 +1,61 @@
+8 screws (as drawn) | weight at the tool | upper as built: 314/0/15 0.84; upper x 1.3: 349/0/17 1.15; fore as built: 491/0/73 0.84; fore x 1.3: 535/0/72 1.01;
+8 screws (as drawn) | push at the next joint | upper as built: 240/0/10 0.12; upper x 1.3: 284/0/12 0.19; fore as built: 426/0/64 0.28; fore x 1.3: 483/0/65 0.40;
+8 screws (as drawn) | moment of the next motor | upper as built: 348/0/18 nan; upper x 1.3: 384/0/19 nan; fore as built: 545/0/80 nan; fore x 1.3: 591/0/79 nan;
+8 screws (as drawn) | sideways at the tool | upper as built: 124/0/14 0.15; upper x 1.3: 161/0/14 0.26; fore as built: 332/0/105 0.75; fore x 1.3: 413/0/112 1.00;
+8 screws (as drawn) | 2 kg at rest | upper as built: 127/0/6 0.34; upper x 1.3: 168/0/8 0.55; fore as built: 136/0/20 0.23; fore x 1.3: 168/0/23 0.32;
+16 screws | weight at the tool | upper as built: 222/0/9 0.80; upper x 1.3: 230/0/10 1.10; fore as built: 378/0/65 0.82; fore x 1.3: 387/0/63 0.98;
+16 screws | push at the next joint | upper as built: 177/0/7 0.12; upper x 1.3: 195/0/8 0.19; fore as built: 337/0/58 0.28; fore x 1.3: 358/0/58 0.39;
+16 screws | moment of the next motor | upper as built: 245/0/11 nan; upper x 1.3: 251/0/12 nan; fore as built: 412/0/71 nan; fore x 1.3: 419/0/69 nan;
+16 screws | sideways at the tool | upper as built: 107/0/25 0.14; upper x 1.3: 125/0/25 0.26; fore as built: 253/0/92 0.74; fore x 1.3: 291/0/98 0.98;
+16 screws | 2 kg at rest | upper as built: 90/0/4 0.33; upper x 1.3: 111/0/5 0.53; fore as built: 105/0/18 0.23; fore x 1.3: 122/0/20 0.31;
+8 screws and 4 pins, friction holds | weight at the tool | upper as built: 288/120/15 0.82; upper x 1.3: 316/138/17 1.12; fore as built: 451/187/78 0.83; fore x 1.3: 485/210/77 0.99;
+8 screws and 4 pins, friction holds | push at the next joint | upper as built: 221/91/10 0.12; upper x 1.3: 258/113/12 0.19; fore as built: 393/164/69 0.28; fore x 1.3: 438/192/70 0.40;
+8 screws and 4 pins, friction holds | moment of the next motor | upper as built: 320/134/17 nan; upper x 1.3: 347/151/19 nan; fore as built: 500/206/86 nan; fore x 1.3: 534/229/85 nan;
+8 screws and 4 pins, friction holds | sideways at the tool | upper as built: 116/25/14 0.15; upper x 1.3: 143/45/14 0.26; fore as built: 296/104/108 0.75; fore x 1.3: 361/134/116 0.99;
+8 screws and 4 pins, friction holds | 2 kg at rest | upper as built: 117/49/6 0.33; upper x 1.3: 152/66/8 0.54; fore as built: 125/52/22 0.23; fore x 1.3: 152/66/24 0.31;
+4 pins alone, friction gone | weight at the tool | upper as built: 0/0/0 1.37; upper x 1.3: 0/0/0 2.27; fore as built: 0/59/54 1.21; fore x 1.3: 0/41/47 1.67;
+4 pins alone, friction gone | push at the next joint | upper as built: 0/0/0 0.19; upper x 1.3: 0/0/0 0.35; fore as built: 0/60/52 0.37; fore x 1.3: 0/42/45 0.59;
+4 pins alone, friction gone | moment of the next motor | upper as built: 0/0/0 nan; upper x 1.3: 0/0/0 nan; fore as built: 0/58/56 nan; fore x 1.3: 0/41/48 nan;
+4 pins alone, friction gone | sideways at the tool | upper as built: 0/163/16 0.18; upper x 1.3: 0/239/15 0.32; fore as built: 0/129/106 0.93; fore x 1.3: 0/173/107 1.28;
+4 pins alone, friction gone | 2 kg at rest | upper as built: 0/0/0 0.56; upper x 1.3: 0/0/0 1.09; fore as built: 0/16/15 0.33; fore x 1.3: 0/13/15 0.53;
+8 pins in the second row alone, friction gone | weight at the tool | upper as built: 0/378/5 0.94; upper x 1.3: 0/431/5 1.27; fore as built: 0/543/70 0.92; fore x 1.3: 0/610/68 1.10;
+8 pins in the second row alone, friction gone | push at the next joint | upper as built: 0/274/4 0.13; upper x 1.3: 0/337/4 0.21; fore as built: 0/458/63 0.31; fore x 1.3: 0/540/62 0.43;
+8 pins in the second row alone, friction gone | moment of the next motor | upper as built: 0/427/5 nan; upper x 1.3: 0/481/6 nan; fore as built: 0/613/75 nan; fore x 1.3: 0/685/73 nan;
+8 pins in the second row alone, friction gone | sideways at the tool | upper as built: 0/106/16 0.18; upper x 1.3: 0/142/15 0.30; fore as built: 0/323/111 0.83; fore x 1.3: 0/418/117 1.09;
+8 pins in the second row alone, friction gone | 2 kg at rest | upper as built: 0/153/2 0.38; upper x 1.3: 0/207/2 0.61; fore as built: 0/150/19 0.26; fore x 1.3: 0/192/21 0.35;
+12 pins alone, friction gone | weight at the tool | upper as built: 0/379/5 0.94; upper x 1.3: 0/431/5 1.27; fore as built: 0/546/71 0.92; fore x 1.3: 0/611/69 1.10;
+12 pins alone, friction gone | push at the next joint | upper as built: 0/274/4 0.13; upper x 1.3: 0/337/4 0.21; fore as built: 0/460/64 0.31; fore x 1.3: 0/541/64 0.43;
+12 pins alone, friction gone | moment of the next motor | upper as built: 0/427/5 nan; upper x 1.3: 0/482/6 nan; fore as built: 0/615/77 nan; fore x 1.3: 0/686/75 nan;
+12 pins alone, friction gone | sideways at the tool | upper as built: 0/89/16 0.18; upper x 1.3: 0/118/15 0.30; fore as built: 0/310/112 0.83; fore x 1.3: 0/397/119 1.09;
+12 pins alone, friction gone | 2 kg at rest | upper as built: 0/154/2 0.38; upper x 1.3: 0/208/2 0.61; fore as built: 0/151/20 0.26; fore x 1.3: 0/192/22 0.35;
+5.0 8 screws (as drawn) weight at the tool 314 0 15
+5.0 8 screws (as drawn) push at the next joint 240 0 10
+5.0 8 screws (as drawn) moment of the next motor 348 0 18
+5.0 8 screws (as drawn) sideways at the tool 124 0 14
+5.0 8 screws (as drawn) 2 kg at rest 127 0 6
+5.0 4 pins alone, friction gone weight at the tool 0 0 0
+5.0 4 pins alone, friction gone push at the next joint 0 0 0
+5.0 4 pins alone, friction gone moment of the next motor 0 0 0
+5.0 4 pins alone, friction gone sideways at the tool 0 163 16
+5.0 4 pins alone, friction gone 2 kg at rest 0 0 0
+5.0 8 pins in the second row alone, friction gone weight at the tool 0 378 5
+5.0 8 pins in the second row alone, friction gone push at the next joint 0 274 4
+5.0 8 pins in the second row alone, friction gone moment of the next motor 0 427 5
+5.0 8 pins in the second row alone, friction gone sideways at the tool 0 106 16
+5.0 8 pins in the second row alone, friction gone 2 kg at rest 0 153 2
+3.5 8 screws (as drawn) weight at the tool 313 0 16
+3.5 8 screws (as drawn) push at the next joint 240 0 10
+3.5 8 screws (as drawn) moment of the next motor 348 0 18
+3.5 8 screws (as drawn) sideways at the tool 123 0 14
+3.5 8 screws (as drawn) 2 kg at rest 127 0 6
+3.5 4 pins alone, friction gone weight at the tool 0 0 0
+3.5 4 pins alone, friction gone push at the next joint 0 0 0
+3.5 4 pins alone, friction gone moment of the next motor 0 0 0
+3.5 4 pins alone, friction gone sideways at the tool 0 164 15
+3.5 4 pins alone, friction gone 2 kg at rest 0 0 0
+3.5 8 pins in the second row alone, friction gone weight at the tool 0 378 5
+3.5 8 pins in the second row alone, friction gone push at the next joint 0 274 4
+3.5 8 pins in the second row alone, friction gone moment of the next motor 0 433 5
+3.5 8 pins in the second row alone, friction gone sideways at the tool 0 106 16
+3.5 8 pins in the second row alone, friction gone 2 kg at rest 0 153 2
+grip {'A2-70': np.float64(247.4102446755229), '8.8': np.float64(351.8723479829659)}

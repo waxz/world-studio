@@ -1,0 +1,65 @@
+{
+ "run": "20261224-084908_study-links",
+ "files": {
+  "README.md": {
+   "sha256": "f0ea87464434cf2b4170ac0d0a419d42da0f24500ce0cafcfe8045a6045977a7",
+   "bytes": 309
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_cad_fem.py": {
+   "sha256": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+   "bytes": 3571
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "code/tools/study_links.py": {
+   "sha256": "67d19924327b1886445cd9f4bfd8e0784f215a69041ff76bab46a5c2e48232ea",
+   "bytes": 15894
+  },
+  "environment.json": {
+   "sha256": "b6bfe0b95946aab692c9073f3cc6d2c949728989fa874738512231fd0e77a97d",
+   "bytes": 1072
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/3D_Printed_Parts/1-SPACE-UP.step": {
+   "sha256": "93b47637115b646ca3ffa26046ea08ab023991ce269a251c89b7c9ad4fa0f9ea",
+   "bytes": 162503
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-2_3.step": {
+   "sha256": "25bb7264d759ffe7fd841952051609655b237c08ce205e7f55cee83909a2e381",
+   "bytes": 175096
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-L.step": {
+   "sha256": "fde00a1337b93119b630c78a7a876652359ad79967ce8c2a6576cb9b91ca24da",
+   "bytes": 236856
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-R.step": {
+   "sha256": "7423990e77c81a9b5b297c62d1d96a7bf17c8ae3b2a43958e77d755a9fd14fd6",
+   "bytes": 246567
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768
+  },
+  "inputs/research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650
+  },
+  "log.txt": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  "settings.json": {
+   "sha256": "6c994aa9c008105c6e51fa8affa4c0ff8e1b798d0ea0e6ae89ef2203cff14cfa",
+   "bytes": 2153
+  }
+ }
+}

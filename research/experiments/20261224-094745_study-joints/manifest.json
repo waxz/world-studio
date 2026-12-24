@@ -1,0 +1,137 @@
+{
+ "run": "20261224-094745_study-joints",
+ "files": {
+  "README.md": {
+   "sha256": "2c24fd6f9eaf095da3bb100dd4446aba55c00f98790858e94e6c2c5706c4ed14",
+   "bytes": 1739
+  },
+  "code/robotnode/src/robotnode/__init__.py": {
+   "sha256": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+   "bytes": 1554
+  },
+  "code/robotnode/src/robotnode/joint_loads.py": {
+   "sha256": "142c57e5f38fa7dd5c997afa8ee54b97d368d0f8df2594c2855394f5597d1027",
+   "bytes": 7699
+  },
+  "code/tools/bearing_model.py": {
+   "sha256": "c84e83e600ebcf93d952ae09050a973bf292d29a1cadbc87e4cad0d3da4b9243",
+   "bytes": 3512
+  },
+  "code/tools/check_fea_tool.py": {
+   "sha256": "1e243d669f31d7eb6d4da1b1be3e228746f62e40515cdfde4521439107336cff",
+   "bytes": 7268
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/fea_joint.py": {
+   "sha256": "96b60c20018aaec5d1899f0901412eefc2021787d417f9ae71d0fee5168ba9b4",
+   "bytes": 24584
+  },
+  "code/tools/study_joints.py": {
+   "sha256": "f63da13ed48d40cce752e4ed4095880220229b35b0c4849ef7bddefc13273493",
+   "bytes": 15210
+  },
+  "environment.json": {
+   "sha256": "2ad78aed0fbfb05b04a6dcd3c67ffa100d92a5ff11a64518807467185ab1feff",
+   "bytes": 1415
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "log.txt": {
+   "sha256": "c266ce6c22b34c36d9534d4e8c452bdf45ad10ed9906c2fd5998c1d64df4bfe4",
+   "bytes": 11808
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/base.csv": {
+   "sha256": "da84487244c51fd44f758554a2be4f2b8db0e340c6108483d212a9785d6f5a55",
+   "bytes": 284
+  },
+  "raw/base.npz": {
+   "sha256": "2645b11271c07e3a20dabb81b3253cca93ae2b2bfd0db4547c08fccac8eeff17",
+   "bytes": 1321
+  },
+  "raw/bearings.csv": {
+   "sha256": "86a1674ba2d2c16d8f480650aa9ebaafdb5b7ced693aca953308ad68048cf525",
+   "bytes": 1603
+  },
+  "raw/bearings.npz": {
+   "sha256": "87168e7ec48ec9b93f0f78e476c639275b090a197cd88a33fe3f9e3550012e15",
+   "bytes": 2261
+  },
+  "raw/checks.csv": {
+   "sha256": "b15c8ae9204e1c2be6720e0b5683f7a68c210701de8ae4d6585564743f5d647d",
+   "bytes": 329
+  },
+  "raw/checks.npz": {
+   "sha256": "67d52e853b57266166a7c629744d5a08981702518d70320dcfda3a4bfd8b0253",
+   "bytes": 614
+  },
+  "raw/elbow_screws.csv": {
+   "sha256": "c79de411bbb8117a078056131eadd111a4c8ce0fcace6bbc510ce2dea3b6dfe4",
+   "bytes": 934
+  },
+  "raw/elbow_screws.npz": {
+   "sha256": "480c5d81e300c4228e559586ea145dd154505c9f2e3b09ed9ecd0506fc4a9f7f",
+   "bytes": 1369
+  },
+  "raw/flanges.csv": {
+   "sha256": "31c02cc0b26da34cc4455b5c1934f743cff23d96d2a459d79b820ac1e119210c",
+   "bytes": 8343
+  },
+  "raw/flanges.npz": {
+   "sha256": "4ef65794a16ad43443689d7aa91f00590279a5f2f8537357fa96e0d805c1f4c4",
+   "bytes": 4471
+  },
+  "raw/joint_loads.csv": {
+   "sha256": "dafacb9a10c155ca98f04854c0b0776863010ab864edaae1c2a0038523930444",
+   "bytes": 1043
+  },
+  "raw/joint_loads.npz": {
+   "sha256": "1e8242301e6c1c7dd38d49a0b5033464ec5fe2659c133e7a8848f412a3643d52",
+   "bytes": 1593
+  },
+  "raw/screw_hold.csv": {
+   "sha256": "9d8c082a82ef73e85c75fc60d2663b7b6e654cf69db0bce9cb4f3faca3b523de",
+   "bytes": 3506
+  },
+  "raw/screw_hold.npz": {
+   "sha256": "d7d7ae6284a7954508ba34b0aaac7645f4f32c308b10838a364098a097d392e5",
+   "bytes": 2499
+  },
+  "raw/thread.csv": {
+   "sha256": "b4b0a2b20c395fecd5a5de30fcd2aca54bbccccf2839268a46259929bd00c2a6",
+   "bytes": 117
+  },
+  "raw/thread.npz": {
+   "sha256": "89b7e58e2c943a5ab1e147ae94fc6f3f8de92535cf2e574e3fc07c04e0951b1e",
+   "bytes": 487
+  },
+  "raw/tool_limits.csv": {
+   "sha256": "39f1d412bbe9a4e49b03409214d80a04cf339f6c24b78d602d6057e48c4a635f",
+   "bytes": 193
+  },
+  "raw/tool_limits.npz": {
+   "sha256": "80d3f2c7d692f73678bfde71a288c2fe0ffa28fde5b5c2d43abcdc8c3d6fe05b",
+   "bytes": 728
+  },
+  "report.html": {
+   "sha256": "e93144f606a2b00eadd55bd37fccff4dac2b13dc2c18ddf4be60650abd4f383d",
+   "bytes": 9332
+  },
+  "report.xlsx": {
+   "sha256": "ea1a4ad9ef5179f5df186851c5860b5d9f6d9673cbf41c28b185ce140ccccabc",
+   "bytes": 40418
+  },
+  "settings.json": {
+   "sha256": "e9cb95695cb8cb30aa3d79c9eae52b93858019da60ff27cfeedcaa58be0bb4b6",
+   "bytes": 7120
+  }
+ }
+}

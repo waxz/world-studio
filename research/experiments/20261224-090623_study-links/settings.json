@@ -1,0 +1,221 @@
+{
+ "name": "study-links",
+ "question": "How far do reBot's upper arm and forearm let the tool drop under 2 kg with their real parts, and how much stiffer are closed links that use the same screw holes?",
+ "note": "",
+ "settings": {
+  "load_kg": 2,
+  "mesh_mm": 5.0,
+  "E_MPa": 70000.0,
+  "abs_MPa": {
+   "solid": 2200.0,
+   "printed": 700.0
+  },
+  "filling": 0.3
+ },
+ "started": "2026-12-24T09:06:23-05:00",
+ "tables": {
+  "solver_check": {
+   "rows": 4,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U18",
+     "unit": "",
+     "about": ""
+    },
+    "fem_over_theory": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "links": {
+   "rows": 14,
+   "note": "ideal grip at the motors, second elbow side turns freely in its bearing, screws as rigid spots of 9 mm across, no contact beside them; motors, gears and bearings rigid",
+   "columns": {
+    "length": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "design": {
+     "type": "<U47",
+     "unit": "",
+     "about": ""
+    },
+    "upper_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "upper_side_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "upper_screw_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "upper_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "fore_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "fore_side_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "fore_screw_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "fore_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "both_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "drop of the tool from both links, 2 kg, arm stretched and level"
+    },
+    "both_side_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "the same force sideways"
+    },
+    "kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "link parts incl. the forearm's elbow brackets; print mass estimated"
+    }
+   }
+  },
+  "test_T0b": {
+   "rows": 7,
+   "note": "movement of the next joint for 100 N across the link in the plane of motion, first joint clamped",
+   "columns": {
+    "design": {
+     "type": "<U47",
+     "unit": "",
+     "about": ""
+    },
+    "upper_mm_100N": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "fore_mm_100N": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    }
+   }
+  },
+  "payload_effect": {
+   "rows": 14,
+   "note": "against the maker's design with the printed box, same length; arm stretched and level",
+   "columns": {
+    "design": {
+     "type": "<U47",
+     "unit": "",
+     "about": ""
+    },
+    "length": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "shoulder_Nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "payload_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    }
+   }
+  },
+  "checks": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U57",
+     "unit": "",
+     "about": ""
+    },
+    "drop_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "With 2 kg at the stretched tool, both links together let the tool drop 1.97 to 8.07 mm as built and 0.59 mm with closed links on the same screws."
+ ],
+ "ended": "2026-12-24T09:10:08-05:00",
+ "seconds": 225.5,
+ "error": "",
+ "inputs": {
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-2_3.step": {
+   "sha256": "25bb7264d759ffe7fd841952051609655b237c08ce205e7f55cee83909a2e381",
+   "bytes": 175096,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-L.step": {
+   "sha256": "fde00a1337b93119b630c78a7a876652359ad79967ce8c2a6576cb9b91ca24da",
+   "bytes": 236856,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-LINK-3_4-R.step": {
+   "sha256": "7423990e77c81a9b5b297c62d1d96a7bf17c8ae3b2a43958e77d755a9fd14fd6",
+   "bytes": 246567,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/3D_Printed_Parts/1-SPACE-UP.step": {
+   "sha256": "93b47637115b646ca3ffa26046ea08ab023991ce269a251c89b7c9ad4fa0f9ea",
+   "bytes": 162503,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_links.py"
+ ]
+}

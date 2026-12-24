@@ -1,0 +1,38 @@
+{
+ "python": "3.12.3",
+ "system": "Linux",
+ "release": "6.6.87.2-microsoft-standard-WSL2",
+ "machine": "x86_64",
+ "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics",
+ "cores": 32,
+ "packages": {
+  "coal": "3.0.3",
+  "libpinocchio": "4.1.0",
+  "matplotlib": "3.10.9",
+  "mujoco": "4.1.0",
+  "numpy": "2.5.2",
+  "pandas": "3.0.5",
+  "pin": "4.1.0",
+  "plotly": "7.2.0",
+  "pydantic": "2.12.5",
+  "PyYAML": "6.0.3",
+  "scipy": "1.17.1",
+  "torch": "2.14.1+cu130",
+  "trimesh": "4.12.2",
+  "xlsxwriter": "3.3.7"
+ },
+ "variables": {
+  "OMP_NUM_THREADS": "8"
+ },
+ "git": {
+  "commit": "5505e8cbdc4a15f1f4fefb003906372bf8c9b8d9",
+  "branch": "main",
+  "code_not_committed": []
+ },
+ "code_sha256": {
+  "tools/exprec.py": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+  "tools/study_cad_fem.py": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+  "tools/study_cad_shapes.py": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+  "tools/study_links.py": "d6b764fa0c035c6a6c7f3e7a6375b4a441f1ef02aef3d2c35f00426c184bff0a"
+ }
+}

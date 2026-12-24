@@ -1,0 +1,239 @@
+arm,section,item,specification,quantity,element,step,chapter,version_3,version_4
+reBot,🖨️ 3D Printed Parts,Robotic Arm Base Platform,1-BASE-PLATE.step,1,fixing to the table,9,around,partly,yes
+reBot,🖨️ 3D Printed Parts,Robotic Arm Base Link,1-RSM1-STATOR-1.step,1,"structural part, printed",7,make,yes,yes
+reBot,🖨️ 3D Printed Parts,Upper Arm Left Filler,1-DOWN-DL.step,1,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Upper Arm Right Filler,1-DOWN-DR.step,1,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Upper Arm and Lower Arm Center Filler,1-SPACE-UP.step,2,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Arm Handle,1-HANDLE.step,1,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Upper and Lower Arm Cover,1-COVER.step,2,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Lower Arm Left Filler,1-UP-DL.step,1,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Lower Arm Right Filler,1-UP-DR.step,1,"cover, filler, handle",7,make,partly,yes
+reBot,🖨️ 3D Printed Parts,Gripper Horizontal Limit,1-STOPPER-1.step,1,gripper,1,around,no,yes
+reBot,🖨️ 3D Printed Parts,Gripper Slider Support Bracket,1-RAIL-BASE-2.step,1,gripper,1,around,no,yes
+reBot,🖨️ 3D Printed Parts,Gripper Finger,1-CLIP.step,2,gripper,1,around,no,yes
+reBot,🖨️ 3D Printed Parts,Wiring Harness Clips for Two Sides of Motor 1,RS_Motor1_wiring_harness_clip.stp,2,cable holder,9,joint,yes,yes
+reBot,🖨️ 3D Printed Parts,XT30 Blank Plug (covers an unused gripper connector),XT30_blank_plug.step · XT30_blank_plug.stl,1,cable and connector,9,joint,partly,yes
+reBot,🔩 CNC Machined Metal Parts,Motor 1 Bearing Mount,2-RSM1-ROTOR-1.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link1 Left Metal,2-RSM-ROTOR-L.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link1 Right Metal,2-RSM-ROTOR-R.step,4,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link1 Bottom Metal,2-RSM1-ROTOR-1.step,3,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Joint Metal Disc,2-CD.step,3,"cover, filler, handle",7,make,partly,yes
+reBot,🔩 CNC Machined Metal Parts,RS06 Front Extesnion,2-RSM2-STATOR-1.step,2,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,RS06 Back Extesnion,2-RSM2-STATOR-2.step,2,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link2 Left and Right Metal,2-LINK-2_3.step,2,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Upper Limit L,2-Upper-Limit_L.stp,1,end stop of a joint,8,joint,no,yes
+reBot,🔩 CNC Machined Metal Parts,Upper Limit R,2-Upper-Limit_R.stp,1,end stop of a joint,8,joint,no,yes
+reBot,🔩 CNC Machined Metal Parts,Lower & Upper Link L,2-RSM3-ROTATOR-L.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Lower & Upper Link R,2-RSM3-ROTATOR-R.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link3 Left Metal,2-LINK-3_4-L.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link3 Right Metal,2-LINK-3_4-R.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link3 Right & Left Link,2-SPACE-UP-2.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Motor4-7 Cable Fixing,1-O-CLIP.step,4,cable holder,9,joint,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Motor4 Back Cable,2-Motor_Back_Spacer.step,1,cable holder,9,joint,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link4-5_L,2-LINK-4_5-L.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link4-5_R,2-LINK-4_5-R.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Link5,2-RSM5-STATOR.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Wrist_Connector_A,2-RSM6-RORATOR-1.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Wrist_Connector_B,2-RSM6-RORATOR-2.step,1,"structural part, metal",7,make,yes,yes
+reBot,🔩 CNC Machined Metal Parts,Gripper Connector A,2-M6-ROTOR.step,1,gripper,1,around,no,yes
+reBot,🔩 CNC Machined Metal Parts,Gripper Connector B,2-M7-STATOR.step,1,gripper,1,around,no,yes
+reBot,🔩 CNC Machined Metal Parts,Gripper Slider Metal Bracket,2-RAIL-BASE-1.step,1,gripper,1,around,no,yes
+reBot,🔩 CNC Machined Metal Parts,Slider to Gripper Extension,2-SLIDER-FIX.step,2,gripper,1,around,no,yes
+reBot,🔩 CNC Machined Metal Parts,Rack,2-RACK-1M.step,2,gripper,1,around,no,yes
+reBot,🛒 Purchased Parts (Standard Parts),Brushless motor,RobStride RS00,4,motor with built-in gear,4,need,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Brushless motor,RobStride RS06,3,motor with built-in gear,4,need,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),CAN-USB driver board,,1,driver and control board,9,around,no,partly
+reBot,🛒 Purchased Parts (Standard Parts),XT30 2+2 Power Separation Borrd,,1,driver and control board,9,around,no,partly
+reBot,🛒 Purchased Parts (Standard Parts),Bearing,6803ZZ,3,joint bearing,8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Bearing,AXK5578,1,joint bearing,8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Linear rail,MGN9-170mm,1,gripper,1,around,no,yes
+reBot,🛒 Purchased Parts (Standard Parts),Slider block,MGN9,2,gripper,1,around,no,yes
+reBot,🛒 Purchased Parts (Standard Parts),Gear,"Module 1, boss type, 16 teeth, 6 mm bore",1,gripper,1,around,no,yes
+reBot,🛒 Purchased Parts (Standard Parts),Silicone pad,30x9x2mm,1,gripper,1,around,no,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,KM3*7mm screw,80,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,KM3*16mm screw,8,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,KA3*12mm,48,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM3-8mm screw,60,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM3-30mm screw,16,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM4-8mm set screw,6,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM4-16mm set screw,18,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM4-70mm set screw,4,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM3-6mm screw,8,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screw,HM3-26mm screw,6,"screw, nut, insert, spacer",8,joint,yes,yes
+reBot,🛒 Purchased Parts (Standard Parts),XT30 2+2 Cable,Two Side Elbows 320mm,1,cable and connector,9,joint,partly,yes
+reBot,🛒 Purchased Parts (Standard Parts),XT30 2+2 Cable,Two Side Elbows 200mm,4,cable and connector,9,joint,partly,yes
+reBot,🛒 Purchased Parts (Standard Parts),XT30 2+2 Cable,One Side Elbow 300mm,1,cable and connector,9,joint,partly,yes
+reBot,🛒 Purchased Parts (Standard Parts),XT30 2+2 Cable,Two Side Straight,1,cable and connector,9,joint,partly,yes
+reBot,🛒 Purchased Parts (Standard Parts),Screwdriver set,Hex key set,1,tool for assembly,11,asm,yes,yes
+reBot,About Fixing,Woodworking clamp,6-inch G clamp,2,fixing to the table,9,around,partly,yes
+reBot,Consumables BOM,Power Supply,LRS-600-48（48V12.5A）,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Power Cord,US Standard AC Cable,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Output Port,XT60E Fixed Female Connector; XT60E Female + Lug - 10cm; 4mm Lug Hole,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Power AC Wiring,"1.5mm²; Red, Blue, Yellow x1 each(User must crimp terminals to the wire — pre-crimped lead",3,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,3-in-1 IEC Inlet Socket,Quick-connect type with red switch (Dual Nuts),1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,XT30 to XT60 adapter cable plug,XT30U female to XT60 male,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,304 Stainless Steel Phillips Countersunk Head Screw,M4x6,10,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,304 Stainless Steel Phillips Countersunk Head Screw,M3x8,2,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,304 Stainless Steel Phillips Pan Head Screw,M3x8,2,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Hex Nut,M3x2.5,2,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Front Shell,,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Rear Shell,,1,power supply and mains,9,around,no,yes
+reBot,Consumables BOM,Front Shell (Sliding Cover),,1,power supply and mains,9,around,no,yes
+PAROL6,Screws and Nuts,M4,10 mm,20,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,8 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,8 mm,50,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,14 mm,30,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3 nut,—,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,25 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M2,10 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,16 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,6 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,12 mm,30,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,35 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M4,16 mm,30,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M4,14 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M4,50 mm,10,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Screws and Nuts,M3,15 mm,2,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Gearboxes,Gearbox 20:1,Nema 17 20:1,2,separate gearbox,4,need,partly,yes
+PAROL6,Gearboxes,Gearbox 10:1,Nema 17 10:1,1,separate gearbox,4,need,partly,yes
+PAROL6,Motors,Stepper 1,"Nema 17 16Ncm, 42x42x20mm",1,stepper motor,4,need,no,yes
+PAROL6,Motors,Stepper 2,"Nema 17 45Ncm, 42x42x40mm",3,stepper motor,4,need,no,yes
+PAROL6,Motors,Stepper 3,"Nema 17 65Ncm, 42x42x60mm",2,stepper motor,4,need,no,yes
+PAROL6,Belts,Joint 1 belt,HTD3 396,1,belt and pulleys,4,need,partly,yes
+PAROL6,Belts,Joint 3 belt,HTD3 342,1,belt and pulleys,4,need,partly,yes
+PAROL6,Belts,Joint 4 belt,HTD3 201,1,belt and pulleys,4,need,partly,yes
+PAROL6,Belts,Joint 5 belt,HTD3 246,1,belt and pulleys,4,need,partly,yes
+PAROL6,Pulleys,"J4 pulley, J5 pulley","HTD3M 12 tooth 5mm bore, 10mm width",2,belt and pulleys,4,need,partly,yes
+PAROL6,Pulleys,J1 pulley,"HTD3M 15 tooth 5mm bore, 10mm width",1,belt and pulleys,4,need,partly,yes
+PAROL6,Shaft couplers,Shaft coupler,Shaft coupler,3,shaft coupler,4,need,no,yes
+PAROL6,Bearings,Bearing 1,"AXK3552 35X52X4, needs to have top and bottom plate",1,joint bearing,8,joint,yes,yes
+PAROL6,Bearings,Bearing 2,"NSK HR32906J Joint 5, 4 and 3",5,joint bearing,8,joint,yes,yes
+PAROL6,Bearings,Bearing 3,NSK HR32907J Joint 1 and 2,4,joint bearing,8,joint,yes,yes
+PAROL6,Bearings,Tension bearing,Ball bearing 3x8x4 Used for belt tension,20,belt and pulleys,4,need,partly,yes
+PAROL6,Bearings,Tension bearing,Ball bearing 3x10x4 Used for belt tension,20,belt and pulleys,4,need,partly,yes
+PAROL6,Electronics,PAROL control board,,1,driver and control board,9,around,no,partly
+PAROL6,Electronics,TMC5160,,6,driver and control board,9,around,no,partly
+PAROL6,Electronics,Thermal paste / cement,,2,cooling,9,around,no,yes
+PAROL6,Electronics,On/Off button,,1,emergency stop and button,9,around,partly,yes
+PAROL6,Electronics,JST PH 2.0mm 200mm 4PIN,,1,emergency stop and button,9,around,partly,yes
+PAROL6,Electronics,Noctua NF-A4x20 5V 40mm,,1,cooling,9,around,no,yes
+PAROL6,Electronics,Power connector - male + female,,1,cable and connector,9,joint,partly,yes
+PAROL6,Electronics,Gripper connector (electric),,1,cable and connector,9,joint,partly,yes
+PAROL6,Electronics,Power supply,,1,power supply and mains,9,around,no,yes
+PAROL6,Electronics,Limit switches,,3,reference switch,9,around,partly,yes
+PAROL6,Electronics,Inductive sensor 1,,1,reference switch,9,around,partly,yes
+PAROL6,Electronics,Inductive sensor 2,,1,reference switch,9,around,partly,yes
+PAROL6,Electronics,Inductive sensor 3,,1,reference switch,9,around,partly,yes
+PAROL6,Electronics,Estop,,1,emergency stop and button,9,around,partly,yes
+PAROL6,Electronics,Cable gland for estop,,1,emergency stop and button,9,around,partly,yes
+PAROL6,Electronics,M3 brass insert,,4,"screw, nut, insert, spacer",8,joint,yes,yes
+PAROL6,Electronics,Pneumatic connector - robot,,4,air and vacuum parts,9,around,no,partly
+PAROL6,Electronics,Pneumatic Gripper,,1,air and vacuum parts,9,around,no,partly
+PAROL6,Electronics,Pneumatic gripper connector,,2,air and vacuum parts,9,around,no,partly
+PAROL6,Electronics,Pneumatic tube,,5,air and vacuum parts,9,around,no,partly
+PAROL6,Electronics,xt30 connector female,,1,cable and connector,9,joint,partly,yes
+PAROL6,Electronics,Stlink / programming adapter,,1,computer connection,9,around,no,partly
+PAROL6,Electronics,USB B cable,,1,computer connection,9,around,no,partly
+PAROL6,Electronics,5/2 solenoid air valve,,1,air and vacuum parts,9,around,no,partly
+PAROL6,Vacuum gripper,Suction cup gripper,,1,air and vacuum parts,9,around,no,partly
+PAROL6,Vacuum gripper,Vacuum generator,,1,air and vacuum parts,9,around,no,partly
+PAROL6,Vacuum gripper,4mm to 6mm coupler,,1,air and vacuum parts,9,around,no,partly
+PAROL6,Small print bed modification,J1 turret dowel pin,Dowel pin 4 x 18 mm,3,dowel pin,8,joint,yes,yes
+PAROL6,Small print bed modification,Upper arm dowel pin,Dowel pin 6 x 22 mm,4,dowel pin,8,joint,yes,yes
+PAROL6,Small print bed modification,Two part epoxy,Epoxy adhesive,1,glue,8,joint,yes,yes
+SO-101,Parts for One Follower Arm:,"STS3215 Servo 7.4V, 1/345 gear (C001)",,6,motor with built-in gear,4,need,yes,yes
+SO-101,Parts for One Follower Arm:,Motor Control Board,,1,driver and control board,9,around,no,partly
+SO-101,Parts for One Follower Arm:,USB-C Cable 2 pcs,,1,computer connection,9,around,no,partly
+SO-101,Parts for One Follower Arm:,Power Supply,,1,power supply and mains,9,around,no,yes
+SO-101,Parts for One Follower Arm:,Table Clamp 2pcs,,1,fixing to the table,9,around,partly,yes
+SO-101,Parts for One Follower Arm:,Screwdriver Set 1,,1,tool for assembly,11,asm,yes,yes
+SO-101,Common Parts,Base_motor_holder_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Base_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Motor_holder_SO101_Base.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Motor_holder_SO101_Wrist.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Under_arm_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Upper_arm_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Rotation_Pitch_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,Wrist_Roll_Pitch_SO101.stl,,1,"structural part, printed",7,make,yes,yes
+SO-101,Common Parts,WaveShare_Mounting_Plate_SO101.stl,,1,driver and control board,9,around,no,partly
+SO-101,Follower‑Specific Parts,Moving_Jaw_SO101.stl,,1,gripper,1,around,no,yes
+SO-101,Follower‑Specific Parts,Wrist_Roll_Follower_SO101.stl,,1,gripper,1,around,no,yes
+OpenArm,Arm (Right and Left),"J1, J2 motors",DM-J8009P-2EC,4,motor with built-in gear,4,need,yes,yes
+OpenArm,Arm (Right and Left),J3 motor,DM-J4340P-2EC,2,motor with built-in gear,4,need,yes,yes
+OpenArm,Arm (Right and Left),J4 motor,DM-J4340-2EC,2,motor with built-in gear,4,need,yes,yes
+OpenArm,Arm (Right and Left),"J5, J6, J7, J8 motors",DM-J4310-2EC V1.1,8,motor with built-in gear,4,need,yes,yes
+OpenArm,Arm (Right and Left),J1_A,MVBLK-ASN-48S-4BGUX-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J1_B,MVBLK-ASN-48S-HMK8D-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J1_C,MVBLK-ASN-48S-EF9C9-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J1_D,MVSHM-3N03040-48P-1STE8-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J1_E,MVSHM-3N03040-48P-42E2H-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J2_A,MVSHM-3N05042-48P-E2REY-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J2_B,MVBLK-ASN-48S-6UB8Y-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J2_C,MVSHM-3N01548-48P-P2GEJ-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J4_A,MVSHM-3N02048-48P-EH8AF-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J4_B,MVTUP-ASN-48P-DMN5U-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J4_C,MVTUP-ASN-48P-XK7HZ-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J4_D,MVSHM-3N02048-48P-WH1FY-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J4_E,MVSHM-3N02048-48P-S94SN-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J5_A_rotate90.SLDPRT,MVTUP-ASN-4EW-3BJ7T-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J6_A,MVSHM-3N01548-48P-LUEKH-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J6_B,MVSHM-3N01548-48P-2G9M4-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J6_C_left,MVSHM-3N0154A-48P-GWWD7-L,1,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J6_C_right,MVSHM-3N0154A-48P-H6RYM-L,1,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J6_D,MVSHM-3N03040-48P-7127C-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_A,MVTUP-ASN-48P-XU5X7-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_B,MVBLK-ASN-48S-G98W9-L,4,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_C,MVBLK-ASN-48S-HHRAL-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_D_left,MVBLK-SUB-48P-DXLUA-L,1,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_D_right,MVBLK-SUB-48P-C2CHA-L,1,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),J7_E,MVBLK-SUB-48S-U94SX-L,2,"structural part, metal",7,make,yes,yes
+OpenArm,Arm (Right and Left),M3x6 bolt,CBE3-6,146,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M3x8 bolt,CBE3-8,38,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M3x15 bolt,CBE3-15,24,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M3x18 bolt,CBE3-18,12,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M4x6 bolt,CBE4-6,16,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M4x8 bolt,CBE4-8,16,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M4x10 bolt,CBE4-10,24,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),M5x10 bolt,CBE5-10,24,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),Circular Post - Threaded on Both Ends,AETTS8-61-SC0-M3-N3,2,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),Circular Post - Threaded on Both Ends,AETTS8-74.2-SC0-M3-N3,4,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),Step Bolt,DBSY4-6-5,4,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Arm (Right and Left),Single-row deep groove ball bearing,MR106ZZ1,4,joint bearing,8,joint,yes,yes
+OpenArm,Arm (Right and Left),"Ball bearing, flanged, double shielded",FL6700ZZ,4,joint bearing,8,joint,yes,yes
+OpenArm,Arm (Right and Left),"Ball bearing, flanged, double shielded",FL6803ZZ,2,joint bearing,8,joint,yes,yes
+OpenArm,Arm (Right and Left),Ultra-thin resin washer,SWSPS12-6-0.5,8,joint bearing,8,joint,yes,yes
+OpenArm,End efector (Right and Left),copy_camera_mount_4310_mir.SLDPRT,MVSHM-3N01548-4H8-14PDW,1,camera,9,around,no,partly
+OpenArm,End efector (Right and Left),copy_end-efector_J7_joint_A_4310_mir.SLDPRT,MVBLK-SUB-4H8-BBPJE,1,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_end-efector_J7_joint_B_4310.SLDPRT,MVBLK-ASN-4H8-1YLHR,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_end-efector_finger_mount_adapter_A_4310.SLDPRT,MVBLK-ASN-4H8-TKJN6,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_camera_mount_4310.SLDPRT,MVSHM-3N01548-4H8-PT2ZR,1,camera,9,around,no,partly
+OpenArm,End efector (Right and Left),copy_end-efector_J7_joint_A_4310.SLDPRT,MVBLK-SUB-4H8-8MJDA,1,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_end-efector_shaft_B_4310.SLDPRT,MVTUP-ASN-4H8-9YE4F,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_end-efector_finger_mount_adapter_B_4310.SLDPRT,MVBLK-ASN-4H8-AYSPN,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),copy_end-efector_J7_joint_C_4310.SLDPRT,MVBLK-ASN-4H8-G3K8L,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),end-efector_shaft_A_4310.SLDPRT,MVBLK-ASN-4H8-CHHCX,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),end-efector_base_4310.SLDPRT,MVBLK-ASN-4H8-M8K3G,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),M3x6 bolt,CBE3-6,14,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),M3x8 bolt,CBE3-8,56,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),M3x10 bolt,CBE3-10,12,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),M3x20 bolt,CBE3-20,12,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),Ultra Low Profile Socket Head Cap Screw,CBSTNR3-6,12,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),M2x4 bolt,SCB2-4,8,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,End efector (Right and Left),"Cleaned Spur Gear, Module 1.0, Machined Bore Type",SL-GEAHS1.0-36-6-A-17-QFC24-M3,4,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),Ball bearing,B6802ZZ,2,gripper,1,around,no,yes
+OpenArm,End efector (Right and Left),General-Purpose Pin g6,MSGS3-10,2,dowel pin,8,joint,yes,yes
+OpenArm,End efector (Right and Left),General-Purpose Pin g6,MSGS4-8,2,dowel pin,8,joint,yes,yes
+OpenArm,End efector (Right and Left),Camera,B0495,2,camera,9,around,no,partly
+OpenArm,End efector (Right and Left),Camera cable (1m),20302.0,2,camera,9,around,no,partly
+OpenArm,Head Camera,ZED mini Stereo Camera,ZED-121210,1,camera,9,around,no,partly
+OpenArm,Head Camera,M2x5 bolt,SCB2-5,2,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Head Camera,cameramount_head_zed.SLDPRT,MVSHM-3N01548-4HW-18966-L,2,camera,9,around,no,partly
+OpenArm,Head Camera,Camera cable,20302.0,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,Camera (Ceiling),B0495,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,Camera cable for ceiling,KB-USB-RLC305,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,USB hub for end efector and head,AVC018BTBK,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,Repeater for USB hub,KB-USB-RCC305,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,USB Charging Cable for USB Hub (2m),20303.0,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,USB Charger for USB Hub,X524,1,camera,9,around,no,partly
+OpenArm,Integration with OpenArm,M3x6 bolt for cameramount,CBE3-6,2,"screw, nut, insert, spacer",8,joint,yes,yes
+OpenArm,Integration with OpenArm,cameramount_ceiling.SLDPRT,MVSHM-3N0154A-4EW-GGF9N,1,camera,9,around,no,partly

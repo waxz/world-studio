@@ -1,0 +1,76 @@
+need {'elbow': 'RS00', 'shoulder': 'DM-J4340P'} load only [6.376500000000001, 3.1882500000000005] shoulder (np.float64(11.766047117503268), np.float64(50.13137846088614), 0.032, 0.5489090000000001) drives alone 1.56330525 preload 4373.025719685738
+## motors joint|motor|static_nm|moving_nm|lasting_nm|peak_nm|rated_nm|mass_kg|peak_reserve|rated_reserve|ok
+elbow | DM-J4310 | 5.006 | 5.901 | 3.504 | 7 | 3 | 0.3 | 1.186 | 0.8561 | False
+elbow | RS00 | 5.006 | 5.901 | 3.504 | 14 | 5 | 0.31 | 2.372 | 1.427 | True
+elbow | AKE80-8 | 5.006 | 5.901 | 3.504 | 30 | 12 | 0.57 | 5.084 | 3.424 | True
+elbow | DM-J4340P | 5.006 | 5.901 | 3.504 | 27 | 9 | 0.375 | 4.575 | 2.568 | True
+elbow | RS06 | 5.006 | 5.901 | 3.504 | 36 | 11 | 0.621 | 6.101 | 3.139 | True
+elbow | DM-J8009P | 5.006 | 5.901 | 3.504 | 40 | 20 | 0.93 | 6.778 | 5.707 | True
+shoulder | DM-J4310 | 12.27 | 16.66 | 8.586 | 7 | 3 | 0.3 | 0.4203 | 0.3494 | False
+shoulder | RS00 | 12.27 | 16.66 | 8.586 | 14 | 5 | 0.31 | 0.8405 | 0.5824 | False
+shoulder | AKE80-8 | 12.27 | 16.66 | 8.586 | 30 | 12 | 0.57 | 1.801 | 1.398 | True
+shoulder | DM-J4340P | 12.27 | 16.66 | 8.586 | 27 | 9 | 0.375 | 1.621 | 1.048 | True
+shoulder | RS06 | 12.27 | 16.66 | 8.586 | 36 | 11 | 0.621 | 2.161 | 1.281 | True
+shoulder | DM-J8009P | 12.27 | 16.66 | 8.586 | 40 | 20 | 0.93 | 2.401 | 2.329 | True
+## material material|diameter_mm|wall_needed_mm|wall_made_mm|mass_g
+aluminium 6061-T6 | 30 | nan | nan | nan
+aluminium 6061-T6 | 50 | 1.505 | 1.505 | 154.8
+aluminium 6061-T6 | 70 | 0.5121 | 1 | 146.3
+aluminium 7075-T6 | 30 | nan | nan | nan
+aluminium 7075-T6 | 50 | 1.441 | 1.441 | 154.4
+aluminium 7075-T6 | 70 | 0.4917 | 1 | 152.3
+structural steel | 30 | 2.856 | 2.856 | 478
+structural steel | 50 | 0.4754 | 0.8 | 242.7
+structural steel | 70 | 0.1696 | 0.8 | 341.3
+carbon tube, roll wrapped | 30 | nan | nan | nan
+carbon tube, roll wrapped | 50 | 1.126 | 1.126 | 69.17
+carbon tube, roll wrapped | 70 | 0.39 | 1 | 86.71
+PLA, printed | 30 | nan | nan | nan
+PLA, printed | 50 | nan | nan | nan
+PLA, printed | 70 | nan | nan | nan
+## index material|tie|beam|panel
+aluminium 6061-T6 | 25.52 | 3.074 | 1.518
+aluminium 7075-T6 | 25.52 | 3.013 | 1.478
+structural steel | 26.11 | 1.824 | 0.7511
+carbon tube, roll wrapped | 56.25 | 5.929 | 2.801
+PLA, printed | 1.855 | 1.223 | 1.065
+## screws friction_in_thread|preload_n|flange_torque_nm|reserve
+0.1 | 4373 | 78.71 | 2.915
+0.14 | 3297 | 59.35 | 2.198
+0.2 | 2409 | 43.35 | 1.606
+## bearings span_mm|bearing_force_n|life_mrev|life_h_at_10rpm|tilt_urad_per_um
+10 | 2000 | 11.39 | 1.898e+04 | 100
+20 | 1000 | 91.12 | 1.519e+05 | 50
+30 | 666.7 | 307.5 | 5.126e+05 | 33.33
+50 | 400 | 1424 | 2.373e+06 | 20
+## tolerances source|median_mm|p95_mm
+zero angle of each joint, ±0.1° | 0.5576 | 0.906
+seats of the bearings not parallel, ±0.05 mm on 50 mm | 0.4289 | 0.8039
+lengths, ±0.1 mm | 0.2358 | 0.4161
+play in the gears, ±0.05° | 0.2803 | 0.458
+encoder, 14 bit | 0.06135 | 0.1009
+all together | 0.7609 | 1.429
+## calibration method|poses|mean_mm|max_mm|wanted|found
+none | 0 | 2.193 | 2.85 | 0 | 0
+angles and lengths, no load | 10 | 0.7325 | 1.354 | 8 | 8
+angles and lengths, no load | 40 | 0.7248 | 1.365 | 8 | 8
+angles, lengths and joint springs, no load | 10 | 0.7385 | 1.376 | 11 | 8
+angles, lengths and joint springs, no load | 40 | 0.7319 | 1.375 | 11 | 8
+angles and lengths, with load | 10 | 0.1297 | 0.3724 | 8 | 8
+angles and lengths, with load | 40 | 0.1155 | 0.3489 | 8 | 8
+angles, lengths and joint springs, half with load | 10 | 0.05909 | 0.1293 | 11 | 11
+angles, lengths and joint springs, half with load | 40 | 0.02949 | 0.05794 | 11 | 11
+## budget cause|drop_mm|share
+shoulder drive | 1.063 | 0.6284
+elbow drive | 0.3985 | 0.2356
+wrist drive | 0.102 | 0.06032
+upper arm | 0.1003 | 0.05932
+forearm | 0.0277 | 0.01638
+## robust design|mass_g|bend_mm|fails
+lightest with exact values | 133.4 | 0.3162 | 0.454
+lightest that fails in at most 5 % | 188.6 | 0.1115 | 0.0495
+## rebot upper_arm|upper_mm|with_forearm_mm
+study: straight beam between the joint centres | 0.8454 | 1.174
+finite elements: straight strips | 0.618 | 0.9467
+finite elements: maker's plates, middles tied rigidly | 3.603 | 3.932
+finite elements: maker's plates, no spacer | 5.937 | 6.266

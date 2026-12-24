@@ -1,0 +1,451 @@
+{
+ "name": "study-cookbook",
+ "question": "What does each design step of a small robot arm give in numbers, for an arm that carries 1 kg at 0.5 m; and how much does the real plate shape change the deflection stated for the reBot?",
+ "note": "",
+ "settings": {
+  "load_kg": 1.0,
+  "gripper_kg": 0.3,
+  "lengths_m": [
+   0.25,
+   0.17,
+   0.08
+  ],
+  "seed": 7
+ },
+ "started": "2026-12-24T08:06:57-05:00",
+ "tables": {
+  "solver_check": {
+   "rows": 4,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U18",
+     "unit": "",
+     "about": ""
+    },
+    "fem_over_theory": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "motor_choice": {
+   "rows": 12,
+   "note": "",
+   "columns": {
+    "joint": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "motor": {
+     "type": "<U9",
+     "unit": "",
+     "about": ""
+    },
+    "static_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "moving_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "static plus 8 rad/s2"
+    },
+    "lasting_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "70 % of the static torque"
+    },
+    "peak_nm": {
+     "type": "int64",
+     "unit": "N m",
+     "about": ""
+    },
+    "rated_nm": {
+     "type": "int64",
+     "unit": "N m",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "peak_reserve": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "rated_reserve": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok": {
+     "type": "bool",
+     "unit": "",
+     "about": "peak at least 1.3 x moving and rated at least the lasting torque"
+    }
+   }
+  },
+  "first_estimate": {
+   "rows": 2,
+   "note": "",
+   "columns": {
+    "joint": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "load_only_nm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "full_static_nm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "tube_material": {
+   "rows": 15,
+   "note": "",
+   "columns": {
+    "material": {
+     "type": "<U25",
+     "unit": "",
+     "about": ""
+    },
+    "diameter_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "wall_needed_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": "wall for which the upper arm alone lets the tool drop 0.1 mm under the load"
+    },
+    "wall_made_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mass_g": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "material_index": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "material": {
+     "type": "<U25",
+     "unit": "",
+     "about": ""
+    },
+    "tie": {
+     "type": "float64",
+     "unit": "",
+     "about": "E/rho: tube of given diameter, tie"
+    },
+    "beam": {
+     "type": "float64",
+     "unit": "",
+     "about": "E^(1/2)/rho: solid section free to grow"
+    },
+    "panel": {
+     "type": "float64",
+     "unit": "",
+     "about": "E^(1/3)/rho: plate free to grow thicker"
+    }
+   }
+  },
+  "screws": {
+   "rows": 3,
+   "note": "6 screws M4 8.8 at 2.64 N m on a circle of radius 20 mm, friction 0.15 between the faces; reserve against 27 N m",
+   "columns": {
+    "friction_in_thread": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "preload_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "flange_torque_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": ""
+    },
+    "reserve": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "bearing_span": {
+   "rows": 4,
+   "note": "pair of ball bearings, moment 20 N m, C = 4,500 N (example value)",
+   "columns": {
+    "span_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "bearing_force_n": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "life_mrev": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "life_h_at_10rpm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "tilt_urad_per_um": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "tolerances": {
+   "rows": 6,
+   "note": "uniform errors within the stated limits, one pose, small-angle superposition",
+   "columns": {
+    "source": {
+     "type": "<U53",
+     "unit": "",
+     "about": ""
+    },
+    "median_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "p95_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "error not exceeded by 95 % of the arms"
+    }
+   }
+  },
+  "calibration": {
+   "rows": 9,
+   "note": "simulated arm; measuring noise 0.05 mm on each axis; median of 10 repetitions; judged on 200 other poses with the load",
+   "columns": {
+    "method": {
+     "type": "<U49",
+     "unit": "",
+     "about": ""
+    },
+    "poses": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "mean_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "max_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "wanted": {
+     "type": "int64",
+     "unit": "",
+     "about": "unknown values"
+    },
+    "found": {
+     "type": "int64",
+     "unit": "",
+     "about": "values that the measurements can show (rank)"
+    }
+   }
+  },
+  "stiffness_budget": {
+   "rows": 5,
+   "note": "joint stiffness 3,000, 2,000 and 800 N m/rad is assumed; tubes of aluminium 50 x 1.5 and 40 x 1.5 mm; load 12.8 N; bearings, screws and the base are left out",
+   "columns": {
+    "cause": {
+     "type": "<U14",
+     "unit": "",
+     "about": ""
+    },
+    "drop_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "share": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "shoulder": {
+   "rows": 1,
+   "note": "",
+   "columns": {
+    "motor": {
+     "type": "<U9",
+     "unit": "",
+     "about": ""
+    },
+    "rotor_kgm2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "arm_kgm2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stiffness": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "antiresonance_hz": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "resonance_hz": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "pareto": {
+   "rows": 348,
+   "note": "",
+   "columns": {
+    "material": {
+     "type": "<U25",
+     "unit": "",
+     "about": ""
+    },
+    "mass_g": {
+     "type": "float64",
+     "unit": "g",
+     "about": ""
+    },
+    "bend_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "d1": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "w1": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "d2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "w2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "robust": {
+   "rows": 2,
+   "note": "limit 1.9 mm for the whole drop of the tool; drives alone 1.56 mm; joint stiffness ±10 %, E and wall ±3 % (standard deviations, assumed)",
+   "columns": {
+    "design": {
+     "type": "<U34",
+     "unit": "",
+     "about": ""
+    },
+    "mass_g": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "bend_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "fails": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "rebot_deflection": {
+   "rows": 4,
+   "note": "2 kg at the tool, arm stretched and level, tool 508 mm beyond the elbow; ideal grip at the joints",
+   "columns": {
+    "upper_arm": {
+     "type": "<U53",
+     "unit": "",
+     "about": ""
+    },
+    "upper_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "with_forearm_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "upper arm plus the unchanged beam value of the forearm"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "With 2 kg at the stretched tool, reBot's real upper-arm plates let the tool move 3.6 to 5.9 mm; the straight beam of the study gave 0.85 mm.",
+  "In the example arm, the drives cause 92 % of the tool's drop and the tubes 8 % (joint stiffness assumed)."
+ ],
+ "ended": "2026-12-24T08:07:11-05:00",
+ "seconds": 13.8,
+ "error": "",
+ "inputs": {
+  "docs/design-validation/link_section.json": {
+   "sha256": "d2174e71dd2e272486a00aa6e5760ec23973d5e3a7f6f1c666d936df93654123",
+   "bytes": 879,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_cookbook.py"
+ ]
+}

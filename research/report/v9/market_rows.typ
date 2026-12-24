@@ -1,0 +1,40 @@
+// written by tools/study_market.py tables; do not edit
+#let price-rows = (
+[reBot B601-RS], [1,940], [28], [10:28], [#link("https://ja.aliexpress.com/item/1005012530126722.html")[#"aliexpress.com/item/1005012530126722.html"]], [1,619], [24 Dec.], [#link("https://www.seeedstudio.com/reBot-Arm-B601-RS-Assembled-Kit-with-Gripper-p-6865.html")[#"seeedstudio.com"]],
+[reBot B601-DM], [1,411], [15], [10:28], [#link("https://ja.aliexpress.com/item/1005012108314029.html")[#"aliexpress.com/item/1005012108314029.html"]], [1,197], [24 Dec.], [#link("https://www.seeedstudio.com/reBot-Arm-B601-DM-Bundle.html")[#"seeedstudio.com"]],
+[SO-101 (pair: leader and follower)], [434], [6], [10:28], [#link("https://ja.aliexpress.com/item/1005009462896226.html")[#"aliexpress.com/item/1005009462896226.html"]], [250], [23 Dec.], [#link("https://www.seeedstudio.com/SO-ARM101-Low-Cost-AI-Arm-Kit-Pro-p-6427.html")[#"seeedstudio.com"]],
+[Waveshare RoArm-M2-S], [195], [13], [10:28], [#link("https://ja.aliexpress.com/item/1005010340816362.html")[#"aliexpress.com/item/1005010340816362.html"]], [180], [24 Dec.], [#link("https://www.waveshare.com/roarm-m2-s.htm")[#"waveshare.com"]],
+[Waveshare RoArm-M3-S], [242], [5], [10:28], [#link("https://ja.aliexpress.com/item/1005011970525090.html")[#"aliexpress.com/item/1005011970525090.html"]], [240], [24 Dec.], [#link("https://www.waveshare.com/roarm-m3.htm")[#"waveshare.com"]],
+[myCobot 280], [734], [10], [10:28], [#link("https://ja.aliexpress.com/item/1005002245869189.html")[#"aliexpress.com/item/1005002245869189.html"]], [649], [July], [#link("https://grabarobot.com/blog/lab-research-robot-arms-compared-2026/")[#"grabarobot.com"]],
+[AgileX PiPER], [5,319], [–], [10:28], [#link("https://ja.aliexpress.com/item/1005011619967374.html")[#"aliexpress.com/item/1005011619967374.html"]], [2,776], [23 Dec.], [#link("https://www.generationrobots.com/en/404258-6-axis-robotic-arm-piper.html")[#"generationrobots.com"]],
+[UFACTORY Lite 6], [4,565], [–], [10:28], [#link("https://ja.aliexpress.com/item/1005013012484095.html")[#"aliexpress.com/item/1005013012484095.html"]], [2,999], [23 Dec.], [#link("https://ufactory.cc/lite-6-collaborative-robot")[#"ufactory.cc"]],
+[Annin AR4], [3,003], [–], [10:28], [#link("https://ja.aliexpress.com/item/1005013139174357.html")[#"aliexpress.com/item/1005013139174357.html"]], [1,888], [18 Aug.], [#link("https://wiki.opensourceecology.org/wiki/AR4_Robot_Arm")[#"opensourceecology.org"]],
+[Fairino FR5], [5,769], [8], [10:28], [#link("https://ja.aliexpress.com/item/1005012809650615.html")[#"aliexpress.com/item/1005012809650615.html"]], [5,232], [23 Dec.], [#link("https://unchainedrobotics.de/en/products/robot/cobot/fairino-fr5")[#"unchainedrobotics.de"]],
+[JAKA Zu 5], [18,353], [–], [10:31], [#link("https://ja.aliexpress.com/item/1005013067154749.html")[#"aliexpress.com/item/1005013067154749.html"]], [not found], [], [],
+)
+#let cap-rows = (
+[reBot B601-RS], [6], [2.5], [0.754], [6.7], [0.1], [QDD motors, 9:1 and 10:1], [no],
+[reBot B601-DM], [6], [1.5], [0.767], [4.5], [0.2], [QDD motors, 10:1 and 40:1], [no],
+[SO-101 (pair: leader and follower)], [5], [0.5], [0.45], [0.7], [–], [hobby servos], [no],
+[Waveshare RoArm-M2-S], [3], [0.5], [0.5], [0.83], [4], [hobby servos], [no],
+[Waveshare RoArm-M3-S], [5], [0.2], [0.5], [0.97], [5], [hobby servos], [no],
+[myCobot 280], [6], [0.25], [0.28], [0.86], [0.5], [servos], [no],
+[AgileX PiPER], [6], [1.5], [0.626], [4.2], [0.1], [not found], [no],
+[UFACTORY Lite 6], [6], [0.6], [0.44], [8], [0.5], [strain wave gears], [no],
+[Annin AR4], [6], [1.9], [0.629], [12.25], [0.2], [stepper motors, gearboxes], [no],
+[Fairino FR5], [6], [5], [0.922], [22], [0.02], [not found], [*yes*],
+[JAKA Zu 5], [6], [5], [0.954], [23], [0.02], [not found], [*yes*],
+)
+#let soft-rows = (
+[reBot B601-RS], [hardware and software], [#link("https://github.com/Seeed-Projects/reBot-DevArm")[Apache-2.0]], [maker], [yes], [yes],
+[reBot B601-DM], [hardware and software], [#link("https://github.com/Seeed-Projects/reBot-DevArm")[Apache-2.0]], [maker], [yes], [yes],
+[SO-101 (pair: leader and follower)], [hardware and software], [#link("https://github.com/huggingface/lerobot")[Apache-2.0]], [not found], [yes], [no],
+[Waveshare RoArm-M2-S], [software, drawings of the gripper], [#link("https://github.com/waveshareteam/waveshare_roarm_sdk")[not stated]], [maker], [no], [not found],
+[Waveshare RoArm-M3-S], [software, drawings of the gripper], [#link("https://github.com/waveshareteam/waveshare_roarm_sdk")[not stated]], [maker], [no], [not found],
+[myCobot 280], [no], [#link("https://github.com/elephantrobotics/pymycobot")[MIT]], [maker], [no], [not found],
+[AgileX PiPER], [no], [#link("https://github.com/agilexrobotics/piper_sdk")[MIT]], [maker], [no], [yes],
+[UFACTORY Lite 6], [no], [#link("https://github.com/xArm-Developer/xArm-Python-SDK")[BSD-3-Clause]], [maker], [no], [no],
+[Annin AR4], [software and print files], [#link("https://github.com/Annin-Robotics/ar4-hmi")[other]], [community], [no], [no],
+[Fairino FR5], [no], [#link("https://github.com/FAIR-INNOVATION/fairino-python-sdk")[Apache-2.0]], [maker], [no], [yes],
+[JAKA Zu 5], [no], [not checked], [not checked], [no], [not checked],
+)

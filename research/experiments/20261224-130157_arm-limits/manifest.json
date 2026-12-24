@@ -1,0 +1,101 @@
+{
+ "run": "20261224-130157_arm-limits",
+ "files": {
+  "README.md": {
+   "sha256": "217c101e80028ad0d83f7947ccd2c30c92d741f3c730946b866f978c0fc4504d",
+   "bytes": 16204
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_arm_limits.py": {
+   "sha256": "eb28dd88a996fe994325979cc6b82d5d6232cf57ea6e55edbbcf90f873d7e936",
+   "bytes": 8864
+  },
+  "code/tools/study_open_arms.py": {
+   "sha256": "8a69979e69849ebc4af022035ac04b326dcf7ba46ac5a6c58b8c187f9c11c9ef",
+   "bytes": 21344
+  },
+  "environment.json": {
+   "sha256": "cfe6c83b38ac60f0b4004f8738a51fe28e395d3e04ad7b8e2c40fbb3278ce7b9",
+   "bytes": 1011
+  },
+  "inputs/examples/parol6/model/parol6_print.urdf": {
+   "sha256": "b242feee43938c59b666aade15f32ba6a09d0ad19c7a2f3d8b456e7575a444d0",
+   "bytes": 18299
+  },
+  "inputs/examples/rebot_b601_dm/model/rebot_b601_dm.urdf": {
+   "sha256": "7505d07d36b2e1dcaa85748a1aa719a95a62fc2c4d703a67e44225bfdae11cfb",
+   "bytes": 17188
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "inputs/examples/robots/openarm_v2/openarm_v2_left.urdf": {
+   "sha256": "56aab75d5910c7efc399db22c7eeffd06c2ba09b2ebfa8ed7071f42d8d01a2be",
+   "bytes": 8574
+  },
+  "inputs/research/papers/cad_files/faze4/Faze4-Robotic-arm-master/URDF_FAZE4/urdf/Final_light_assembly_URDF.urdf": {
+   "sha256": "554a2a5f58674e3040fdeeefed463538a00921882fd6a3667606eb03fe778ce8",
+   "bytes": 8607
+  },
+  "inputs/research/papers/cad_files/so101/urdf/so101_new_calib.urdf": {
+   "sha256": "3a65d2d35e68a8d2f0c2cc176d19b884506543c93ba72980145b80abe276022c",
+   "bytes": 16231
+  },
+  "log.txt": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/arms.csv": {
+   "sha256": "506698e33c3e182eaf986e5c7a65ace10049e88af713f72ee95c90eb1d2d03af",
+   "bytes": 494
+  },
+  "raw/arms.npz": {
+   "sha256": "4021e751bcde22d1fa645c0121cabc7f5540b0477f0be96b441318b9eea7c8b4",
+   "bytes": 871
+  },
+  "raw/change.csv": {
+   "sha256": "6e5a2ce1ca948bff85bd443db41a4fd6238f617af1385a3f03bf917ee497997b",
+   "bytes": 8130
+  },
+  "raw/change.npz": {
+   "sha256": "6caedacc9465561c8560504e5d3b6079adddea87dbbdf766fcb84b89296b2463",
+   "bytes": 3601
+  },
+  "raw/curve.csv": {
+   "sha256": "3ed0fdad2483b794015a9e9d81934f7c96d615a3149b9f7dc2b5f1633a784534",
+   "bytes": 13313
+  },
+  "raw/curve.npz": {
+   "sha256": "492b69bdc17a7dab0a7661a3eb13d001fa71525181708418a9e45f2d579d37f8",
+   "bytes": 6226
+  },
+  "raw/duty.csv": {
+   "sha256": "97e034b4e22fc28a5221259ab8d869a543a35329ea30b54771d162f7b1fdb36a",
+   "bytes": 2253
+  },
+  "raw/duty.npz": {
+   "sha256": "29918467ede095362de2a95e09f86967dbb96c46aef66912c9bad702f0333548",
+   "bytes": 2147
+  },
+  "report.html": {
+   "sha256": "6d9c4ea3e028c39588c99a81034fd66cb4b9d5dfd53cd3141bdb3d4c58716e52",
+   "bytes": 21403
+  },
+  "report.xlsx": {
+   "sha256": "2270e0a0079209673c203f4f7fe39bd01808901029049a8428888bbaeddb4357",
+   "bytes": 37153
+  },
+  "settings.json": {
+   "sha256": "897738d89be500e0ac7b04adcf2068730932b2ee3e62e75e49ffba51bd082724",
+   "bytes": 19626
+  }
+ }
+}

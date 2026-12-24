@@ -1,0 +1,42 @@
+{
+ "python": "3.12.3",
+ "system": "Linux",
+ "release": "6.6.87.2-microsoft-standard-WSL2",
+ "machine": "x86_64",
+ "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics",
+ "cores": 32,
+ "packages": {
+  "coal": "3.0.3",
+  "libpinocchio": "4.1.0",
+  "matplotlib": "3.10.9",
+  "mujoco": "4.1.0",
+  "numpy": "2.5.2",
+  "pandas": "3.0.5",
+  "pin": "4.1.0",
+  "plotly": "7.2.0",
+  "pydantic": "2.12.5",
+  "PyYAML": "6.0.3",
+  "scipy": "1.17.1",
+  "torch": "2.14.1+cu130",
+  "trimesh": "4.12.2",
+  "xlsxwriter": "3.3.7"
+ },
+ "variables": {
+  "OMP_NUM_THREADS": "8",
+  "OPENBLAS_NUM_THREADS": "8"
+ },
+ "git": {
+  "commit": "5505e8cbdc4a15f1f4fefb003906372bf8c9b8d9",
+  "branch": "main",
+  "code_not_committed": []
+ },
+ "code_sha256": {
+  "robotnode/src/robotnode/__init__.py": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+  "robotnode/src/robotnode/joint_loads.py": "142c57e5f38fa7dd5c997afa8ee54b97d368d0f8df2594c2855394f5597d1027",
+  "tools/bearing_model.py": "c84e83e600ebcf93d952ae09050a973bf292d29a1cadbc87e4cad0d3da4b9243",
+  "tools/check_fea_tool.py": "1e243d669f31d7eb6d4da1b1be3e228746f62e40515cdfde4521439107336cff",
+  "tools/exprec.py": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+  "tools/fea_joint.py": "abef7bdbbd8d9db0863c4ca522c0dfd7efb722db365e5b5a673154984ce964c4",
+  "tools/study_joints.py": "26f55992f66ee14630a705ca62213533eecc694921b1df8c691724750e3422e2"
+ }
+}

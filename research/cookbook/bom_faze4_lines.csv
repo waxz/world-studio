@@ -1,0 +1,106 @@
+arm,section,item,quantity,element,step,chapter,version_4,version_5
+Faze4,Screws,M2 5mm screw,3,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 5mm screw,12,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 4mm set screw,6,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 25mm screw,64,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M2 8 mm screw,8,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 20mm screw,53,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 10 mm screw,54,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 15mm screw,54,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M5 30 mm screw,13,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M5 20 mm screw,27,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M5 8 mm screw,12,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M3 30 mm screw,52,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M5 25 mm screw,8,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M2 10-12 mm screw,7,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M5 40 mm screw,10,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Screws,M10 60 mm screw,4,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Bearings,Ball bearing 35x47x7,8,joint bearing,8,joint,yes,yes
+Faze4,Bearings,Ball bearing 3x8x4,200,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,Bearings,Ball bearing 17x23x4,4,joint bearing,8,joint,yes,yes
+Faze4,Bearings,Ball baering 15x28x7,6,joint bearing,8,joint,yes,yes
+Faze4,Bearings,Ball bearing 3x10x4,40,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,Bearings,Ball bearing 50x65x7,8,joint bearing,8,joint,yes,yes
+Faze4,Bearings,Ball bearing 5x10x4,32,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,Bearings,Ball bearing 5x16x5,13,joint bearing,8,joint,yes,yes
+Faze4,Bearings,Ball bearing 20x27x4,2,joint bearing,8,joint,yes,yes
+Faze4,Other,M3 4mm brass inserts,12,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Other,M2 nuts,2,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Other,M3 nuts,6,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Other,Inductive sensor,2,reference switch,9,around,yes,yes
+Faze4,Other,M8 nuts (usually included with sensor,4,reference switch,9,around,yes,yes
+Faze4,Other,Nema 14 L=33mm w/19:1 gearbox,1,stepper motor,4,need,yes,yes
+Faze4,Other,Nema 17 Bipolar 12V 42x42x40mm,2,stepper motor,4,need,yes,yes
+Faze4,Other,Pneumatic bulkhead connector 4mm xM12 thread,2,air and vacuum parts,9,around,partly,partly
+Faze4,Other,M12 nuts,4,air and vacuum parts,9,around,partly,partly
+Faze4,Other,4mm pneumatic tube,1,air and vacuum parts,9,around,partly,partly
+Faze4,Other,Micro limit switch,3,reference switch,9,around,yes,yes
+Faze4,Other,HTD 5M 430 mm timing belt 10 mm wide,1,belt and pulleys,4,need,yes,yes
+Faze4,Other,Nema 23 Bipolar 0.9deg 2.8A 2.5V 57x57x56mm,1,stepper motor,4,need,yes,yes
+Faze4,Other,J4 beltv = HTD belt 5M 285 10mm wide,1,belt and pulleys,4,need,yes,yes
+Faze4,Other,Nema 23 Bipolar 4A 2.26V 57x57x84mm,1,stepper motor,4,need,yes,yes
+Faze4,Other,M5 nuts,15,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Other,M10 nuts,4,"screw, nut, insert, spacer",8,joint,yes,yes
+Faze4,Other,Roller limit switches,2,reference switch,9,around,yes,yes
+Faze4,Other,Nema 23 Bipolar 1.5A 5.4V 57x57x56mm,1,stepper motor,4,need,yes,yes
+Faze4,Other,HTD 5M 490 mm timing belt 10 mm wide,1,belt and pulleys,4,need,yes,yes
+Faze4,3D printed,Joint 6 Output shaft,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Wrist case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Wrist cover,1,"cover, filler, handle",7,make,yes,yes
+Faze4,3D printed,Forearm main case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,J5 ring rollers,12,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,11:1 cyclo disc,4,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Eccentric shaft J5,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Servo gripper plug,1,gripper,1,around,yes,yes
+Faze4,3D printed,joint 5 output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,joint 5 output spacers,10,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,joint 5 switch trigger,1,reference switch,9,around,yes,yes
+Faze4,3D printed,Forearm top cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,J5 28 teeth pulley,2,belt and pulleys,4,need,yes,yes
+Faze4,3D printed,Joint 4 output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 4 motor case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,J4 ring spacers,12,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,Eccentric shaft J4,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,J4 cyclo output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,joint 4 output spacers,10,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,Joint 4 top cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 3 main case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 3 cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,15:1 cyclo disc,4,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 3 ring spacers,32,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,Joint 3 eccentric shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 3 output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 3 top cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 4 offset,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 4 limit switch cover,1,reference switch,9,around,yes,yes
+Faze4,3D printed,Joint 4 pulley 28 teeth,1,belt and pulleys,4,need,yes,yes
+Faze4,3D printed,26 teeth Joint 4 pulley,1,belt and pulleys,4,need,yes,yes
+Faze4,3D printed,Fork,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Fork_motor,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Fork_wires,1,cable guide inside the arm,9,joint,yes,yes
+Faze4,3D printed,Joint 3 limit trigger,1,reference switch,9,around,yes,yes
+Faze4,3D printed,Joint 2 main case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 2 cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 2 eccentric shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 2 cyclo disc,2,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 2 ring spacer,28,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,Joint 2 output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 2 top cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Rotating base wires,1,cable guide inside the arm,9,joint,yes,yes
+Faze4,3D printed,Rotating base motor,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 1 output shaft,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 1 main case,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 1 cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Joint 1 ring spacers,32,own gearbox: rollers and their bearings,4,cyclo,no,yes
+Faze4,3D printed,Joint 1 eccentric shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 1 cyclo output shaft,1,own gearbox: printed parts,4,cyclo,partly,yes
+Faze4,3D printed,Joint 1 top cover,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Main base,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,36 teeth pulley,1,belt and pulleys,4,need,yes,yes
+Faze4,3D printed,Ball bearing retainer,1,joint bearing,8,joint,yes,yes
+Faze4,3D printed,Shaft blocker,1,"structural part, printed",7,make,yes,yes
+Faze4,3D printed,Forearm motor lid,1,"cover, filler, handle",7,make,yes,yes
+Faze4,3D printed,Forearm wires lid,1,"cover, filler, handle",7,make,yes,yes
+Faze4,3D printed,Elbow lid,1,"cover, filler, handle",7,make,yes,yes
+Faze4,3D printed,Upper arm lid,1,"cover, filler, handle",7,make,yes,yes
+Faze4,3D printed,Rotating base lid,1,"cover, filler, handle",7,make,yes,yes

@@ -1,0 +1,144 @@
+{
+ "name": "study-tube-joint",
+ "question": "What do the fasteners between plates and tube of the closed links carry at the motors' peak torque, and which fix holds without relying on friction?",
+ "note": "",
+ "settings": {
+  "peak_Nm": 36.0,
+  "next_motor_Nm": {
+   "upper": 36.0,
+   "fore": 14.0
+  },
+  "sideways_N": 48.0,
+  "friction": 0.15,
+  "second_row_mm": 14.0,
+  "mesh_mm": 5.0
+ },
+ "started": "2026-12-24T10:36:48-05:00",
+ "tables": {
+  "fasteners": {
+   "rows": 120,
+   "note": "largest fastener; 'friction gone': screws only keep the plates against the tube; move: of the tool or the loaded joint",
+   "columns": {
+    "design": {
+     "type": "<U45",
+     "unit": "",
+     "about": ""
+    },
+    "link": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "length": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "<U24",
+     "unit": "",
+     "about": ""
+    },
+    "screw_side_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "pin_side_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "screw_pull_N": {
+     "type": "float64",
+     "unit": "N",
+     "about": ""
+    },
+    "move_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    }
+   }
+  },
+  "mesh_check": {
+   "rows": 30,
+   "note": "the same with a finer mesh",
+   "columns": {
+    "mesh_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "design": {
+     "type": "<U45",
+     "unit": "",
+     "about": ""
+    },
+    "link": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "length": {
+     "type": "<U8",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "<U24",
+     "unit": "",
+     "about": ""
+    },
+    "screw_side_N": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "pin_side_N": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "screw_pull_N": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "move_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "At peak torque a screw of the 8 drawn ones must hold 535 N by friction and can hold 352 N (8.8) or 247 N (A2-70). Without any friction, 4 pins would carry 239 N each and 8 pins 610 N."
+ ],
+ "ended": "2026-12-24T10:38:20-05:00",
+ "seconds": 91.5,
+ "error": "",
+ "inputs": {
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-L.step": {
+   "sha256": "06fdec03149a9af9b3d92bdf5d29628a9c8f3c76ff6287ddf7cf9041d0289a1e",
+   "bytes": 142339,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-RSM3-ROTATOR-R.step": {
+   "sha256": "42f288256c6519d07a7c4bcad0c7f0b44f4db25213fb79772fbfe3cdeb6421b3",
+   "bytes": 146768,
+   "copied": true
+  },
+  "research/papers/cad_files/rebot/hardware/reBot_B601_RS/Metal_Parts/2-SPACE-UP-2.step": {
+   "sha256": "986ad78162d61f758dcab4930060adb59928b0bc4b529b39dae6b7735d3c50c1",
+   "bytes": 150650,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_tube_joint.py"
+ ]
+}

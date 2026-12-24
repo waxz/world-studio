@@ -1,0 +1,133 @@
+done elbow
+done flange
+done tool
+done tool
+done tool
+done tool
+done flange
+done flange
+bearing_loads against statics, worst error 1.1368683772161603e-15
+state|joint|torque_Nm|tilt_Nm|radial_N|axial_N
+rest | 1 | 7.208e-15 | 31.58 | 4.267e-14 | 72.09
+rest | 2 | 30.16 | 6.369 | 67.52 | 0.000248
+rest | 3 | 17.63 | 5.846 | 48.26 | 0.0001773
+rest | 4 | 7.567 | 5.745 | 38.18 | 0.0001402
+rest | 5 | 4.567 | 4.806 | 31.53 | 31.53
+rest | 6 | 0.04209 | 3.639 | 26.29 | 26.28
+moving | 1 | 8.534 | 44.64 | 23.59 | 93.08
+moving | 2 | 42.54 | 11.49 | 88.71 | 14.29
+moving | 3 | 25.6 | 9.431 | 69.16 | 13.85
+moving | 4 | 11.36 | 8.48 | 57.83 | 12.68
+moving | 5 | 6.123 | 7.317 | 45.92 | 46.56
+moving | 6 | 0.06489 | 5.753 | 40.82 | 38.63
+flange|case|load|load_Nm|holds|preload_N|open_share|slip_share|turn_mrad|screw_pull_N|screw_side_N|pin_N
+RS00 face, 6 x M3 | A2-70 | torque | 3 | 1 | 1649 | 0.4056 | 0.2584 | 0.01077 | 1649 | 0.7929 | 0
+RS00 face, 6 x M3 | A2-70 | torque | 6 | 1 | 1649 | 0.4034 | 0.4567 | 0.02305 | 1649 | 1.724 | 0
+RS00 face, 6 x M3 | A2-70 | torque | 9 | 1 | 1649 | 0.4036 | 0.6029 | 0.03709 | 1649 | 2.827 | 0
+RS00 face, 6 x M3 | A2-70 | torque | 12 | 1 | 1649 | 0.4033 | 0.7093 | 0.05352 | 1649 | 4.229 | 0
+RS00 face, 6 x M3 | A2-70 | torque | 14 | 1 | 1649 | 0.4031 | 0.7866 | 0.06638 | 1650 | 5.446 | 0
+RS00 face, 6 x M3 | A2-70 | torque | 18 | 1 | 1649 | 0.4024 | 0.9058 | 0.09903 | 1650 | 8.994 | 0
+RS00 face, 6 x M3 | A2-70 | bend | 2 | 1 | 1649 | 0.3971 | 0.1575 | 0.01312 | 1652 | 0.2895 | 0
+RS00 face, 6 x M3 | A2-70 | bend | 4 | 1 | 1649 | 0.3888 | 0.2678 | 0.02642 | 1654 | 0.6137 | 0
+RS00 face, 6 x M3 | A2-70 | bend | 6 | 1 | 1649 | 0.3878 | 0.3452 | 0.04067 | 1657 | 0.988 | 0
+RS00 face, 6 x M3 | A2-70 | bend | 8 | 1 | 1649 | 0.3932 | 0.3997 | 0.05592 | 1659 | 1.362 | 0
+RS06 face, finer mesh | A2-70, no pins | torque | 15 | 1 | 2858 | 0.2364 | 0.536 | 0.03613 | 2858 | 0.9908 | 0
+RS06 face, finer mesh | A2-70, no pins | torque | 30 | 1 | 2858 | 0.2379 | 0.8427 | 0.1751 | 2859 | 6.205 | 0
+RS06 face, finer mesh | A2-70 | bend | 10 | 1 | 2858 | 0.1744 | 0.1399 | 0.01664 | 2859 | 0.73 | 93.68
+RS06 face, finer mesh | A2-70 | bend | 32 | 1 | 2858 | 0.228 | 0.208 | 0.06558 | 2871 | 2.244 | 105.1
+RS06 face, 6 x M4 | A2-70, no pins | torque | 5 | 1 | 2858 | 0.2452 | 0.2059 | 0.00804 | 2858 | 0.2109 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 10 | 1 | 2858 | 0.2458 | 0.3819 | 0.01964 | 2858 | 0.5231 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 15 | 1 | 2858 | 0.2467 | 0.5349 | 0.03639 | 2858 | 0.9999 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 20 | 1 | 2858 | 0.2465 | 0.6646 | 0.06207 | 2859 | 1.791 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 25 | 1 | 2858 | 0.2465 | 0.7486 | 0.103 | 2859 | 3.22 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 30 | 1 | 2858 | 0.2456 | 0.8439 | 0.1741 | 2860 | 6.125 | 0
+RS06 face, 6 x M4 | A2-70, no pins | torque | 36 | 1 | 2858 | 0.2439 | 1 | 0.8712 | 2862 | 42.43 | 0
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 5 | 1 | 2858 | 0.1912 | 0.2641 | 0.007479 | 2857 | 0.383 | 91.76
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 10 | 1 | 2858 | 0.1923 | 0.4274 | 0.01826 | 2857 | 0.6176 | 92.28
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 15 | 1 | 2858 | 0.1953 | 0.579 | 0.03375 | 2857 | 1.027 | 93.99
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 20 | 1 | 2858 | 0.2007 | 0.6838 | 0.0564 | 2857 | 1.703 | 99.39
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 25 | 1 | 2858 | 0.2015 | 0.7539 | 0.08816 | 2856 | 2.761 | 112
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 30 | 1 | 2858 | 0.2016 | 0.8072 | 0.1335 | 2857 | 4.53 | 138.6
+RS06 face, 6 x M4 | A2-70, 3 tight pins | torque | 36 | 1 | 2858 | 0.2057 | 0.8819 | 0.2048 | 2857 | 7.509 | 193.1
+RS06 face, 6 x M4 | 8.8, no pins | torque | 5 | 1 | 4065 | 0.2452 | 0.1492 | 0.007594 | 4065 | 0.1986 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 10 | 1 | 4065 | 0.2455 | 0.2843 | 0.01747 | 4065 | 0.4608 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 15 | 1 | 4065 | 0.2458 | 0.3977 | 0.03011 | 4065 | 0.8035 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 20 | 1 | 4065 | 0.2467 | 0.5088 | 0.04653 | 4065 | 1.27 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 25 | 1 | 4065 | 0.2465 | 0.6089 | 0.06841 | 4065 | 1.919 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 30 | 1 | 4065 | 0.2465 | 0.6844 | 0.09889 | 4066 | 2.899 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 36 | 1 | 4065 | 0.2465 | 0.7529 | 0.1514 | 4066 | 4.772 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 44 | 1 | 4065 | 0.2456 | 0.8715 | 0.2722 | 4067 | 9.759 | 0
+RS06 face, 6 x M4 | 8.8, no pins | torque | 50 | 1 | 4065 | 0.2446 | 1 | 0.9557 | 4069 | 45.3 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 5 | 1 | 2858 | 0.2452 | 0.2059 | 0.00804 | 2858 | 0.2109 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 10 | 1 | 2858 | 0.2458 | 0.3819 | 0.01964 | 2858 | 0.5231 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 15 | 1 | 2858 | 0.2467 | 0.5349 | 0.03639 | 2858 | 0.9999 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 20 | 1 | 2858 | 0.2465 | 0.6646 | 0.06207 | 2859 | 1.791 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 25 | 1 | 2858 | 0.2465 | 0.7486 | 0.103 | 2859 | 3.22 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 30 | 1 | 2858 | 0.2456 | 0.8439 | 0.1741 | 2860 | 6.125 | 0
+RS06 face, 6 x M4 | A2-70, pins with 0.02 mm play | torque | 36 | 1 | 2858 | 0.2439 | 1 | 0.8712 | 2862 | 42.43 | 0
+RS06 face, 6 x M4 | A2-70 | bend | 5 | 1 | 2858 | 0.1865 | 0.09953 | 0.00819 | 2858 | 0.5045 | 92.04
+RS06 face, 6 x M4 | A2-70 | bend | 10 | 1 | 2858 | 0.175 | 0.1146 | 0.01657 | 2859 | 0.7031 | 92.59
+RS06 face, 6 x M4 | A2-70 | bend | 20 | 1 | 2858 | 0.196 | 0.1619 | 0.03565 | 2863 | 1.198 | 93.8
+RS06 face, 6 x M4 | A2-70 | bend | 32 | 1 | 2858 | 0.229 | 0.2132 | 0.06507 | 2871 | 2.146 | 104.7
+RS06 face, 6 x M4 | glued | bend | 10 | 1 | 0 | 0 | 0 | 0.0101 | 0 | 0 | 2.243
+where|screw|side_N|along_N|per_Nm
+motor side | pad0+1 | 98.6 | -16.47 | 9.893
+motor side | pad1+1 | 161.7 | -9.725 | 16.22
+motor side | pad2+1 | 120.2 | 5.876 | 12.06
+motor side | pad3+1 | 114.7 | 19.78 | 11.51
+bearing side | pad0-1 | 8.757 | 0.355 | 0.8786
+bearing side | pad1-1 | 16.31 | 0.7261 | 1.637
+bearing side | pad2-1 | 16.29 | -5.335 | 1.634
+bearing side | pad3-1 | 16.15 | 4.792 | 1.62
+cross piece | bar0-1 | 96.06 | 19.24 | 9.638
+cross piece | bar0+1 | 61.32 | -24.24 | 6.152
+cross piece | bar1-1 | 110.8 | -17.65 | 11.11
+cross piece | bar1+1 | 76.01 | 22.65 | 7.626
+where|screws|grade|state|torque_Nm|force_per_screw_N|friction_holds_N|share|pins
+motor face J2 | 6 x M4 | A2-70 | 2 kg at rest | 30.16 | 418.8 | 428.7 | 0.977 | 3
+motor face J2 | 6 x M4 | 8.8 | 2 kg at rest | 30.16 | 418.8 | 609.7 | 0.6869 | 3
+motor face J3 | 6 x M4 | A2-70 | 2 kg at rest | 17.63 | 244.8 | 428.7 | 0.571 | 3
+motor face J3 | 6 x M4 | 8.8 | 2 kg at rest | 17.63 | 244.8 | 609.7 | 0.4015 | 3
+elbow bracket to forearm plate | 4 x M3 | A2-70 | 2 kg at rest | 17.63 | 286 | 247.4 | 1.156 | 0
+elbow bracket to forearm plate | 4 x M3 | 8.8 | 2 kg at rest | 17.63 | 286 | 351.9 | 0.8127 | 0
+motor J2 to upper-arm plates | 12 x M3 | A2-70 | 2 kg at rest | 30.16 | 85.19 | 247.4 | 0.3443 | 0
+motor J2 to upper-arm plates | 12 x M3 | 8.8 | 2 kg at rest | 30.16 | 85.19 | 351.9 | 0.2421 | 0
+motor face J4 | 6 x M3 | A2-70 | 2 kg at rest | 7.567 | 93.41 | 247.4 | 0.3776 | 0
+motor face J4 | 6 x M3 | 8.8 | 2 kg at rest | 7.567 | 93.41 | 351.9 | 0.2655 | 0
+motor face J2 | 6 x M4 | A2-70 | 2 kg moving | 42.54 | 590.8 | 428.7 | 1.378 | 3
+motor face J2 | 6 x M4 | 8.8 | 2 kg moving | 42.54 | 590.8 | 609.7 | 0.969 | 3
+motor face J3 | 6 x M4 | A2-70 | 2 kg moving | 25.6 | 355.5 | 428.7 | 0.8292 | 3
+motor face J3 | 6 x M4 | 8.8 | 2 kg moving | 25.6 | 355.5 | 609.7 | 0.583 | 3
+elbow bracket to forearm plate | 4 x M3 | A2-70 | 2 kg moving | 25.6 | 415.3 | 247.4 | 1.678 | 0
+elbow bracket to forearm plate | 4 x M3 | 8.8 | 2 kg moving | 25.6 | 415.3 | 351.9 | 1.18 | 0
+motor J2 to upper-arm plates | 12 x M3 | A2-70 | 2 kg moving | 42.54 | 120.2 | 247.4 | 0.4857 | 0
+motor J2 to upper-arm plates | 12 x M3 | 8.8 | 2 kg moving | 42.54 | 120.2 | 351.9 | 0.3415 | 0
+motor face J4 | 6 x M3 | A2-70 | 2 kg moving | 11.36 | 140.2 | 247.4 | 0.5668 | 0
+motor face J4 | 6 x M3 | 8.8 | 2 kg moving | 11.36 | 140.2 | 351.9 | 0.3985 | 0
+motor face J2 | 6 x M4 | A2-70 | motor peak | 36 | 500 | 428.7 | 1.166 | 3
+motor face J2 | 6 x M4 | 8.8 | motor peak | 36 | 500 | 609.7 | 0.82 | 3
+motor face J3 | 6 x M4 | A2-70 | motor peak | 36 | 500 | 428.7 | 1.166 | 3
+motor face J3 | 6 x M4 | 8.8 | motor peak | 36 | 500 | 609.7 | 0.82 | 3
+elbow bracket to forearm plate | 4 x M3 | A2-70 | motor peak | 36 | 584.1 | 247.4 | 2.361 | 0
+elbow bracket to forearm plate | 4 x M3 | 8.8 | motor peak | 36 | 584.1 | 351.9 | 1.66 | 0
+motor J2 to upper-arm plates | 12 x M3 | A2-70 | motor peak | 36 | 101.7 | 247.4 | 0.411 | 0
+motor J2 to upper-arm plates | 12 x M3 | 8.8 | motor peak | 36 | 101.7 | 351.9 | 0.289 | 0
+motor face J4 | 6 x M3 | A2-70 | motor peak | 14 | 172.8 | 247.4 | 0.6986 | 0
+motor face J4 | 6 x M3 | 8.8 | motor peak | 14 | 172.8 | 351.9 | 0.4912 | 0
+state|joint|motor_bearing_N|ball_bearing_6803_N|play_um|static_safety|life_h_at_10rpm|pressure_MPa|shaft_moves_um
+rest | 2 | 141.6 | 126.6 | 0 | 11.53 | 1.237e+07 | 1686 | 3.743
+rest | 2 | 141.6 | 126.6 | 18 | 11.53 | 1.237e+07 | 1939 | 13.95
+rest | 3 | 130.1 | 118.9 | 0 | 12.28 | 1.493e+07 | 1651 | 3.59
+rest | 3 | 130.1 | 118.9 | 18 | 12.28 | 1.493e+07 | 1904 | 13.77
+rest | 4 | 114 | 109 | 0 | 13.39 | 1.938e+07 | 1604 | 3.388
+rest | 4 | 114 | 109 | 18 | 13.39 | 1.938e+07 | 1856 | 13.54
+moving | 2 | 260.3 | 241.7 | 0 | 6.04 | 1.779e+06 | 2091 | 5.76
+moving | 2 | 260.3 | 241.7 | 18 | 6.04 | 1.779e+06 | 2333 | 16.17
+moving | 3 | 210.8 | 195.4 | 0 | 7.473 | 3.368e+06 | 1948 | 4.998
+moving | 3 | 210.8 | 195.4 | 18 | 7.473 | 3.368e+06 | 2198 | 15.36
+moving | 4 | 169.8 | 161.7 | 0 | 9.028 | 5.938e+06 | 1829 | 4.406
+moving | 4 | 169.8 | 161.7 | 18 | 9.028 | 5.938e+06 | 2084 | 14.72
+state|tilt_Nm|weight_N|pull_on_motor_N|tilt_that_weight_holds_Nm|roller_ring_share
+rest | 31.58 | 72.09 | 877.7 | 2.397 | 0.005106
+moving | 44.64 | 90.42 | 1252 | 3.006 | 0.007218
+strip 2959.84802934214 {(3, 'A2-70'): (np.float64(1649.4016311701528), np.float64(0.8823048949807809)), (3, '8.8'): (np.float64(2345.8156532197727), np.float64(1.2548336284171104)), (4, 'A2-70'): (np.float64(2858.1149816453094), np.float64(1.989355244803961)), (4, '8.8'): (np.float64(4064.874640562218), np.float64(2.8293052370545224))} {'glue': {'turn_mrad': 0.010107334703207016}, 'seat': {'all round': {'move_um': 1.938796043395996, 'stress_99_MPa': 43.5518798828125}, 'pushing half only': {'move_um': 2.391197443008423, 'stress_99_MPa': 43.55031967163086}}, 'ring': {'growth_known_um': 5.187377860235003, 'growth_um': 5.164724826812744, 'ratio_growth': 0.995633065700531, 'stress_known_MPa': np.float64(30.871628988994082), 'stress_MPa': 30.354013442993164, 'ratio_stress': 0.9832332933845036}, 'hole': {'known_MPa': 313.308, 'results': [{'mesh_mm': 3.0, 'at_hole_mm': 0, 'highest_MPa': 304.7349548339844, 'ratio': 0.9726370052280324}, {'mesh_mm': 1.5, 'at_hole_mm': 0, 'highest_MPa': 307.66204833984375, 'ratio': 0.9819795483672417}, {'mesh_mm': 3.0, 'at_hole_mm': 0.6, 'highest_MPa': 311.1426086425781, 'ratio': 0.993088617726257}]}} [('studio tool: plate with hole, plain mesh 3 mm', 0.9726370052280324), ('studio tool: plate with hole, 0.6 mm at the hole', 0.993088617726257), ('studio tool: ring under pressure, growth', 0.995633065700531), ('studio tool: ring under pressure, stress', 0.9832332933845036), ('ball load share, over 4.37 F / Z', np.float64(1.000634570705725))]
