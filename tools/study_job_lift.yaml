@@ -1,0 +1,25 @@
+# CASE 2 of report version 5: a lifting cell, always the heavy part (F15: 2.5 to 3.5 kg, taken from a line and put on a pallet). Base 0.2 m above the table.
+name: lifting cell, 3.5 kg part
+places:
+  radius_m: [0.45, 0.65]        # ASSUMED
+  outer_m: 0.55
+  base_m: 0.2
+  height_m: [0.0, 0.30]         # ASSUMED
+directions_deg: {down: 90, forward: 0}                  # line and pallet
+spread_deg: 15
+tasks: 3000
+seed: 12
+load_kg: 4.5                    # part up to 3.5 kg (F15) + gripper
+gripper_kg: 1.0                 # ASSUMED
+items: {fixed_kg: 3.5}
+speed_m_s: 0.25                 # J08: one shop runs its robots at this speed
+accel_m_s2: 1.0                 # ASSUMED, gentle
+torque_share: 0.85
+cycle:
+  count: 200
+  seed: 21
+  turn_deg: [30, 120]
+  hold_pick_s: 1.0              # ASSUMED
+  hold_place_s: 3.0             # ASSUMED
+  rest_s: 1.0
+  totals_s: [0, 32, 60]         # J16: 32 s a part; 60 s: ASSUMED longer machining

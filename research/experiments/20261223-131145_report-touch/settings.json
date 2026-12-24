@@ -1,0 +1,328 @@
+{
+ "name": "report-touch",
+ "question": "What does the base-side elbow motor, or friction of a spring, do to the push that each joint can feel?",
+ "note": "",
+ "settings": {
+  "poses": 4000,
+  "pose_seed": 1,
+  "directions": 200,
+  "friction_sets": {
+   "estimated": {},
+   "measured by others": {
+    "robstride_rs06": 0.16,
+    "robstride_rs00": 0.1
+   }
+  },
+  "rotor_drag_n_m": 0.02,
+  "cases": {
+   "reBot RS": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "extra_friction": {}
+   },
+   "arm 1": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "damiao_dm_j4310_2ec",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 0.9005255015081735,
+     "lf": 1.0317010353372125,
+     "la": 0.7658870006699546,
+     "lb": 1.277596114920293
+    },
+    "extra_friction": {}
+   },
+   "base side": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true,
+    "extra_friction": {}
+   },
+   "base side, 0.3 N m": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true,
+    "extra_friction": {
+     "3": 0.2
+    }
+   },
+   "spring, 0.25 N m": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "extra_friction": {
+     "2": 0.25
+    }
+   },
+   "spring, 0.5 N m": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "extra_friction": {
+     "2": 0.5
+    }
+   },
+   "spring, 1 N m": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "extra_friction": {
+     "2": 1
+    }
+   },
+   "spring, 2 N m": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "extra_friction": {
+     "2": 2
+    }
+   }
+  },
+  "least_singular_value": 0.05
+ },
+ "started": "2026-12-23T13:11:45-05:00",
+ "tables": {
+  "touch": {
+   "rows": 11056,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U38",
+     "unit": "",
+     "about": "arm; friction set"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the tool task"
+    },
+    "easy_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves any joint, easiest direction"
+    },
+    "hard_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "the same, hardest direction"
+    },
+    "joint1_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 1, in its best direction"
+    },
+    "joint2_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 2, in its best direction"
+    },
+    "joint3_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 3, in its best direction"
+    },
+    "joint4_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 4, in its best direction"
+    },
+    "joint5_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 5, in its best direction"
+    },
+    "joint6_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "least push that moves motor 6, in its best direction"
+    },
+    "force_error_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "largest error of a tool force from all six motor currents"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "easy",
+   "table": "touch",
+   "column": "easy_n",
+   "how": "median",
+   "by": "case",
+   "unit": "N",
+   "label": "Least push, easiest direction",
+   "better": "lower",
+   "reference": "reBot RS; estimated"
+  },
+  {
+   "key": "hard",
+   "table": "touch",
+   "column": "hard_n",
+   "how": "median",
+   "by": "case",
+   "unit": "N",
+   "label": "Least push, hardest direction",
+   "better": "lower",
+   "reference": "reBot RS; estimated"
+  },
+  {
+   "key": "shoulder",
+   "table": "touch",
+   "column": "joint2_n",
+   "how": "median",
+   "by": "case",
+   "unit": "N",
+   "label": "Push that the shoulder motor feels",
+   "better": "lower",
+   "reference": "reBot RS; estimated"
+  },
+  {
+   "key": "elbow",
+   "table": "touch",
+   "column": "joint3_n",
+   "how": "median",
+   "by": "case",
+   "unit": "N",
+   "label": "Push that the elbow motor feels",
+   "better": "lower",
+   "reference": "reBot RS; estimated"
+  },
+  {
+   "key": "error",
+   "table": "touch",
+   "column": "force_error_n",
+   "how": "median",
+   "by": "case",
+   "unit": "N",
+   "label": "Error of a force from all motors",
+   "better": "lower",
+   "reference": "reBot RS; estimated"
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "Friction is constant here (no difference between start and slide, no load dependence); neither friction set was measured on our motors."
+ ],
+ "ended": "2026-12-23T13:11:47-05:00",
+ "seconds": 2.3,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "docs/design-validation/new_arm.json": {
+   "sha256": "b50d14ae91f9f6cd156e0c00d5f2c8da953fa41750dc29ced153f01b27253674",
+   "bytes": 9543,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_touch.py"
+ ]
+}

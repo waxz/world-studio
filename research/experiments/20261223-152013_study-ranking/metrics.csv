@@ -1,0 +1,58 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,Change of load,J1 RS00,0.0,%,,median,draws,load_pct,0,59,higher
+load,Change of load,J2 J8009P,19.116970351114517,%,,median,draws,load_pct,60,119,higher
+load,Change of load,J2 N13.5,21.78846583116242,%,,median,draws,load_pct,120,179,higher
+load,Change of load,J3 AKE80-8,0.5031656130935258,%,,median,draws,load_pct,180,239,higher
+load,Change of load,J4 N12.5,-0.835503565664697,%,,median,draws,load_pct,240,299,higher
+load,Change of load,J6 AKE60-8,1.5643340537884076,%,,median,draws,load_pct,300,359,higher
+load,Change of load,bars,21.649638746410737,%,,median,draws,load_pct,360,419,higher
+load,Change of load,belt,12.093995208595498,%,,median,draws,load_pct,420,479,higher
+load,Change of load,elbow motor on the upper arm,6.218191602068979,%,,median,draws,load_pct,480,539,higher
+load,Change of load,motor 4 at the elbow,2.1582348513354166,%,,median,draws,load_pct,540,599,higher
+load,Change of load,spring,21.78846583116242,%,,median,draws,load_pct,600,659,higher
+load,Change of load,spring + J4 N12.5,40.303567650595994,%,,median,draws,load_pct,660,719,higher
+load,Change of load,walls,2.242812799605487,%,,median,draws,load_pct,720,779,higher
+load,Change of load,wrist,11.231906830079108,%,,median,draws,load_pct,780,839,higher
+load,Change of load,wrist + J2 J8009P,22.958976734440753,%,,median,draws,load_pct,840,899,higher
+load,Change of load,wrist + belt + J4 N12.5,32.01219710310346,%,,median,draws,load_pct,900,959,higher
+load,Change of load,wrist + spring,23.280895108524525,%,,median,draws,load_pct,960,1019,higher
+load,Change of load,wrist + spring + J1 RS00,23.280895108524525,%,,median,draws,load_pct,1020,1079,higher
+load,Change of load,wrist + spring + J4 N12.5,40.94582932150402,%,,median,draws,load_pct,1080,1139,higher
+cycle,Change of typical endless load,J1 RS00,0.0,%,,median,draws,cycle_typical_pct,0,59,higher
+cycle,Change of typical endless load,J2 J8009P,18.648865878238365,%,,median,draws,cycle_typical_pct,60,119,higher
+cycle,Change of typical endless load,J2 N13.5,17.394822388678154,%,,median,draws,cycle_typical_pct,120,179,higher
+cycle,Change of typical endless load,J3 AKE80-8,10.215218892848288,%,,median,draws,cycle_typical_pct,180,239,higher
+cycle,Change of typical endless load,J4 N12.5,-2.074813838765971,%,,median,draws,cycle_typical_pct,240,299,higher
+cycle,Change of typical endless load,J6 AKE60-8,4.281166978999429,%,,median,draws,cycle_typical_pct,300,359,higher
+cycle,Change of typical endless load,bars,7.8066789271300285,%,,median,draws,cycle_typical_pct,360,419,higher
+cycle,Change of typical endless load,belt,-27.223380485161393,%,,median,draws,cycle_typical_pct,420,479,higher
+cycle,Change of typical endless load,elbow motor on the upper arm,-9.342298263146764,%,,median,draws,cycle_typical_pct,480,539,higher
+cycle,Change of typical endless load,motor 4 at the elbow,10.823840825473063,%,,median,draws,cycle_typical_pct,540,599,higher
+cycle,Change of typical endless load,spring,18.8453422492468,%,,median,draws,cycle_typical_pct,600,659,higher
+cycle,Change of typical endless load,spring + J4 N12.5,20.335637234934914,%,,median,draws,cycle_typical_pct,660,719,higher
+cycle,Change of typical endless load,walls,4.006004621417636,%,,median,draws,cycle_typical_pct,720,779,higher
+cycle,Change of typical endless load,wrist,36.84951645941142,%,,median,draws,cycle_typical_pct,780,839,higher
+cycle,Change of typical endless load,wrist + J2 J8009P,52.48532149154124,%,,median,draws,cycle_typical_pct,840,899,higher
+cycle,Change of typical endless load,wrist + belt + J4 N12.5,34.679300027183345,%,,median,draws,cycle_typical_pct,900,959,higher
+cycle,Change of typical endless load,wrist + spring,52.48532149154124,%,,median,draws,cycle_typical_pct,960,1019,higher
+cycle,Change of typical endless load,wrist + spring + J1 RS00,52.48532149154124,%,,median,draws,cycle_typical_pct,1020,1079,higher
+cycle,Change of typical endless load,wrist + spring + J4 N12.5,66.23020036079524,%,,median,draws,cycle_typical_pct,1080,1139,higher
+stop,Change of stop,J1 RS00,-2.4573015500184425e-05,%,,median,draws,stop_pct,0,59,lower
+stop,Change of stop,J2 J8009P,-12.838442598665011,%,,median,draws,stop_pct,60,119,lower
+stop,Change of stop,J2 N13.5,-15.210881925264196,%,,median,draws,stop_pct,120,179,lower
+stop,Change of stop,J3 AKE80-8,0.41597845911532927,%,,median,draws,stop_pct,180,239,lower
+stop,Change of stop,J4 N12.5,-3.9155181580379614,%,,median,draws,stop_pct,240,299,lower
+stop,Change of stop,J6 AKE60-8,-2.6407355768425678,%,,median,draws,stop_pct,300,359,lower
+stop,Change of stop,bars,-14.901914071288441,%,,median,draws,stop_pct,360,419,lower
+stop,Change of stop,belt,-3.523890005164909,%,,median,draws,stop_pct,420,479,lower
+stop,Change of stop,elbow motor on the upper arm,-7.749980094569237,%,,median,draws,stop_pct,480,539,lower
+stop,Change of stop,motor 4 at the elbow,3.979264159113105,%,,median,draws,stop_pct,540,599,lower
+stop,Change of stop,spring,-16.30606154894749,%,,median,draws,stop_pct,600,659,lower
+stop,Change of stop,spring + J4 N12.5,-32.73139154324443,%,,median,draws,stop_pct,660,719,lower
+stop,Change of stop,walls,-2.986189499137776,%,,median,draws,stop_pct,720,779,lower
+stop,Change of stop,wrist,-12.621812087388818,%,,median,draws,stop_pct,780,839,lower
+stop,Change of stop,wrist + J2 J8009P,-21.98100858875765,%,,median,draws,stop_pct,840,899,lower
+stop,Change of stop,wrist + belt + J4 N12.5,-36.288881381200824,%,,median,draws,stop_pct,900,959,lower
+stop,Change of stop,wrist + spring,-25.125436398402517,%,,median,draws,stop_pct,960,1019,lower
+stop,Change of stop,wrist + spring + J1 RS00,-24.660004373097976,%,,median,draws,stop_pct,1020,1079,lower
+stop,Change of stop,wrist + spring + J4 N12.5,-38.98436732002945,%,,median,draws,stop_pct,1080,1139,lower

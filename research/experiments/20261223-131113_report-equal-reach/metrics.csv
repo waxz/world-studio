@@ -1,0 +1,81 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,Load in 90 % of the outer tasks,reBot RS,2.958734482896746,kg,0.0,p10,outer,load_100_kg,0,194,higher
+load,Load in 90 % of the outer tasks,"reBot, upper arm cut",2.9849820631991446,kg,0.887121857474038,p10,outer,load_100_kg,195,389,higher
+load,Load in 90 % of the outer tasks,arm 1,3.0256248655800757,kg,2.2607767973096715,p10,outer,load_100_kg,390,584,higher
+load,Load in 90 % of the outer tasks,arm 2,3.6597837154522193,kg,23.694225913408484,p10,outer,load_100_kg,585,779,higher
+load,Load in 90 % of the outer tasks,on the upper arm,3.1543053746720906,kg,6.609950737582615,p10,outer,load_100_kg,780,974,higher
+load,Load in 90 % of the outer tasks,base side,3.6212145562646887,kg,22.390656451177815,p10,outer,load_100_kg,975,1169,higher
+load,Load in 90 % of the outer tasks,"base side, losses",3.6212145562646887,kg,22.390656451177815,p10,outer,load_100_kg,1170,1364,higher
+load,Load in 90 % of the outer tasks,"reBot, motor 4 RS06",2.7445544581756165,kg,-7.238906564925573,p10,outer,load_100_kg,1365,1559,higher
+load,Load in 90 % of the outer tasks,"base, losses, motor 4 J4340P",3.8508335537168032,kg,30.151373027114236,p10,outer,load_100_kg,1560,1754,higher
+load,Load in 90 % of the outer tasks,"base, losses, motor 4 RS06",3.7301656866383945,kg,26.07301223550076,p10,outer,load_100_kg,1755,1949,higher
+load_85,Load at 85 % torque,reBot RS,2.180308451285047,kg,0.0,p10,outer,load_85_kg,0,194,higher
+load_85,Load at 85 % torque,"reBot, upper arm cut",2.2097894699576974,kg,1.3521489886109794,p10,outer,load_85_kg,195,389,higher
+load_85,Load at 85 % torque,arm 1,2.244467615970793,kg,2.942664587110655,p10,outer,load_85_kg,390,584,higher
+load_85,Load at 85 % torque,arm 2,2.7965970922876466,kg,28.26612173334313,p10,outer,load_85_kg,585,779,higher
+load_85,Load at 85 % torque,on the upper arm,2.39129829509632,kg,9.677063980874756,p10,outer,load_85_kg,780,974,higher
+load_85,Load at 85 % torque,base side,2.9749574468792988,kg,36.446631903201386,p10,outer,load_85_kg,975,1169,higher
+load_85,Load at 85 % torque,"base side, losses",2.957756079217245,kg,35.65768996923258,p10,outer,load_85_kg,1170,1364,higher
+load_85,Load at 85 % torque,"reBot, motor 4 RS06",1.9739535427929928,kg,-9.464482347460102,p10,outer,load_85_kg,1365,1559,higher
+load_85,Load at 85 % torque,"base, losses, motor 4 J4340P",3.044948751801658,kg,39.656788011210196,p10,outer,load_85_kg,1560,1754,higher
+load_85,Load at 85 % torque,"base, losses, motor 4 RS06",2.9242808847232493,kg,34.122347826506584,p10,outer,load_85_kg,1755,1949,higher
+stop,"Stop, 90 % of the tasks",reBot RS,89.90589195571147,mm,0.0,p90,tasks,stop_100_mm,0,1285,lower
+stop,"Stop, 90 % of the tasks","reBot, upper arm cut",86.38023304637525,mm,-3.9214992840213347,p90,tasks,stop_100_mm,1286,2571,lower
+stop,"Stop, 90 % of the tasks",arm 1,81.14178026207433,mm,-9.748094927921326,p90,tasks,stop_100_mm,2572,3857,lower
+stop,"Stop, 90 % of the tasks",arm 2,69.22569528788964,mm,-23.002048272886388,p90,tasks,stop_100_mm,3858,5143,lower
+stop,"Stop, 90 % of the tasks",on the upper arm,82.79206693385049,mm,-7.912523714647445,p90,tasks,stop_100_mm,5144,6429,lower
+stop,"Stop, 90 % of the tasks",base side,72.11921048887478,mm,-19.783666097877738,p90,tasks,stop_100_mm,6430,7715,lower
+stop,"Stop, 90 % of the tasks","base side, losses",76.27878321328242,mm,-15.157080860887174,p90,tasks,stop_100_mm,7716,9001,lower
+stop,"Stop, 90 % of the tasks","reBot, motor 4 RS06",97.02903405512453,mm,7.922886859208278,p90,tasks,stop_100_mm,9002,10287,lower
+stop,"Stop, 90 % of the tasks","base, losses, motor 4 J4340P",74.29833586365208,mm,-17.359881263118794,p90,tasks,stop_100_mm,10288,11573,lower
+stop,"Stop, 90 % of the tasks","base, losses, motor 4 RS06",80.1924294447615,mm,-10.804033305998361,p90,tasks,stop_100_mm,11574,12859,lower
+stop_typical,"Stop, typical task",reBot RS,56.04210927327841,mm,0.0,median,tasks,stop_100_mm,0,1285,lower
+stop_typical,"Stop, typical task","reBot, upper arm cut",55.19137635227412,mm,-1.5180244498933182,median,tasks,stop_100_mm,1286,2571,lower
+stop_typical,"Stop, typical task",arm 1,52.51403418540085,mm,-6.295400251039074,median,tasks,stop_100_mm,2572,3857,lower
+stop_typical,"Stop, typical task",arm 2,50.12721042339202,mm,-10.554382992694912,median,tasks,stop_100_mm,3858,5143,lower
+stop_typical,"Stop, typical task",on the upper arm,54.678970123832826,mm,-2.4323480452859148,median,tasks,stop_100_mm,5144,6429,lower
+stop_typical,"Stop, typical task",base side,49.88006318875303,mm,-10.995385727680896,median,tasks,stop_100_mm,6430,7715,lower
+stop_typical,"Stop, typical task","base side, losses",53.363504415095576,mm,-4.779628912825428,median,tasks,stop_100_mm,7716,9001,lower
+stop_typical,"Stop, typical task","reBot, motor 4 RS06",58.945577957634775,mm,5.180869745994321,median,tasks,stop_100_mm,9002,10287,lower
+stop_typical,"Stop, typical task","base, losses, motor 4 J4340P",52.2918992459632,mm,-6.691771733694118,median,tasks,stop_100_mm,10288,11573,lower
+stop_typical,"Stop, typical task","base, losses, motor 4 RS06",56.21412746237324,mm,0.30694453032811264,median,tasks,stop_100_mm,11574,12859,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks",reBot RS,134.5550881758836,mm,0.0,p90,tasks,stop_85_mm,0,1285,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks","reBot, upper arm cut",128.26667549761027,mm,-4.673485606173022,p90,tasks,stop_85_mm,1286,2571,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks",arm 1,120.74409040557026,mm,-10.264195845392566,p90,tasks,stop_85_mm,2572,3857,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks",arm 2,96.079089711422,mm,-28.594978447911036,p90,tasks,stop_85_mm,3858,5143,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks",on the upper arm,121.33253116488169,mm,-9.826872539905784,p90,tasks,stop_85_mm,5144,6429,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks",base side,99.63764073178797,mm,-25.950298808807084,p90,tasks,stop_85_mm,6430,7715,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks","base side, losses",108.51460397943502,mm,-19.353028227672652,p90,tasks,stop_85_mm,7716,9001,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks","reBot, motor 4 RS06",152.40068129537013,mm,13.262666883440088,p90,tasks,stop_85_mm,9002,10287,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks","base, losses, motor 4 J4340P",104.81406096028587,mm,-22.10323490459296,p90,tasks,stop_85_mm,10288,11573,lower
+stop_85,"Stop at 85 % torque, 90 % of the tasks","base, losses, motor 4 RS06",116.52282149564894,mm,-13.401400812627617,p90,tasks,stop_85_mm,11574,12859,lower
+stop_85_typical,"Stop at 85 % torque, typical",reBot RS,70.98439461378712,mm,0.0,median,tasks,stop_85_mm,0,1285,lower
+stop_85_typical,"Stop at 85 % torque, typical","reBot, upper arm cut",69.11260362373555,mm,-2.636904914433136,median,tasks,stop_85_mm,1286,2571,lower
+stop_85_typical,"Stop at 85 % torque, typical",arm 1,63.9509042090106,mm,-9.90850234483851,median,tasks,stop_85_mm,2572,3857,lower
+stop_85_typical,"Stop at 85 % torque, typical",arm 2,58.93936929489644,mm,-16.968553982076518,median,tasks,stop_85_mm,3858,5143,lower
+stop_85_typical,"Stop at 85 % torque, typical",on the upper arm,69.00331218621528,mm,-2.790870357281394,median,tasks,stop_85_mm,5144,6429,lower
+stop_85_typical,"Stop at 85 % torque, typical",base side,58.193734432709874,mm,-18.01897480519323,median,tasks,stop_85_mm,6430,7715,lower
+stop_85_typical,"Stop at 85 % torque, typical","base side, losses",66.56519202155334,mm,-6.225597353161683,median,tasks,stop_85_mm,7716,9001,lower
+stop_85_typical,"Stop at 85 % torque, typical","reBot, motor 4 RS06",73.89428506911469,mm,4.099338271685982,median,tasks,stop_85_mm,9002,10287,lower
+stop_85_typical,"Stop at 85 % torque, typical","base, losses, motor 4 J4340P",64.77968980119917,mm,-8.740942070925017,median,tasks,stop_85_mm,10288,11573,lower
+stop_85_typical,"Stop at 85 % torque, typical","base, losses, motor 4 RS06",70.67226072817729,mm,-0.43972183929733566,median,tasks,stop_85_mm,11574,12859,lower
+floor,"Floor of the gains, 90 % of the tasks",reBot RS,62.78605436888169,mm,0.0,p90,tasks,stop_floor_mm,0,1285,lower
+floor,"Floor of the gains, 90 % of the tasks","reBot, upper arm cut",62.997185138842624,mm,0.3362701671305812,p90,tasks,stop_floor_mm,1286,2571,lower
+floor,"Floor of the gains, 90 % of the tasks",arm 1,60.58507619151388,mm,-3.5055207712792247,p90,tasks,stop_floor_mm,2572,3857,lower
+floor,"Floor of the gains, 90 % of the tasks",arm 2,59.25475323159447,mm,-5.62433994743492,p90,tasks,stop_floor_mm,3858,5143,lower
+floor,"Floor of the gains, 90 % of the tasks",on the upper arm,62.09478497920567,mm,-1.100991926670003,p90,tasks,stop_floor_mm,5144,6429,lower
+floor,"Floor of the gains, 90 % of the tasks",base side,62.74300564521778,mm,-0.06856414867383309,p90,tasks,stop_floor_mm,6430,7715,lower
+floor,"Floor of the gains, 90 % of the tasks","base side, losses",62.87418072023732,mm,0.14035975383619448,p90,tasks,stop_floor_mm,7716,9001,lower
+floor,"Floor of the gains, 90 % of the tasks","reBot, motor 4 RS06",62.615778663629975,mm,-0.2711998818261674,p90,tasks,stop_floor_mm,9002,10287,lower
+floor,"Floor of the gains, 90 % of the tasks","base, losses, motor 4 J4340P",58.515576530691035,mm,-6.801634345583619,p90,tasks,stop_floor_mm,10288,11573,lower
+floor,"Floor of the gains, 90 % of the tasks","base, losses, motor 4 RS06",62.647375396081586,mm,-0.22087543833434475,p90,tasks,stop_floor_mm,11574,12859,lower
+floor_typical,"Floor of the gains, typical",reBot RS,47.06745801485087,mm,0.0,median,tasks,stop_floor_mm,0,1285,lower
+floor_typical,"Floor of the gains, typical","reBot, upper arm cut",47.06705865512886,mm,-0.0008484837270894552,median,tasks,stop_floor_mm,1286,2571,lower
+floor_typical,"Floor of the gains, typical",arm 1,44.49905304222449,mm,-5.456859326917529,median,tasks,stop_floor_mm,2572,3857,lower
+floor_typical,"Floor of the gains, typical",arm 2,43.49735461459761,mm,-7.585077994071421,median,tasks,stop_floor_mm,3858,5143,lower
+floor_typical,"Floor of the gains, typical",on the upper arm,46.587278799498556,mm,-1.0201936446213145,median,tasks,stop_floor_mm,5144,6429,lower
+floor_typical,"Floor of the gains, typical",base side,47.03226549518606,mm,-0.0747703852069237,median,tasks,stop_floor_mm,6430,7715,lower
+floor_typical,"Floor of the gains, typical","base side, losses",47.09324449169868,mm,0.05478621097334546,median,tasks,stop_floor_mm,7716,9001,lower
+floor_typical,"Floor of the gains, typical","reBot, motor 4 RS06",46.91135537486384,mm,-0.33165725656519873,median,tasks,stop_floor_mm,9002,10287,lower
+floor_typical,"Floor of the gains, typical","base, losses, motor 4 J4340P",43.33543293045069,mm,-7.929098451041561,median,tasks,stop_floor_mm,10288,11573,lower
+floor_typical,"Floor of the gains, typical","base, losses, motor 4 RS06",47.057283100594994,mm,-0.021617726312450625,median,tasks,stop_floor_mm,11574,12859,lower

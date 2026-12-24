@@ -1,0 +1,31 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+stop,"Stop, 90 % of the poses","reBot RS, gains at the motors, x 0.5",106.05336685365808,mm,5.990556066084807,p90,stops,stop_mm,0,2440,lower
+stop,"Stop, 90 % of the poses","reBot RS, gains at the motors, x 1",100.05926073973431,mm,0.0,p90,stops,stop_mm,2441,4881,lower
+stop,"Stop, 90 % of the poses","reBot RS, gains at the motors, x 2",97.6157874200831,mm,-2.4420261568861457,p90,stops,stop_mm,4882,7322,lower
+stop,"Stop, 90 % of the poses","reBot RS, gains at the motors, x 4",96.90485373469566,mm,-3.152538787232928,p90,stops,stop_mm,7323,9763,lower
+stop,"Stop, 90 % of the poses","reBot RS, stiff joints, x 1",93.65438606221714,mm,-6.4010813493585506,p90,stops,stop_mm,9764,12204,lower
+stop,"Stop, 90 % of the poses","base side, gains at the motors, x 1",61.51551294597666,mm,-38.52092001160631,p90,stops,stop_mm,12205,14645,lower
+stop,"Stop, 90 % of the poses","base side, losses, gains at the motors, x 1",67.29043790746057,mm,-32.749415286516296,p90,stops,stop_mm,14646,17086,lower
+stop,"Stop, 90 % of the poses","base side, equal gains in the joints, x 0.5",91.32508832474322,mm,-8.72899954528915,p90,stops,stop_mm,17087,19527,lower
+stop,"Stop, 90 % of the poses","base side, equal gains in the joints, x 1",70.451316666576,mm,-29.59040857814449,p90,stops,stop_mm,19528,21968,lower
+stop,"Stop, 90 % of the poses","base side, equal gains in the joints, x 2",64.74246206450309,mm,-35.295882074418174,p90,stops,stop_mm,21969,24409,lower
+stop,"Stop, 90 % of the poses","base side, equal gains in the joints, x 4",64.99582473387154,mm,-35.042669460717704,p90,stops,stop_mm,24410,26850,lower
+stop,"Stop, 90 % of the poses","base side, losses, equal gains in the joints, x 0.5",92.41631989751566,mm,-7.638414261423354,p90,stops,stop_mm,26851,29291,lower
+stop,"Stop, 90 % of the poses","base side, losses, equal gains in the joints, x 1",73.3480315466162,mm,-26.69540929609414,p90,stops,stop_mm,29292,31732,lower
+stop,"Stop, 90 % of the poses","base side, losses, equal gains in the joints, x 2",69.71043579193096,mm,-30.33085066133373,p90,stops,stop_mm,31733,34173,lower
+stop,"Stop, 90 % of the poses","base side, losses, equal gains in the joints, x 4",69.37386801533125,mm,-30.667219103506383,p90,stops,stop_mm,34174,36614,lower
+typical,"Stop, typical pose","reBot RS, gains at the motors, x 0.5",71.65250403796622,mm,28.915090263628308,median,stops,stop_mm,0,2440,lower
+typical,"Stop, typical pose","reBot RS, gains at the motors, x 1",55.58116112818022,mm,0.0,median,stops,stop_mm,2441,4881,lower
+typical,"Stop, typical pose","reBot RS, gains at the motors, x 2",50.432180593454085,mm,-9.263895230349096,median,stops,stop_mm,4882,7322,lower
+typical,"Stop, typical pose","reBot RS, gains at the motors, x 4",48.79046528864191,mm,-12.217621405709277,median,stops,stop_mm,7323,9763,lower
+typical,"Stop, typical pose","reBot RS, stiff joints, x 1",52.518016598469806,mm,-5.511120076542209,median,stops,stop_mm,9764,12204,lower
+typical,"Stop, typical pose","base side, gains at the motors, x 1",44.16558821893683,mm,-20.538565005716613,median,stops,stop_mm,12205,14645,lower
+typical,"Stop, typical pose","base side, losses, gains at the motors, x 1",46.33094116809221,mm,-16.642725290958438,median,stops,stop_mm,14646,17086,lower
+typical,"Stop, typical pose","base side, equal gains in the joints, x 0.5",67.61247886700524,mm,21.64639509973283,median,stops,stop_mm,17087,19527,lower
+typical,"Stop, typical pose","base side, equal gains in the joints, x 1",48.954607778738975,mm,-11.922301036783335,median,stops,stop_mm,19528,21968,lower
+typical,"Stop, typical pose","base side, equal gains in the joints, x 2",38.81759213782921,mm,-30.160523188227728,median,stops,stop_mm,21969,24409,lower
+typical,"Stop, typical pose","base side, equal gains in the joints, x 4",37.26164512779786,mm,-32.95993755534224,median,stops,stop_mm,24410,26850,lower
+typical,"Stop, typical pose","base side, losses, equal gains in the joints, x 0.5",68.05298626983709,mm,22.438943139195278,median,stops,stop_mm,26851,29291,lower
+typical,"Stop, typical pose","base side, losses, equal gains in the joints, x 1",50.38697016084703,mm,-9.345236518816957,median,stops,stop_mm,29292,31732,lower
+typical,"Stop, typical pose","base side, losses, equal gains in the joints, x 2",41.89010848215851,mm,-24.632541616839674,median,stops,stop_mm,31733,34173,lower
+typical,"Stop, typical pose","base side, losses, equal gains in the joints, x 4",41.373602107971806,mm,-25.561824783478727,median,stops,stop_mm,34174,36614,lower

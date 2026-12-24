@@ -1,0 +1,45 @@
+as sold                                              $1092 4.20 kg | R6  39 % | reached: down  24, 45  73, forward  55, all  51 % | farthest down (95 %) 0.50 m
+     down       92 places: load 2.96 kg (motor 2),  87 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   1   4  71  96, at the place:   1   4  11  14 | speed ok 100
+     45 down   180 places: load 2.08 kg (motor 2),   6 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   5   8  66  90, at the place:   5   8  20  20 | speed ok  99
+     forward   201 places: load 2.32 kg (motor 2),   1 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   0   0  82  94, at the place:   0   0   4   8 | speed ok  96
+     mixed     381 places: load 2.19 kg (motor 2),   3 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   3   4  72  91, at the place:   3   4  14  16 | speed ok 100
+set A                                                $1068 4.27 kg | R6  39 % | reached: down  24, 45  73, forward  55, all  51 % | farthest down (95 %) 0.50 m
+     down       92 places: load 5.46 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     45 down   180 places: load 3.92 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  46  51 100 100, at the place:  46  51  70  74 | speed ok  99
+     forward   201 places: load 3.53 kg (motor 3), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   6  10 100 100, at the place:   6  10  23  26 | speed ok  96
+     mixed     381 places: load 3.57 kg (motor 3), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  40  39 100 100, at the place:  40  39  55  56 | speed ok 100
+set B                                                $1158 4.42 kg | R6  39 % | reached: down  24, 45  73, forward  55, all  51 % | farthest down (95 %) 0.50 m
+     down       92 places: load 5.76 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     45 down   180 places: load 4.23 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok  99
+     forward   201 places: load 4.03 kg (motor 3), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  57  71 100 100, at the place:  57  70 100 100 | speed ok  96
+     mixed     381 places: load 4.07 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  90  95 100 100, at the place:  90  95 100 100 | speed ok 100
+as sold | gripper 90 deg, base +0.3                  $1092 4.20 kg | R6  94 % | reached: down  72, 45  84, forward  79, all  78 % | farthest down (95 %) 0.58 m
+     down      280 places: load 3.05 kg (motor 2),  92 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   2   2  35  57, at the place:   2   2   8  11 | speed ok 100
+     45 down   221 places: load 2.03 kg (motor 2),   5 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   4   6  49  76, at the place:   4   6  14  18 | speed ok 100
+     forward   202 places: load 2.07 kg (motor 2),   4 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   4   6  60  90, at the place:   4   6  16  22 | speed ok 100
+     mixed     505 places: load 2.01 kg (motor 2),   4 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   4   5  52  78, at the place:   4   5  12  16 | speed ok 100
+as sold | gripper 60 deg, base +0.3, links x 1.1     $1092 4.27 kg | R6  93 % | reached: down  77, 45  99, forward  85, all  87 % | farthest down (95 %) 0.60 m
+     down      272 places: load 2.98 kg (motor 2),  89 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   1   2  27  46, at the place:   1   2   7   9 | speed ok 100
+     45 down   280 places: load 1.99 kg (motor 2),   8 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   4   6  54  76, at the place:   4   6  10  12 | speed ok 100
+     forward   239 places: load 2.10 kg (motor 2),  11 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   4   4  57  80, at the place:   4   4  10  14 | speed ok 100
+     mixed     646 places: load 1.92 kg (motor 2),   7 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:   3   3  42  66, at the place:   3   3   6   7 | speed ok 100
+set A | gripper 90 deg, base +0.3                    $1068 4.27 kg | R6  94 % | reached: down  72, 45  84, forward  79, all  78 % | farthest down (95 %) 0.58 m
+     down      280 places: load 5.11 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  74  74 100 100, at the place:  74  74  88  92 | speed ok 100
+     45 down   221 places: load 3.95 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  64  64 100 100, at the place:  64  64  77  77 | speed ok 100
+     forward   202 places: load 3.98 kg (motor 2),  99 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  73  76 100 100, at the place:  73  76  87  88 | speed ok 100
+     mixed     505 places: load 3.95 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  64  65 100 100, at the place:  64  65  82  84 | speed ok 100
+set A | gripper 60 deg, base +0.3, links x 1.1       $1068 4.33 kg | R6  93 % | reached: down  77, 45  99, forward  85, all  87 % | farthest down (95 %) 0.60 m
+     down      272 places: load 4.84 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  58  58  98 100, at the place:  58  58  72  76 | speed ok 100
+     45 down   280 places: load 3.59 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  46  48  99 100, at the place:  46  48  52  52 | speed ok 100
+     forward   239 places: load 3.51 kg (motor 3), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  53  55 100 100, at the place:  53  55  60  60 | speed ok 100
+     mixed     646 places: load 3.56 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  45  47  98 100, at the place:  45  47  58  62 | speed ok 100
+set B | gripper 90 deg, base +0.3                    $1158 4.42 kg | R6  94 % | reached: down  72, 45  84, forward  79, all  78 % | farthest down (95 %) 0.58 m
+     down      280 places: load 5.71 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     45 down   221 places: load 4.18 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     forward   202 places: load 4.19 kg (motor 2),  99 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     mixed     505 places: load 4.20 kg (motor 2),  99 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+set B | gripper 60 deg, base +0.3, links x 1.1       $1158 4.48 kg | R6  93 % | reached: down  77, 45  99, forward  85, all  87 % | farthest down (95 %) 0.60 m
+     down      272 places: load 5.52 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     45 down   280 places: load 4.12 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  88  90 100 100, at the place:  88  90 100 100 | speed ok 100
+     forward   239 places: load 4.04 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  87  91 100 100, at the place:  87  91 100 100 | speed ok 100
+     mixed     646 places: load 4.08 kg (motor 2), 100 % carry 3 kg | stations in rated, cool pose 5/6/15/20 s:  90  90 100 100, at the place:  90  90 100 100 | speed ok 100

@@ -1,0 +1,35 @@
+reBot                            inverse dynamics                             largest difference 2.8e-14 N m
+reBot                            load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+reBot                            cycle: RMS torque of the hottest motor       n  20  median -0.015 %  5-95 % -0.03 to +0.02  largest 0.03 %
+reBot                            cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+reBot                            stop                                         n  60  median -0.238 %  5-95 % -4.36 to +4.28  largest 8.79 %
+B belt                           inverse dynamics                             largest difference 2.2e-08 N m
+B belt                           load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+B belt                           cycle: RMS torque of the hottest motor       n  20  median -0.019 %  5-95 % -0.03 to +0.02  largest 0.03 %
+B belt                           cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+B belt                           stop                                         n  60  median -0.110 %  5-95 % -5.55 to +7.77  largest 9.45 %
+B belt + motor 4 at the elbow    inverse dynamics                             largest difference 2.2e-08 N m
+B belt + motor 4 at the elbow    load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+B belt + motor 4 at the elbow    cycle: RMS torque of the hottest motor       n  20  median -0.022 %  5-95 % -0.03 to +0.02  largest 0.04 %
+B belt + motor 4 at the elbow    cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+B belt + motor 4 at the elbow    stop                                         n  60  median -0.176 %  5-95 % -6.68 to +10.06  largest 12.20 %
+J2 DM-J8009P                     inverse dynamics                             largest difference 2.5e-14 N m
+J2 DM-J8009P                     load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+J2 DM-J8009P                     cycle: RMS torque of the hottest motor       n  20  median -0.000 %  5-95 % -0.03 to +0.02  largest 0.03 %
+J2 DM-J8009P                     cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+J2 DM-J8009P                     stop                                         n  60  median -0.111 %  5-95 % -4.61 to +4.39  largest 7.82 %
+J3 N 9->13.5                     inverse dynamics                             largest difference 2.5e-14 N m
+J3 N 9->13.5                     load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+J3 N 9->13.5                     cycle: RMS torque of the hottest motor       n  20  median -0.016 %  5-95 % -0.02 to +0.04  largest 0.04 %
+J3 N 9->13.5                     cycle: endless load gives the rated torque   n  19  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+J3 N 9->13.5                     stop                                         n  60  median -0.213 %  5-95 % -4.45 to +4.14  largest 9.07 %
+upper arm x 0.9, walls x 0.7     inverse dynamics                             largest difference 2.1e-14 N m
+upper arm x 0.9, walls x 0.7     load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+upper arm x 0.9, walls x 0.7     cycle: RMS torque of the hottest motor       n  20  median +0.013 %  5-95 % -0.02 to +0.03  largest 0.03 %
+upper arm x 0.9, walls x 0.7     cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+upper arm x 0.9, walls x 0.7     stop                                         n  60  median +0.135 %  5-95 % -4.56 to +6.95  largest 8.97 %
+spring for 1 kg                  inverse dynamics                             largest difference 2.8e-14 N m
+spring for 1 kg                  load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+spring for 1 kg                  cycle: RMS torque of the hottest motor       n  20  median -0.000 %  5-95 % -0.03 to +0.02  largest 0.03 %
+spring for 1 kg                  cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+reduction by hand: RS06 9 -> 13.5: torque 36 x 1.5 x 0.9 = 48.6 program 48.6 | inertia 1.4815e-4 x 13.5^2 = 0.027 program 0.027 | mass 0.621 + 0.0023 x 48.6 = 0.733 program 0.7328 | speed 66.66666666666667 rpm

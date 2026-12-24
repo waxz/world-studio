@@ -1,0 +1,51 @@
+arm|kind|mass_kg|volume_l|volume_loose_l|density|upper_arm_mm|axis_mm|lift_mm|round_mm
+FANUC LR Mate 200iD | industrial | 25 | 19.6 | 20.3 | 1.28 | 447 | 227 | 105 | 165
+FANUC CRX-5iA | collaborative | 25 | 16 | 17 | 1.57 | 534 | 97.2 | 97.1 | 97.1
+FANUC CRX-10iA/L | collaborative | 40 | 27.9 | 29.8 | 1.44 | 857 | 108 | 108 | 108
+ABB IRB 1200-5/0.9 | industrial | 54 | 33.5 | 34.5 | 1.61 | 597 | 137 | 97.6 | 125
+KUKA KR 6 R900 sixx | industrial | nan | 33.1 | 34.4 | nan | 630 | 144 | 101 | 132
+UR5e | collaborative | 20.6 | 12 | 13.1 | 1.72 | 545 | 85.3 | 85.6 | 85.3
+ABB GoFa 5 | collaborative | 28 | 20 | 20.6 | 1.4 | 576 | 61 | 132 | 89.1
+ABB GoFa 10 | collaborative | nan | 33.2 | 34 | nan | 856 | 80.6 | 150 | 111
+arm|group|designs|pieces|mass_kg
+reBot B601-RS | bearings | 2 | 3 | nan
+reBot B601-RS | bought | 6 | 22 | nan
+reBot B601-RS | metal | 28 | 43 | 2.33
+reBot B601-RS | motors | 2 | 7 | 3.1
+reBot B601-RS | printed | 12 | 15 | nan
+reBot B601-RS | screws and nuts | 7 | 173 | nan
+OpenArm 2.0 (one arm) | bearings | 4 | 6 | nan
+OpenArm 2.0 (one arm) | metal | 25 | 24 | 0.654
+OpenArm 2.0 (one arm) | motors | 4 | 8 | 3.8
+OpenArm 2.0 (one arm) | other | 28 | 33.5 | nan
+OpenArm 2.0 (one arm) | printed | 12 | 9.5 | nan
+OpenArm 2.0 (one arm) | screws and nuts | 16 | 201 | nan
+arm|part|made|median_mm|p10_mm|p90_mm|volume_cm3
+reBot | upper-arm plate | machined plate | 3 | 3 | 5.91 | 32.9
+reBot | forearm plate | machined plate | 3 | 3 | 4.21 | 29.2
+reBot | motor cup, shoulder | machined | 5.73 | 5 | 21.5 | 44.4
+reBot | base housing | printed | 10.8 | 5.17 | 57 | 190
+OpenArm | elbow bracket J4_A | bent sheet | 2 | 2 | 6.75 | 23.4
+OpenArm | wrist bracket J6_A | bent sheet | 1.5 | 1.5 | 1.5 | 6.72
+OpenArm | shoulder block J1_A | machined | 12 | 5.5 | 25.1 | 46.4
+PAROL6 | upper arm | printed | 28 | 7 | 60 | 299
+PAROL6 | elbow | printed | 12.8 | 4.97 | 50.7 | 268
+PAROL6 | J1 shaft | printed | 9.5 | 2.68 | 40.7 | 28.1
+SO-101 | base | printed | 8.9 | 3 | 20 | 123
+SO-101 | shoulder bracket | printed | 12.5 | 4.75 | 36.3 | 68.7
+SO-101 | upper arm | printed | 18.1 | 4.8 | 31.6 | 117
+SO-101 | forearm | printed | 18 | 4.7 | 26.8 | 92.9
+SO-101 | wrist and fixed jaw | printed | 9.66 | 3.62 | 25.7 | 56.6
+design|mass_g|y_mm_100N|z_mm_100N|twist_mrad_10Nm|unknowns
+two plates, stiff spacer, mesh 5 mm | 176 | 0.768 | 0.785 | 1.63 | 93354
+two plates, no spacer, mesh 5 mm | 176 | 1.2 | 5.29 | 30.3 | 93354
+two plates, stiff spacer, mesh 3 mm | 176 | 0.776 | 0.798 | 1.64 | 156123
+two plates, no spacer, mesh 3 mm | 176 | 1.21 | 5.31 | 30.5 | 156123
+two straight strips 40 x 3 mm, no spacer | 195 | 0.136 | 3.31 | 2.45 | 25086
+closed tube, same mass, wall 0.83 mm | 176 | 0.04 | 0.0392 | 0.32 | 73041
+closed tube, wall 2 mm | 417 | 0.0172 | 0.0169 | 0.137 | 71139
+disc|lobes|diameter_mm|eccentricity_mm|holes
+11_1 cyclo disc.STEP | 11 | 59.2 | 1.51 | {'1.93': 1, '8.0': 2, '11.01': 5, '20.0': 1, '23.08': 1}
+15_1 cyclo disc.STEP | 15 | 69.5 | 1.2 | {'2.0': 1, '12.4': 8, '20.0': 1, '28.0': 1}
+27_1 cyclo disc.STEP | 27 | 79.8 | 1.3 | {'3.0': 1, '12.45': 8, '23.0': 1, '27.2': 1}
+solver (np.float64(0.7763096851848824), np.float64(1.6444936902137612))

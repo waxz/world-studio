@@ -1,0 +1,145 @@
+{
+ "cases": [
+  {
+   "layer": "base",
+   "name": "today, ideal control",
+   "payload_kg": 2.6840608564444417,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 25.852035574985337
+  },
+  {
+   "layer": "body",
+   "name": "links 20 % longer",
+   "payload_kg": 2.0136931083204086,
+   "reach_m": 0.8773948266882381,
+   "push_easy_n": 1.3133190624441191,
+   "push_hard_n": 5.294197830054462,
+   "stop_mm": 36.87219653030436
+  },
+  {
+   "layer": "body",
+   "name": "links 20 % shorter",
+   "payload_kg": 3.3917707781491617,
+   "reach_m": 0.6962641060225052,
+   "push_easy_n": 1.7209024939343265,
+   "push_hard_n": 6.888883992844789,
+   "stop_mm": 18.039781251913123
+  },
+  {
+   "layer": "body",
+   "name": "elbow motor at the shoulder",
+   "payload_kg": 2.926935736040589,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.620681504230355,
+   "push_hard_n": 6.514805795300031,
+   "stop_mm": 23.243512371959262
+  },
+  {
+   "layer": "motor",
+   "name": "elbow motor RS00",
+   "payload_kg": 1.0691948516801892,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.24566930571741,
+   "push_hard_n": 5.545178736174206,
+   "stop_mm": 41.760258416101685
+  },
+  {
+   "layer": "motor",
+   "name": "shoulder and elbow DM-J4340P (40:1)",
+   "payload_kg": 1.4567779140896149,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 2.010382061724263,
+   "push_hard_n": 9.145884135303847,
+   "stop_mm": 44.35858815163589
+  },
+  {
+   "layer": "control",
+   "name": "torque limit 70 % of the peak",
+   "payload_kg": 1.1582318891714256,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 53.981269804065704
+  },
+  {
+   "layer": "control",
+   "name": "rated torque only",
+   "payload_kg": 0.0,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": null
+  },
+  {
+   "layer": "control",
+   "name": "gentle, 0.5 m/s2",
+   "payload_kg": 3.4467584905965905,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 25.852035574985337
+  },
+  {
+   "layer": "control",
+   "name": "fast, 5 m/s2",
+   "payload_kg": 1.577990087622071,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 25.852035574985337
+  },
+  {
+   "layer": "control",
+   "name": "friction compensation 70 %",
+   "payload_kg": 2.6840608564444417,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 0.48471622591836416,
+   "push_hard_n": 1.8574088848779655,
+   "stop_mm": 25.852035574985337
+  },
+  {
+   "layer": "control",
+   "name": "reaction 10 ms",
+   "payload_kg": 2.6840608564444417,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 35.85203557498534
+  },
+  {
+   "layer": "control",
+   "name": "reaction 50 ms",
+   "payload_kg": 2.6840608564444417,
+   "reach_m": 0.786409760693096,
+   "push_easy_n": 1.6157207530612137,
+   "push_hard_n": 6.191362949593218,
+   "stop_mm": 75.85203557498534
+  }
+ ],
+ "gain_of_new_arm_pct": {
+  "0 ms": -20.826496355287162,
+  "10 ms": -15.017482718745356,
+  "50 ms": -7.098126248002012,
+  "100 ms": -4.27809786484058
+ },
+ "stop_by_gains_mm": {
+  "0.1": {
+   "today": 119.51181447702048,
+   "new": 113.60768518196869
+  },
+  "0.3": {
+   "today": 69.03066713423667,
+   "new": 65.61150057766163
+  },
+  "1": {
+   "today": 38.09649712897799,
+   "new": 35.958456746341305
+  },
+  "3": {
+   "today": 29.674319019914716,
+   "new": 24.269444137433773
+  }
+ }
+}

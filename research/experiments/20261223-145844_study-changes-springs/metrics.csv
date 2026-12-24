@@ -1,0 +1,40 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque","spring for 0 kg, friction 0",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque","spring for 0 kg, friction 0.5",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque","spring for 1 kg, friction 0",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque","spring for 1 kg, friction 0.25",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1184,1479,higher
+load,"Load, 85 % torque","spring for 1 kg, friction 0.5",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1480,1775,higher
+load,"Load, 85 % torque","spring for 1 kg, friction 1.0",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1776,2071,higher
+load,"Load, 85 % torque","spring for 1 kg, friction 2.9",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,2072,2367,higher
+load,"Load, 85 % torque","spring for 2 kg, friction 0",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,2368,2663,higher
+load,"Load, 85 % torque","spring for 2 kg, friction 0.5",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,2664,2959,higher
+load,"Load, 85 % torque","B belt + spring for 0 kg, friction 0.5",2.8270491034885294,kg,19.957179655583523,p10,outer,load_kg,2960,3255,higher
+load,"Load, 85 % torque","B belt + spring for 1 kg, friction 0",2.8270491034885294,kg,19.957179655583523,p10,outer,load_kg,3256,3551,higher
+load,"Load, 85 % torque","B belt + spring for 1 kg, friction 0.5",2.8270491034885294,kg,19.957179655583523,p10,outer,load_kg,3552,3847,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical","spring for 0 kg, friction 0",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical","spring for 0 kg, friction 0.5",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical","spring for 1 kg, friction 0",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical","spring for 1 kg, friction 0.25",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,800,999,higher
+cycle,"Load of an endless cycle, typical","spring for 1 kg, friction 0.5",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,1000,1199,higher
+cycle,"Load of an endless cycle, typical","spring for 1 kg, friction 1.0",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,1200,1399,higher
+cycle,"Load of an endless cycle, typical","spring for 1 kg, friction 2.9",1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,1400,1599,higher
+cycle,"Load of an endless cycle, typical","spring for 2 kg, friction 0",1.7602209493954333,kg,24.619297915760008,median,cycles,load_kg,1600,1799,higher
+cycle,"Load of an endless cycle, typical","spring for 2 kg, friction 0.5",1.7602209493954333,kg,24.619297915760008,median,cycles,load_kg,1800,1999,higher
+cycle,"Load of an endless cycle, typical","B belt + spring for 0 kg, friction 0.5",1.2013885088047511,kg,-14.944659337947552,median,cycles,load_kg,2000,2199,higher
+cycle,"Load of an endless cycle, typical","B belt + spring for 1 kg, friction 0",1.2013885088047511,kg,-14.944659337947552,median,cycles,load_kg,2200,2399,higher
+cycle,"Load of an endless cycle, typical","B belt + spring for 1 kg, friction 0.5",1.2013885088047511,kg,-14.944659337947552,median,cycles,load_kg,2400,2599,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg","spring for 0 kg, friction 0",119.90080653263311,mm,-16.964251145681764,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg","spring for 0 kg, friction 0.5",120.16887954948784,mm,-16.778600653863684,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg","spring for 1 kg, friction 0",118.10365962363446,mm,-18.208841934562837,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg","spring for 1 kg, friction 0.25",118.18098701606014,mm,-18.15528985161441,p90,stops,stop_mm,4780,5974,lower
+stop,"Stop, 2 kg","spring for 1 kg, friction 0.5",118.27872495082899,mm,-18.08760271222226,p90,stops,stop_mm,5975,7169,lower
+stop,"Stop, 2 kg","spring for 1 kg, friction 1.0",118.49158816347209,mm,-17.94018705442563,p90,stops,stop_mm,7170,8364,lower
+stop,"Stop, 2 kg","spring for 1 kg, friction 2.9",119.09589654968347,mm,-17.52168111740051,p90,stops,stop_mm,8365,9559,lower
+stop,"Stop, 2 kg","spring for 2 kg, friction 0",116.99917334541736,mm,-18.973739585072924,p90,stops,stop_mm,9560,10754,lower
+stop,"Stop, 2 kg","spring for 2 kg, friction 0.5",117.03895105333456,mm,-18.946192049237844,p90,stops,stop_mm,10755,11949,lower
+stop,"Stop, 2 kg","B belt + spring for 0 kg, friction 0.5",124.93553398072399,mm,-13.477515934973795,p90,stops,stop_mm,11950,13144,lower
+stop,"Stop, 2 kg","B belt + spring for 1 kg, friction 0",124.82427672647495,mm,-13.554565703771882,p90,stops,stop_mm,13145,14339,lower
+stop,"Stop, 2 kg","B belt + spring for 1 kg, friction 0.5",124.93553121281033,mm,-13.477517851856502,p90,stops,stop_mm,14340,15534,lower

@@ -1,0 +1,15 @@
+part,quantity,unit_usd,checked_utc,url,notes
+Motor RobStride RS06,3,210,2026-12-24T08:18:57Z,https://www.seeedstudio.com/Robostride-06-Actuator-p-6668.html,yes
+Motor RobStride RS00 (one for the gripper),4,125,2026-12-24T08:19:01Z,https://www.seeedstudio.com/Robostride-00-Actuator-p-6664.html,yes
+"Machined aluminium parts, set",1,250,2026-12-24T06:45:03Z,https://github.com/Seeed-Projects/reBot-DevArm/blob/main/hardware/reBot_B601_DM/readme.md,average for the B601-DM
+"Printed parts, set",1,50,2026-12-24T06:45:03Z,https://github.com/Seeed-Projects/reBot-DevArm/blob/main/hardware/reBot_B601_DM/readme.md,average for the B601-DM
+CAN-USB board,1,15,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0GBW7RTXD,
+Power distribution board XT30,1,15,2026-12-24T06:45:03Z,https://www.seeedstudio.com/XT30-2-2-Power-Separation-Board-p-6707.html,
+Bearing 6803ZZ,3,13,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0D54JSWBZ,
+Bearing AXK5578,1,12,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0B3M3RZGW,
+Linear rail MGN9,1,23,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0D54L45WM,
+Slider block MGN9,2,10,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0D9QBQDKB,
+"Gear, module 1, 16 teeth",1,44,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0GDSR1LKM,
+Silicone pad,1,10,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0F9KVYXFZ,
+Power supply LRS-600-48,1,69.5,2026-12-24T06:45:03Z,https://www.amazon.com/dp/B0BV5XFYNS,
+Mains and output connections,1,27.49,2026-12-24T06:45:03Z,https://github.com/Seeed-Projects/reBot-DevArm/blob/main/hardware/reBot_B601_RS/README.md,nine small items of the list: 4.49+9.99+0.99+1.98+8.99+0.37+0.36+0.32

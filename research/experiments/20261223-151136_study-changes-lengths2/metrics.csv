@@ -1,0 +1,31 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",wrist 4-5 x 0.6,2.387294960417592,kg,1.2975579746042465,p10,outer,load_kg,296,564,higher
+load,"Load, 85 % torque",wrist 4-5 x 0.8,2.363034086563543,kg,0.2681220161271147,p10,outer,load_kg,565,850,higher
+load,"Load, 85 % torque",wrist 4-5 x 1.2,2.346949714048893,kg,-0.4143691231340729,p10,outer,load_kg,851,1152,higher
+load,"Load, 85 % torque",wrist 5-6 x 1.2,2.3635574179409518,kg,0.29032798205170796,p10,outer,load_kg,1153,1441,higher
+load,"Load, 85 % torque",wrist 5-6 x 1.4,2.3781868741986583,kg,0.9110842011084141,p10,outer,load_kg,1442,1720,higher
+load,"Load, 85 % torque","same reach: upper x 0.8, fore x 1.22",2.439014537523144,kg,3.4921199986262863,p10,outer,load_kg,1721,2033,higher
+load,"Load, 85 % torque","same reach: upper x 0.9, fore x 1.11",2.3905032451389383,kg,1.4336917213544798,p10,outer,load_kg,2034,2341,higher
+load,"Load, 85 % torque","same reach: upper x 1.1, fore x 0.89",2.3125268429481163,kg,-1.8749983452446495,p10,outer,load_kg,2342,2622,higher
+load,"Load, 85 % torque","same reach: upper x 1.2, fore x 0.78",2.272901143459017,kg,-3.556393672522984,p10,outer,load_kg,2623,2884,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",wrist 4-5 x 0.6,1.5234506544027555,kg,7.856545524119007,median,cycles,load_kg,200,371,higher
+cycle,"Load of an endless cycle, typical",wrist 4-5 x 0.8,1.4638457246859218,kg,3.636663641573956,median,cycles,load_kg,372,559,higher
+cycle,"Load of an endless cycle, typical",wrist 4-5 x 1.2,1.348185439900337,kg,-4.551799000952195,median,cycles,load_kg,560,750,higher
+cycle,"Load of an endless cycle, typical",wrist 5-6 x 1.2,1.3969023569003716,kg,-1.1027615404846092,median,cycles,load_kg,751,935,higher
+cycle,"Load of an endless cycle, typical",wrist 5-6 x 1.4,1.3775937096629987,kg,-2.46976609934465,median,cycles,load_kg,936,1110,higher
+cycle,"Load of an endless cycle, typical","same reach: upper x 0.8, fore x 1.22",1.145554364466473,kg,-18.8975789242945,median,cycles,load_kg,1111,1287,higher
+cycle,"Load of an endless cycle, typical","same reach: upper x 0.9, fore x 1.11",1.3284567560594431,kg,-5.948541114434381,median,cycles,load_kg,1288,1480,higher
+cycle,"Load of an endless cycle, typical","same reach: upper x 1.1, fore x 0.89",1.5216940053261658,kg,7.732179105980341,median,cycles,load_kg,1481,1668,higher
+cycle,"Load of an endless cycle, typical","same reach: upper x 1.2, fore x 0.78",1.3593491987936726,kg,-3.7614324302860935,median,cycles,load_kg,1669,1830,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",wrist 4-5 x 0.6,128.5492538115909,mm,-10.974881123888814,p90,stops,stop_mm,1195,2354,lower
+stop,"Stop, 2 kg",wrist 4-5 x 0.8,135.3347591444121,mm,-6.275667390806639,p90,stops,stop_mm,2355,3539,lower
+stop,"Stop, 2 kg",wrist 4-5 x 1.2,161.4741436184221,mm,11.826824386841416,p90,stops,stop_mm,3540,4718,lower
+stop,"Stop, 2 kg",wrist 5-6 x 1.2,146.09447371294007,mm,1.1758334163482598,p90,stops,stop_mm,4719,5866,lower
+stop,"Stop, 2 kg",wrist 5-6 x 1.4,150.95626663927138,mm,4.542805066390265,p90,stops,stop_mm,5867,6981,lower
+stop,"Stop, 2 kg","same reach: upper x 0.8, fore x 1.22",140.43345288961606,mm,-2.7446331504605403,p90,stops,stop_mm,6982,8151,lower
+stop,"Stop, 2 kg","same reach: upper x 0.9, fore x 1.11",142.2194263122669,mm,-1.507780414667137,p90,stops,stop_mm,8152,9354,lower
+stop,"Stop, 2 kg","same reach: upper x 1.1, fore x 0.89",142.6566502965843,mm,-1.2049866136514376,p90,stops,stop_mm,9355,10495,lower
+stop,"Stop, 2 kg","same reach: upper x 1.2, fore x 0.78",142.5769490085676,mm,-1.2601827072099892,p90,stops,stop_mm,10496,11568,lower

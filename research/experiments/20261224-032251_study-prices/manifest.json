@@ -1,0 +1,77 @@
+{
+ "run": "20261224-032251_study-prices",
+ "files": {
+  "README.md": {
+   "sha256": "906fdb81f74dd70e8a72660165f668a9b617060070233489f019f2eefcfc685d",
+   "bytes": 1274
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_prices.py": {
+   "sha256": "6c1e9dca699129ca94d9741a81eb17130b8c005e14ca8e6cc3468a1a6b964de9",
+   "bytes": 5111
+  },
+  "environment.json": {
+   "sha256": "1a25db37c576fc00af1ffbfde0411e37a0df2092a2a227d74b58f0e77c966075",
+   "bytes": 903
+  },
+  "inputs/research/requirements/bom_prices.csv": {
+   "sha256": "dd719f10fb9370733b35dcbd33080a201c0754598f5ea795075a02d27f0ce92d",
+   "bytes": 1636
+  },
+  "inputs/research/requirements/motor_prices.csv": {
+   "sha256": "29436f8582d46245353c8fa88cefba677ac8b8aa79edf471efdcbf8994a9f064",
+   "bytes": 3370
+  },
+  "inputs/tools/study_prices.py": {
+   "sha256": "6c1e9dca699129ca94d9741a81eb17130b8c005e14ca8e6cc3468a1a6b964de9",
+   "bytes": 5111
+  },
+  "log.txt": {
+   "sha256": "9a8e992ae7a9a96e95d98bb7fe19969a4b3fa2bf90745e02cf7398d7215ec3d8",
+   "bytes": 1410
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/motors.csv": {
+   "sha256": "4310ccf4ed61e21766794398deb674ce750e3616c45ac4407221958eca5da50f",
+   "bytes": 2545
+  },
+  "raw/motors.npz": {
+   "sha256": "9900e7c620355205aa54a83049626da8956c45b8f7450450954c3a1cb802010c",
+   "bytes": 2236
+  },
+  "raw/parts.csv": {
+   "sha256": "408410aee5528c522612369c07f10c5d8a8532950842fa5add6fae7d24efa5c9",
+   "bytes": 1514
+  },
+  "raw/parts.npz": {
+   "sha256": "09bb45be51c8f72923b91134ebc457e5f76a2495f4090236fbae2dda87fe4728",
+   "bytes": 1902
+  },
+  "raw/sets.csv": {
+   "sha256": "455f4d389c6a18aac4bc54d5d66c1fbbdedef7e46cde6c2902461cfb6c60f30c",
+   "bytes": 489
+  },
+  "raw/sets.npz": {
+   "sha256": "991372837f7817a13530381dfab98b98a77ee4de12d18fc3994a61d4d5bc4d7c",
+   "bytes": 1250
+  },
+  "report.html": {
+   "sha256": "2be7e092ac5196080de34df30cacd318e9236777e0f69e9d874f5de44eb73561",
+   "bytes": 4274
+  },
+  "report.xlsx": {
+   "sha256": "9d2b260556189eeae75820be51209f8355ae72d4646410bdcee123668ef41f98",
+   "bytes": 18915
+  },
+  "settings.json": {
+   "sha256": "3c7c6254cc58d236b87ede39f07603d2d82b8cb4df39af37668051872e8ba24b",
+   "bytes": 2577
+  }
+ }
+}

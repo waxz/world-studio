@@ -1,0 +1,44 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 0.0 N m",17.721666379983176,N m,0.0,rms,hold,full_nm,0,1184,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 5.4 N m",14.299973063635084,N m,-19.30796598345251,rms,hold,full_nm,1185,2369,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 8.1 N m",12.654185909836036,N m,-28.594830539586937,rms,hold,full_nm,2370,3554,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 10.8 N m",11.077747212088973,N m,-37.49037491981333,rms,hold,full_nm,3555,4739,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 13.5 N m",9.604864204320924,N m,-45.80157419524765,rms,hold,full_nm,4740,5924,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 16.2 N m",8.290911910410944,N m,-53.21595761572612,rms,hold,full_nm,5925,7109,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","reBot RS, spring 21.5 N m",6.52360641473994,N m,-63.18852711216577,rms,hold,full_nm,7110,8294,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 0.0 N m",7.08150512960988,N m,-60.0404105473483,rms,hold,full_nm,8295,9479,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 3.3 N m",5.0047059509204805,N m,-71.7593941584785,rms,hold,full_nm,9480,10664,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 5.0 N m",3.9668191673753688,N m,-77.61599229824157,rms,hold,full_nm,10665,11849,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 6.6 N m",2.929758774078553,N m,-83.46792727467351,rms,hold,full_nm,11850,13034,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 8.3 N m",1.8948820960893082,N m,-89.30753996007059,rms,hold,full_nm,13035,14219,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 10.0 N m",0.8700168722646968,N m,-95.09065990968327,rms,hold,full_nm,14220,15404,lower
+rms_full,"Shoulder motor holding 2 kg, RMS torque","base side, spring 13.3 N m",1.2519625818624949,N m,-92.93541275962286,rms,hold,full_nm,15405,16589,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 0.0 N m",9.240971709947909,N m,0.0,rms,hold,empty_nm,0,1184,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 5.4 N m",5.7951725012884845,N m,-37.288277865303066,rms,hold,empty_nm,1185,2369,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 8.1 N m",4.254593242470887,N m,-53.95946036832018,rms,hold,empty_nm,2370,3554,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 10.8 N m",3.093214158818604,N m,-66.52717640625652,rms,hold,empty_nm,3555,4739,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 13.5 N m",2.8254654200681872,N m,-69.4245853276818,rms,hold,empty_nm,4740,5924,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 16.2 N m",3.6534102810845868,N m,-60.46508532050054,rms,hold,empty_nm,5925,7109,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","reBot RS, spring 21.5 N m",6.702411720309806,N m,-27.470704048421034,rms,hold,empty_nm,7110,8294,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 0.0 N m",4.156209346176772,N m,-55.02410918861907,rms,hold,empty_nm,8295,9479,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 3.3 N m",2.0781046730883856,N m,-77.51205459430955,rms,hold,empty_nm,9480,10664,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 5.0 N m",1.0390523365441922,N m,-88.75602729715479,rms,hold,empty_nm,10665,11849,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 6.6 N m",1.4371990312900642e-15,N m,-99.99999999999999,rms,hold,empty_nm,11850,13034,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 8.3 N m",1.0390523365441935,N m,-88.75602729715476,rms,hold,empty_nm,13035,14219,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 10.0 N m",2.0781046730883874,N m,-77.51205459430952,rms,hold,empty_nm,14220,15404,lower
+rms_empty,"Shoulder motor, empty hand, RMS torque","base side, spring 13.3 N m",4.156209346176774,N m,-55.02410918861905,rms,hold,empty_nm,15405,16589,lower
+hours,"Load held for hours, typical pose","reBot RS, spring 0.0 N m",0.542599657699024,kg,0.0,median,hold,hours_kg,0,1184,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 5.4 N m",1.115135344610819,kg,105.51714856211288,median,hold,hours_kg,1185,2369,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 8.1 N m",1.2934509020699745,kg,138.38033874828616,median,hold,hours_kg,2370,3554,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 10.8 N m",1.4339958447587469,kg,164.28248238117646,median,hold,hours_kg,3555,4739,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 13.5 N m",1.4785889997084225,kg,172.50090904564942,median,hold,hours_kg,4740,5924,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 16.2 N m",1.4943811459444454,kg,175.41136908961482,median,hold,hours_kg,5925,7109,higher
+hours,"Load held for hours, typical pose","reBot RS, spring 21.5 N m",1.4943811459444454,kg,175.41136908961482,median,hold,hours_kg,7110,8294,higher
+hours,"Load held for hours, typical pose","base side, spring 0.0 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,8295,9479,higher
+hours,"Load held for hours, typical pose","base side, spring 3.3 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,9480,10664,higher
+hours,"Load held for hours, typical pose","base side, spring 5.0 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,10665,11849,higher
+hours,"Load held for hours, typical pose","base side, spring 6.6 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,11850,13034,higher
+hours,"Load held for hours, typical pose","base side, spring 8.3 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,13035,14219,higher
+hours,"Load held for hours, typical pose","base side, spring 10.0 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,14220,15404,higher
+hours,"Load held for hours, typical pose","base side, spring 13.3 N m",1.3917474258091758,kg,156.49618573500243,median,hold,hours_kg,15405,16589,higher
+simplification,"Stop: error of a constant spring torque, typical",all,2.4021271327612226e-05,%,,median,stops,error_pct,0,59,

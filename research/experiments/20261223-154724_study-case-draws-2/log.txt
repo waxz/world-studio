@@ -1,0 +1,5 @@
+reBot {'load': 2.4, 'load_ok': 10.5, 'stop': 662.3, 'ok_0': 0.0, 'ok_15': 80.0, 'mix_0': 123.6, 'mix_15': 80.3}
+spring + J4 N12.5 + J1 RS00 {'load': 3.1, 'load_ok': 100.0, 'stop': 269.7, 'ok_0': 0.0, 'ok_15': 100.0, 'mix_0': 119.3, 'mix_15': 76.2}
+spring + J4 J4340P + J1 RS00 {'load': 3.6, 'load_ok': 100.0, 'stop': 153.6, 'ok_0': 0.0, 'ok_15': 100.0, 'mix_0': 119.9, 'mix_15': 76.6}
+wrist + spring + J4 N12.5 + J1 RS00 {'load': 3.1, 'load_ok': 100.0, 'stop': 240.1, 'ok_0': 40.0, 'ok_15': 100.0, 'mix_0': 98.6, 'mix_15': 62.8}
+wrist + spring + J4 J4340P + J1 RS00 {'load': 4.2, 'load_ok': 100.0, 'stop': 121.9, 'ok_0': 60.0, 'ok_15': 100.0, 'mix_0': 97.6, 'mix_15': 62.2}

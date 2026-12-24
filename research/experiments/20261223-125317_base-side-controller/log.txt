@@ -1,0 +1,12 @@
+full-matrix stop against codesign.stop_way, largest difference (mm): 5.400124791776761e-13
+poses 2441 starts 11030 not stopped: {}
+base side                        p90  -38.5 % [-41.7, -36.2]  typical  -20.5 %  longer in 11.5 % of the poses
+base side eq                     p90  -29.6 % [-32.7, -27.4]  typical  -11.9 %  longer in 21.3 % of the poses
+base side, losses eq             p90  -26.7 % [-29.9, -24.3]  typical   -9.3 %  longer in 31.2 % of the poses
+reBot stiff                      p90   -6.4 % [-7.8, -4.8]  typical   -5.5 %  longer in 21.7 % of the poses
+base side eq, x 0.5 both         p90  -13.9 % [-16.9, -12.2]  typical   -5.6 %  longer in 32.2 % of the poses
+base side eq, x 2 both           p90  -33.7 % [-37.4, -31.5]  typical  -23.0 %  longer in 21.7 % of the poses
+base side eq, x 4 both           p90  -32.9 % [-36.3, -30.2]  typical  -23.6 %  longer in 23.7 % of the poses
+base side, losses eq, x 0.5 both p90  -12.9 % [-15.8, -10.9]  typical   -5.0 %  longer in 36.5 % of the poses
+base side, losses eq, x 2 both   p90  -28.6 % [-32.0, -26.1]  typical  -16.9 %  longer in 30.3 % of the poses
+base side, losses eq, x 4 both   p90  -28.4 % [-31.7, -25.4]  typical  -15.2 %  longer in 31.5 % of the poses

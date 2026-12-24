@@ -1,0 +1,22 @@
+id,motor,voltage,source,price,currency,checked_utc,url,notes
+rs06,RobStride RS06,48 V,shop,210,USD,2026-12-24T08:20:57Z,https://aifitlab.com/products/robstride-06-motor,only motor
+rs06,RobStride RS06,48 V,maker,210,USD,2026-12-24T08:18:57Z,https://www.seeedstudio.com/Robostride-06-Actuator-p-6668.html,link of the reBot parts list
+rs06,RobStride RS06,48 V,aliexpress,27171,JPY,2026-12-24T08:19:25Z,https://ja.aliexpress.com/item/1005012098266754.html,only motor; 31 sold
+rs06,RobStride RS06,48 V,old,239,USD,2026-12-22,https://rcdrone.top,"search result; exact page not recorded; not re-read, the site refuses automated access; used in the runs of 23 December"
+rs00,RobStride RS00,48 V,maker,125,USD,2026-12-24T08:19:01Z,https://www.seeedstudio.com/Robostride-00-Actuator-p-6664.html,link of the reBot parts list
+rs00,RobStride RS00,48 V,aliexpress,18853,JPY,2026-12-24T08:19:33Z,https://ja.aliexpress.com/item/1005012274144255.html,motor; 64 sold
+dm4340p_24,DAMIAO DM-J4340P,24 V,shop,175,USD,2026-12-24T08:20:49Z,https://aifitlab.com/products/damiao-dm-j4340p-2ec-servo-motor,without modules
+dm4340p_24,DAMIAO DM-J4340P,24 V,maker,175,USD,2026-12-24T08:19:05Z,https://www.seeedstudio.com/DM4340P-Actuator-p-6663.html,link of the B601-DM parts list
+dm4340p_24,DAMIAO DM-J4340P,24 V,aliexpress,38844,JPY,2026-12-24T08:19:40Z,https://ja.aliexpress.com/item/1005011649256048.html,0 sold
+dm4340p_48,DAMIAO DM-J4340P,48 V,shop,185,USD,2026-12-24T08:20:49Z,https://aifitlab.com/products/damiao-dm-j4340p-2ec-servo-motor,"variant V3 or V4 Drive (48V), without modules"
+dm4340p_48,DAMIAO DM-J4340P,48 V,aliexpress,38844,JPY,2026-12-24T08:21:47Z,https://ja.aliexpress.com/item/1005011649256048.html,variant 48V; 0 sold
+dm4340p_48,DAMIAO DM-J4340P,48 V,aliexpress,45107,JPY,2026-12-24T08:19:50Z,https://ja.aliexpress.com/item/1005012836538423.html,variant Motor w Driver 48V; 3 sold
+dm4310_48,DAMIAO DM-J4310,48 V,shop,135,USD,2026-12-24T08:20:53Z,https://aifitlab.com/products/damiao-dm-j4310-2ec-v1-1-servo-motor,"48 V variant, without modules"
+dm4310_48,DAMIAO DM-J4310,48 V,aliexpress,23978,JPY,2026-12-24T08:19:58Z,https://ja.aliexpress.com/item/1005012551489684.html,variant 48V MOTOR; 25 sold
+dm8009p,DAMIAO DM-J8009P,24/48 V,shop,395,USD,2026-12-24T08:18:19Z,https://aifitlab.com/products/damiao-dm-j8009p-2ec-servo-motor,without modules
+dm8009p,DAMIAO DM-J8009P,24/48 V,aliexpress,98043,JPY,2026-12-24T08:20:05Z,https://ja.aliexpress.com/item/1005010565485434.html,5 sold
+ake80,CubeMars AKE80-8,48 V,shop,339.9,USD,2026-12-24T08:21:08Z,https://store.cubemars.com/products/ake80-8-kv30,sale price; regular 359.90
+ake80,CubeMars AKE80-8,48 V,aliexpress,60549,JPY,2026-12-24T08:20:11Z,https://ja.aliexpress.com/item/1005011731403059.html,1 sold
+ak70,"CubeMars AK70-10, no driver board",24/48 V,shop,398.9,USD,2026-12-24T08:21:17Z,https://www.cubemars.com/product/ak70-10-kv100-robotic-actuator.html,page shows 398.90 to 498.90; lower end taken as the version without driver board
+ak70,"CubeMars AK70-10, no driver board",24/48 V,aliexpress,89368,JPY,2026-12-24T08:20:17Z,https://ja.aliexpress.com/item/1005013447950978.html,"without driver board; with driver board 111,771"
+nema17,Stepper NEMA 17 (17HS8401),–,aliexpress,1507,JPY,2026-12-24T08:20:23Z,https://ja.aliexpress.com/item/1005009948673935.html,"4,521 for three; class of the PAROL6 motors, not the exact type"

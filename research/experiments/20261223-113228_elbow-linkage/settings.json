@@ -1,0 +1,247 @@
+{
+ "name": "elbow-linkage",
+ "question": "Is the simple model of a base-side elbow linkage right, and what is left of its gain with losses?",
+ "note": "",
+ "settings": {
+  "cranks_mm": {
+   "parallelogram": [
+    40,
+    40
+   ],
+   "four_bar": [
+    40,
+    50
+   ]
+  },
+  "upper_arm_m": 0.236,
+  "bars_kg": [
+   0,
+   0.07
+  ],
+  "check_poses": 200,
+  "check_seed": 0,
+  "losses": {
+   "torque": 0.1,
+   "mass_kg": 0.3,
+   "friction_nm": 0.3
+  },
+  "elbow_deg": [
+   [
+    20,
+    145
+   ],
+   [
+    10,
+    150
+   ]
+  ],
+  "poses": 6000,
+  "pose_seed": 1
+ },
+ "started": "2026-12-23T11:32:28-05:00",
+ "tables": {
+  "model": {
+   "rows": 800,
+   "note": "The simple model against the exactly closed loop, one row a pose.",
+   "columns": {
+    "case": {
+     "type": "<U30",
+     "unit": "",
+     "about": "linkage and mass of its bars"
+    },
+    "shoulder_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "error of the shoulder motor's holding torque"
+    },
+    "elbow_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "error of the elbow motor's holding torque"
+    },
+    "accel_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "error of the acceleration, the larger of shoulder and elbow"
+    }
+   }
+  },
+  "poses": {
+   "rows": 17086,
+   "note": "Work zone, 0.3 to 0.65 m.",
+   "columns": {
+    "arm": {
+     "type": "<U37",
+     "unit": "",
+     "about": "motor place and losses"
+    },
+    "pose": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the sampled pose"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "tool's distance from the base axis"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "tool's height"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2"
+    },
+    "stop_2kg_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop from 1 m/s with 2 kg"
+    }
+   }
+  },
+  "outer": {
+   "rows": 4221,
+   "note": "The zone's outer 0.1 m.",
+   "columns": {
+    "arm": {
+     "type": "<U37",
+     "unit": "",
+     "about": "motor place and losses"
+    },
+    "pose": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the sampled pose"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "tool's distance from the base axis"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "tool's height"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2"
+    },
+    "stop_2kg_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop from 1 m/s with 2 kg"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "torque_error",
+   "table": "model",
+   "column": "shoulder_nm",
+   "how": "max",
+   "by": "case",
+   "unit": "N m",
+   "label": "Largest error of the holding torque, shoulder",
+   "better": "lower",
+   "reference": ""
+  },
+  {
+   "key": "accel_error",
+   "table": "model",
+   "column": "accel_pct",
+   "how": "median",
+   "by": "case",
+   "unit": "%",
+   "label": "Error of the acceleration, typical",
+   "better": "lower",
+   "reference": ""
+  },
+  {
+   "key": "load",
+   "table": "outer",
+   "column": "load_kg",
+   "how": "p10",
+   "by": "arm",
+   "unit": "kg",
+   "label": "Load in 90 % of the poses, outer zone",
+   "better": "higher",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "stop",
+   "table": "poses",
+   "column": "stop_2kg_mm",
+   "how": "p90",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop with 2 kg, 90 % of the poses",
+   "better": "lower",
+   "reference": "reBot RS"
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Load with real losses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "load",
+   "only": []
+  },
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Stop with 2 kg, with real losses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "stop",
+   "only": []
+  },
+  {
+   "kind": "curve",
+   "table": "poses",
+   "x": "",
+   "y": "stop_2kg_mm",
+   "by": "arm",
+   "title": "Stop over all poses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": []
+  }
+ ],
+ "findings": [
+  "The losses (10 % torque, 0.3 kg, 0.3 N m) are assumed, not measured. The closed loop is checked at rest and at the start of a motion, not over a whole stop."
+ ],
+ "ended": "2026-12-23T11:32:42-05:00",
+ "seconds": 14.8,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/linkage_model.py"
+ ]
+}

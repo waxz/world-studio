@@ -1,0 +1,37 @@
+{
+ "run": "20261223-163558_template",
+ "files": {
+  "code/tools/exp_template.py": {
+   "sha256": "50fc0277310524cb2163d7ece3e837548550decb2dd000ab2556426e2508e0f9",
+   "bytes": 1879
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "environment.json": {
+   "sha256": "cec0946fadfd96bbad3380c65c3ecd22a7070eafe37cf709517ac5ec98ad3656",
+   "bytes": 686
+  },
+  "log.txt": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "bytes": 0
+  },
+  "metrics.csv": {
+   "sha256": "327fdb57731309d2db77954e355c27f0ae98d936e07c6849848e4ea5f0fc2a56",
+   "bytes": 285
+  },
+  "raw/stops.csv": {
+   "sha256": "93a7b266606a97d0e5a1eff5780c2bccf9aa96acfc17ba504ef7008acb2b6e7a",
+   "bytes": 9450
+  },
+  "raw/stops.npz": {
+   "sha256": "7dcd1a6d12a94c86bd9b56cbb73f87e2804b974aa78e5ec662601587799fae29",
+   "bytes": 3968
+  },
+  "settings.json": {
+   "sha256": "8914964818f7ff8106f2a1784eab1be277dedb8181ac629ca413e68a6e6d8956",
+   "bytes": 1444
+  }
+ }
+}

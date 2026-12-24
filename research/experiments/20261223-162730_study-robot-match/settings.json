@@ -1,0 +1,153 @@
+{
+ "name": "study-robot-match",
+ "question": "Which existing arms can do which real task, by their published numbers?",
+ "note": "",
+ "settings": {
+  "tasks": {
+   "Small parts, tester or tray": [
+    1.0,
+    0.65,
+    0,
+    "F01: 17 of 19 parts; reach assumed"
+   ],
+   "Web-shop items, 78 %": [
+    2.0,
+    0.65,
+    0,
+    "W01-W03; reach assumed"
+   ],
+   "Web-shop items, 88 %": [
+    5.0,
+    0.65,
+    0,
+    "W03; reach assumed"
+   ],
+   "Load a small lathe": [
+    0.5,
+    0.65,
+    0,
+    "F01 lathe cell; reach assumed"
+   ],
+   "Lift parts, line to pallet": [
+    3.5,
+    0.65,
+    0,
+    "F15 upper part mass; reach assumed"
+   ],
+   "Serve two machines, 3.5 kg": [
+    3.5,
+    1.0,
+    0,
+    "F15 mass, J12 reach"
+   ],
+   "Grocery cases, 90 %": [
+    10.6,
+    1.44,
+    0,
+    "W06, W30"
+   ]
+  },
+  "gripper_kg": [
+   0.5,
+   1.0,
+   1.5
+  ]
+ },
+ "started": "2026-12-23T16:27:30-05:00",
+ "tables": {
+  "match": {
+   "rows": 21,
+   "note": "",
+   "columns": {
+    "task": {
+     "type": "<U27",
+     "unit": "",
+     "about": "real task"
+    },
+    "gripper_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "need_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": "object plus gripper"
+    },
+    "reach_m": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "arms": {
+     "type": "int64",
+     "unit": "",
+     "about": "arms that the published numbers do not exclude"
+    },
+    "arms_with_price": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "lowest_price": {
+     "type": "float64",
+     "unit": "",
+     "about": "lowest published price among them, EUR and USD mixed"
+    },
+    "below_5000": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "below_10000": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "up_to_10kg": {
+     "type": "int64",
+     "unit": "",
+     "about": "of them with an own mass of 10 kg or less"
+    },
+    "names_below_5000": {
+     "type": "<U78",
+     "unit": "",
+     "about": ""
+    },
+    "names_up_to_10kg": {
+     "type": "<U117",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "A pass means: not excluded by published numbers. Reach 0.65 m and the gripper mass are ASSUMED. Payload definitions differ. Without a price nothing can be said about the price."
+ ],
+ "ended": "2026-12-23T16:27:30-05:00",
+ "seconds": 0.2,
+ "error": "",
+ "inputs": {
+  "research/requirements/robots.csv": {
+   "sha256": "69cee5b2ec7234f35e378d2f998297fd55969e10ff571faa5ca44be05a6b3d5e",
+   "bytes": 47233,
+   "copied": true
+  },
+  "research/requirements/work_data.csv": {
+   "sha256": "c9a97943d7d9c877143995679e7fa3d85c692309e5f7d3240ce7cd4e14e513fd",
+   "bytes": 43621,
+   "copied": true
+  },
+  "tools/robot_match.py": {
+   "sha256": "38b83c631cf80ddcff75f5dd44b94b8d2783799f98d0262c7eebdbd0aa753870",
+   "bytes": 2733,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_match.py"
+ ]
+}

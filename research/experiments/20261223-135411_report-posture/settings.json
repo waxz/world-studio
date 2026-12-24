@@ -1,0 +1,150 @@
+{
+ "name": "report-posture",
+ "question": "Why do random poses promise a larger load gain of the base-side motor than the job tasks?",
+ "note": "",
+ "settings": {
+  "seeds": 48,
+  "draws_per_seed": 12000,
+  "reach_m": [
+   0.55,
+   0.65
+  ],
+  "height_m": [
+   0,
+   0.7
+  ],
+  "accel": 2.0,
+  "job_run": "20261223-134224_report-job-tasks",
+  "limits": "1st to 99th percentile of the job run's shoulder and elbow angle"
+ },
+ "started": "2026-12-23T13:54:11-05:00",
+ "tables": {
+  "loads": {
+   "rows": 15200,
+   "note": "",
+   "columns": {
+    "set": {
+     "type": "<U37",
+     "unit": "",
+     "about": "how the poses were chosen"
+    },
+    "shoulder_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": ""
+    },
+    "elbow_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": ""
+    },
+    "base_100_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "base_85_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of the reBot at 85 % torque"
+    },
+    "b_100_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "b_85_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "b_loss_100_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "b_loss_85_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of the base-side arm with losses at 85 % torque"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "base_85",
+   "table": "loads",
+   "column": "base_85_kg",
+   "how": "p10",
+   "by": "set",
+   "unit": "kg",
+   "label": "reBot, 85 % torque",
+   "better": "higher",
+   "reference": ""
+  },
+  {
+   "key": "b_loss_85",
+   "table": "loads",
+   "column": "b_loss_85_kg",
+   "how": "p10",
+   "by": "set",
+   "unit": "kg",
+   "label": "Base side with losses, 85 % torque",
+   "better": "higher",
+   "reference": ""
+  },
+  {
+   "key": "base_100",
+   "table": "loads",
+   "column": "base_100_kg",
+   "how": "p10",
+   "by": "set",
+   "unit": "kg",
+   "label": "reBot, 100 % torque",
+   "better": "higher",
+   "reference": ""
+  },
+  {
+   "key": "b_loss_100",
+   "table": "loads",
+   "column": "b_loss_100_kg",
+   "how": "p10",
+   "by": "set",
+   "unit": "kg",
+   "label": "Base side with losses, 100 % torque",
+   "better": "higher",
+   "reference": ""
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Load of the base-side arm, 85 % torque",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "b_loss_85",
+   "only": []
+  }
+ ],
+ "findings": [
+  "The gain is large where the reBot is weak: poses with other shoulder and elbow angles than the job uses."
+ ],
+ "ended": "2026-12-23T13:54:11-05:00",
+ "seconds": 0.1,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_posture.py"
+ ]
+}

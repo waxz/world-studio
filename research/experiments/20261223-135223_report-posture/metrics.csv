@@ -1,0 +1,17 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+base_85,"reBot, 85 % torque",job tasks,2.3095166881525047,kg,,p10,loads,base_85_kg,0,821,higher
+base_85,"reBot, 85 % torque","random, same places and directions",1.7671395857440366,kg,,p10,loads,base_85_kg,822,8010,higher
+base_85,"reBot, 85 % torque","of these, job-like shoulder and elbow",2.3499211646615414,kg,,p10,loads,base_85_kg,8011,12269,higher
+base_85,"reBot, 85 % torque","of these, other shoulder and elbow",1.0081213546181784,kg,,p10,loads,base_85_kg,12270,15199,higher
+b_loss_85,"Base side with losses, 85 % torque",job tasks,2.829719926081354,kg,,p10,loads,b_loss_85_kg,0,821,higher
+b_loss_85,"Base side with losses, 85 % torque","random, same places and directions",2.8377638015730895,kg,,p10,loads,b_loss_85_kg,822,8010,higher
+b_loss_85,"Base side with losses, 85 % torque","of these, job-like shoulder and elbow",2.8413605350166784,kg,,p10,loads,b_loss_85_kg,8011,12269,higher
+b_loss_85,"Base side with losses, 85 % torque","of these, other shoulder and elbow",2.831550871097092,kg,,p10,loads,b_loss_85_kg,12270,15199,higher
+base_100,"reBot, 100 % torque",job tasks,3.0596444408956414,kg,,p10,loads,base_100_kg,0,821,higher
+base_100,"reBot, 100 % torque","random, same places and directions",2.4988733768802818,kg,,p10,loads,base_100_kg,822,8010,higher
+base_100,"reBot, 100 % torque","of these, job-like shoulder and elbow",3.1074338172270903,kg,,p10,loads,base_100_kg,8011,12269,higher
+base_100,"reBot, 100 % torque","of these, other shoulder and elbow",1.8120645124181627,kg,,p10,loads,base_100_kg,12270,15199,higher
+b_loss_100,"Base side with losses, 100 % torque",job tasks,3.462123867590345,kg,,p10,loads,b_loss_100_kg,0,821,higher
+b_loss_100,"Base side with losses, 100 % torque","random, same places and directions",3.4669959517242566,kg,,p10,loads,b_loss_100_kg,822,8010,higher
+b_loss_100,"Base side with losses, 100 % torque","of these, job-like shoulder and elbow",3.476388631887509,kg,,p10,loads,b_loss_100_kg,8011,12269,higher
+b_loss_100,"Base side with losses, 100 % torque","of these, other shoulder and elbow",3.4546817690300613,kg,,p10,loads,b_loss_100_kg,12270,15199,higher

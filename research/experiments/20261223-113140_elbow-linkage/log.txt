@@ -1,0 +1,13 @@
+parallelogram 40/40 bars 0.00 kg, 200 poses: holding torque off by at most [0. 0.] N m, acceleration by 0.00 % (median), 0.00 % (worst)
+parallelogram 40/40 bars 0.07 kg, 200 poses: holding torque off by at most [0.081  0.0412] N m, acceleration by 0.46 % (median), 4.62 % (worst)
+four-bar 40/50 bars 0.00 kg, 200 poses: holding torque off by at most [0. 0.] N m, acceleration by 0.00 % (median), 0.00 % (worst)
+four-bar 40/50 bars 0.07 kg, 200 poses: holding torque off by at most [0.086  0.0411] N m, acceleration by 0.33 % (median), 7.31 % (worst)
+elbow 20 {'mu_deg': 27.5, 'force_n': 1851.66, 'k_bar': 9973.97, 'twist_mrad': 3.43, 'play_mm': 1.19, 'length_mm': 2.98}
+elbow 45 {'mu_deg': 52.5, 'force_n': 1077.7, 'k_bar': 29443.56, 'twist_mrad': 1.16, 'play_mm': 0.69, 'length_mm': 1.73}
+elbow 90 {'mu_deg': 97.5, 'force_n': 862.38, 'k_bar': 45982.67, 'twist_mrad': 0.74, 'play_mm': 0.55, 'length_mm': 1.39}
+elbow 120 {'mu_deg': 127.5, 'force_n': 1077.7, 'k_bar': 29443.56, 'twist_mrad': 1.16, 'play_mm': 0.69, 'length_mm': 1.73}
+elbow 145 {'mu_deg': 152.5, 'force_n': 1851.66, 'k_bar': 9973.97, 'twist_mrad': 3.43, 'play_mm': 1.19, 'length_mm': 2.98}
+buckling load of the bar, N: 10189
+cranks 0.04 0.04 crank angle 23 155 ratio 1/R from 1.0 to 1.0
+cranks 0.04 0.05 crank angle 23 155 ratio 1/R from 1.25 to 2.52
+cranks 0.04 0.06 crank angle 23 155 ratio 1/R from 1.5 to 4.3

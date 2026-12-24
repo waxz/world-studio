@@ -1,0 +1,12 @@
+old motors | straight    1534 places: 90 % stop   183 mm, median   119, not within 1 m 0.0 % | push 5.9 N (p90 7.4) | starts possible 100 %
+set A | straight         1534 places: 90 % stop   115 mm, median    91, not within 1 m 0.0 % | push 8.5 N (p90 10.2) | starts possible 100 %
+set B | straight         1534 places: 90 % stop   102 mm, median    77, not within 1 m 0.0 % | push 8.6 N (p90 10.5) | starts possible 100 %
+old motors | turned      2310 places: 90 % stop   195 mm, median    85, not within 1 m 0.0 % | push 6.1 N (p90 7.6) | starts possible 100 %
+set A | turned           2310 places: 90 % stop   116 mm, median    87, not within 1 m 0.0 % | push 8.1 N (p90 9.9) | starts possible 100 %
+set B | turned           2310 places: 90 % stop   108 mm, median    75, not within 1 m 0.0 % | push 8.5 N (p90 10.2) | starts possible 100 %
+old motors | long        2675 places: 90 % stop   310 mm, median   108, not within 1 m 0.3 % | push 5.0 N (p90 5.9) | starts possible 100 %
+set A | long             2675 places: 90 % stop   129 mm, median   105, not within 1 m 0.0 % | push 6.6 N (p90 7.9) | starts possible 100 %
+set B | long             2675 places: 90 % stop   124 mm, median    90, not within 1 m 0.0 % | push 6.8 N (p90 8.1) | starts possible 100 %
+old motors | seven       2382 places: 90 % stop   246 mm, median   108, not within 1 m 0.0 % | push 5.7 N (p90 7.3) | starts possible 100 %
+set A | seven            2382 places: 90 % stop   129 mm, median    99, not within 1 m 0.0 % | push 7.6 N (p90 9.6) | starts possible 100 %
+set B | seven            2382 places: 90 % stop   123 mm, median    85, not within 1 m 0.0 % | push 8.1 N (p90 9.9) | starts possible 100 %

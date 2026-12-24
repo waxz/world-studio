@@ -1,0 +1,97 @@
+{
+ "ours": {
+  "load_kg": 3.1270590988790863,
+  "force_n": 34.42438191050976,
+  "stop_mm": 18.342439310767688,
+  "reach_level_m": 0.7500954404696284,
+  "push_easy_n": 1.645388316173159,
+  "push_hard_n": 6.283407028388829,
+  "felt_kg": 0.48045289558339865,
+  "hit_n": 47.40863463194039,
+  "own_weight_rated_pct": 94.58333333333333,
+  "arm_kg": 4.528233748666628,
+  "price": 1142,
+  "gear": [
+   9.0,
+   9.0,
+   9.0,
+   10.0,
+   10.0,
+   10.0
+  ],
+  "motors": [
+   "robstride_rs06",
+   "robstride_rs06",
+   "robstride_rs06",
+   "robstride_rs00",
+   "cubemars_ak45_10_v3_kv75",
+   "damiao_dm_j4310_2ec"
+  ]
+ },
+ "RS": {
+  "load_kg": 2.3569564188278664,
+  "force_n": 40.76187995323344,
+  "stop_mm": 25.852035574985337,
+  "reach_level_m": 0.786409760693096,
+  "push_easy_n": 1.4884903431810015,
+  "push_hard_n": 6.370488009276808,
+  "felt_kg": 0.47859278152881574,
+  "hit_n": 47.73815782311656,
+  "own_weight_rated_pct": 75.91666666666667,
+  "arm_kg": 4.8246,
+  "price": 1092,
+  "gear": [
+   9.0,
+   9.0,
+   9.0,
+   10.0,
+   10.0,
+   10.0
+  ],
+  "motors": [
+   "robstride_rs06",
+   "robstride_rs06",
+   "robstride_rs06",
+   "robstride_rs00",
+   "robstride_rs00",
+   "robstride_rs00"
+  ]
+ },
+ "DM": {
+  "load_kg": 0.982173037853263,
+  "force_n": 20.91201024216577,
+  "stop_mm": 52.80069094180484,
+  "reach_level_m": 0.7943314254808312,
+  "push_easy_n": 1.7310330947314665,
+  "push_hard_n": 7.39805228180305,
+  "felt_kg": 0.5317313086004973,
+  "hit_n": 50.98001433173101,
+  "own_weight_rated_pct": 61.75000000000001,
+  "arm_kg": 3.4399,
+  "price": 900,
+  "gear": [
+   40.0,
+   40.0,
+   40.0,
+   10.0,
+   10.0,
+   10.0
+  ],
+  "motors": [
+   "damiao_dm_j4340p_2ec_24v",
+   "damiao_dm_j4340p_2ec_24v",
+   "damiao_dm_j4340p_2ec_24v",
+   "damiao_dm_j4310_2ec",
+   "damiao_dm_j4310_2ec",
+   "damiao_dm_j4310_2ec"
+  ],
+  "link_kg": [
+   0.1613,
+   1.3266,
+   0.8353,
+   0.52,
+   0.383,
+   0.8662999999999998
+  ]
+ }
+}

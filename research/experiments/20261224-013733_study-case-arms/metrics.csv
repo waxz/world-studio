@@ -1,0 +1,7 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+apparent_kg_median,apparent_kg,reBot B601-RS,0.42282673189720343,kg,,median,hand,apparent_kg,0,299,
+apparent_kg_median,apparent_kg,UR5e,10.881669275951438,kg,,median,hand,apparent_kg,300,599,
+links_only_kg_median,links_only_kg,reBot B601-RS,0.3807589035443534,kg,,median,hand,links_only_kg,0,299,
+links_only_kg_median,links_only_kg,UR5e,1.3218109690825606,kg,,median,hand,links_only_kg,300,599,
+push_n_median,push_n,reBot B601-RS,2.3656252572594445,N,,median,hand,push_n,0,299,
+push_n_median,push_n,UR5e,22.243682218897696,N,,median,hand,push_n,300,599,

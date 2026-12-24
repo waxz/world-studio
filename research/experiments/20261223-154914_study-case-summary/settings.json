@@ -1,0 +1,463 @@
+{
+ "name": "study-case-summary",
+ "question": "How sure is the answer for case 1?",
+ "note": "",
+ "settings": {
+  "runs": [
+   "research/experiments/20261223-154531_study-case-draws-0",
+   "research/experiments/20261223-154629_study-case-draws-1",
+   "research/experiments/20261223-154724_study-case-draws-2",
+   "research/experiments/20261223-154821_study-case-draws-3"
+  ]
+ },
+ "started": "2026-12-23T15:49:14-05:00",
+ "tables": {
+  "summary": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U36",
+     "unit": "",
+     "about": "the arm"
+    },
+    "draws": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "load_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_ok_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_ok_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_ok_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_0_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_0_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_0_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_6_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_6_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_6_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_15_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_15_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_15_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_20_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_20_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_20_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_0_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_0_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_0_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_6_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_6_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_6_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_15_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_15_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_15_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_20_p5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_20_p50": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_20_p95": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cool_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cool_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cool_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cool_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok0_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok15_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "draws": {
+   "rows": 300,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U36",
+     "unit": "",
+     "about": "the arm"
+    },
+    "draw": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the draw"
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_ok": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "push": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "push_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "speed_ok": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "speed_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_0": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_6": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_15": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_20": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T15:49:15-05:00",
+ "seconds": 0.4,
+ "error": "",
+ "inputs": {
+  "research/experiments/20261223-154531_study-case-draws-0/raw/draws.csv": {
+   "sha256": "85182cc7e3711cfe2d93491353c846f5797992bb1213a5f0191e876d17f7889b",
+   "bytes": 31741,
+   "copied": true
+  },
+  "research/experiments/20261223-154629_study-case-draws-1/raw/draws.csv": {
+   "sha256": "ceaddc3eb85c528325eff1b5cd1e3e381d7723de1c70f6a922d41c1526a54547",
+   "bytes": 31544,
+   "copied": true
+  },
+  "research/experiments/20261223-154724_study-case-draws-2/raw/draws.csv": {
+   "sha256": "9c6e139de805835ffda3317240e9e730f9d0a911d79f0093f3d80433b2cb4467",
+   "bytes": 31602,
+   "copied": true
+  },
+  "research/experiments/20261223-154821_study-case-draws-3/raw/draws.csv": {
+   "sha256": "6909f2648bdfd393c5e16a3ec6a048504fdcf66f7079da7d9b56e6fb773fb6bd",
+   "bytes": 31653,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_case_summary.py",
+  "research/experiments/20261223-154531_study-case-draws-0",
+  "research/experiments/20261223-154629_study-case-draws-1",
+  "research/experiments/20261223-154724_study-case-draws-2",
+  "research/experiments/20261223-154821_study-case-draws-3"
+ ]
+}

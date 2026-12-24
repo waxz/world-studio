@@ -1,0 +1,19 @@
+parallelogram 40/40 bars 0.00 kg, 200 poses: holding torque off by at most [0. 0.] N m, acceleration by 0.00 % (median), 0.00 % (worst)
+parallelogram 40/40 bars 0.07 kg, 200 poses: holding torque off by at most [0.081  0.0412] N m, acceleration by 0.46 % (median), 4.62 % (worst)
+four-bar 40/50 bars 0.00 kg, 200 poses: holding torque off by at most [0. 0.] N m, acceleration by 0.00 % (median), 0.00 % (worst)
+four-bar 40/50 bars 0.07 kg, 200 poses: holding torque off by at most [0.086  0.0411] N m, acceleration by 0.33 % (median), 7.31 % (worst)
+elbow 20 {'mu_deg': 27.5, 'force_n': 1851.66, 'k_bar': 9973.97, 'twist_mrad': 3.43, 'play_mm': 1.19, 'length_mm': 2.98}
+elbow 45 {'mu_deg': 52.5, 'force_n': 1077.7, 'k_bar': 29443.56, 'twist_mrad': 1.16, 'play_mm': 0.69, 'length_mm': 1.73}
+elbow 90 {'mu_deg': 97.5, 'force_n': 862.38, 'k_bar': 45982.67, 'twist_mrad': 0.74, 'play_mm': 0.55, 'length_mm': 1.39}
+elbow 120 {'mu_deg': 127.5, 'force_n': 1077.7, 'k_bar': 29443.56, 'twist_mrad': 1.16, 'play_mm': 0.69, 'length_mm': 1.73}
+elbow 145 {'mu_deg': 152.5, 'force_n': 1851.66, 'k_bar': 9973.97, 'twist_mrad': 3.43, 'play_mm': 1.19, 'length_mm': 2.98}
+buckling load of the bar, N: 10189
+cranks 0.04 0.04 crank angle 23 155 ratio 1/R from 1.0 to 1.0
+cranks 0.04 0.05 crank angle 23 155 ratio 1/R from 1.25 to 2.52
+cranks 0.04 0.06 crank angle 23 155 ratio 1/R from 1.5 to 4.3
+reBot RS                                 {'load_kg': 2.46, 'stop_load_mm': 100.06, 'stop_empty_mm': 42.66, 'reach_m': 0.79, 'push_hard_n': 6.19} load +0 %, stop +0 %
+base side, ideal                         {'load_kg': 3.76, 'stop_load_mm': 61.55, 'stop_empty_mm': 29.72, 'reach_m': 0.79, 'push_hard_n': 6.09} load +53 %, stop -38 %
+base side, 10 % loss                     {'load_kg': 3.75, 'stop_load_mm': 67.24, 'stop_empty_mm': 30.22, 'reach_m': 0.79, 'push_hard_n': 6.09} load +53 %, stop -33 %
+base side, 10 % loss, 0.3 kg, 0.3 N m    {'load_kg': 3.75, 'stop_load_mm': 67.27, 'stop_empty_mm': 30.4, 'reach_m': 0.79, 'push_hard_n': 6.56} load +53 %, stop -33 %
+the same, elbow 20 to 145 deg            {'load_kg': 3.77, 'stop_load_mm': 65.9, 'stop_empty_mm': 30.13, 'reach_m': 0.79, 'push_hard_n': 6.04} load +53 %, stop -34 %
+the same, elbow 10 to 150 deg            {'load_kg': 3.72, 'stop_load_mm': 67.9, 'stop_empty_mm': 30.38, 'reach_m': 0.79, 'push_hard_n': 6.3} load +51 %, stop -32 %

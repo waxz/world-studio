@@ -1,0 +1,119 @@
+{
+ "name": "study-case-check",
+ "question": "Does MuJoCo with drawn items give the same heat as the formula with two moments?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "light items up to 2 kg, two shifts",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ],
+    "base_m": 0.2
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 3.0,
+   "gripper_kg": 1.0,
+   "items": {
+    "products": "research/papers/requirements/olist_products.csv",
+    "orders": "research/papers/requirements/olist_order_items.csv",
+    "max_kg": 2.0
+   },
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0,
+    "totals_s": [
+     0,
+     6,
+     15,
+     20
+    ]
+   }
+  },
+  "arms": [
+   "reBot",
+   "wrist + spring + J4 N12.5 + J1 RS00",
+   "spring + J4 J4340P + J1 RS00"
+  ],
+  "stations": 16,
+  "items": 40
+ },
+ "started": "2026-12-23T16:36:40-05:00",
+ "tables": {
+  "heat": {
+   "rows": 96,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U35",
+     "unit": "",
+     "about": "the arm"
+    },
+    "cycle_s": {
+     "type": "int64",
+     "unit": "",
+     "about": "cycle time, 0 = shortest"
+    },
+    "station": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the cycle"
+    },
+    "program": {
+     "type": "float64",
+     "unit": "",
+     "about": "effective over rated torque, hottest motor"
+    },
+    "mujoco": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same from MuJoCo with 40 drawn items"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T16:37:37-05:00",
+ "seconds": 57.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job_bench.yaml": {
+   "sha256": "918e21292b91db7434939823cc88b67e89b30794658be3b33e5973f75e7a27a4",
+   "bytes": 1610,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_case_check.py"
+ ]
+}

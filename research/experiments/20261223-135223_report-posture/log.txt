@@ -1,0 +1,4 @@
+job tasks                                n  822  100 %: 3.06 kg +13 %   85 %: 2.31 kg +23 %
+random, same places and directions       n 7189  100 %: 2.50 kg +39 %   85 %: 1.77 kg +61 %
+of these, job-like shoulder and elbow    n 4259  100 %: 3.11 kg +12 %   85 %: 2.35 kg +21 %
+of these, other shoulder and elbow       n 2930  100 %: 1.81 kg +91 %   85 %: 1.01 kg +181 %

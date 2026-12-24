@@ -1,0 +1,5 @@
+base -0.2 m: all 22.7 % | down  0.0  45 down 20.0  forward 47.9 | radius below 0.55 m 24.9  beyond 17.9 | down below 0.55 m  0.0, height below 0.3 m, down  0.0
+base +0.0 m: all 41.7 % | down  9.8  45 down 49.1  forward 65.7 | radius below 0.55 m 44.8  beyond 34.8 | down below 0.55 m 13.9, height below 0.3 m, down 25.0
+base +0.2 m: all 53.3 % | down 25.0  45 down 75.3  forward 58.7 | radius below 0.55 m 55.7  beyond 47.9 | down below 0.55 m 35.5, height below 0.3 m, down 60.2
+base +0.4 m: all 45.5 % | down 32.6  45 down 71.5  forward 31.6 | radius below 0.55 m 50.8  beyond 33.9 | down below 0.55 m 46.3, height below 0.3 m, down 49.2
+base +0.6 m: all 29.0 % | down 32.0  45 down 47.4  forward  7.2 | radius below 0.55 m 32.6  beyond 21.1 | down below 0.55 m 45.5, height below 0.3 m, down  6.2

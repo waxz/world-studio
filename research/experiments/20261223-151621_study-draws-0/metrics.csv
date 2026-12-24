@@ -1,0 +1,20 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,Change of load,spring,21.268694851569926,%,,median,draws,load_pct,0,14,higher
+load,Change of load,wrist,11.232715921896808,%,,median,draws,load_pct,15,29,higher
+load,Change of load,belt,11.200443240425727,%,,median,draws,load_pct,30,44,higher
+load,Change of load,bars,21.1381038545152,%,,median,draws,load_pct,45,59,higher
+load,Change of load,J2 N13.5,21.268694851569926,%,,median,draws,load_pct,60,74,higher
+load,Change of load,J2 J8009P,19.550411545840785,%,,median,draws,load_pct,75,89,higher
+load,Change of load,J4 N12.5,-0.8407048810210149,%,,median,draws,load_pct,90,104,higher
+load,Change of load,walls,2.241631884019024,%,,median,draws,load_pct,105,119,higher
+load,Change of load,J1 RS00,0.0,%,,median,draws,load_pct,120,134,higher
+load,Change of load,motor 4 at the elbow,2.1603945283512838,%,,median,draws,load_pct,135,149,higher
+load,Change of load,elbow motor on the upper arm,6.2332477374882345,%,,median,draws,load_pct,150,164,higher
+load,Change of load,J3 AKE80-8,0.503812390879288,%,,median,draws,load_pct,165,179,higher
+load,Change of load,J6 AKE60-8,1.5694700321039479,%,,median,draws,load_pct,180,194,higher
+load,Change of load,spring + J4 N12.5,39.597503600293706,%,,median,draws,load_pct,195,209,higher
+load,Change of load,wrist + spring,22.570857069818807,%,,median,draws,load_pct,210,224,higher
+load,Change of load,wrist + spring + J4 N12.5,40.03756916638726,%,,median,draws,load_pct,225,239,higher
+load,Change of load,wrist + spring + J1 RS00,22.570857069818807,%,,median,draws,load_pct,240,254,higher
+load,Change of load,wrist + belt + J4 N12.5,29.198370770490413,%,,median,draws,load_pct,255,269,higher
+load,Change of load,wrist + J2 J8009P,22.403117221639345,%,,median,draws,load_pct,270,284,higher

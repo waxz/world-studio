@@ -1,0 +1,18 @@
+rs06        shop    210  AliExpress 168 (-20 %)
+rs00        shop    125  AliExpress 117 (-7 %)
+dm4340p_24  shop    175  AliExpress 240 (+37 %)
+dm4340p_48  shop    185  AliExpress 240 (+30 %), 279 (+51 %)
+dm4310_48   shop    135  AliExpress 148 (+10 %)
+dm8009p     shop    395  AliExpress 606 (+53 %)
+ake80       shop    340  AliExpress 374 (+10 %)
+ak70        shop    399  AliExpress 552 (+38 %)
+nema17      shop    nan  AliExpress 9 (+nan %)
+parts list: motors 1130, other parts 478, sum 1608, power supply 97, motors' share 70 %
+AliExpress motors: motors 970, other parts 478, sum 1448, power supply 97, motors' share 67 %
+shops, 48 V                            set A   +15  set B  +105  set A + seventh motor  +140  break-even J4 motor 170
+each motor at its lowest price, 48 V   set A   +57  set B  +147  set A + seventh motor  +174  break-even J4 motor 128
+AliExpress, 48 V low                   set A  +112  set B  +202  set A + seventh motor  +229  break-even J4 motor 128
+AliExpress, 48 V high                  set A  +151  set B  +241  set A + seventh motor  +267  break-even J4 motor 128
+earlier: RS06 239, 24 V                set A   -24  set B   +66  set A + seventh motor  +101  break-even J4 motor 199
+earlier RS06 239, 48 V                 set A   -14  set B   +76  set A + seventh motor  +111  break-even J4 motor 199
+OpenArm 2.0, seven motors of one arm: shops 1565.0 AliExpress 2137 of 3250.0

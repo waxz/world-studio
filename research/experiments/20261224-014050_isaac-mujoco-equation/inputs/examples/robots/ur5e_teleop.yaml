@@ -1,0 +1,68 @@
+# The UR5e's tasks: the task controller holds the arm until asked (worldstudio's Tasks tab, or
+# `python -m robotnode task`): hold, home, teleop (an end-effector, default tool0, to the target poses on
+# link.target), replay, record; the runner applies disturbances. The arm in MuJoCo.
+#   python -m robotnode runner examples/robots/ur5e_teleop.yaml       (the runner)
+#   python -m robotnode controller examples/robots/ur5e_teleop.yaml   (the task controller, until Ctrl-C)
+#   python -m robotnode task examples/robots/ur5e_teleop.yaml --kind home                 (a task, followed)
+#   python -m robotnode target examples/robots/ur5e_teleop.yaml --target 0.45 0.2 0.35   (a target from the terminal)
+#   python -m robotnode selftest examples/robots/ur5e_teleop.yaml --target 0.45 0.2 0.35    (one process, a check)
+robot:
+  name: ur5e
+  urdf: ur5e/ur5e.urdf
+  joints: [shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint]
+  tip: tool0
+  initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]   # tool at (0.49, 0.13, 0.49), pointing down
+link:
+  state: ur5e_state
+  command: ur5e_command
+  status: ur5e_status
+  target: ur5e_target       # the teleop target (PoseTarget)
+  joint_target: ur5e_joint_target   # a joint target (JointTarget: jogging a joint)
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator: ur5e_actuator.yaml   # the drives (or the same keys inline)
+  command_timeout: 0.2      # s without a command: held where it is, with the actuator's gains
+  collision:
+    simulator: false        # MuJoCo's self-contacts off: it collides the meshes' convex hulls
+    check: coal             # Pinocchio + Coal on the URDF's own shapes, at every published state
+    margin: 0.005           # m
+    on_hit: hold            # log | hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record; the runner: disturb
+  path: line                # the default planner: line (the end-effector on a straight line) | joint
+  rate: 250
+  kp: [2000, 2000, 1000, 200, 200, 100]
+  kd: [100, 100, 50, 10, 10, 5]
+  feedforward: true
+  max_speed: 1.0            # rad/s per joint
+  max_acc: 3.0              # rad/s^2
+  max_jerk: 30.0            # rad/s^3 per joint (an S-curve)
+  max_lin_speed: 0.25       # line: m/s of the end-effector
+  max_lin_acc: 1.0          # m/s^2
+  max_lin_jerk: 5.0         # m/s^3
+  max_ang_speed: 1.0        # rad/s
+  max_ang_acc: 3.0          # rad/s^2
+  max_ang_jerk: 15.0        # rad/s^3
+  planners:                 # your own planners (robotnode/plugins.py), chosen like joint and line
+    quintic: plugins/quintic_planner.py:QuinticPlanner
+  record_dir: ../recordings    # replay tasks: each recording also saved here (npz)
+sensors:                    # the runner simulates them (MuJoCo) and sends them on link.sensors; a record task keeps them
+  - {name: wrist_ft, kind: force_torque, link: flange}     # what the flange (and the tool on it) puts on the wrist
+  - {name: tool_imu, kind: imu, link: tool0}
+replays:                    # replay designs by name (robotnode/replay.py; written by worldstudio)
+  wave_wrists:
+    duration: 6.0
+    rate: 100.0
+    taper: 0.5
+    initial: [0.0, -1.57, 1.57, -1.57, -1.57, 0.0]
+    joints:
+      wrist_1_joint: {kind: sine, amp: 0.3, freq: 0.5}
+      wrist_3_joint: {kind: chirp, amp: 0.4, f0: 0.2, f1: 1.5}
+world:                      # the simulators build it, the studio shows it
+  ground: true
+  objects:
+    - {name: table, shape: box, size: [0.40, 0.80, 0.04], pos: [0.45, 0.0, 0.18], color: [0.55, 0.42, 0.30]}  # top at 0.20: 10 cm under the points
+    - {name: post, shape: cylinder, size: [0.03, 0.50], pos: [0.0, -0.55, 0.25], color: [0.3, 0.5, 0.7]}

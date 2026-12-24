@@ -1,0 +1,16 @@
+spring + J4 J4340P + J1 RS00     inverse dynamics                             largest difference 2.5e-14 N m
+spring + J4 J4340P + J1 RS00     load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+spring + J4 J4340P + J1 RS00     cycle: RMS torque of the hottest motor       n  20  median +0.018 %  5-95 % -0.02 to +0.02  largest 0.03 %
+spring + J4 J4340P + J1 RS00     cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+spring + J4 J4340P + J1 RS00     stop                                         n  60  median -0.032 %  5-95 % -2.64 to +4.31  largest 6.46 %
+wrist + spring + J4 J4340P + J1 RS00 inverse dynamics                             largest difference 1.4e-14 N m
+wrist + spring + J4 J4340P + J1 RS00 load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to -0.00  largest 0.00 %
+wrist + spring + J4 J4340P + J1 RS00 cycle: RMS torque of the hottest motor       n  20  median +0.028 %  5-95 % -0.03 to +0.03  largest 0.04 %
+wrist + spring + J4 J4340P + J1 RS00 cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+wrist + spring + J4 J4340P + J1 RS00 stop                                         n  60  median -0.108 %  5-95 % -2.52 to +3.19  largest 4.84 %
+J2 J8009P + J4 J4340P + J1 RS00  inverse dynamics                             largest difference 2.1e-14 N m
+J2 J8009P + J4 J4340P + J1 RS00  load: worst motor over its limit             n  60  median -0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+J2 J8009P + J4 J4340P + J1 RS00  cycle: RMS torque of the hottest motor       n  20  median +0.018 %  5-95 % -0.02 to +0.02  largest 0.03 %
+J2 J8009P + J4 J4340P + J1 RS00  cycle: endless load gives the rated torque   n  20  median +0.000 %  5-95 % -0.00 to +0.00  largest 0.00 %
+J2 J8009P + J4 J4340P + J1 RS00  stop                                         n  60  median -0.114 %  5-95 % -4.11 to +2.86  largest 4.81 %
+reduction by hand: RS06 9 -> 13.5: torque 36 x 1.5 x 0.9 = 48.6 program 48.6 | inertia 1.4815e-4 x 13.5^2 = 0.027 program 0.027 | mass 0.621 + 0.0023 x 48.6 = 0.733 program 0.7328 | speed 66.66666666666667 rpm

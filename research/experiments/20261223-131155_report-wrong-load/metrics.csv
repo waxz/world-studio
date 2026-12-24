@@ -1,0 +1,49 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 0 kg",110.08530967339226,mm,16.148966593585932,p90,stops,stop_mm,0,699,lower
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 1 kg",99.40418812945289,mm,4.879513538771119,p90,stops,stop_mm,700,1399,lower
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 1.5 kg",97.19650754715116,mm,2.55023074015035,p90,stops,stop_mm,1400,2099,lower
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 2 kg",94.77941380106216,mm,0.0,p90,stops,stop_mm,2100,2799,lower
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 2.5 kg",92.42493246050213,mm,-2.484169553424309,p90,stops,stop_mm,2800,3499,lower
+stop,"Stop, 90 % of the tasks","reBot RS, assumes 3 kg",90.73466285110024,mm,-4.2675416398456285,p90,stops,stop_mm,3500,4199,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 0 kg",103.61979914287387,mm,9.327326459696494,p90,stops,stop_mm,4200,4899,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 1 kg",91.49983176049042,mm,-3.460226128276589,p90,stops,stop_mm,4900,5599,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 1.5 kg",88.7331463227278,mm,-6.379304572430899,p90,stops,stop_mm,5600,6299,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 2 kg",86.4832714809046,mm,-8.75310575097119,p90,stops,stop_mm,6300,6999,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 2.5 kg",84.48514342655008,mm,-10.861293567524378,p90,stops,stop_mm,7000,7699,lower
+stop,"Stop, 90 % of the tasks","arm 1, assumes 3 kg",84.05026141878818,mm,-11.320129500688836,p90,stops,stop_mm,7700,8399,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 0 kg",101.2795054515017,mm,6.858126031548317,p90,stops,stop_mm,8400,9099,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 1 kg",83.79263414940334,mm,-11.591947249979395,p90,stops,stop_mm,9100,9799,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 1.5 kg",77.77519455877726,mm,-17.940836053255204,p90,stops,stop_mm,9800,10499,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 2 kg",73.71511460419697,mm,-22.224551041303375,p90,stops,stop_mm,10500,11199,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 2.5 kg",74.71917268192031,mm,-21.16518800300603,p90,stops,stop_mm,11200,11899,lower
+stop,"Stop, 90 % of the tasks","base side, assumes 3 kg",80.13437132696875,mm,-15.451712441303677,p90,stops,stop_mm,11900,12599,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 0 kg",102.61352567453407,mm,8.265626003886627,p90,stops,stop_mm,12600,13299,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 1 kg",85.45200624247525,mm,-9.841174559450995,p90,stops,stop_mm,13300,13999,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 1.5 kg",80.03470104136488,mm,-15.556872709347813,p90,stops,stop_mm,14000,14699,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 2 kg",77.01613178823938,mm,-18.741709091076608,p90,stops,stop_mm,14700,15399,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 2.5 kg",76.81705695330251,mm,-18.951749253758678,p90,stops,stop_mm,15400,16099,lower
+stop,"Stop, 90 % of the tasks","base side, losses, assumes 3 kg",81.13794144518135,mm,-14.392864240027547,p90,stops,stop_mm,16100,16799,lower
+typical,"Stop, typical task","reBot RS, assumes 0 kg",74.38750254244614,mm,29.39094542549652,median,stops,stop_mm,0,699,lower
+typical,"Stop, typical task","reBot RS, assumes 1 kg",64.46527108759278,mm,12.132039496486446,median,stops,stop_mm,700,1399,lower
+typical,"Stop, typical task","reBot RS, assumes 1.5 kg",60.38490296055474,mm,5.0345745783672236,median,stops,stop_mm,1400,2099,lower
+typical,"Stop, typical task","reBot RS, assumes 2 kg",57.49050082123294,mm,0.0,median,stops,stop_mm,2100,2799,lower
+typical,"Stop, typical task","reBot RS, assumes 2.5 kg",57.29644817214334,mm,-0.337538630413059,median,stops,stop_mm,2800,3499,lower
+typical,"Stop, typical task","reBot RS, assumes 3 kg",60.04240343705465,mm,4.438824813436337,median,stops,stop_mm,3500,4199,lower
+typical,"Stop, typical task","arm 1, assumes 0 kg",68.11924558511632,mm,18.48782774902853,median,stops,stop_mm,4200,4899,lower
+typical,"Stop, typical task","arm 1, assumes 1 kg",59.279301542074535,mm,3.111471800191623,median,stops,stop_mm,4900,5599,lower
+typical,"Stop, typical task","arm 1, assumes 1.5 kg",55.96139840271152,mm,-2.659747952581204,median,stops,stop_mm,5600,6299,lower
+typical,"Stop, typical task","arm 1, assumes 2 kg",52.983223626534915,mm,-7.840038145977246,median,stops,stop_mm,6300,6999,lower
+typical,"Stop, typical task","arm 1, assumes 2.5 kg",52.76610631861229,mm,-8.217695854331119,median,stops,stop_mm,7000,7699,lower
+typical,"Stop, typical task","arm 1, assumes 3 kg",55.6141272241684,mm,-3.2637976191912776,median,stops,stop_mm,7700,8399,lower
+typical,"Stop, typical task","base side, assumes 0 kg",68.92677828856456,mm,19.892464501036077,median,stops,stop_mm,8400,9099,lower
+typical,"Stop, typical task","base side, assumes 1 kg",57.37257335865229,mm,-0.2051251265793419,median,stops,stop_mm,9100,9799,lower
+typical,"Stop, typical task","base side, assumes 1.5 kg",53.43745198484399,mm,-7.049945257899093,median,stops,stop_mm,9800,10499,lower
+typical,"Stop, typical task","base side, assumes 2 kg",50.25005440919617,mm,-12.594161311189456,median,stops,stop_mm,10500,11199,lower
+typical,"Stop, typical task","base side, assumes 2.5 kg",51.995975207124445,mm,-9.55727561183326,median,stops,stop_mm,11200,11899,lower
+typical,"Stop, typical task","base side, assumes 3 kg",55.81652981368373,mm,-2.9117349538394843,median,stops,stop_mm,11900,12599,lower
+typical,"Stop, typical task","base side, losses, assumes 0 kg",69.47969417864832,mm,20.854216237732626,median,stops,stop_mm,12600,13299,lower
+typical,"Stop, typical task","base side, losses, assumes 1 kg",59.08553478997746,mm,2.7744304640940243,median,stops,stop_mm,13300,13999,lower
+typical,"Stop, typical task","base side, losses, assumes 1.5 kg",55.48445137901089,mm,-3.489358091452144,median,stops,stop_mm,14000,14699,lower
+typical,"Stop, typical task","base side, losses, assumes 2 kg",52.968144881068255,mm,-7.8662663841231435,median,stops,stop_mm,14700,15399,lower
+typical,"Stop, typical task","base side, losses, assumes 2.5 kg",54.33659464721178,mm,-5.485960513421595,median,stops,stop_mm,15400,16099,lower
+typical,"Stop, typical task","base side, losses, assumes 3 kg",57.02149685659839,mm,-0.8157938406084253,median,stops,stop_mm,16100,16799,lower

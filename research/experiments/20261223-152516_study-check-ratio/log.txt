@@ -1,0 +1,7 @@
+reduction        DM-J4310  10.0000  rule at N 40  40.0000  DM-J4340 in the catalogue  40.0000  (rule +0 %)
+rated_torque     DM-J4310   3.0000  rule at N 40  10.8000  DM-J4340 in the catalogue   9.0000  (rule +20 %)
+peak_torque      DM-J4310   7.0000  rule at N 40  25.2000  DM-J4340 in the catalogue  27.0000  (rule -7 %)
+armature         DM-J4310   0.0018  rule at N 40   0.0288  DM-J4340 in the catalogue   0.0320  (rule -10 %)
+friction         DM-J4310   0.1500  rule at N 40   0.5400  DM-J4340 in the catalogue   0.4500  (rule +20 %)
+mass             DM-J4310   0.3000  rule at N 40   0.3580  DM-J4340 in the catalogue   0.3620  (rule -1 %)
+rated_speed_rpm  DM-J4310 120.0000  rule at N 40  30.0000  DM-J4340 in the catalogue  36.0000  (rule -17 %)

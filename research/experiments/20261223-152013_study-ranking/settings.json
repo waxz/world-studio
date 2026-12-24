@@ -1,0 +1,335 @@
+{
+ "name": "study-ranking",
+ "question": "Which change gives most load, heat reserve and stop, for its money and mass, over all draws?",
+ "note": "",
+ "settings": {
+  "runs": [
+   "research/experiments/20261223-151621_study-draws-0",
+   "research/experiments/20261223-151723_study-draws-1",
+   "research/experiments/20261223-151819_study-draws-2",
+   "research/experiments/20261223-151915_study-draws-3"
+  ]
+ },
+ "started": "2026-12-23T15:20:13-05:00",
+ "tables": {
+  "draws": {
+   "rows": 1140,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the change, against the reBot with the same draw"
+    },
+    "draw": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "ranking": {
+   "rows": 19,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the change"
+    },
+    "draws": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical_lo": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical_hi": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of draws with more load"
+    },
+    "cycle_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": "share with more typical endless load"
+    },
+    "stop_sure": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of draws with a shorter stop"
+    },
+    "load_per_100usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_per_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical_per_100usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical_per_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_per_100usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_per_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load",
+   "table": "draws",
+   "column": "load_pct",
+   "how": "median",
+   "by": "change",
+   "unit": "%",
+   "label": "Change of load",
+   "better": "higher",
+   "reference": ""
+  },
+  {
+   "key": "cycle",
+   "table": "draws",
+   "column": "cycle_typical_pct",
+   "how": "median",
+   "by": "change",
+   "unit": "%",
+   "label": "Change of typical endless load",
+   "better": "higher",
+   "reference": ""
+  },
+  {
+   "key": "stop",
+   "table": "draws",
+   "column": "stop_pct",
+   "how": "median",
+   "by": "change",
+   "unit": "%",
+   "label": "Change of stop",
+   "better": "lower",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "The ranges of the draws are ASSUMED. Prices of added parts 0.5 to 2 times the assumed price."
+ ],
+ "ended": "2026-12-23T15:20:13-05:00",
+ "seconds": 0.5,
+ "error": "",
+ "inputs": {
+  "research/experiments/20261223-151621_study-draws-0/raw/draws.csv": {
+   "sha256": "82dcd468e3155debdfe198dd2feed8e9b41d96418cc656ae463e855d1f37d574",
+   "bytes": 77217,
+   "copied": true
+  },
+  "research/experiments/20261223-151723_study-draws-1/raw/draws.csv": {
+   "sha256": "4ec610a07159bf5476eab5cac93f6f0bf4fa0d7cc58566995b383339644fb450",
+   "bytes": 76450,
+   "copied": true
+  },
+  "research/experiments/20261223-151819_study-draws-2/raw/draws.csv": {
+   "sha256": "c9e8fed40ba645f02a104a705f32ff3c21de85fb334cd65fc983de9dcd1f5005",
+   "bytes": 76334,
+   "copied": true
+  },
+  "research/experiments/20261223-151915_study-draws-3/raw/draws.csv": {
+   "sha256": "2b8b2b3a7db712c2b7e7caca661e140289e19cf90e8933164c9dd9f3ab20ba42",
+   "bytes": 76453,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_draws.py",
+  "ranking",
+  "research/experiments/20261223-151621_study-draws-0",
+  "research/experiments/20261223-151723_study-draws-1",
+  "research/experiments/20261223-151819_study-draws-2",
+  "research/experiments/20261223-151915_study-draws-3"
+ ]
+}

@@ -1,0 +1,4 @@
+reBot                                  stations within rated, mean (smallest-largest of 10 samples of 120 cycles): cool 5 s: 2 (0-3) | cool 15 s: 86 (78-91) | pick 5 s: 2 (0-3) | pick 15 s: 16 (10-22)
+wrist + spring + J4 N12.5 + J1 RS00    stations within rated, mean (smallest-largest of 10 samples of 120 cycles): cool 5 s: 83 (78-88) | cool 15 s: 100 (100-100) | pick 5 s: 83 (78-88) | pick 15 s: 100 (100-100)
+spring + J4 J4340P + J1 RS00           stations within rated, mean (smallest-largest of 10 samples of 120 cycles): cool 5 s: 12 (8-17) | cool 15 s: 100 (100-100) | pick 5 s: 12 (8-17) | pick 15 s: 38 (32-46)
+wrist + spring + J4 J4340P + J1 RS00   stations within rated, mean (smallest-largest of 10 samples of 120 cycles): cool 5 s: 83 (78-88) | cool 15 s: 100 (100-100) | pick 5 s: 83 (78-88) | pick 15 s: 100 (100-100)

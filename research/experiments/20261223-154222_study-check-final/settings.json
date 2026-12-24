@@ -1,0 +1,103 @@
+{
+ "name": "study-check-final",
+ "question": "Do the programs of the studies agree with MuJoCo and with second formulas?",
+ "note": "",
+ "settings": {
+  "arms": {
+   "spring + J4 J4340P + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    }
+   },
+   "wrist + spring + J4 J4340P + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "J2 J8009P + J4 J4340P + J1 RS00": {
+    "d": {
+     "m2": "damiao_dm_j8009p_2ec",
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    }
+   }
+  },
+  "samples": 60
+ },
+ "started": "2026-12-23T15:42:22-05:00",
+ "tables": {
+  "checks": {
+   "rows": 1080,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U36",
+     "unit": "",
+     "about": "the arm"
+    },
+    "check": {
+     "type": "<U42",
+     "unit": "",
+     "about": "what is compared"
+    },
+    "sample": {
+     "type": "int64",
+     "unit": "",
+     "about": "pose, cycle or start"
+    },
+    "program": {
+     "type": "float64",
+     "unit": "",
+     "about": "tools/study_core.py"
+    },
+    "second": {
+     "type": "float64",
+     "unit": "",
+     "about": "MuJoCo or the exact value"
+    },
+    "unit": {
+     "type": "<U5",
+     "unit": "",
+     "about": "unit"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "The same mass data in both engines: this checks the programs, not the data."
+ ],
+ "ended": "2026-12-23T15:42:46-05:00",
+ "seconds": 24.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_check.py",
+  "final"
+ ]
+}

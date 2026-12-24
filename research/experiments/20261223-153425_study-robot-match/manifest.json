@@ -1,0 +1,65 @@
+{
+ "run": "20261223-153425_study-robot-match",
+ "files": {
+  "README.md": {
+   "sha256": "8253e7f06543d3b028f2f7150c88c5c0a752f23ef4775a45fa48bc579af9fe29",
+   "bytes": 1950
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/robot_match.py": {
+   "sha256": "c94a3da0f8855a29308df92700e3dd0aed78565dde296c3c3cf790489ef2c208",
+   "bytes": 2704
+  },
+  "code/tools/study_match.py": {
+   "sha256": "49ed41a77aa2b0959d53442e28979f1cdb2c5c5a5e5cea437363200696ca8606",
+   "bytes": 2337
+  },
+  "environment.json": {
+   "sha256": "2770b796562bcec8ce4fc8bf9de92fe80215a88d110eb083509e9523f2871d58",
+   "bytes": 1049
+  },
+  "inputs/research/requirements/robots.csv": {
+   "sha256": "8e3489e274149237cd3c7136e0e1b0400621c939c72056ac8b4675f0b3053ea0",
+   "bytes": 45978
+  },
+  "inputs/research/requirements/work_data.csv": {
+   "sha256": "2cab57d001d59f7260b693fd326da8685ef5f9653b41fbeb93aabbdd9961ac07",
+   "bytes": 42938
+  },
+  "inputs/tools/robot_match.py": {
+   "sha256": "c94a3da0f8855a29308df92700e3dd0aed78565dde296c3c3cf790489ef2c208",
+   "bytes": 2704
+  },
+  "log.txt": {
+   "sha256": "14ec341a49647faaf3d07864b0cbb9da282eedacbd33b0c4dee73485b7df2674",
+   "bytes": 6543
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/match.csv": {
+   "sha256": "043893b7c5b743e0b6744eb11a5260e77f179961e27c0cc375059198459142fb",
+   "bytes": 2083
+  },
+  "raw/match.npz": {
+   "sha256": "ae321c06a8eb83035a607499a1212307d8b8673924da237be1e9dd8dafecf64a",
+   "bytes": 3304
+  },
+  "report.html": {
+   "sha256": "9586af0bc6b181ddd5e579959a7eed2c1dca7692f59e31d7b43b134d738ab37c",
+   "bytes": 4665
+  },
+  "report.xlsx": {
+   "sha256": "11840959fe089f778253e9d369cc3f460d43e633d40ec78d0ce049bf568a4be0",
+   "bytes": 13317
+  },
+  "settings.json": {
+   "sha256": "711eb7c55281710060c663ef208c4de886dda9f5e047d0b8f112f38b6d0d2d95",
+   "bytes": 3092
+  }
+ }
+}

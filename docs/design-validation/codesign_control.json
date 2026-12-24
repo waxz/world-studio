@@ -1,0 +1,770 @@
+[
+ {
+  "name": "today",
+  "chosen": false,
+  "payload_kg": 2.6255643938228594,
+  "reach_m": 0.786409760693096,
+  "ideal_mm": 25.852035574985337,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "robstride_rs06",
+   "wrist": "robstride_rs00",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 1.0,
+   "lf": 1.0,
+   "tu": 1.0,
+   "tf": 1.0
+  },
+  "today_gains_mm": 38.630665881451655,
+  "today_gains_ok": false,
+  "tuned_mm": 28.595525539982354,
+  "share": 0.392,
+  "rate": 320,
+  "kd": [
+   3.8,
+   17.92,
+   5.0,
+   1.04,
+   1.19,
+   0.36
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 69.8205957538378,
+   "today_gains_ok": false,
+   "tuned_mm": 53.808700620156046,
+   "share": 0.56,
+   "rate": 160,
+   "kd": [
+    1.88,
+    8.86,
+    2.47,
+    0.51,
+    0.59,
+    0.18
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 2585",
+  "chosen": false,
+  "payload_kg": 2.8999,
+  "reach_m": 0.7882,
+  "ideal_mm": 20.639,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 1.056,
+   "lf": 0.947,
+   "tu": 1.402,
+   "tf": 0.811
+  },
+  "today_gains_mm": 35.62609868378354,
+  "today_gains_ok": false,
+  "tuned_mm": 22.261646858660985,
+  "share": 0.74,
+  "rate": 480,
+  "kd": [
+   5.45,
+   17.27,
+   13.63,
+   2.41,
+   2.41,
+   1.24
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 37.05906835736202,
+   "today_gains_ok": false,
+   "tuned_mm": 44.5910449621205,
+   "share": 0.74,
+   "rate": 160,
+   "kd": [
+    2.37,
+    7.49,
+    5.92,
+    1.05,
+    1.04,
+    0.54
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 2714",
+  "chosen": false,
+  "payload_kg": 3.0197,
+  "reach_m": 0.7886,
+  "ideal_mm": 21.9761,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 0.942,
+   "lf": 1.073,
+   "tu": 1.397,
+   "tf": 0.856
+  },
+  "today_gains_mm": 36.96177806456586,
+  "today_gains_ok": false,
+  "tuned_mm": 23.873534619481557,
+  "share": 0.6599999999999999,
+  "rate": 480,
+  "kd": [
+   5.02,
+   18.57,
+   10.18,
+   2.08,
+   2.18,
+   1.11
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 38.51177380690678,
+   "today_gains_ok": false,
+   "tuned_mm": 47.19050340040507,
+   "share": 0.6599999999999999,
+   "rate": 160,
+   "kd": [
+    2.18,
+    8.06,
+    4.42,
+    0.9,
+    0.95,
+    0.48
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 2837",
+  "chosen": false,
+  "payload_kg": 2.7367,
+  "reach_m": 0.8025,
+  "ideal_mm": 21.9895,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 0.971,
+   "lf": 1.105,
+   "tu": 1.46,
+   "tf": 0.906
+  },
+  "today_gains_mm": 37.56777980711183,
+  "today_gains_ok": false,
+  "tuned_mm": 23.95186227057039,
+  "share": 0.6599999999999999,
+  "rate": 320,
+  "kd": [
+   5.98,
+   19.13,
+   11.96,
+   2.6,
+   2.69,
+   1.39
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.71995012885565,
+   "today_gains_ok": false,
+   "tuned_mm": 49.12263465791662,
+   "share": 0.6599999999999999,
+   "rate": 160,
+   "kd": [
+    2.07,
+    6.62,
+    4.14,
+    0.9,
+    0.93,
+    0.48
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 2906",
+  "chosen": false,
+  "payload_kg": 2.986,
+  "reach_m": 0.7919,
+  "ideal_mm": 21.6073,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 0.945,
+   "lf": 1.085,
+   "tu": 1.46,
+   "tf": 0.668
+  },
+  "today_gains_mm": 36.92812798569307,
+  "today_gains_ok": false,
+  "tuned_mm": 23.233922195893285,
+  "share": 0.7,
+  "rate": 480,
+  "kd": [
+   5.25,
+   17.97,
+   14.05,
+   2.26,
+   2.26,
+   1.17
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 38.38500546608589,
+   "today_gains_ok": false,
+   "tuned_mm": 46.07873546473659,
+   "share": 0.7,
+   "rate": 160,
+   "kd": [
+    2.28,
+    7.8,
+    6.1,
+    0.98,
+    0.98,
+    0.51
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 2940",
+  "chosen": false,
+  "payload_kg": 2.9691,
+  "reach_m": 0.8021,
+  "ideal_mm": 22.6147,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 0.989,
+   "lf": 1.084,
+   "tu": 1.459,
+   "tf": 0.719
+  },
+  "today_gains_mm": 37.57188557084969,
+  "today_gains_ok": false,
+  "tuned_mm": 24.082271448662123,
+  "share": 0.72,
+  "rate": 480,
+  "kd": [
+   5.54,
+   19.65,
+   14.67,
+   2.32,
+   2.34,
+   1.21
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.03991221474928,
+   "today_gains_ok": false,
+   "tuned_mm": 45.76402651904277,
+   "share": 0.72,
+   "rate": 160,
+   "kd": [
+    2.4,
+    8.53,
+    6.37,
+    1.01,
+    1.02,
+    0.52
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3042",
+  "chosen": false,
+  "payload_kg": 2.8096,
+  "reach_m": 0.8253,
+  "ideal_mm": 24.9337,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 1.023,
+   "lf": 1.153,
+   "tu": 1.481,
+   "tf": 0.825
+  },
+  "today_gains_mm": 39.46925304217022,
+  "today_gains_ok": false,
+  "tuned_mm": 26.21198685883476,
+  "share": 0.7,
+  "rate": 480,
+  "kd": [
+   5.39,
+   21.97,
+   14.97,
+   2.35,
+   2.28,
+   1.17
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 40.9557360656858,
+   "today_gains_ok": false,
+   "tuned_mm": 48.447122485928475,
+   "share": 0.7,
+   "rate": 160,
+   "kd": [
+    2.34,
+    9.53,
+    6.5,
+    1.02,
+    0.99,
+    0.51
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3089",
+  "chosen": false,
+  "payload_kg": 2.7849,
+  "reach_m": 0.8218,
+  "ideal_mm": 22.7207,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 1.086,
+   "lf": 1.069,
+   "tu": 1.514,
+   "tf": 0.717
+  },
+  "today_gains_mm": 38.036937283140496,
+  "today_gains_ok": false,
+  "tuned_mm": 24.137867716147497,
+  "share": 0.74,
+  "rate": 480,
+  "kd": [
+   5.86,
+   16.86,
+   14.05,
+   2.37,
+   2.45,
+   1.24
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.45066334833184,
+   "today_gains_ok": false,
+   "tuned_mm": 45.347824171174196,
+   "share": 0.74,
+   "rate": 160,
+   "kd": [
+    2.54,
+    7.32,
+    6.09,
+    1.03,
+    1.06,
+    0.54
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3090",
+  "chosen": false,
+  "payload_kg": 2.899,
+  "reach_m": 0.8157,
+  "ideal_mm": 22.2441,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 1.084,
+   "lf": 1.044,
+   "tu": 1.473,
+   "tf": 0.709
+  },
+  "today_gains_mm": 37.54294587207884,
+  "today_gains_ok": false,
+  "tuned_mm": 23.72131122669888,
+  "share": 0.74,
+  "rate": 480,
+  "kd": [
+   5.95,
+   16.71,
+   13.95,
+   2.38,
+   2.4,
+   1.24
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 38.956733958483944,
+   "today_gains_ok": false,
+   "tuned_mm": 44.56547661383616,
+   "share": 0.74,
+   "rate": 160,
+   "kd": [
+    2.58,
+    7.25,
+    6.05,
+    1.03,
+    1.04,
+    0.54
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3138",
+  "chosen": false,
+  "payload_kg": 2.9011,
+  "reach_m": 0.7974,
+  "ideal_mm": 22.4437,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 1.044,
+   "lf": 1.003,
+   "tu": 1.462,
+   "tf": 0.734
+  },
+  "today_gains_mm": 36.901142394657974,
+  "today_gains_ok": false,
+  "tuned_mm": 23.9599594373345,
+  "share": 0.72,
+  "rate": 480,
+  "kd": [
+   5.14,
+   21.1,
+   14.4,
+   2.32,
+   2.43,
+   1.21
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 38.383260956975114,
+   "today_gains_ok": false,
+   "tuned_mm": 47.233635586069894,
+   "share": 0.72,
+   "rate": 160,
+   "kd": [
+    2.23,
+    9.15,
+    6.25,
+    1.01,
+    1.05,
+    0.52
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3221",
+  "chosen": false,
+  "payload_kg": 3.0251,
+  "reach_m": 0.7936,
+  "ideal_mm": 22.5322,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "lu": 0.963,
+   "lf": 1.073,
+   "tu": 1.592,
+   "tf": 0.895
+  },
+  "today_gains_mm": 37.32433103680207,
+  "today_gains_ok": false,
+  "tuned_mm": 24.398323631929404,
+  "share": 0.6599999999999999,
+  "rate": 480,
+  "kd": [
+   5.65,
+   19.67,
+   10.31,
+   2.06,
+   2.2,
+   1.11
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 38.79526814364627,
+   "today_gains_ok": false,
+   "tuned_mm": 45.001866189641795,
+   "share": 0.6599999999999999,
+   "rate": 160,
+   "kd": [
+    2.45,
+    8.53,
+    4.47,
+    0.89,
+    0.95,
+    0.48
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3350",
+  "chosen": false,
+  "payload_kg": 2.7874,
+  "reach_m": 0.8201,
+  "ideal_mm": 22.7658,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340p_2ec_24v",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 1.084,
+   "lf": 1.064,
+   "tu": 1.471,
+   "tf": 0.76
+  },
+  "today_gains_mm": 37.99173272596673,
+  "today_gains_ok": false,
+  "tuned_mm": 24.180860937827724,
+  "share": 0.74,
+  "rate": 480,
+  "kd": [
+   5.88,
+   17.22,
+   14.1,
+   2.37,
+   2.45,
+   1.24
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.41181632477383,
+   "today_gains_ok": false,
+   "tuned_mm": 45.24214794136596,
+   "share": 0.74,
+   "rate": 160,
+   "kd": [
+    2.55,
+    7.47,
+    6.12,
+    1.03,
+    1.06,
+    0.54
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3486",
+  "chosen": false,
+  "payload_kg": 2.7144,
+  "reach_m": 0.7998,
+  "ideal_mm": 21.7756,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 0.953,
+   "lf": 1.112,
+   "tu": 1.463,
+   "tf": 0.904
+  },
+  "today_gains_mm": 37.464466134436755,
+  "today_gains_ok": false,
+  "tuned_mm": 23.71175020640505,
+  "share": 0.6799999999999999,
+  "rate": 320,
+  "kd": [
+   6.52,
+   18.48,
+   12.28,
+   2.65,
+   2.86,
+   1.43
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.681934469484965,
+   "today_gains_ok": false,
+   "tuned_mm": 46.75147161234491,
+   "share": 0.6799999999999999,
+   "rate": 160,
+   "kd": [
+    2.25,
+    6.39,
+    4.25,
+    0.92,
+    0.99,
+    0.49
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3591",
+  "chosen": false,
+  "payload_kg": 2.9769,
+  "reach_m": 0.7946,
+  "ideal_mm": 20.8304,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 0.948,
+   "lf": 1.094,
+   "tu": 1.406,
+   "tf": 0.741
+  },
+  "today_gains_mm": 36.82202645984418,
+  "today_gains_ok": false,
+  "tuned_mm": 22.839761812160063,
+  "share": 0.6799999999999999,
+  "rate": 320,
+  "kd": [
+   6.98,
+   17.29,
+   11.75,
+   2.64,
+   2.89,
+   1.43
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.46426009208757,
+   "today_gains_ok": false,
+   "tuned_mm": 44.48459506610721,
+   "share": 0.6799999999999999,
+   "rate": 160,
+   "kd": [
+    2.41,
+    5.98,
+    4.07,
+    0.91,
+    1.0,
+    0.49
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3685",
+  "chosen": true,
+  "payload_kg": 3.1098,
+  "reach_m": 0.7864,
+  "ideal_mm": 20.468,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "cubemars_ak70_9_v3_kv60",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 0.922,
+   "lf": 1.085,
+   "tu": 1.49,
+   "tf": 0.802
+  },
+  "today_gains_mm": 36.48196778352144,
+  "today_gains_ok": false,
+  "tuned_mm": 23.325951286171275,
+  "share": 0.54,
+  "rate": 320,
+  "kd": [
+   5.62,
+   13.73,
+   4.92,
+   1.99,
+   2.31,
+   1.14
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 104.87522388417753,
+   "today_gains_ok": false,
+   "tuned_mm": 51.4007176668214,
+   "share": 0.54,
+   "rate": 160,
+   "kd": [
+    1.95,
+    4.75,
+    1.7,
+    0.69,
+    0.8,
+    0.39
+   ],
+   "allowed": 21
+  }
+ },
+ {
+  "name": "arm 3817",
+  "chosen": false,
+  "payload_kg": 2.8876,
+  "reach_m": 0.7879,
+  "ideal_mm": 20.5988,
+  "design": {
+   "shoulder": "robstride_rs06",
+   "elbow": "damiao_dm_j4340_2ec",
+   "wrist": "cubemars_ake60_8_kv80",
+   "elbow_at": "shoulder",
+   "wrist_at": "joints",
+   "lu": 0.915,
+   "lf": 1.099,
+   "tu": 1.412,
+   "tf": 0.813
+  },
+  "today_gains_mm": 36.609876282185816,
+  "today_gains_ok": false,
+  "tuned_mm": 22.575332289702615,
+  "share": 0.7,
+  "rate": 320,
+  "kd": [
+   6.56,
+   16.68,
+   12.19,
+   2.75,
+   2.84,
+   1.47
+  ],
+  "allowed": 24,
+  "slow_loop": {
+   "today_gains_mm": 39.220520805874685,
+   "today_gains_ok": false,
+   "tuned_mm": 45.49012671857303,
+   "share": 0.7,
+   "rate": 160,
+   "kd": [
+    2.27,
+    5.77,
+    4.22,
+    0.95,
+    0.98,
+    0.51
+   ],
+   "allowed": 21
+  }
+ }
+]

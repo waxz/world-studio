@@ -1,0 +1,26 @@
+set A 24v starts above rated speed of a motor 26 %, above no-load speed 3.7 %
+  starts below no-load  torque full  all      1534 places: 90 % stop sold   157 ->   111 mm, median    97 ->    87, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  all      1534 places: 90 % stop sold   178 ->   120 mm, median   109 ->    92, not stopped within 1 m 0.0 -> 4.2 %
+  starts below rated    torque full  all      1533 places: 90 % stop sold   153 ->   111 mm, median    50 ->    85, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque line  all      1533 places: 90 % stop sold   171 ->   117 mm, median    51 ->    89, not stopped within 1 m 0.0 -> 1.5 %
+set A 48v starts above rated speed of a motor 26 %, above no-load speed 0.0 %
+  starts below no-load  torque full  all      1534 places: 90 % stop sold   160 ->   111 mm, median   103 ->    87, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  all      1534 places: 90 % stop sold   183 ->   115 mm, median   119 ->    91, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  down      231 places: 90 % stop sold   130 ->   106 mm, median    68 ->    88, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  45 down   731 places: 90 % stop sold   182 ->   118 mm, median    92 ->    90, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  forward   572 places: 90 % stop sold   189 ->   114 mm, median   143 ->    93, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque full  all      1533 places: 90 % stop sold   153 ->   111 mm, median    50 ->    85, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque line  all      1533 places: 90 % stop sold   171 ->   115 mm, median    51 ->    89, not stopped within 1 m 0.0 -> 0.0 %
+set B 24v starts above rated speed of a motor 26 %, above no-load speed 3.7 %
+  starts below no-load  torque full  all      1534 places: 90 % stop sold   157 ->    98 mm, median    97 ->    73, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  all      1534 places: 90 % stop sold   178 ->   107 mm, median   109 ->    78, not stopped within 1 m 0.0 -> 3.5 %
+  starts below rated    torque full  all      1533 places: 90 % stop sold   153 ->    98 mm, median    50 ->    73, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque line  all      1533 places: 90 % stop sold   171 ->   104 mm, median    51 ->    77, not stopped within 1 m 0.0 -> 1.2 %
+set B 48v starts above rated speed of a motor 26 %, above no-load speed 0.0 %
+  starts below no-load  torque full  all      1534 places: 90 % stop sold   160 ->    98 mm, median   103 ->    74, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  all      1534 places: 90 % stop sold   183 ->   102 mm, median   119 ->    77, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  down      231 places: 90 % stop sold   130 ->    91 mm, median    68 ->    75, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  45 down   731 places: 90 % stop sold   182 ->   104 mm, median    92 ->    77, not stopped within 1 m 0.0 -> 0.0 %
+  starts below no-load  torque line  forward   572 places: 90 % stop sold   189 ->   103 mm, median   143 ->    79, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque full  all      1533 places: 90 % stop sold   153 ->    98 mm, median    50 ->    73, not stopped within 1 m 0.0 -> 0.0 %
+  starts below rated    torque line  all      1533 places: 90 % stop sold   171 ->   102 mm, median    51 ->    77, not stopped within 1 m 0.0 -> 0.0 %

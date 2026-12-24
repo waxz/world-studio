@@ -1,0 +1,113 @@
+{
+ "name": "study-example",
+ "question": "Can one pose be calculated by hand, and do program and MuJoCo agree?",
+ "note": "",
+ "settings": {
+  "load": 2.0,
+  "accel": 2.0,
+  "speed": 1.0
+ },
+ "started": "2026-12-23T15:22:23-05:00",
+ "tables": {
+  "parts": {
+   "rows": 8,
+   "note": "",
+   "columns": {
+    "part": {
+     "type": "<U13",
+     "unit": "",
+     "about": "body"
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "x_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "level distance from the shoulder"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "height over the shoulder"
+    },
+    "x4_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "level distance from joint 4"
+    }
+   }
+  },
+  "example": {
+   "rows": 16,
+   "note": "",
+   "columns": {
+    "step": {
+     "type": "<U3",
+     "unit": "",
+     "about": "step"
+    },
+    "quantity": {
+     "type": "<U50",
+     "unit": "",
+     "about": "what"
+    },
+    "sum": {
+     "type": "<U181",
+     "unit": "",
+     "about": "the calculation by hand"
+    },
+    "hand": {
+     "type": "float64",
+     "unit": "",
+     "about": "by hand, rounded inputs"
+    },
+    "program": {
+     "type": "float64",
+     "unit": "",
+     "about": "tools/study_core.py"
+    },
+    "mujoco": {
+     "type": "float64",
+     "unit": "",
+     "about": "MuJoCo"
+    },
+    "unit": {
+     "type": "<U5",
+     "unit": "",
+     "about": "unit"
+    },
+    "note": {
+     "type": "<U73",
+     "unit": "",
+     "about": "note"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Masses and places are read from the model (the drawing); the hand calculation is independent only in its formulas."
+ ],
+ "ended": "2026-12-23T15:22:44-05:00",
+ "seconds": 21.1,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_example.py"
+ ]
+}

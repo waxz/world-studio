@@ -1,0 +1,134 @@
+run,name,question,started,seconds,commit,not_committed,state,rows
+20261224-065707_study-cad,study-cad,"What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",2026-12-24T06:57:07-05:00,56.4,becb512c62,4,ok,63
+20261224-065345_study-cad,study-cad,"What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",2026-12-24T06:53:45-05:00,57.0,becb512c62,4,ok,63
+20261224-065217_study-cad,study-cad,"What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",2026-12-24T06:52:17-05:00,49.5,becb512c62,4,ok,63
+20261224-065023_study-cad,study-cad,"What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",2026-12-24T06:50:23-05:00,34.6,becb512c62,4,ok,62
+20261224-064927_study-cad,study-cad,"What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",2026-12-24T06:49:27-05:00,37.5,becb512c62,4,failed: TypeError: savez_compressed() got multiple values for argument 'file',59
+20261224-061754_study-diligence,study-diligence,"What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",2026-12-24T06:17:54-05:00,0.8,becb512c62,2,ok,63
+20261224-061711_study-diligence,study-diligence,"What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",2026-12-24T06:17:11-05:00,0.8,becb512c62,2,ok,63
+20261224-061301_study-diligence,study-diligence,"What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",2026-12-24T06:13:01-05:00,0.3,becb512c62,2,ok,61
+20261224-061110_study-diligence,study-diligence,"What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",2026-12-24T06:11:10-05:00,0.3,becb512c62,2,ok,61
+20261224-061012_study-diligence,study-diligence,"What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",2026-12-24T06:10:12-05:00,0.3,becb512c62,2,ok,61
+20261224-055831_study-mounts-heat,study-mounts-heat,"What do the arms carry, and stay cool, on the new mounts?",2026-12-24T05:58:31-05:00,27.2,becb512c62,33,ok,30
+20261224-055812_study-case-arms,study-case-arms,"How do conventional, collaborative and light open arms differ in payload per own mass, in the distance to keep from a person, and at the hand?",2026-12-24T05:58:12-05:00,-0.9,becb512c62,10,ok,618
+20261224-055728_study-classes,study-classes,"Which strengths and limits do the published values of all surveyed arms show, by class?",2026-12-24T05:57:28-05:00,0.1,becb512c62,2,ok,69
+20261224-055435_study-classes,study-classes,"Which strengths and limits do the published values of all surveyed arms show, by class?",2026-12-24T05:54:35-05:00,0.1,becb512c62,2,ok,69
+20261224-053613_study-market,study-market,"Which arms are offered on AliExpress, at which price, and do they satisfy case 1?",2026-12-24T05:36:13-05:00,0.1,becb512c62,2,ok,11
+20261224-053459_study-market,study-market,"Which arms are offered on AliExpress, at which price, and do they satisfy case 1?",2026-12-24T05:34:59-05:00,0.1,becb512c62,2,ok,11
+20261224-032251_study-prices,study-prices,"What do the motors and parts of the arm cost, and what do the motor sets cost on several price bases?",2026-12-24T03:22:51-05:00,0.2,becb512c62,2,ok,41
+20261224-014834_study-prices,study-prices,"What do the motors and parts of the arm cost, and what do the motor sets cost on several price bases?",2026-12-24T01:48:34-05:00,0.3,becb512c62,2,ok,31
+20261224-014050_isaac-mujoco-equation,isaac-mujoco-equation,"Do the equations, MuJoCo and Isaac Sim give the same stop distance?",2026-12-24T01:40:50+09:00,358.1,4a650e513c,17,ok,1030
+20261224-013819_study-robot-match,study-robot-match,"Which existing arms can do which real task, by their published numbers?",2026-12-24T01:38:19-05:00,0.2,becb512c62,3,ok,21
+20261224-013733_study-case-arms,study-case-arms,"How do conventional, collaborative and light open arms differ in payload per own mass, in the distance to keep from a person, and at the hand?",2026-12-24T01:37:33-05:00,0.5,becb512c62,10,ok,618
+20261223-171216_study-mounts-sure,study-mounts-sure,How far may the motor data be wrong on the new mounts?,2026-12-23T17:12:16-05:00,88.1,becb512c62,33,ok,17584
+20261223-171059_study-jaw-final,study-jaw-final,"What do the mounts that pass reach in the whole job, with a given jaw angle?",2026-12-23T17:10:59-05:00,60.3,becb512c62,25,ok,16
+20261223-171016_study-mounts-stop,study-mounts-stop,Stop with 2 kg and touch on the new mounts?,2026-12-23T17:10:16-05:00,30.1,becb512c62,33,ok,12
+20261223-170937_study-mounts-heat,study-mounts-heat,"What do the arms carry, and stay cool, on the new mounts?",2026-12-23T17:09:37-05:00,22.9,becb512c62,33,ok,30
+20261223-170858_study-mounts-heat,study-mounts-heat,"What do the arms carry, and stay cool, on the new mounts?",2026-12-23T17:08:58-05:00,22.9,becb512c62,33,ok,30
+20261223-170803_study-mounts-heat,study-mounts-heat,"What do the arms carry, and stay cool, on the new mounts?",2026-12-23T17:08:03-05:00,23.8,becb512c62,33,ok,30
+20261223-170547_study-jaw-tie,study-jaw-tie,"What do the mounts that pass reach in the whole job, with a given jaw angle?",2026-12-23T17:05:47-05:00,76.6,becb512c62,25,ok,13
+20261223-170428_study-jaw-final,study-jaw-final,"What do the mounts that pass reach in the whole job, with a given jaw angle?",2026-12-23T17:04:28-05:00,54.2,becb512c62,25,ok,14
+20261223-170319_study-jaw-job,study-jaw-job,"What do the mounts that pass reach in the whole job, with a given jaw angle?",2026-12-23T17:03:19-05:00,56.4,becb512c62,25,ok,19
+20261223-170205_study-jaw-grid-50,study-jaw-grid-50,Which mount reaches the tool-down places also with a given jaw angle?,2026-12-23T17:02:05-05:00,46.6,becb512c62,25,ok,112
+20261223-170057_study-jaw-grid-40,study-jaw-grid-40,Which mount reaches the tool-down places also with a given jaw angle?,2026-12-23T17:00:57-05:00,54.2,becb512c62,25,ok,112
+20261223-165947_study-jaw-grid-30,study-jaw-grid-30,Which mount reaches the tool-down places also with a given jaw angle?,2026-12-23T16:59:47-05:00,58.8,becb512c62,25,ok,112
+20261223-165833_study-jaw-grid-20,study-jaw-grid-20,Which mount reaches the tool-down places also with a given jaw angle?,2026-12-23T16:58:33-05:00,61.1,becb512c62,25,ok,112
+20261223-165656_study-jaw-grid-30,study-jaw-grid-30,Which mount reaches the tool-down places also with a given jaw angle?,2026-12-23T16:56:56-05:00,63.6,becb512c62,25,ok,112
+20261223-163806_study-sketch,study-sketch,Why does a turned gripper reach places with the tool down that the arm as sold does not?,2026-12-23T16:38:06-05:00,9.2,becb512c62,31,ok,4
+20261223-163640_study-case-check,study-case-check,Does MuJoCo with drawn items give the same heat as the formula with two moments?,2026-12-23T16:36:40-05:00,57.4,becb512c62,30,ok,96
+20261223-163558_template,template,Which arm stops earlier?,2026-12-23T16:35:58-05:00,0.1,becb512c62,2,ok,400
+20261223-163402_study-sure,study-sure,How far may the assumed values be wrong before the answer for case 1 falls?,2026-12-23T16:34:02-05:00,89.2,becb512c62,31,ok,22284
+20261223-163312_study-dir-final,study-dir-final,What does each arm do in each direction of the tool?,2026-12-23T16:33:12-05:00,37.7,becb512c62,30,ok,28845
+20261223-163214_study-dir-heat,study-dir-heat,What does each arm do in each direction of the tool?,2026-12-23T16:32:14-05:00,43.1,becb512c62,30,ok,38460
+20261223-163124_study-reach-sets,study-reach-sets,Which change lets the arm reach the places where the tool must point down?,2026-12-23T16:31:24-05:00,36.1,becb512c62,24,ok,3036
+20261223-163034_study-reach-single,study-reach-single,Which change lets the arm reach the places where the tool must point down?,2026-12-23T16:30:34-05:00,39.1,becb512c62,24,ok,3026
+20261223-163010_study-sketch,study-sketch,Why does a turned gripper reach places with the tool down that the arm as sold does not?,2026-12-23T16:30:10-05:00,7.5,becb512c62,31,ok,6
+20261223-162828_study-case-sample,study-case-sample,How much does the heat of case 1 depend on the drawn cycles?,2026-12-23T16:28:28-05:00,54.2,becb512c62,30,ok,320
+20261223-162810_study-sketch,study-sketch,Why does a turned gripper reach places with the tool down that the arm as sold does not?,2026-12-23T16:28:10-05:00,7.3,becb512c62,31,ok,6
+20261223-162730_study-robot-match,study-robot-match,"Which existing arms can do which real task, by their published numbers?",2026-12-23T16:27:30-05:00,0.2,becb512c62,3,ok,21
+20261223-162623_study-byhand,study-byhand,Can one item be followed through set A by hand?,2026-12-23T16:26:23-05:00,10.4,becb512c62,31,ok,25
+20261223-162553_study-case-sanding,study-case-sanding,"Can the arm push 47.6 N along the tool axis, for a short time and for hours?",2026-12-23T16:25:53-05:00,18.1,becb512c62,30,ok,64138
+20261223-162456_study-case-turning,study-case-turning,"Which arm does this job: load a small lathe, 0.5 kg part?",2026-12-23T16:24:56-05:00,45.1,becb512c62,29,ok,12420
+20261223-162358_study-case-lift,study-case-lift,"Which arm does this job: lifting cell, 3.5 kg part?",2026-12-23T16:23:58-05:00,46.4,becb512c62,29,ok,12420
+20261223-162209_study-dir-heat,study-dir-heat,What does each arm do in each direction of the tool?,2026-12-23T16:22:09-05:00,47.7,becb512c62,30,ok,38460
+20261223-162119_study-dir-final,study-dir-final,What does each arm do in each direction of the tool?,2026-12-23T16:21:19-05:00,35.7,becb512c62,30,ok,28845
+20261223-161937_study-sure,study-sure,How far may the assumed values be wrong before the answer for case 1 falls?,2026-12-23T16:19:37-05:00,88.7,becb512c62,31,ok,22284
+20261223-161836_study-dir-stop,study-dir-stop,"How much shorter is the stop with 2 kg, on starts that both arms can make and with torque that falls with speed?",2026-12-23T16:18:36-05:00,11.4,becb512c62,30,ok,64
+20261223-161739_study-dir-heat,study-dir-heat,What does each arm do in each direction of the tool?,2026-12-23T16:17:39-05:00,41.9,becb512c62,30,ok,38460
+20261223-161432_study-case-bench,study-case-bench,"Which arm does this job: light items up to 2 kg, two shifts?",2026-12-23T16:14:32-05:00,48.7,becb512c62,29,ok,16682
+20261223-161320_study-reach-sets,study-reach-sets,Which change lets the arm reach the places where the tool must point down?,2026-12-23T16:13:20-05:00,32.6,becb512c62,24,ok,3036
+20261223-161222_study-reach-single,study-reach-single,Which change lets the arm reach the places where the tool must point down?,2026-12-23T16:12:22-05:00,37.6,becb512c62,24,ok,3026
+20261223-155259_study-margin,study-margin,How much worse may the real motors and the spring be before the claim falls?,2026-12-23T15:52:59-05:00,22.8,becb512c62,29,ok,1098
+20261223-155137_study-case-light,study-case-light,"Which arm does this job: light items up to 2 kg, two shifts?",2026-12-23T15:51:37-05:00,47.5,becb512c62,29,ok,16682
+20261223-155019_study-case-sample,study-case-sample,How much does the heat of case 1 depend on the drawn cycles?,2026-12-23T15:50:19-05:00,55.7,becb512c62,30,ok,320
+20261223-154914_study-case-summary,study-case-summary,How sure is the answer for case 1?,2026-12-23T15:49:14-05:00,0.4,becb512c62,2,ok,305
+20261223-154821_study-case-draws-3,study-case-draws-3,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:48:21-05:00,41.8,becb512c62,29,ok,75
+20261223-154724_study-case-draws-2,study-case-draws-2,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:47:24-05:00,45.1,becb512c62,29,ok,75
+20261223-154629_study-case-draws-1,study-case-draws-1,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:46:29-05:00,45.1,becb512c62,29,ok,75
+20261223-154531_study-case-draws-0,study-case-draws-0,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:45:31-05:00,46.0,becb512c62,29,ok,75
+20261223-154421_study-case-check,study-case-check,Does MuJoCo with drawn items give the same heat as the formula with two moments?,2026-12-23T15:44:21-05:00,60.7,becb512c62,30,ok,96
+20261223-154351_study-case-sanding,study-case-sanding,"Can the arm push 47.6 N along the tool axis, for a short time and for hours?",2026-12-23T15:43:51-05:00,18.9,becb512c62,30,ok,49904
+20261223-154255_study-case-lathe,study-case-lathe,"Which arm does this job: load a small lathe, 3.5 kg part?",2026-12-23T15:42:55-05:00,42.9,becb512c62,29,ok,12564
+20261223-154222_study-check-final,study-check-final,Do the programs of the studies agree with MuJoCo and with second formulas?,2026-12-23T15:42:22-05:00,24.4,becb512c62,28,ok,1080
+20261223-154149_study-changes-final,study-changes-final,"What does one change alone do to load, heat, stop, touch, price and mass? Group: final",2026-12-23T15:41:49-05:00,21.1,becb512c62,26,ok,10158
+20261223-154027_study-case-light,study-case-light,"Which arm does this job: light items up to 2 kg, two shifts?",2026-12-23T15:40:27-05:00,49.0,becb512c62,29,ok,16682
+20261223-153954_study-case-summary,study-case-summary,How sure is the answer for case 1?,2026-12-23T15:39:54-05:00,0.4,becb512c62,2,ok,305
+20261223-153903_study-case-draws-3,study-case-draws-3,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:39:03-05:00,41.6,becb512c62,29,ok,75
+20261223-153812_study-case-draws-2,study-case-draws-2,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:38:12-05:00,38.6,becb512c62,29,ok,75
+20261223-153721_study-case-draws-1,study-case-draws-1,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:37:21-05:00,40.2,becb512c62,29,ok,75
+20261223-153625_study-case-draws-0,study-case-draws-0,"Does the answer for this job hold when motor values, friction and losses are wrong?",2026-12-23T15:36:25-05:00,43.1,becb512c62,29,ok,75
+20261223-153506_study-case-check,study-case-check,Does MuJoCo with drawn items give the same heat as the formula with two moments?,2026-12-23T15:35:06-05:00,56.7,becb512c62,30,ok,96
+20261223-153433_study-mount,study-mount,"How much of the job does the arm reach, and does the height of its base matter?",2026-12-23T15:34:33-05:00,21.6,becb512c62,24,ok,5000
+20261223-153425_study-robot-match,study-robot-match,"Which existing arms can do which real task, by their published numbers?",2026-12-23T15:34:25-05:00,0.2,becb512c62,3,ok,24
+20261223-153303_study-case-lathe,study-case-lathe,"Which arm does this job: load a small lathe, 3.5 kg part?",2026-12-23T15:33:03-05:00,38.1,becb512c62,29,ok,10156
+20261223-153233_study-case-sanding,study-case-sanding,"Can the arm push 47.6 N along the tool axis, for a short time and for hours?",2026-12-23T15:32:33-05:00,18.6,becb512c62,30,ok,40336
+20261223-153112_study-case-light,study-case-light,"Which arm does this job: light items up to 2 kg, two shifts?",2026-12-23T15:31:12-05:00,40.6,becb512c62,29,ok,13474
+20261223-152516_study-check-ratio,study-check-ratio,Does the reduction rule give the values of a motor that is sold with another reduction?,2026-12-23T15:25:16-05:00,0.1,becb512c62,28,ok,7
+20261223-152427_study-check-best,study-check-best,Do the programs of the studies agree with MuJoCo and with second formulas?,2026-12-23T15:24:27-05:00,25.2,becb512c62,28,ok,2520
+20261223-152311_study-example,study-example,"Can one pose be calculated by hand, and do program and MuJoCo agree?",2026-12-23T15:23:11-05:00,18.6,becb512c62,25,ok,26
+20261223-152223_study-example,study-example,"Can one pose be calculated by hand, and do program and MuJoCo agree?",2026-12-23T15:22:23-05:00,21.1,becb512c62,25,ok,24
+20261223-152107_study-changes-wrists,study-changes-wrists,"What does one change alone do to load, heat, stop, touch, price and mass? Group: wrists",2026-12-23T15:21:07-05:00,22.4,becb512c62,25,ok,18612
+20261223-152013_study-ranking,study-ranking,"Which change gives most load, heat reserve and stop, for its money and mass, over all draws?",2026-12-23T15:20:13-05:00,0.5,becb512c62,27,ok,1159
+20261223-151915_study-draws-3,study-draws-3,"Do the best changes stay best when motor values, friction, losses and prices are wrong?",2026-12-23T15:19:15-05:00,46.3,becb512c62,27,ok,285
+20261223-151819_study-draws-2,study-draws-2,"Do the best changes stay best when motor values, friction, losses and prices are wrong?",2026-12-23T15:18:19-05:00,45.6,becb512c62,27,ok,285
+20261223-151723_study-draws-1,study-draws-1,"Do the best changes stay best when motor values, friction, losses and prices are wrong?",2026-12-23T15:17:23-05:00,45.3,becb512c62,27,ok,285
+20261223-151621_study-draws-0,study-draws-0,"Do the best changes stay best when motor values, friction, losses and prices are wrong?",2026-12-23T15:16:21-05:00,45.7,becb512c62,27,ok,285
+20261223-151509_study-pairs-sets,study-pairs-sets,"Which of the best changes add up, and which cancel?",2026-12-23T15:15:09-05:00,29.7,becb512c62,26,ok,43752
+20261223-151420_study-pairs-pairs,study-pairs-pairs,"Which of the best changes add up, and which cancel?",2026-12-23T15:14:20-05:00,39.5,becb512c62,26,ok,73488
+20261223-151303_study-check,study-check,Do the programs of the studies agree with MuJoCo and with second formulas?,2026-12-23T15:13:03-05:00,33.4,becb512c62,26,ok,2459
+20261223-151136_study-changes-lengths2,study-changes-lengths2,"What does one change alone do to load, heat, stop, touch, price and mass? Group: lengths2",2026-12-23T15:11:36-05:00,78.0,becb512c62,25,ok,16305
+20261223-150955_study-changes-lengths1,study-changes-lengths1,"What does one change alone do to load, heat, stop, touch, price and mass? Group: lengths1",2026-12-23T15:09:55-05:00,69.5,becb512c62,25,ok,14835
+20261223-150727_study-changes-limits,study-changes-limits,"What does one change alone do to load, heat, stop, touch, price and mass? Group: limits",2026-12-23T15:07:27-05:00,32.6,becb512c62,25,ok,33840
+20261223-150645_study-changes-walls,study-changes-walls,"What does one change alone do to load, heat, stop, touch, price and mass? Group: walls",2026-12-23T15:06:45-05:00,28.4,becb512c62,25,ok,27088
+20261223-150424_study-changes-ratio,study-changes-ratio,"What does one change alone do to load, heat, stop, touch, price and mass? Group: ratio",2026-12-23T15:04:24-05:00,54.6,becb512c62,25,ok,62604
+20261223-150301_study-changes-motors3,study-changes-motors3,"What does one change alone do to load, heat, stop, touch, price and mass? Group: motors3",2026-12-23T15:03:01-05:00,62.7,becb512c62,25,ok,30456
+20261223-150206_study-changes-motors2,study-changes-motors2,"What does one change alone do to load, heat, stop, touch, price and mass? Group: motors2",2026-12-23T15:02:06-05:00,39.4,becb512c62,25,ok,55836
+20261223-150114_study-changes-motors1,study-changes-motors1,"What does one change alone do to load, heat, stop, touch, price and mass? Group: motors1",2026-12-23T15:01:14-05:00,41.1,becb512c62,25,ok,55836
+20261223-145844_study-changes-springs,study-changes-springs,"What does one change alone do to load, heat, stop, touch, price and mass? Group: springs",2026-12-23T14:58:44-05:00,24.2,becb512c62,25,ok,21996
+20261223-145813_study-changes-places,study-changes-places,"What does one change alone do to load, heat, stop, touch, price and mass? Group: places",2026-12-23T14:58:13-05:00,21.9,becb512c62,25,ok,20196
+20261223-145538_study-demand,study-demand,"How much torque, heat and speed does the job ask of every joint of the reBot, which joint limits what, and how much reserve has each?",2026-12-23T14:55:38-05:00,28.7,becb512c62,24,ok,8376
+20261223-135411_report-posture,report-posture,Why do random poses promise a larger load gain of the base-side motor than the job tasks?,2026-12-23T13:54:11-05:00,0.1,becb512c62,18,ok,15200
+20261223-135223_report-posture,report-posture,Why do random poses promise a larger load gain of the base-side motor than the job tasks?,2026-12-23T13:52:23-05:00,2.3,becb512c62,18,ok,15200
+20261223-134550_report-job-limits,report-job-limits,"Which motor limits the load on job tasks, what happens to the heat, and which unknown value moves the gain most?",2026-12-23T13:45:50-05:00,20.7,becb512c62,24,ok,5993
+20261223-134356_report-job-draws,report-job-draws,In how many random draws are the limits of the main claim met on the job tasks at 85 % torque?,2026-12-23T13:43:56-05:00,71.3,becb512c62,24,ok,300
+20261223-134333_report-task-sets,report-task-sets,Why do random poses give a larger gain for the base-side elbow motor than job tasks?,2026-12-23T13:43:33-05:00,15.5,becb512c62,23,ok,4078
+20261223-134224_report-job-tasks,report-job-tasks,"What does the base-side elbow motor give on tasks drawn from the job, and how many of them does a 125 degree elbow keep?",2026-12-23T13:42:24-05:00,59.6,becb512c62,22,ok,37918
+20261223-133751_report-job-tasks,report-job-tasks,"What does the base-side elbow motor give on tasks drawn from the job, and how many of them does a 125 degree elbow keep?",2026-12-23T13:37:51-05:00,70.4,becb512c62,22,failed: IndexError: index -1 is out of bounds for axis 0 with size 0,37918
+20261223-131752_report-draws,report-draws,In how many random draws of the unknown values does the base-side elbow motor keep its gain in load and stop?,2026-12-23T13:17:52-05:00,24.8,becb512c62,21,ok,200
+20261223-131612_report-equal-reach,report-equal-reach,"Are the new arms still better at the same tool tasks, at equal reach and at 85 % torque, and how much of the stop comes from the gains alone?",2026-12-23T13:16:12-05:00,25.2,becb512c62,21,ok,29834
+20261223-131505_report-brake-ranking,report-brake-ranking,Does the order of designs change when only the brake model of the stop changes?,2026-12-23T13:15:05-05:00,39.5,becb512c62,21,ok,288
+20261223-131452_report-wrong-load,report-wrong-load,How much longer is the stop when the controller assumes a wrong load?,2026-12-23T13:14:52-05:00,5.9,becb512c62,21,ok,21384
+20261223-131443_report-touch,report-touch,"What does the base-side elbow motor, or friction of a spring, do to the push that each joint can feel?",2026-12-23T13:14:43-05:00,4.0,becb512c62,21,ok,16078
+20261223-131409_report-equal-reach,report-equal-reach,"Are the new arms still better at the same tool tasks, at equal reach and at 85 % torque, and how much of the stop comes from the gains alone?",2026-12-23T13:14:09-05:00,25.6,becb512c62,21,ok,28802
+20261223-131211_report-brake-ranking,report-brake-ranking,Does the order of designs change when only the brake model of the stop changes?,2026-12-23T13:12:11-05:00,66.8,becb512c62,21,ok,83
+20261223-131155_report-wrong-load,report-wrong-load,How much longer is the stop when the controller assumes a wrong load?,2026-12-23T13:11:55-05:00,9.4,becb512c62,21,ok,16800
+20261223-131145_report-touch,report-touch,"What does the base-side elbow motor, or friction of a spring, do to the push that each joint can feel?",2026-12-23T13:11:45-05:00,2.3,becb512c62,21,ok,11056
+20261223-131113_report-equal-reach,report-equal-reach,"Are the new arms still better at the same tool tasks, at equal reach and at 85 % torque, and how much of the stop comes from the gains alone?",2026-12-23T13:11:13-05:00,19.8,becb512c62,21,ok,14904
+20261223-125317_base-side-controller,base-side-controller,Is the shorter stop of the base-side elbow motor caused by the mechanics or by a stiffer controller?,2026-12-23T12:53:17-05:00,9.3,becb512c62,17,ok,36625
+20261223-113248_arm-extensions,arm-extensions,"How much load and stop distance does each change of the reBot RS give, alone?",2026-12-23T11:32:48-05:00,24.3,becb512c62,16,ok,69720
+20261223-113228_elbow-linkage,elbow-linkage,"Is the simple model of a base-side elbow linkage right, and what is left of its gain with losses?",2026-12-23T11:32:28-05:00,14.8,becb512c62,3,ok,22107
+20261223-113140_shoulder-spring,shoulder-spring,"How strong should a balancing spring at the shoulder be, and how much friction may it have?",2026-12-23T11:31:40-05:00,8.2,becb512c62,3,ok,16656
+20261223-113140_elbow-linkage,elbow-linkage,"Is the simple model of a base-side elbow linkage right, and what is left of its gain with losses?",2026-12-23T11:31:40-05:00,17.0,becb512c62,3,"failed: ValueError: table model: columns of one length, one dimension each ({'case': (800,), 'shoulder_nm': (800,), 'elbow_nm': (800,), 'accel_pct': (800, 2)})",0
+20261223-113016_seven-joints,seven-joints,"What does a seventh joint give, and what does the elbow's position decide?",2026-12-23T11:30:16-05:00,36.5,becb512c62,2,ok,8826
+20261223-112907_seven-joints,seven-joints,"What does a seventh joint give, and what does the elbow's position decide?",2026-12-23T11:29:07-05:00,38.4,becb512c62,2,ok,8826
+20261223-112812_arm-extensions,arm-extensions,"How much load and stop distance does each change of the reBot RS give, alone?",2026-12-23T11:28:12-05:00,26.0,becb512c62,16,ok,69720

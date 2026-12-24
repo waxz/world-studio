@@ -1,0 +1,240 @@
+{
+ "name": "report-draws",
+ "question": "In how many random draws of the unknown values does the base-side elbow motor keep its gain in load and stop?",
+ "note": "",
+ "settings": {
+  "draws": 200,
+  "poses": 700,
+  "pose_seed": 5,
+  "peak": [
+   0.9,
+   1.1
+  ],
+  "mass": [
+   0.97,
+   1.03
+  ],
+  "inertia": [
+   0.5,
+   2.0
+  ],
+  "inertia_rs00": [
+   0.5,
+   20.0
+  ],
+  "driver_share": [
+   0.8,
+   1.0
+  ],
+  "loss": [
+   0.05,
+   0.2
+  ],
+  "extra_kg": [
+   0.1,
+   0.6
+  ]
+ },
+ "started": "2026-12-23T13:17:52-05:00",
+ "tables": {
+  "draws": {
+   "rows": 200,
+   "note": "10000 mm: more than 10 % of the tasks do not stop.",
+   "columns": {
+    "draw": {
+     "type": "float64",
+     "unit": "",
+     "about": "number"
+    },
+    "peak_rs06": {
+     "type": "float64",
+     "unit": "",
+     "about": "factor on the peak torque"
+    },
+    "peak_rs00": {
+     "type": "float64",
+     "unit": "",
+     "about": "factor on the peak torque"
+    },
+    "driver_share": {
+     "type": "float64",
+     "unit": "",
+     "about": "driver's limit, share of the peak"
+    },
+    "loss": {
+     "type": "float64",
+     "unit": "",
+     "about": "torque lost in the linkage"
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "mass of the linkage on the upper arm"
+    },
+    "load_now_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "reBot"
+    },
+    "stop_now_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "reBot"
+    },
+    "typical_now_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "reBot"
+    },
+    "load_base_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "base side"
+    },
+    "stop_base_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "base side"
+    },
+    "typical_base_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "base side"
+    },
+    "load_change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "base side against reBot"
+    },
+    "stop_change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "the same"
+    },
+    "typical_change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "the same"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load_change_p10",
+   "table": "draws",
+   "column": "load_change_pct",
+   "how": "p10",
+   "by": null,
+   "unit": "%",
+   "label": "load change, p10 of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "load_change_median",
+   "table": "draws",
+   "column": "load_change_pct",
+   "how": "median",
+   "by": null,
+   "unit": "%",
+   "label": "load change, median of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "load_change_p90",
+   "table": "draws",
+   "column": "load_change_pct",
+   "how": "p90",
+   "by": null,
+   "unit": "%",
+   "label": "load change, p90 of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "stop_change_p10",
+   "table": "draws",
+   "column": "stop_change_pct",
+   "how": "p10",
+   "by": null,
+   "unit": "%",
+   "label": "stop change, p10 of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "stop_change_median",
+   "table": "draws",
+   "column": "stop_change_pct",
+   "how": "median",
+   "by": null,
+   "unit": "%",
+   "label": "stop change, median of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "stop_change_p90",
+   "table": "draws",
+   "column": "stop_change_pct",
+   "how": "p90",
+   "by": null,
+   "unit": "%",
+   "label": "stop change, p90 of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "typical_change_p10",
+   "table": "draws",
+   "column": "typical_change_pct",
+   "how": "p10",
+   "by": null,
+   "unit": "%",
+   "label": "typical change, p10 of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "typical_change_median",
+   "table": "draws",
+   "column": "typical_change_pct",
+   "how": "median",
+   "by": null,
+   "unit": "%",
+   "label": "typical change, median of the draws",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "typical_change_p90",
+   "table": "draws",
+   "column": "typical_change_pct",
+   "how": "p90",
+   "by": null,
+   "unit": "%",
+   "label": "typical change, p90 of the draws",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "The ranges are assumptions, not measured spreads. Errors of the model itself (bending, play, delay, collisions) are not drawn."
+ ],
+ "ended": "2026-12-23T13:18:17-05:00",
+ "seconds": 24.8,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_draws.py"
+ ]
+}

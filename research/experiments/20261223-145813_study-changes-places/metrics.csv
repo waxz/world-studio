@@ -1,0 +1,37 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",A: elbow motor on the upper arm,2.5034334101589115,kg,6.225537776351953,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque","B: base side, ideal",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",B: belt (main),2.8270491034885294,kg,19.957179655583523,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque","B: bars, 125 deg",2.8404691000839724,kg,20.52661615408311,p10,outer,load_kg,1184,1461,higher
+load,"Load, 85 % torque","B: belt, extra loss 0.0",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1462,1757,higher
+load,"Load, 85 % torque","B: belt, extra loss 0.05",2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1758,2053,higher
+load,"Load, 85 % torque","B: belt, extra loss 0.2",2.3638110212383943,kg,0.3010888621068242,p10,outer,load_kg,2054,2349,higher
+load,"Load, 85 % torque",wrist motors at the elbow,2.621501056974857,kg,11.235377153791614,p10,outer,load_kg,2350,2645,higher
+load,"Load, 85 % torque","motor 4 at the elbow, belt",2.407580500357378,kg,2.158312800533735,p10,outer,load_kg,2646,2941,higher
+load,"Load, 85 % torque",B belt + motor 4 at the elbow,2.6678633396938762,kg,13.202618780583864,p10,outer,load_kg,2942,3237,higher
+load,"Load, 85 % torque",B belt + wrist motors at the elbow,2.8926400445023703,kg,22.740330569116285,p10,outer,load_kg,3238,3533,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",A: elbow motor on the upper arm,1.3591358602154777,kg,-3.776536274972253,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical","B: base side, ideal",1.5865308405160703,kg,12.322466980477497,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",B: belt (main),1.2013885088047511,kg,-14.944659337947552,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical","B: bars, 125 deg",1.5587312977658767,kg,10.35432798003091,median,cycles,load_kg,800,979,higher
+cycle,"Load of an endless cycle, typical","B: belt, extra loss 0.0",1.5865308405160703,kg,12.322466980477497,median,cycles,load_kg,980,1179,higher
+cycle,"Load of an endless cycle, typical","B: belt, extra loss 0.05",1.3934334442349063,kg,-1.3483519938023325,median,cycles,load_kg,1180,1379,higher
+cycle,"Load of an endless cycle, typical","B: belt, extra loss 0.2",0.815307467544601,kg,-42.27824397512078,median,cycles,load_kg,1380,1579,higher
+cycle,"Load of an endless cycle, typical",wrist motors at the elbow,1.9739068562457196,kg,39.747732613302574,median,cycles,load_kg,1580,1779,higher
+cycle,"Load of an endless cycle, typical","motor 4 at the elbow, belt",1.572453349862775,kg,11.325815394077576,median,cycles,load_kg,1780,1979,higher
+cycle,"Load of an endless cycle, typical",B belt + motor 4 at the elbow,1.397109547605991,kg,-1.0880929500000969,median,cycles,load_kg,1980,2179,higher
+cycle,"Load of an endless cycle, typical",B belt + wrist motors at the elbow,1.9216680419855936,kg,36.04935352101612,median,cycles,load_kg,2180,2379,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",A: elbow motor on the upper arm,131.27949947352744,mm,-9.084084892810473,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg","B: base side, ideal",120.1810977443096,mm,-16.77013910146873,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",B: belt (main),125.49100365329183,mm,-13.092832615808792,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg","B: bars, 125 deg",120.28878622777258,mm,-16.695560838603583,p90,stops,stop_mm,4780,5892,lower
+stop,"Stop, 2 kg","B: belt, extra loss 0.0",120.41095653316417,mm,-16.610953377742256,p90,stops,stop_mm,5893,7087,lower
+stop,"Stop, 2 kg","B: belt, extra loss 0.05",122.30401413321071,mm,-15.299940883414775,p90,stops,stop_mm,7088,8282,lower
+stop,"Stop, 2 kg","B: belt, extra loss 0.2",178.77102971610938,mm,23.80555857140594,p90,stops,stop_mm,8283,9477,lower
+stop,"Stop, 2 kg",wrist motors at the elbow,124.32226900071294,mm,-13.902224644897998,p90,stops,stop_mm,9478,10672,lower
+stop,"Stop, 2 kg","motor 4 at the elbow, belt",150.14459492460085,mm,3.9806923450451226,p90,stops,stop_mm,10673,11867,lower
+stop,"Stop, 2 kg",B belt + motor 4 at the elbow,136.39593247306104,mm,-5.54076556189681,p90,stops,stop_mm,11868,13062,lower
+stop,"Stop, 2 kg",B belt + wrist motors at the elbow,105.13447145548525,mm,-27.19048503370024,p90,stops,stop_mm,13063,14257,lower

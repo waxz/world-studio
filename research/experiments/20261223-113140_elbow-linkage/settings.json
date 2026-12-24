@@ -1,0 +1,64 @@
+{
+ "name": "elbow-linkage",
+ "question": "Is the simple model of a base-side elbow linkage right, and what is left of its gain with losses?",
+ "note": "",
+ "settings": {
+  "cranks_mm": {
+   "parallelogram": [
+    40,
+    40
+   ],
+   "four_bar": [
+    40,
+    50
+   ]
+  },
+  "upper_arm_m": 0.236,
+  "bars_kg": [
+   0,
+   0.07
+  ],
+  "check_poses": 200,
+  "check_seed": 0,
+  "losses": {
+   "torque": 0.1,
+   "mass_kg": 0.3,
+   "friction_nm": 0.3
+  },
+  "elbow_deg": [
+   [
+    20,
+    145
+   ],
+   [
+    10,
+    150
+   ]
+  ],
+  "poses": 6000,
+  "pose_seed": 1
+ },
+ "started": "2026-12-23T11:31:40-05:00",
+ "tables": {},
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T11:31:57-05:00",
+ "seconds": 17.0,
+ "error": "ValueError: table model: columns of one length, one dimension each ({'case': (800,), 'shoulder_nm': (800,), 'elbow_nm': (800,), 'accel_pct': (800, 2)})",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/linkage_model.py"
+ ]
+}

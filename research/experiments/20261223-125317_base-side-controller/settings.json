@@ -1,0 +1,247 @@
+{
+ "name": "base-side-controller",
+ "question": "Is the shorter stop of the base-side elbow motor caused by the mechanics or by a stiffer controller?",
+ "note": "",
+ "settings": {
+  "poses": 6000,
+  "pose_seed": 1,
+  "load_kg": 2.0,
+  "speed_m_s": 1.0,
+  "step_s": 0.0005,
+  "kp": [
+   300.0,
+   450.0,
+   300.0,
+   60.0,
+   60.0,
+   30.0
+  ],
+  "kd": [
+   15.0,
+   22.0,
+   15.0,
+   3.0,
+   3.0,
+   1.5
+  ],
+  "scales": [
+   0.5,
+   1,
+   2,
+   4
+  ],
+  "losses": {
+   "torque": 0.1,
+   "mass_kg": 0.3
+  },
+  "jobs": [
+   [
+    "reBot RS",
+    "motors",
+    0.5
+   ],
+   [
+    "reBot RS",
+    "motors",
+    1
+   ],
+   [
+    "reBot RS",
+    "motors",
+    2
+   ],
+   [
+    "reBot RS",
+    "motors",
+    4
+   ],
+   [
+    "reBot RS",
+    "stiff",
+    1
+   ],
+   [
+    "base side",
+    "motors",
+    1
+   ],
+   [
+    "base side, losses",
+    "motors",
+    1
+   ],
+   [
+    "base side",
+    "joints",
+    0.5
+   ],
+   [
+    "base side",
+    "joints",
+    1
+   ],
+   [
+    "base side",
+    "joints",
+    2
+   ],
+   [
+    "base side",
+    "joints",
+    4
+   ],
+   [
+    "base side, losses",
+    "joints",
+    0.5
+   ],
+   [
+    "base side, losses",
+    "joints",
+    1
+   ],
+   [
+    "base side, losses",
+    "joints",
+    2
+   ],
+   [
+    "base side, losses",
+    "joints",
+    4
+   ]
+  ],
+  "rule": "only starts that every arm can make (all speeds below 10 rad/s at joints and motors)"
+ },
+ "started": "2026-12-23T12:53:17-05:00",
+ "tables": {
+  "stops": {
+   "rows": 36615,
+   "note": "The same poses and directions for all.",
+   "columns": {
+    "case": {
+     "type": "<U51",
+     "unit": "",
+     "about": "arm, control law, factor of the stiffness"
+    },
+    "pose": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the pose"
+    },
+    "stop_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop from 1 m/s with 2 kg, the worst direction that all arms can make (10000: does not stop)"
+    }
+   }
+  },
+  "changes": {
+   "rows": 10,
+   "note": "",
+   "columns": {
+    "comparison": {
+     "type": "<U32",
+     "unit": "",
+     "about": "against the reBot RS with the same factor"
+    },
+    "p90_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "change of the 90 % stop"
+    },
+    "low_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "95 % interval, low (poses drawn again, in pairs)"
+    },
+    "high_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "95 % interval, high"
+    },
+    "typical_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "change of the typical stop"
+    },
+    "worse_share_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "share of the poses with a longer stop"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "stop",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "p90",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, 90 % of the poses",
+   "better": "lower",
+   "reference": "reBot RS, gains at the motors, x 1"
+  },
+  {
+   "key": "typical",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "median",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, typical pose",
+   "better": "lower",
+   "reference": "reBot RS, gains at the motors, x 1"
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Stop with 2 kg, 90 % of the poses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "stop",
+   "only": []
+  },
+  {
+   "kind": "curve",
+   "table": "stops",
+   "x": "",
+   "y": "stop_mm",
+   "by": "case",
+   "title": "Stop over all poses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": [
+    "reBot RS, gains at the motors, x 1",
+    "base side, gains at the motors, x 1",
+    "base side, equal gains in the joints, x 1",
+    "reBot RS, stiff joints, x 1"
+   ]
+  }
+ ],
+ "findings": [
+  "Ideal controller without delay; joint end stops and collisions are not in it. Losses are assumed."
+ ],
+ "ended": "2026-12-23T12:53:26-05:00",
+ "seconds": 9.3,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/controller_fairness.py"
+ ]
+}

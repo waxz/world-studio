@@ -1,0 +1,4 @@
+# git keeps what a run cannot be made without; these are made from it: python tools/exprec.py report RUN
+*/report.html
+*/report.xlsx
+*/raw/*.csv

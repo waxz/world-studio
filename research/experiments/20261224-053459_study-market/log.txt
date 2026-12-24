@@ -1,0 +1,12 @@
+reBot B601-RS                        AliExpress   1,940  other   1,619  ratio 1.20  $ per kg of payload    648  payload/own mass 0.37  case 1 False
+reBot B601-DM                        AliExpress   1,411  other   1,197  ratio 1.18  $ per kg of payload    798  payload/own mass 0.33  case 1 False
+SO-101 (pair: leader and follower)   AliExpress     434  other     250  ratio 1.74  $ per kg of payload    500  payload/own mass 0.71  case 1 False
+Waveshare RoArm-M2-S                 AliExpress     195  other     180  ratio 1.08  $ per kg of payload    360  payload/own mass 0.60  case 1 False
+Waveshare RoArm-M3-S                 AliExpress     242  other     240  ratio 1.01  $ per kg of payload  1,200  payload/own mass 0.21  case 1 False
+myCobot 280                          AliExpress     734  other     649  ratio 1.13  $ per kg of payload  2,596  payload/own mass 0.29  case 1 False
+AgileX PiPER                         AliExpress   5,319  other   2,776  ratio 1.92  $ per kg of payload  1,851  payload/own mass 0.36  case 1 False
+UFACTORY Lite 6                      AliExpress   4,565  other   2,999  ratio 1.52  $ per kg of payload  4,998  payload/own mass 0.07  case 1 False
+Annin AR4                            AliExpress   3,003  other   1,888  ratio 1.59  $ per kg of payload    994  payload/own mass 0.16  case 1 False
+Fairino FR5                          AliExpress   5,769  other   5,232  ratio 1.10  $ per kg of payload  1,046  payload/own mass 0.23  case 1 True
+JAKA Zu 5                            AliExpress  18,353  other       0  ratio 0.00  $ per kg of payload  3,671  payload/own mass 0.22  case 1 True
+FR5 listings below 270,000 yen: $ [1095, 1649] = share of the reseller price [0.21, 0.32]

@@ -1,0 +1,7 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+rms,"RMS torque in the cycle, 2 kg",joint 1,1.096524335874864,N m,,median,cycle,rms_nm,0,199,
+rms,"RMS torque in the cycle, 2 kg",joint 2,12.242348683707853,N m,,median,cycle,rms_nm,200,399,
+rms,"RMS torque in the cycle, 2 kg",joint 3,11.644907615533684,N m,,median,cycle,rms_nm,400,599,
+rms,"RMS torque in the cycle, 2 kg",joint 4,4.839108697535283,N m,,median,cycle,rms_nm,600,799,
+rms,"RMS torque in the cycle, 2 kg",joint 5,0.4150405955295382,N m,,median,cycle,rms_nm,800,999,
+rms,"RMS torque in the cycle, 2 kg",joint 6,0.022615181939840745,N m,,median,cycle,rms_nm,1000,1199,

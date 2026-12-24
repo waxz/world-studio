@@ -1,0 +1,132 @@
+{
+ "goal": {
+  "tex": "\\min_{x}\\;\\;\\left[\\,-P(x),\\;\\;d(x,u^{*}),\\;\\;C(x)\\,\\right]",
+  "w": 352.98,
+  "h": 34.56
+ },
+ "job": {
+  "tex": "P(x)\\geq 2\\,\\mathrm{kg},\\quad F(x)\\geq 20\\,\\mathrm{N},\\quad R(x)\\geq 0.75\\,\\mathrm{m}",
+  "w": 344.16,
+  "h": 20.88
+ },
+ "arm": {
+  "tex": "m_{A}(x)\\leq m_{A}(x_{0}),\\quad \\delta(x)\\leq\\delta(x_{0}),\\quad F_{s}(x)\\leq F_{s}(x_{0})",
+  "w": 392.76,
+  "h": 20.88
+ },
+ "cost": {
+  "tex": "C(x)=c_{1}+c_{2}+c_{3}+c_{4}+c_{5}+c_{6}",
+  "w": 257.76,
+  "h": 20.88
+ },
+ "inner": {
+  "tex": "u^{*}(x)=\\mathrm{arg}\\,\\min_{u}\\;d(x,u)",
+  "w": 186.48,
+  "h": 25.56
+ },
+ "weights": {
+  "tex": "x^{*}=\\mathrm{arg}\\,\\min_{x}\\;\\sum_{i=1}^{3}\\;w_{i}\\,\\dfrac{f_{i}(x)}{|f_{i}(x_{0})|}\\,,\\qquad \\sum_{i=1}^{3}\\;w_{i}=1",
+  "w": 326.88,
+  "h": 49.5
+ },
+ "payload": {
+  "tex": "P(q)=\\max\\;m_{L}\\quad\\mathrm{with}\\quad\\left|\\,M(q)\\,\\ddot{q}+\\tau_{g}(q)+J(q)^{T}m_{L}(a+g)\\,\\right|\\leq\\tau_{\\mathrm{peak}}",
+  "w": 532.8000000000001,
+  "h": 25.02
+ },
+ "sense": {
+  "tex": "F_{s}=\\min_{i}\\;\\dfrac{\\tau_{f,i}}{\\left|(J^{T}e)_{i}\\right|}",
+  "w": 132.29999999999998,
+  "h": 40.86
+ },
+ "stop": {
+  "tex": "a_{b}=r\\,\\dfrac{\\tau_{\\mathrm{peak}}-|\\tau_{g}|}{M_{j}},\\qquad d=\\dfrac{v^{2}}{2\\,a_{b}}",
+  "w": 232.74,
+  "h": 47.339999999999996
+ },
+ "hold": {
+  "tex": "\\tau=K_{p}\\,(q_{s}-q)-K_{d}\\,\\dot{q}+\\tau_{g}(q),\\qquad |\\tau|\\leq\\tau_{\\mathrm{peak}}",
+  "w": 366.12,
+  "h": 22.86
+ },
+ "stopmap": {
+  "tex": "d(q,m_{L},v)=\\max_{e}\\;\\max_{t}\\;\\left\\Vert\\,J(q)\\,\\left(q(t)-q_{s}\\right)\\,\\right\\Vert",
+  "w": 327.24,
+  "h": 28.080000000000002
+ },
+ "holdload": {
+  "tex": "\\tau=K_{p}\\,(q_{s}-q)-K_{d}\\,\\dot{q}+\\tau_{g}(q)+m_{L}J^{T}g,\\quad |\\tau|\\leq\\tau_{\\mathrm{peak}}",
+  "w": 405.54,
+  "h": 24.48
+ },
+ "vmax": {
+  "tex": "v_{\\mathrm{max}}(q,m_{L})=\\max\\;v\\quad\\mathrm{with}\\quad d(q,m_{L},v)\\leq d_{\\mathrm{max}}",
+  "w": 372.06000000000006,
+  "h": 20.88
+ },
+ "room": {
+  "tex": "L_{4}\\;\\geq\\;\\dfrac{D_{4}+D_{5}}{2}+s,\\qquad L_{5}\\;\\geq\\;\\dfrac{D_{5}+H_{6}}{2}+s",
+  "w": 324.90000000000003,
+  "h": 37.800000000000004
+ },
+ "wlever": {
+  "tex": "r_{4}=L_{4}+L_{5}+L_{\\mathrm{hand}}",
+  "w": 161.46,
+  "h": 20.88
+ },
+ "wload": {
+  "tex": "m_{L}=\\dfrac{\\tau_{\\mathrm{peak}}-\\tau_{g4}}{r_{4}\\,(g+a)}",
+  "w": 128.70000000000002,
+  "h": 41.94
+ },
+ "wslow": {
+  "tex": "a_{b}=r_{4}\\,\\dfrac{\\tau_{\\mathrm{peak}}-\\tau_{g4}-m_{L}\\,g\\,r_{4}}{I_{4}+m_{L}\\,r_{4}^{2}},\\quad d=\\dfrac{v^{2}}{2\\,a_{b}}",
+  "w": 301.5,
+  "h": 51.839999999999996
+ },
+ "loadm": {
+  "tex": "\\left(M+m_{L}J^{T}J\\right)\\ddot{q}+\\tau_{g}+m_{L}J^{T}g=\\tau",
+  "w": 262.44,
+  "h": 24.48
+ },
+ "sharew": {
+  "tex": "P(q)\\geq P_{90}\\quad\\mathrm{and}\\quad d(q,m_{L},v)\\leq d_{90}\\quad\\mathrm{for\\;90\\,\\%\\;of\\;all}\\;\\;q\\in Z",
+  "w": 423.36,
+  "h": 19.98
+ },
+ "hit": {
+  "tex": "F_{h}\\approx v\\,\\sqrt{k\\,m_{e}}",
+  "w": 137.16,
+  "h": 31.68
+ },
+ "grad": {
+  "tex": "x_{n+1}=x_{n}-\\eta\\,\\nabla f(x_{n})",
+  "w": 219.96,
+  "h": 26.099999999999998
+ },
+ "evo": {
+  "tex": "G_{n+1}=\\mathrm{select}\\left(\\,G_{n}\\cup\\mathrm{vary}(G_{n})\\,\\right)",
+  "w": 311.76,
+  "h": 26.099999999999998
+ },
+ "viol": {
+  "tex": "V(x)=\\sum_{j}\\;\\max\\left(0,\\;h_{j}(x)\\right)",
+  "w": 224.46,
+  "h": 46.800000000000004
+ },
+ "dom": {
+  "tex": "f_{i}(x)\\leq f_{i}(y)\\;\\;\\mathrm{for\\;all}\\;i,\\quad f_{i}(x)<f_{i}(y)\\;\\;\\mathrm{for\\;one}\\;i",
+  "w": 343.98,
+  "h": 19.98
+ },
+ "crowd": {
+  "tex": "D(x)=\\sum_{i}\\;\\dfrac{f_{i}^{\\,\\mathrm{next}}-f_{i}^{\\,\\mathrm{prev}}}{f_{i}^{\\,\\mathrm{max}}-f_{i}^{\\,\\mathrm{min}}}",
+  "w": 167.21999999999997,
+  "h": 47.339999999999996
+ },
+ "child": {
+  "tex": "z=\\lambda\\,p_{1}+(1-\\lambda)\\,p_{2}+\\varepsilon,\\qquad \\varepsilon\\sim\\mathcal{N}(0,\\sigma^{2})",
+  "w": 345.24,
+  "h": 24.48
+ }
+}

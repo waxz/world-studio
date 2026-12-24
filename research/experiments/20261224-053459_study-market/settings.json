@@ -1,0 +1,80 @@
+{
+ "name": "study-market",
+ "question": "Which arms are offered on AliExpress, at which price, and do they satisfy case 1?",
+ "note": "",
+ "settings": {
+  "eur": 1.0678,
+  "yen": 161.76250234126238,
+  "need": [
+   3.0,
+   0.65
+  ]
+ },
+ "started": "2026-12-24T05:34:59-05:00",
+ "tables": {
+  "arms": {
+   "rows": 11,
+   "note": "",
+   "columns": {
+    "name": {
+     "type": "<U34",
+     "unit": "",
+     "about": ""
+    },
+    "ali": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ref": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "payload_kg": {
+     "type": "<U4",
+     "unit": "",
+     "about": ""
+    },
+    "reach_m": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "ok": {
+     "type": "bool",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Search-list prices of one day; versions, completeness and sellers not verified."
+ ],
+ "ended": "2026-12-24T05:34:59-05:00",
+ "seconds": 0.1,
+ "error": "",
+ "inputs": {
+  "research/requirements/aliexpress_arms.csv": {
+   "sha256": "455fdf575483aa26f974f05bbb3174ab460da855ed61590f838cd07a5fcf6273",
+   "bytes": 4608,
+   "copied": true
+  },
+  "tools/study_market.py": {
+   "sha256": "1d8c2dfaa681d77cc8a682f59accd6f146e18543e71fce73c6b605e37b235fb0",
+   "bytes": 3491,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_market.py"
+ ]
+}

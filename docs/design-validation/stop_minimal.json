@@ -1,0 +1,146 @@
+{
+ "current arm": {
+  "perfect brake": 25.852035574985337,
+  "short calculation, six joints": 37.95510879981305,
+  "short calculation ms": 45.00269889831543,
+  "hold, simple": {
+   "way": 38.613393938624746,
+   "after_1s": 1.2401313465138784,
+   "speed": 0.007092571932137815
+  },
+  "hold, every detail": {
+   "way": 38.27706839271827,
+   "after_1s": 3.8447204657455676,
+   "speed": 1.571238623904636e-06
+  },
+  "hold, no gravity term, simple": {
+   "way": 73.1030081151121,
+   "after_1s": 49.240057329357015,
+   "speed": 0.006733742752762826
+  },
+  "hold, no gravity term, every detail": {
+   "way": 68.76624334401069,
+   "after_1s": 52.0687289930833,
+   "speed": 1.6978668195081862e-06
+  },
+  "damping only, simple": {
+   "way": 78.89259243247085,
+   "after_1s": 78.89259243247085,
+   "speed": 0.008071497779697442
+  },
+  "damping only, every detail": {
+   "way": 58.05715456059924,
+   "after_1s": 58.05715456059924,
+   "speed": 6.183437791184063e-08
+  },
+  "torque asked at the start over the peak": 1.2230894628293192
+ },
+ "design A": {
+  "perfect brake": 20.467962328193476,
+  "short calculation, six joints": 35.8212393662347,
+  "short calculation ms": 37.863969802856445,
+  "hold, simple": {
+   "way": 36.49895321271527,
+   "after_1s": 1.2673591539088995,
+   "speed": 0.00737864979439553
+  },
+  "hold, every detail": {
+   "way": 35.93753877025221,
+   "after_1s": 4.813748403564657,
+   "speed": 2.078358285281081e-06
+  },
+  "hold, no gravity term, simple": {
+   "way": 66.95316760833964,
+   "after_1s": 44.5959465540314,
+   "speed": 0.0072570422198470815
+  },
+  "hold, no gravity term, every detail": {
+   "way": 62.48549445574718,
+   "after_1s": 48.31379562251909,
+   "speed": 2.23011007178078e-06
+  },
+  "damping only, simple": {
+   "way": 75.63006282171094,
+   "after_1s": 75.63006282171094,
+   "speed": 0.008037111797381622
+  },
+  "damping only, every detail": {
+   "way": 53.108907429970095,
+   "after_1s": 53.108907429970095,
+   "speed": 4.283518618186359e-08
+  },
+  "torque asked at the start over the peak": 1.2460811657570723
+ },
+ "design B": {
+  "perfect brake": 18.342439310767688,
+  "short calculation, six joints": 33.500239546766565,
+  "short calculation ms": 37.17827796936035,
+  "hold, simple": {
+   "way": 34.14663097415935,
+   "after_1s": 1.2170207774372226,
+   "speed": 0.00737888572470477
+  },
+  "hold, every detail": {
+   "way": 33.94098061306117,
+   "after_1s": 4.482478984793708,
+   "speed": 2.090668104170531e-06
+  },
+  "hold, no gravity term, simple": {
+   "way": 60.66738991769043,
+   "after_1s": 40.538510037250916,
+   "speed": 0.006999200152188342
+  },
+  "hold, no gravity term, every detail": {
+   "way": 57.082578939807775,
+   "after_1s": 44.03361012804113,
+   "speed": 2.014552900801726e-06
+  },
+  "damping only, simple": {
+   "way": 67.59387394457875,
+   "after_1s": 67.59387394457875,
+   "speed": 0.007973994531993293
+  },
+  "damping only, every detail": {
+   "way": 49.576157474431156,
+   "after_1s": 49.576157474431156,
+   "speed": 7.637327123252287e-08
+  },
+  "torque asked at the start over the peak": 2.114212992266303
+ },
+ "design C": {
+  "perfect brake": 14.131876665865116,
+  "short calculation, six joints": 27.431321428185658,
+  "short calculation ms": 38.338661193847656,
+  "hold, simple": {
+   "way": 28.040967085427933,
+   "after_1s": 1.1743968894339634,
+   "speed": 0.007615231120689929
+  },
+  "hold, every detail": {
+   "way": 27.67968411553983,
+   "after_1s": 5.866671779288706,
+   "speed": 1.1838518870313386e-06
+  },
+  "hold, no gravity term, simple": {
+   "way": 48.144049480853134,
+   "after_1s": 33.714776737298315,
+   "speed": 0.007165542196314147
+  },
+  "hold, no gravity term, every detail": {
+   "way": 44.13790958040759,
+   "after_1s": 37.38963116707449,
+   "speed": 1.1510221488328491e-06
+  },
+  "damping only, simple": {
+   "way": 52.02890500738414,
+   "after_1s": 52.02890500738414,
+   "speed": 0.0080715361941606
+  },
+  "damping only, every detail": {
+   "way": 37.51964038687816,
+   "after_1s": 37.51961551994781,
+   "speed": 4.6887970248318223e-08
+  },
+  "torque asked at the start over the peak": 2.2254856324727084
+ }
+}

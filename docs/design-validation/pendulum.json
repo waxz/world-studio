@@ -1,0 +1,20 @@
+{
+ "1.0": {
+  "k_n_mm": {
+   "QDD arm (AthenaZero)": 121.3,
+   "Franka FR3": 138.7
+  },
+  "peak_from_franka_stiffness_and_measured_impulse": 132.7,
+  "peak_all_from_franka": 160.1,
+  "measured": 124.1
+ },
+ "0.57": {
+  "k_n_mm": {
+   "QDD arm (AthenaZero)": 90.4,
+   "Franka FR3": 87.8
+  },
+  "peak_from_franka_stiffness_and_measured_impulse": 122.4,
+  "peak_all_from_franka": 173.7,
+  "measured": 124.1
+ }
+}

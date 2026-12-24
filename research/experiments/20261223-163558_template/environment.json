@@ -1,0 +1,28 @@
+{
+ "python": "3.14.3",
+ "system": "Windows",
+ "release": "11",
+ "machine": "AMD64",
+ "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+ "cores": 32,
+ "packages": {
+  "matplotlib": "3.11.0",
+  "numpy": "2.5.1",
+  "pydantic": "2.13.4",
+  "PyYAML": "6.0.3",
+  "xlsxwriter": "3.3.1"
+ },
+ "variables": {},
+ "git": {
+  "commit": "becb512c62458f7696b6efe80fbdcdb1cc2adc5a",
+  "branch": "main",
+  "code_not_committed": [
+   "tools/exp_template.py",
+   "tools/exprec.py"
+  ]
+ },
+ "code_sha256": {
+  "tools/exp_template.py": "50fc0277310524cb2163d7ece3e837548550decb2dd000ab2556426e2508e0f9",
+  "tools/exprec.py": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5"
+ }
+}

@@ -1,0 +1,3 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+singular_random,"Smallest singular value, random poses",all,0.007588899041779451,,,p10,poses,singular,0,2845,
+singular_job,"Smallest singular value, job tasks",all,0.06496726328974113,,,p10,job,singular,0,1226,

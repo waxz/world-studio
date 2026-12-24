@@ -1,0 +1,30 @@
+old motors | long        $1092 4.39 kg (without motor 7) | R6 at the drawn jaw angle  92 % | down  89, 45  95, forward  84, all  90 %
+     down      277 places: load 2.70 kg (motor 2),  77 % carry 3 kg | stations, cool pose 5/6/15/20 s:   0   0  30  52, at the place:   0   0   1   2 | speed ok 100
+     45 down   255 places: load 1.70 kg (motor 2),   6 % carry 3 kg | stations, cool pose 5/6/15/20 s:   2   2  40  60, at the place:   2   2   5   6 | speed ok 100
+     forward   242 places: load 1.89 kg (motor 2),   5 % carry 3 kg | stations, cool pose 5/6/15/20 s:   8   8  40  60, at the place:   8   8  11  12 | speed ok 100
+     mixed     725 places: load 1.65 kg (motor 2),   4 % carry 3 kg | stations, cool pose 5/6/15/20 s:   0   1  32  56, at the place:   0   1   4   6 | speed ok 100
+set A | long             $1068 4.46 kg (without motor 7) | R6 at the drawn jaw angle  92 % | down  89, 45  95, forward  84, all  90 %
+     down      277 places: load 4.07 kg (motor 3), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  44  43 100 100, at the place:  44  43  49  50 | speed ok 100
+     45 down   255 places: load 3.32 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  46  48 100 100, at the place:  46  48  56  56 | speed ok 100
+     forward   242 places: load 3.30 kg (motor 3),  98 % carry 3 kg | stations, cool pose 5/6/15/20 s:  63  63  96 100, at the place:  63  63  62  62 | speed ok 100
+     mixed     725 places: load 3.35 kg (motor 2),  99 % carry 3 kg | stations, cool pose 5/6/15/20 s:  56  54 100 100, at the place:  56  54  60  60 | speed ok 100
+set B | long             $1158 4.61 kg (without motor 7) | R6 at the drawn jaw angle  92 % | down  89, 45  95, forward  84, all  90 %
+     down      277 places: load 4.86 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  95  97 100 100, at the place:  95  97 100 100 | speed ok 100
+     45 down   255 places: load 3.89 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  79  81 100 100, at the place:  79  80  94  96 | speed ok 100
+     forward   242 places: load 3.83 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  87  88 100 100, at the place:  87  88  96  96 | speed ok 100
+     mixed     725 places: load 3.89 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  89  92 100 100, at the place:  89  92  96  98 | speed ok 100
+old motors | seven       $1217 4.20 kg (without motor 7) | R6 at the drawn jaw angle  90 % | down  70, 45  91, forward  80, all  80 %
+     down      264 places: load 2.73 kg (motor 2),  74 % carry 3 kg | stations, cool pose 5/6/15/20 s:   1   2  43  71, at the place:   1   2   4   5 | speed ok 100
+     45 down   245 places: load 1.84 kg (motor 2),   2 % carry 3 kg | stations, cool pose 5/6/15/20 s:   7   6  48  69, at the place:   7   6   9  10 | speed ok 100
+     forward   217 places: load 1.97 kg (motor 2),   3 % carry 3 kg | stations, cool pose 5/6/15/20 s:  12  12  46  68, at the place:  12  12  14  17 | speed ok 100
+     mixed     547 places: load 1.83 kg (motor 2),   2 % carry 3 kg | stations, cool pose 5/6/15/20 s:   4   4  46  72, at the place:   4   4   8  10 | speed ok 100
+set A | seven            $1193 4.27 kg (without motor 7) | R6 at the drawn jaw angle  90 % | down  70, 45  91, forward  80, all  80 %
+     down      264 places: load 4.70 kg (motor 3),  99 % carry 3 kg | stations, cool pose 5/6/15/20 s:  52  55 100 100, at the place:  52  55  62  64 | speed ok 100
+     45 down   245 places: load 3.63 kg (motor 3), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  44  44 100 100, at the place:  44  44  50  50 | speed ok  98
+     forward   217 places: load 3.38 kg (motor 3), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  68  68 100 100, at the place:  68  68  68  68 | speed ok 100
+     mixed     547 places: load 3.52 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  55  55 100 100, at the place:  55  55  56  58 | speed ok 100
+set B | seven            $1283 4.42 kg (without motor 7) | R6 at the drawn jaw angle  90 % | down  70, 45  91, forward  80, all  80 %
+     down      264 places: load 5.30 kg (motor 2),  99 % carry 3 kg | stations, cool pose 5/6/15/20 s: 100 100 100 100, at the place: 100 100 100 100 | speed ok 100
+     45 down   245 places: load 4.03 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  78  79 100 100, at the place:  78  79  93  97 | speed ok  98
+     forward   217 places: load 3.82 kg (motor 3), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  88  91 100 100, at the place:  88  91  94  95 | speed ok 100
+     mixed     547 places: load 3.92 kg (motor 2), 100 % carry 3 kg | stations, cool pose 5/6/15/20 s:  82  85 100 100, at the place:  82  85  94  96 | speed ok 100

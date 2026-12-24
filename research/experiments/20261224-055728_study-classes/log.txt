@@ -1,0 +1,10 @@
+{'cls': 'conv', 'n': 4, 'kg': (3.5, 4), 'm': (0.661, 4), 'mass': (26.5, 4), 'ratio': (0.12577639751552794, 4), 'rep': (0.015, 4), 'price': (17500.0, 17500.0, 1), 'case1': (2, 4), 'stop': 3, 'hold': 0, 'hw': 0}
+{'cls': 'cobot', 'n': 18, 'kg': (5.5, 18), 'm': (0.9, 18), 'mass': (24.45, 18), 'ratio': (0.22474747474747475, 18), 'rep': (0.035, 18), 'price': (19583.452, 56931.82, 13), 'case1': (16, 18), 'stop': 8, 'hold': 0, 'hw': 0}
+{'cls': 'low', 'n': 17, 'kg': (5.0, 17), 'm': (0.85, 17), 'mass': (20.0, 16), 'ratio': (0.23558758314855877, 16), 'rep': (0.03, 17), 'price': (649.0, 22530.58, 11), 'case1': (11, 17), 'stop': 2, 'hold': 0, 'hw': 0}
+{'cls': 'light', 'n': 13, 'kg': (2.0, 13), 'm': (0.75, 13), 'mass': (4.55, 12), 'ratio': (0.4200581395348837, 12), 'rep': (0.1, 9), 'price': (2135.6000000000004, 30699.250000000004, 8), 'case1': (1, 13), 'stop': 0, 'hold': 2, 'hw': 0}
+{'cls': 'qdd', 'n': 6, 'kg': (2.25, 4), 'm': (0.7605, 4), 'mass': (6.1, 4), 'ratio': (0.3731343283582089, 3), 'rep': (1.415, 4), 'price': (1599.0, 6500.0, 6), 'case1': (0, 3), 'stop': 0, 'hold': 2, 'hw': 5}
+{'cls': 'step', 'n': 6, 'kg': (0.565, 4), 'm': (0.4585, 4), 'mass': (4.5, 4), 'ratio': (0.16755102040816328, 4), 'rep': (0.2, 3), 'price': (121.94, 1888.0, 5), 'case1': (0, 4), 'stop': 0, 'hold': 0, 'hw': 5}
+{'cls': 'hum', 'n': 5, 'kg': (7.0, 3), 'm': (0.6, 3), 'mass': (8.9, 1), 'ratio': (0.5617977528089887, 1), 'rep': (None, 0), 'price': None, 'case1': (1, 2), 'stop': 0, 'hold': 1, 'hw': 0}
+light arms 25 | with payload and reach 23 | case 1 ['i2rt_bigyam'] | payload 3 kg or more ['agilex_nero', 'i2rt_bigyam', 'openarm2', 'galaxea_a1x', 'realman_rm65', 'raipal'] | stop ['mecademic_meca500'] | duration ['kinova_gen3', 'openarm2', 'galaxea_a1x', 'raipal'] | both []
+heavier arms 34 | case 1 29 | stop 12 | duration 0 | lightest with case 1 [(12.5, 'ufactory_xarm6'), (17.5, 'elite_ec66'), (17.8, 'franka_fr3')]
+mass unknown 10 | all: stop 13 duration ['kinova_gen3', 'openarm2', 'galaxea_a1x', 'berkeley_blue', 'raipal'] open hardware ['openarm2', 'rebot_b601_rs', 'rebot_b601_dm', 'parol6', 'ar4', 'so101', 'koch', 'armada', 'mevion', 'thor'] open hardware and case 1 []

@@ -1,0 +1,8 @@
+as sold, base +0.2 m tool exactly down, 0.35 m over the table: reached from 0.30 to 0.32 m
+as sold, base +0.2 m place 0.32 0.35 angles [0.0, 108.0, 107.0, -89.0, 0.0, -19.0] axis [0.0, -0.0, -1.0]
+as sold, base +0.2 m place 0.45 0.35 not reached
+gripper 90 deg, base +0.3 m tool exactly down, 0.35 m over the table: reached from 0.30 to 0.61 m
+gripper 90 deg, base +0.3 m place 0.61 0.35 angles [-0.0, 164.0, 149.0, 16.0, -1.0, -0.0] axis [0.0, -0.0, -1.0]
+gripper 90 deg, base +0.3 m place 0.45 0.35 angles [-3.0, 120.0, 69.0, 51.0, -47.0, -0.0] axis [0.0, -0.0, -1.0]
+turned gripper: weight torque against the slope of the energy, largest difference 2.9e-10 N m
+spring of set A: largest torque 15.2 N m; energy between its end positions 30 J; steel spring at 145 J/kg (600 MPa shear, half used): 0.21 kg

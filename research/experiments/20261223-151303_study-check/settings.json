@@ -1,0 +1,115 @@
+{
+ "name": "study-check",
+ "question": "Do the programs of the studies agree with MuJoCo and with second formulas?",
+ "note": "",
+ "settings": {
+  "arms": {
+   "reBot": {},
+   "B belt": {
+    "d": {
+     "elbow_at": "shoulder"
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3,
+    "usd": 60.0
+   },
+   "B belt + motor 4 at the elbow": {
+    "d": {
+     "elbow_at": "shoulder",
+     "m4_at": "elbow"
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3,
+    "usd": 60.0
+   },
+   "J2 DM-J8009P": {
+    "d": {
+     "m2": "damiao_dm_j8009p_2ec"
+    }
+   },
+   "J3 N 9->13.5": {
+    "d": {
+     "m3": "robstride_rs06@13.5"
+    }
+   },
+   "upper arm x 0.9, walls x 0.7": {
+    "d": {
+     "lu": 0.9,
+     "wu": 0.7,
+     "wf": 0.7
+    }
+   },
+   "spring for 1 kg": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.0
+    }
+   }
+  },
+  "samples": 60
+ },
+ "started": "2026-12-23T15:13:03-05:00",
+ "tables": {
+  "checks": {
+   "rows": 2459,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U29",
+     "unit": "",
+     "about": "the arm"
+    },
+    "check": {
+     "type": "<U42",
+     "unit": "",
+     "about": "what is compared"
+    },
+    "sample": {
+     "type": "int64",
+     "unit": "",
+     "about": "pose, cycle or start"
+    },
+    "program": {
+     "type": "float64",
+     "unit": "",
+     "about": "tools/study_core.py"
+    },
+    "second": {
+     "type": "float64",
+     "unit": "",
+     "about": "MuJoCo or the exact value"
+    },
+    "unit": {
+     "type": "<U5",
+     "unit": "",
+     "about": "unit"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "The same mass data in both engines: this checks the programs, not the data."
+ ],
+ "ended": "2026-12-23T15:13:36-05:00",
+ "seconds": 33.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_check.py"
+ ]
+}

@@ -1,0 +1,10 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load_change_p10,"load change, p10 of the draws",all,36.002053987920476,%,,p10,draws,load_change_pct,0,199,
+load_change_median,"load change, median of the draws",all,59.28896196836896,%,,median,draws,load_change_pct,0,199,
+load_change_p90,"load change, p90 of the draws",all,94.84572532584238,%,,p90,draws,load_change_pct,0,199,
+stop_change_p10,"stop change, p10 of the draws",all,-46.85651629055125,%,,p10,draws,stop_change_pct,0,199,
+stop_change_median,"stop change, median of the draws",all,-31.33629791722467,%,,median,draws,stop_change_pct,0,199,
+stop_change_p90,"stop change, p90 of the draws",all,-20.01100436198159,%,,p90,draws,stop_change_pct,0,199,
+typical_change_p10,"typical change, p10 of the draws",all,-17.708968005070023,%,,p10,draws,typical_change_pct,0,199,
+typical_change_median,"typical change, median of the draws",all,-10.036942065647553,%,,median,draws,typical_change_pct,0,199,
+typical_change_p90,"typical change, p90 of the draws",all,-5.022869644883882,%,,p90,draws,typical_change_pct,0,199,

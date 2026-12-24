@@ -1,0 +1,29 @@
+task 2128 radius 0.623 height 0.033 forward angles deg [  5.3 154.3  72.8  81.6  16.5   0. ] load 2.357 kg, motor 2
+shoulder at [0.022 0.024 0.145] axis [ 0.092  0.996 -0.   ] | joint 4 at [ 0.34  -0.001  0.033] axis [-0.092 -0.996  0.   ] | tool from the shoulder x 0.600 z -0.112, from joint 4 x 0.283
+  link2          1.964 kg  x +0.047  z +0.046 m from the shoulder, x -0.271 from joint 4   torque 0.906 N m
+  link3          1.027 kg  x +0.261  z +0.023 m from the shoulder, x -0.056 from joint 4   torque 2.630 N m
+  link4          0.678 kg  x +0.352  z -0.081 m from the shoulder, x +0.035 from joint 4   torque 2.341 N m
+  link5          0.534 kg  x +0.393  z -0.102 m from the shoulder, x +0.075 from joint 4   torque 2.059 N m
+  link6          0.100 kg  x +0.441  z -0.112 m from the shoulder, x +0.124 from joint 4   torque 0.433 N m
+  gripper_end    0.468 kg  x +0.494  z -0.105 m from the shoulder, x +0.176 from joint 4   torque 2.268 N m
+  gripper_left   0.056 kg  x +0.532  z -0.116 m from the shoulder, x +0.215 from joint 4   torque 0.292 N m
+  gripper_right  0.056 kg  x +0.529  z -0.108 m from the shoulder, x +0.212 from joint 4   torque 0.291 N m
+1   own weight at the shoulder                     1.964 x 9.81 x 0.047 + 1.027 x 9.81 x 0.261 + 0.678 x 9.81 x 0.352 + 0.534 x 9.81 x 0.393 + 0.100 x 9.81 x 0.441 + 0.468 x 9.81 x 0.494 + 0.056 x 9.81 x 0.532 + 0.056 x 9.81 x 0.529 hand   11.220  program   11.360 (-1.2 %)  MuJoCo   11.360 (-1.2 %) N m 
+2   2 kg in the hand, at the shoulder              2 x 9.81 x 0.6                                                   hand   11.770  program   11.768 (+0.0 %)  MuJoCo   11.768 (+0.0 %) N m 
+3a  moment of inertia of the arm about the shoulder sum of m x (x^2 + z^2)                                           hand    0.428  program    0.487 (-12.1 %)  MuJoCo    0.487 (-12.1 %) kg m2 the hand leaves out each part's own inertia
+3b  of the load                                    2 x (0.6^2 + -0.112^2)                                           hand    0.745  program    0.745 (+0.0 %)  MuJoCo    0.745 (+0.0 %) kg m2 
+3c  of the rotor at the joint                      1.4815e-4 x 9^2                                                  hand    0.012  program    0.012 (+0.0 %)  MuJoCo    0.012 (+0.0 %) kg m2 
+3d  starting upwards with 2 m/s2 at the tool       (0.428 + 0.745 + 0.012) x 2 / 0.6                                hand    3.950  program    4.140 (-4.6 %)  MuJoCo    4.140 (-4.6 %) N m 
+4   all together                                   11.22 + 11.77 + 3.95                                             hand   26.940  program   27.269 (-1.2 %)  MuJoCo   27.269 (-1.2 %) N m rated 11, peak 36, 85 % = 30.599999999999998
+5   largest load that the shoulder lifts           (30.6 - 12.69) / 7.126                                           hand    2.510  program    2.468 (+1.7 %)  MuJoCo    2.468 (+1.7 %) kg the tables' value for this task: 2.36 kg (all joints accelerate together)
+6a  joint 4, held still with 2 kg                  1.79 + 2 x 9.81 x 0.283                                          hand    7.340  program    7.349 (-0.1 %)  MuJoCo    7.349 (-0.1 %) N m rated 5, 85 % of the peak 11.9
+7   motor: peak needed 26.9 / 0.85 = 31.7 N m; motors with it: [('robstride_rs06', 239, 36, 11), ('damiao_dm_j8009p_2ec', 395, 40, 20), ('cubemars_ak10_9_v3_kv60', 895, 53, 18)]
+8a  reduction 9 -> 13.5: peak torque               36 x 13.5 / 9 x 0.9                                              hand   48.600  program   48.600 (+0.0 %)  MuJoCo      nan (-) N m 
+8b  reduction 9 -> 13.5: rotor inertia at the joint 1.4815e-4 x 13.5^2                                               hand    0.027  program    0.027 (+0.0 %)  MuJoCo      nan (-) kg m2 
+8c  speed of the shoulder for 1 m/s downwards      1 / 0.6 x 60 / 6.283                                             hand   15.900  program   15.920 (-0.1 %)  MuJoCo   15.920 (-0.1 %) rpm rated 100 at N 9, 66.7 at N 13.5
+9a  effective torque: 2.5 s with 2 kg, 2.5 s empty root(((22.99)^2 + 11.22^2) / 2)                                  hand   18.090  program   18.221 (-0.7 %)  MuJoCo   18.221 (-0.7 %) N m rated 11: it gets too warm
+9b  load that this can go on with for ever         (root(2 x 11^2 - 11.22^2) - 11.22) / 5.886                       hand    0.000  program    0.000 (-)  MuJoCo   -0.125 (-100.0 %) kg 
+10a shortest stop from 1 m/s down, shoulder only   (1/0.6)^2 x (0.428+0.745+0.012) / 2 / (30.6 - 22.99) x 0.610 m   hand  132.000  program  141.124 (-6.5 %)  MuJoCo  132.335 (-0.3 %) mm way along the arc
+10b stop with the position controller, worst direction not by hand                                                      hand      nan  program  203.872 (+nan %)  MuJoCo  184.938 (+nan %) mm direction 5, best brake of this start 165 mm
+11  belt to the elbow  k = 2 x 287775 / 0.213 x 0.030^2 = 2432 N m/rad; at 34.2 N m 0.81 deg, 7.9 mm at the tool (lever 0.56 m); pull 1140 N
+11  belt to joint 4    k = 2 x 287775 / 0.228 x 0.020^2 = 1010 N m/rad; at 11.9 N m 0.68 deg, 3.4 mm at the tool (lever 0.29 m); pull 595 N

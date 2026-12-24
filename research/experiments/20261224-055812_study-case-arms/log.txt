@@ -1,0 +1,20 @@
+FANUC LR Mate 200iD      payload per own mass 0.280
+ABB IRB 1200-5/0.9       payload per own mass 0.093
+FANUC CRX-5iA            payload per own mass 0.200
+Universal Robots UR5e    payload per own mass 0.243
+Fairino FR5              payload per own mass 0.227
+reBot B601-RS            payload per own mass 0.373
+OpenArm 2.0              payload per own mass 0.745
+PAROL6                   payload per own mass 0.091
+AR4                      payload per own mass 0.155
+FANUC LR Mate 200iD       5.631  0.348  0.717  0.563  1.027  2.307
+ABB IRB 1200-5/0.9          nan    nan    nan    nan    nan    nan
+FANUC CRX-5iA             1.000  0.392  0.787  0.100  0.392  1.279
+Universal Robots UR5e     2.671  0.164  0.422  0.267  0.220  0.909
+Fairino FR5               2.897  0.420  0.832  0.290  0.470  1.592
+reBot B601-RS               nan    nan    nan    nan    nan    nan
+OpenArm 2.0                 nan    nan    nan    nan    nan    nan
+PAROL6                      nan    nan    nan    nan    nan    nan
+AR4                         nan    nan    nan    nan    nan    nan
+reBot B601-RS [0.423, 0.381, 2.366]
+UR5e [10.882, 1.322, 22.244]

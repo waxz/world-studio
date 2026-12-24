@@ -1,0 +1,180 @@
+{
+ "name": "report-task-sets",
+ "question": "Why do random poses give a larger gain for the base-side elbow motor than job tasks?",
+ "note": "",
+ "settings": {
+  "poses": 6000,
+  "pose_seed": 1,
+  "limit": 0.02,
+  "job_tasks": 3000,
+  "job_seed": 11,
+  "torque_share": 0.85
+ },
+ "started": "2026-12-23T13:43:33-05:00",
+ "tables": {
+  "poses": {
+   "rows": 2846,
+   "note": "Random poses.",
+   "columns": {
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "distance"
+    },
+    "singular": {
+     "type": "float64",
+     "unit": "",
+     "about": "smallest singular value of the Jacobian"
+    },
+    "joblike": {
+     "type": "int64",
+     "unit": "",
+     "about": "1: tool direction and height of the job"
+    },
+    "load_now_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "reBot, 85 %"
+    },
+    "load_base_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "base side, losses, 85 %"
+    },
+    "stop_now_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "reBot, 85 % (-1: no start or no stop)"
+    },
+    "stop_base_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "base side, losses"
+    }
+   }
+  },
+  "job": {
+   "rows": 1227,
+   "note": "Job tasks that are reached.",
+   "columns": {
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "distance"
+    },
+    "singular": {
+     "type": "float64",
+     "unit": "",
+     "about": "smallest singular value"
+    }
+   }
+  },
+  "gains": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "tasks": {
+     "type": "<U31",
+     "unit": "",
+     "about": "which random poses"
+    },
+    "n_load": {
+     "type": "int64",
+     "unit": "",
+     "about": "outer tasks"
+    },
+    "reBot_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of the baseline"
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "base side with losses against it"
+    },
+    "load_low": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_high": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "n_stop": {
+     "type": "int64",
+     "unit": "",
+     "about": "tasks with a stop"
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "d90, the same"
+    },
+    "stop_low": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_high": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "singular_random",
+   "table": "poses",
+   "column": "singular",
+   "how": "p10",
+   "by": null,
+   "unit": "",
+   "label": "Smallest singular value, random poses",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "singular_job",
+   "table": "job",
+   "column": "singular",
+   "how": "p10",
+   "by": null,
+   "unit": "",
+   "label": "Smallest singular value, job tasks",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "The filter was chosen after the job run had been seen: this run explains, it does not decide."
+ ],
+ "ended": "2026-12-23T13:43:49-05:00",
+ "seconds": 15.5,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_sets.py"
+ ]
+}

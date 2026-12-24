@@ -1,0 +1,133 @@
+{
+ "name": "study-prices",
+ "question": "What do the motors and parts of the arm cost, and what do the motor sets cost on several price bases?",
+ "note": "",
+ "settings": {
+  "yen_per_dollar": 161.76250234126238,
+  "spring": 40,
+  "belts": 90,
+  "kit": 1799,
+  "parts": {
+   "boards": 30,
+   "bearings": 51,
+   "rail, sliders, gear, pad": 97,
+   "machined parts (B601-DM)": 250,
+   "printed parts (B601-DM)": 50,
+   "power supply": 96.98999999999998
+  }
+ },
+ "started": "2026-12-24T01:48:34-05:00",
+ "tables": {
+  "motors": {
+   "rows": 9,
+   "note": "",
+   "columns": {
+    "motor": {
+     "type": "<U25",
+     "unit": "",
+     "about": ""
+    },
+    "voltage": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "report": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "maker": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ali_low": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ali_high": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "parts": {
+   "rows": 14,
+   "note": "",
+   "columns": {
+    "basis": {
+     "type": "<U18",
+     "unit": "",
+     "about": ""
+    },
+    "part": {
+     "type": "<U24",
+     "unit": "",
+     "about": ""
+    },
+    "usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "sets": {
+   "rows": 8,
+   "note": "",
+   "columns": {
+    "basis": {
+     "type": "<U23",
+     "unit": "",
+     "about": ""
+    },
+    "set_a": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "set_b": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "set_a_seventh": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "break_even_j4": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Prices of one day, one country, single pieces, without shipping; sellers are not verified. Belts and spring ASSUMED."
+ ],
+ "ended": "2026-12-24T01:48:34-05:00",
+ "seconds": 0.3,
+ "error": "",
+ "inputs": {
+  "research/requirements/motor_prices.csv": {
+   "sha256": "80df2eae9697e518f7fe790303db30d9a38294d53c1c1b6b99eb0dce663a06ba",
+   "bytes": 1538,
+   "copied": true
+  },
+  "tools/study_prices.py": {
+   "sha256": "6298dacf453ba06a61a442ff66c687bd15bf0a77a429ff218525039912819a52",
+   "bytes": 3873,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_prices.py"
+ ]
+}

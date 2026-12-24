@@ -1,0 +1,100 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",J1 AK45-10,2.3567152142168104,kg,0.0,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque",J1 DM-J4310,2.3567152142168104,kg,0.0,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",J1 RMD-X6,2.3567152142168104,kg,0.0,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque",J1 AK60-6,2.3567152142168104,kg,0.0,p10,outer,load_kg,1184,1479,higher
+load,"Load, 85 % torque",J1 AKE60-8,2.3567152142168104,kg,0.0,p10,outer,load_kg,1480,1775,higher
+load,"Load, 85 % torque",J1 RS00,2.3567152142168104,kg,0.0,p10,outer,load_kg,1776,2071,higher
+load,"Load, 85 % torque",J1 AK80-9,2.3567152142168104,kg,0.0,p10,outer,load_kg,2072,2367,higher
+load,"Load, 85 % torque",J1 AK70-10,2.3567152142168104,kg,0.0,p10,outer,load_kg,2368,2663,higher
+load,"Load, 85 % torque",J1 AK80-8,2.3567152142168104,kg,0.0,p10,outer,load_kg,2664,2959,higher
+load,"Load, 85 % torque",J1 RMD-X8,2.3567152142168104,kg,0.0,p10,outer,load_kg,2960,3255,higher
+load,"Load, 85 % torque",J1 DM-J4340,2.3567152142168104,kg,0.0,p10,outer,load_kg,3256,3551,higher
+load,"Load, 85 % torque",J1 DM-J4340P,2.3567152142168104,kg,0.0,p10,outer,load_kg,3552,3847,higher
+load,"Load, 85 % torque",J1 AK70-9,2.3567152142168104,kg,0.0,p10,outer,load_kg,3848,4143,higher
+load,"Load, 85 % torque",J1 AKE80-8,2.3567152142168104,kg,0.0,p10,outer,load_kg,4144,4439,higher
+load,"Load, 85 % torque",J1 DM-J8009P,2.3567152142168104,kg,0.0,p10,outer,load_kg,4440,4735,higher
+load,"Load, 85 % torque",J1 AK10-9,2.3567152142168104,kg,0.0,p10,outer,load_kg,4736,5031,higher
+load,"Load, 85 % torque",J2 AK45-10,0.0,kg,-100.0,p10,outer,load_kg,5032,5327,higher
+load,"Load, 85 % torque",J2 DM-J4310,0.0,kg,-100.0,p10,outer,load_kg,5328,5623,higher
+load,"Load, 85 % torque",J2 RMD-X6,0.0,kg,-100.0,p10,outer,load_kg,5624,5919,higher
+load,"Load, 85 % torque",J2 AK60-6,0.0,kg,-100.0,p10,outer,load_kg,5920,6215,higher
+load,"Load, 85 % torque",J2 AKE60-8,0.0,kg,-100.0,p10,outer,load_kg,6216,6511,higher
+load,"Load, 85 % torque",J2 RS00,0.0,kg,-100.0,p10,outer,load_kg,6512,6807,higher
+load,"Load, 85 % torque",J2 AK80-9,0.6890056240548779,kg,-70.76415428141367,p10,outer,load_kg,6808,7103,higher
+load,"Load, 85 % torque",J2 AK70-10,1.0299050251152457,kg,-56.299131142262084,p10,outer,load_kg,7104,7399,higher
+load,"Load, 85 % torque",J2 AK80-8,1.0542253344943417,kg,-55.26717321911614,p10,outer,load_kg,7400,7695,higher
+load,"Load, 85 % torque",J2 RMD-X8,1.046253928635816,kg,-55.60541543906867,p10,outer,load_kg,7696,7991,higher
+load,"Load, 85 % torque",J2 DM-J4340,1.2794148834619046,kg,-45.71194365174568,p10,outer,load_kg,7992,8287,higher
+load,"Load, 85 % torque",J2 DM-J4340P,1.2794081448685168,kg,-45.71222958334009,p10,outer,load_kg,8288,8583,higher
+load,"Load, 85 % torque",J2 AK70-9,1.5533357743646512,kg,-34.08894867762545,p10,outer,load_kg,8584,8879,higher
+load,"Load, 85 % torque",J2 AKE80-8,1.6454622489169415,kg,-30.179843580983302,p10,outer,load_kg,8880,9175,higher
+load,"Load, 85 % torque",J2 DM-J8009P,2.8213314905380296,kg,19.71457024244745,p10,outer,load_kg,9176,9471,higher
+load,"Load, 85 % torque",J2 AK10-9,2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,9472,9767,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",J1 AK45-10,1.4124786279772696,kg,0.0,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical",J1 DM-J4310,1.4124786279772696,kg,0.0,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",J1 RMD-X6,1.4124786279772696,kg,0.0,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical",J1 AK60-6,1.4124786279772696,kg,0.0,median,cycles,load_kg,800,999,higher
+cycle,"Load of an endless cycle, typical",J1 AKE60-8,1.4124786279772696,kg,0.0,median,cycles,load_kg,1000,1199,higher
+cycle,"Load of an endless cycle, typical",J1 RS00,1.4124786279772696,kg,0.0,median,cycles,load_kg,1200,1399,higher
+cycle,"Load of an endless cycle, typical",J1 AK80-9,1.4124786279772696,kg,0.0,median,cycles,load_kg,1400,1599,higher
+cycle,"Load of an endless cycle, typical",J1 AK70-10,1.4124786279772696,kg,0.0,median,cycles,load_kg,1600,1799,higher
+cycle,"Load of an endless cycle, typical",J1 AK80-8,1.4124786279772696,kg,0.0,median,cycles,load_kg,1800,1999,higher
+cycle,"Load of an endless cycle, typical",J1 RMD-X8,1.4124786279772696,kg,0.0,median,cycles,load_kg,2000,2199,higher
+cycle,"Load of an endless cycle, typical",J1 DM-J4340,1.4124786279772696,kg,0.0,median,cycles,load_kg,2200,2399,higher
+cycle,"Load of an endless cycle, typical",J1 DM-J4340P,1.4124786279772696,kg,0.0,median,cycles,load_kg,2400,2599,higher
+cycle,"Load of an endless cycle, typical",J1 AK70-9,1.4124786279772696,kg,0.0,median,cycles,load_kg,2600,2799,higher
+cycle,"Load of an endless cycle, typical",J1 AKE80-8,1.4124786279772696,kg,0.0,median,cycles,load_kg,2800,2999,higher
+cycle,"Load of an endless cycle, typical",J1 DM-J8009P,1.4124786279772696,kg,0.0,median,cycles,load_kg,3000,3199,higher
+cycle,"Load of an endless cycle, typical",J1 AK10-9,1.4124786279772696,kg,0.0,median,cycles,load_kg,3200,3399,higher
+cycle,"Load of an endless cycle, typical",J2 AK45-10,0.0,kg,-100.0,median,cycles,load_kg,3400,3599,higher
+cycle,"Load of an endless cycle, typical",J2 DM-J4310,0.0,kg,-100.0,median,cycles,load_kg,3600,3799,higher
+cycle,"Load of an endless cycle, typical",J2 RMD-X6,0.0,kg,-100.0,median,cycles,load_kg,3800,3999,higher
+cycle,"Load of an endless cycle, typical",J2 AK60-6,0.0,kg,-100.0,median,cycles,load_kg,4000,4199,higher
+cycle,"Load of an endless cycle, typical",J2 AKE60-8,0.0,kg,-100.0,median,cycles,load_kg,4200,4399,higher
+cycle,"Load of an endless cycle, typical",J2 RS00,0.0,kg,-100.0,median,cycles,load_kg,4400,4599,higher
+cycle,"Load of an endless cycle, typical",J2 AK80-9,0.7831483527862997,kg,-44.5550299116524,median,cycles,load_kg,4600,4799,higher
+cycle,"Load of an endless cycle, typical",J2 AK70-10,0.503421249776288,kg,-64.35901826725627,median,cycles,load_kg,4800,4999,higher
+cycle,"Load of an endless cycle, typical",J2 AK80-8,1.1383807932785848,kg,-19.40545005563764,median,cycles,load_kg,5000,5199,higher
+cycle,"Load of an endless cycle, typical",J2 RMD-X8,1.1376456689578562,kg,-19.45749504280897,median,cycles,load_kg,5200,5399,higher
+cycle,"Load of an endless cycle, typical",J2 DM-J4340,0.7808017891817327,kg,-44.72116082210217,median,cycles,load_kg,5400,5599,higher
+cycle,"Load of an endless cycle, typical",J2 DM-J4340P,0.7807997799985766,kg,-44.72130306730973,median,cycles,load_kg,5600,5799,higher
+cycle,"Load of an endless cycle, typical",J2 AK70-9,0.5748245023637186,kg,-59.30384425094686,median,cycles,load_kg,5800,5999,higher
+cycle,"Load of an endless cycle, typical",J2 AKE80-8,1.564146723097048,kg,10.737726724897323,median,cycles,load_kg,6000,6199,higher
+cycle,"Load of an endless cycle, typical",J2 DM-J8009P,1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,6200,6399,higher
+cycle,"Load of an endless cycle, typical",J2 AK10-9,1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,6400,6599,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",J1 AK45-10,210.43561500930733,mm,45.73445653312662,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg",J1 DM-J4310,210.49636246836698,mm,45.776526398208325,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",J1 RMD-X6,210.7852156839148,mm,45.976567947182076,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg",J1 AK60-6,164.38497304336272,mm,13.842681561424675,p90,stops,stop_mm,4780,5974,lower
+stop,"Stop, 2 kg",J1 AKE60-8,144.39660042761764,mm,-6.7117005730921164e-06,p90,stops,stop_mm,5975,7169,lower
+stop,"Stop, 2 kg",J1 RS00,144.39659635012615,mm,-9.53551443361178e-06,p90,stops,stop_mm,7170,8364,lower
+stop,"Stop, 2 kg",J1 AK80-9,144.3966065703137,mm,-2.457656067544889e-06,p90,stops,stop_mm,8365,9559,lower
+stop,"Stop, 2 kg",J1 AK70-10,144.3966046983416,mm,-3.7540660691171013e-06,p90,stops,stop_mm,9560,10754,lower
+stop,"Stop, 2 kg",J1 AK80-8,144.39660513639006,mm,-3.4507012913742585e-06,p90,stops,stop_mm,10755,11949,lower
+stop,"Stop, 2 kg",J1 RMD-X8,144.3966272850536,mm,1.1888068440768507e-05,p90,stops,stop_mm,11950,13144,lower
+stop,"Stop, 2 kg",J1 DM-J4340,144.3966317467131,mm,1.497793287175142e-05,p90,stops,stop_mm,13145,14339,lower
+stop,"Stop, 2 kg",J1 DM-J4340P,144.3966317467131,mm,1.497793287175142e-05,p90,stops,stop_mm,14340,15534,lower
+stop,"Stop, 2 kg",J1 AK70-9,144.39660405476235,mm,-4.1997685329420165e-06,p90,stops,stop_mm,15535,16729,lower
+stop,"Stop, 2 kg",J1 AKE80-8,144.39660701317698,mm,-2.150956845969887e-06,p90,stops,stop_mm,16730,17924,lower
+stop,"Stop, 2 kg",J1 DM-J8009P,144.3966065703137,mm,-2.457656067544889e-06,p90,stops,stop_mm,17925,19119,lower
+stop,"Stop, 2 kg",J1 AK10-9,144.39660541652972,mm,-3.2566942032019597e-06,p90,stops,stop_mm,19120,20314,lower
+stop,"Stop, 2 kg",J2 AK45-10,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,20315,21509,lower
+stop,"Stop, 2 kg",J2 DM-J4310,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,21510,22704,lower
+stop,"Stop, 2 kg",J2 RMD-X6,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,22705,23899,lower
+stop,"Stop, 2 kg",J2 AK60-6,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,23900,25094,lower
+stop,"Stop, 2 kg",J2 AKE60-8,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,25095,26289,lower
+stop,"Stop, 2 kg",J2 RS00,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,26290,27484,lower
+stop,"Stop, 2 kg",J2 AK80-9,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,27485,28679,lower
+stop,"Stop, 2 kg",J2 AK70-10,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,28680,29874,lower
+stop,"Stop, 2 kg",J2 AK80-8,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,29875,31069,lower
+stop,"Stop, 2 kg",J2 RMD-X8,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,31070,32264,lower
+stop,"Stop, 2 kg",J2 DM-J4340,707.6620970287529,mm,390.08220930196,p90,stops,stop_mm,32265,33459,lower
+stop,"Stop, 2 kg",J2 DM-J4340P,707.6834128745796,mm,390.09697131459245,p90,stops,stop_mm,33460,34654,lower
+stop,"Stop, 2 kg",J2 AK70-9,345.5524072995019,mm,139.30783902372804,p90,stops,stop_mm,34655,35849,lower
+stop,"Stop, 2 kg",J2 AKE80-8,288.8995554844451,mm,100.07364109599659,p90,stops,stop_mm,35850,37044,lower
+stop,"Stop, 2 kg",J2 DM-J8009P,125.35236172989218,mm,-13.18884728214016,p90,stops,stop_mm,37045,38239,lower
+stop,"Stop, 2 kg",J2 AK10-9,117.448994251423,mm,-18.662221949281708,p90,stops,stop_mm,38240,39434,lower

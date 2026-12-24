@@ -1,0 +1,22 @@
+# The job of the technical studies (tools/study_*.py). Every study reads this file: change it and run them again when the real requirements are known.
+# Source of the numbers: the job tasks of research/report version 3 (section 6.1). They are OUR choice, not yet a requirement found in the field.
+name: default pick-and-place job (report version 3)
+places:
+  radius_m: [0.30, 0.65]        # distance from the base axis
+  outer_m: 0.55                 # the load is counted from here to the outer radius
+  height_m: [0.0, 0.70]
+directions_deg: {down: 90, 45 down: 45, forward: 0}     # tool axis below the horizontal
+spread_deg: 15                  # even spread around each direction, up/down and sideways
+tasks: 3000                     # drawn; about 40 % are inside the reach of the reBot
+seed: 12
+load_kg: 2.0
+speed_m_s: 1.0                  # tool speed: at the stop signal, and the highest in the cycle
+accel_m_s2: 2.0                 # tool acceleration: for the load, and the highest in the cycle
+torque_share: 0.85              # of the motors' peak torque: the limit of the drive files
+cycle:                          # one pick and place, repeated without end. The times and the turn of the base are ASSUMED
+  count: 200                    # different cycles: pick and place are two reached tasks
+  seed: 21
+  turn_deg: [30, 120]           # joint 1 turns this far between pick and place
+  hold_pick_s: 0.5              # with the load
+  hold_place_s: 0.5             # with the load
+  rest_s: 1.0                   # at the pick place, empty hand; the motors hold the arm

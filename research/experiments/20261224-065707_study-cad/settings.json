@@ -1,0 +1,289 @@
+{
+ "name": "study-cad",
+ "question": "What do the published CAD files of robot arms show about their construction, and how do two separate link plates compare with a closed tube?",
+ "note": "",
+ "settings": {
+  "aluminium_g_cm3": 2.68,
+  "volume_grid_mm": 4,
+  "wall_points": 4000
+ },
+ "started": "2026-12-24T06:57:07-05:00",
+ "tables": {
+  "solver_check": {
+   "rows": 4,
+   "note": "bar 200 x 20 x 10 mm, 11907 unknowns",
+   "columns": {
+    "case": {
+     "type": "<U18",
+     "unit": "",
+     "about": ""
+    },
+    "fem_over_theory": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "volume_check": {
+   "rows": 14,
+   "note": "",
+   "columns": {
+    "link": {
+     "type": "<U31",
+     "unit": "",
+     "about": ""
+    },
+    "exact_cm3": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ray_cm3": {
+     "type": "float64",
+     "unit": "",
+     "about": "volume by the ray method used for all arms, 4 mm grid"
+    }
+   }
+  },
+  "closed_arms": {
+   "rows": 8,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U19",
+     "unit": "",
+     "about": ""
+    },
+    "kind": {
+     "type": "<U13",
+     "unit": "",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "volume_l": {
+     "type": "float64",
+     "unit": "L",
+     "about": "volume inside the outer skin, base included"
+    },
+    "volume_loose_l": {
+     "type": "float64",
+     "unit": "",
+     "about": "same, counting points enclosed in only 4 of 6 directions (upper bound)"
+    },
+    "density": {
+     "type": "float64",
+     "unit": "kg/L",
+     "about": ""
+    },
+    "upper_arm_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": "longest size of the upper-arm body"
+    },
+    "axis_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": "size of the upper arm's middle section along the second joint's axis"
+    },
+    "lift_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": "its size in the lifting direction (the plane in which joint 2 moves the arm)"
+    },
+    "round_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": "diameter of a circle with the area of the upper arm's middle section"
+    }
+   }
+  },
+  "open_arms": {
+   "rows": 12,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U21",
+     "unit": "",
+     "about": ""
+    },
+    "group": {
+     "type": "<U15",
+     "unit": "",
+     "about": ""
+    },
+    "designs": {
+     "type": "int64",
+     "unit": "",
+     "about": "different parts"
+    },
+    "pieces": {
+     "type": "float64",
+     "unit": "",
+     "about": "parts in one arm"
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "motors: data sheet; metal: exact volume x 2.68 kg/L (aluminium 5052); other groups are not given a mass"
+    }
+   }
+  },
+  "walls": {
+   "rows": 15,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "part": {
+     "type": "<U19",
+     "unit": "",
+     "about": ""
+    },
+    "made": {
+     "type": "<U14",
+     "unit": "",
+     "about": ""
+    },
+    "median_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "thickness met by the inward normal at 4,000 points spread over the surface; 10 % of the surface has less than p10"
+    },
+    "p10_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "p90_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "volume_cm3": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "upper_arm_stiffness": {
+   "rows": 7,
+   "note": "aluminium, ideal grip over a 33 mm radius at both joints, elbow end free; screws and motors left out; stiff spacer = the three middle screw holes of both plates tied together rigidly",
+   "columns": {
+    "design": {
+     "type": "<U40",
+     "unit": "",
+     "about": ""
+    },
+    "mass_g": {
+     "type": "float64",
+     "unit": "g",
+     "about": ""
+    },
+    "y_mm_100N": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "tip movement for 100 N across the arm in the plane of motion"
+    },
+    "z_mm_100N": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "same, along the joint axis"
+    },
+    "twist_mrad_10Nm": {
+     "type": "float64",
+     "unit": "mrad",
+     "about": "tip turn about the arm's length for 10 N m"
+    },
+    "unknowns": {
+     "type": "int32",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "cycloid_discs": {
+   "rows": 3,
+   "note": "",
+   "columns": {
+    "disc": {
+     "type": "<U20",
+     "unit": "",
+     "about": ""
+    },
+    "lobes": {
+     "type": "int64",
+     "unit": "",
+     "about": "strongest harmonic of the outline"
+    },
+    "diameter_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "eccentricity_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": ""
+    },
+    "holes": {
+     "type": "<U56",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "The 15 mm jog in reBot's upper-arm plates makes the pair 9 times softer in the plane of motion and 12 times softer in twist than straight strips, if nothing ties the middles of the plates.",
+  "A stiff spacer between the middles makes the pair 19 times stiffer in twist but only 1.6 times in the plane of motion; a closed tube of the same mass would be 19 times stiffer than the pair with spacer, with a wall of only 0.83 mm."
+ ],
+ "ended": "2026-12-24T06:58:03-05:00",
+ "seconds": 56.4,
+ "error": "",
+ "inputs": {
+  "research/requirements/cad_sources.csv": {
+   "sha256": "5103a87f3ff13f5b922eb1df70be37f04cddcb5f5a70a3b91aef55ba5765f563",
+   "bytes": 4783,
+   "copied": true
+  },
+  "research/papers/cad_files/_parsed/rebot_rs.json": {
+   "sha256": "458093e05b45ada1bafe46281ecbe7baddf6e20b609d336ce5ffabbf08ab8e19",
+   "bytes": 79636,
+   "copied": true
+  },
+  "research/papers/cad_files/_parsed/openarm.json": {
+   "sha256": "fa0222cc154f2276b950e01b800a3a44a1a59c9f8904dcc4d1a542fd4653878c",
+   "bytes": 210050,
+   "copied": true
+  },
+  "research/papers/cad_files/_parsed/so101.json": {
+   "sha256": "8ac31731a23c6b0b468ab820ad0f3231be109a37cc4cd0bafd9ecce60b236d22",
+   "bytes": 122615,
+   "copied": true
+  },
+  "research/papers/cad_files/_parsed/abb_gofa.json": {
+   "sha256": "7d6693dc049b22dc5be4f0b2f9195373ef172440b1bb7f6f03151de41dec07cc",
+   "bytes": 6971,
+   "copied": true
+  },
+  "research/papers/cad_files/_parsed/faze_cyclo.json": {
+   "sha256": "74fbc201878292fb219f96ae4403f5b3c3d6c682c1a4e20b1ddfe0c2526544d4",
+   "bytes": 1237,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_cad.py"
+ ]
+}

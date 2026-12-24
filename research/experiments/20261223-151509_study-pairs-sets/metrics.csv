@@ -1,0 +1,79 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",spring,2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque",wrist,2.621501056974857,kg,11.235377153791614,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",belt,2.8270491034885294,kg,19.957179655583523,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque",bars,2.8404691000839724,kg,20.52661615408311,p10,outer,load_kg,1184,1461,higher
+load,"Load, 85 % torque",J2 N13.5,2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,1462,1757,higher
+load,"Load, 85 % torque",J2 J8009P,2.8213314905380296,kg,19.71457024244745,p10,outer,load_kg,1758,2053,higher
+load,"Load, 85 % torque",J4 N12.5,2.336914766810879,kg,-0.8401714083435263,p10,outer,load_kg,2054,2349,higher
+load,"Load, 85 % torque",walls,2.4095105710952835,kg,2.240209447454111,p10,outer,load_kg,2350,2645,higher
+load,"Load, 85 % torque",J1 RS00,2.3567152142168104,kg,0.0,p10,outer,load_kg,2646,2941,higher
+load,"Load, 85 % torque",spring + J4 N12.5,3.2818253804389252,kg,39.25421962914386,p10,outer,load_kg,2942,3237,higher
+load,"Load, 85 % torque",wrist + spring,2.8926400445023703,kg,22.740330569116285,p10,outer,load_kg,3238,3533,higher
+load,"Load, 85 % torque",wrist + spring + J1 RS00,2.8926400445023703,kg,22.740330569116285,p10,outer,load_kg,3534,3829,higher
+load,"Load, 85 % torque",wrist + spring + J4 N12.5,3.3102713084568887,kg,40.46123555734613,p10,outer,load_kg,3830,4125,higher
+load,"Load, 85 % torque",wrist + spring + J4 N12.5 + J1 RS00,3.3102713084568887,kg,40.46123555734613,p10,outer,load_kg,4126,4421,higher
+load,"Load, 85 % torque",spring + J4 N12.5 + J1 RS00,3.2818253804389252,kg,39.25421962914386,p10,outer,load_kg,4422,4717,higher
+load,"Load, 85 % torque",spring + J4 N12.5 + walls + J1 RS00,3.2818253804389252,kg,39.25421962914386,p10,outer,load_kg,4718,5013,higher
+load,"Load, 85 % torque",wrist + spring + walls + J1 RS00,2.8926400445023703,kg,22.740330569116285,p10,outer,load_kg,5014,5309,higher
+load,"Load, 85 % torque",wrist + belt + J4 N12.5,3.3032662999655544,kg,40.16399945308218,p10,outer,load_kg,5310,5605,higher
+load,"Load, 85 % torque",wrist + belt + J4 N12.5 + J1 RS00,3.3032662999655544,kg,40.16399945308218,p10,outer,load_kg,5606,5901,higher
+load,"Load, 85 % torque",bars + wrist + J4 N12.5,3.309066306731933,kg,40.41010499572009,p10,outer,load_kg,5902,6179,higher
+load,"Load, 85 % torque",belt + J4 N12.5 + J1 RS00,2.820276195234524,kg,19.669792014805033,p10,outer,load_kg,6180,6475,higher
+load,"Load, 85 % torque",wrist + J2 J8009P + J4 N12.5,3.0858139509511875,kg,30.9370742945992,p10,outer,load_kg,6476,6771,higher
+load,"Load, 85 % torque",wrist + J2 J8009P + J4 N12.5 + J1 RS00,3.0858139509511875,kg,30.9370742945992,p10,outer,load_kg,6772,7067,higher
+load,"Load, 85 % torque",wrist + J2 N13.5 + J4 N12.5 + J1 RS00,3.3102713084568887,kg,40.46123555734613,p10,outer,load_kg,7068,7363,higher
+load,"Load, 85 % torque",wrist + spring + belt + J4 N12.5,3.3032662999655544,kg,40.16399945308218,p10,outer,load_kg,7364,7659,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",spring,1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical",wrist,1.9739068562457196,kg,39.747732613302574,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",belt,1.2013885088047511,kg,-14.944659337947552,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical",bars,1.5587312977658767,kg,10.35432798003091,median,cycles,load_kg,800,979,higher
+cycle,"Load of an endless cycle, typical",J2 N13.5,1.7169624175084168,kg,21.5567006466626,median,cycles,load_kg,980,1179,higher
+cycle,"Load of an endless cycle, typical",J2 J8009P,1.760536601354401,kg,24.641645295232916,median,cycles,load_kg,1180,1379,higher
+cycle,"Load of an endless cycle, typical",J4 N12.5,1.3874567919625482,kg,-1.7714842206535741,median,cycles,load_kg,1380,1579,higher
+cycle,"Load of an endless cycle, typical",walls,1.4653029216192932,kg,3.739829587203758,median,cycles,load_kg,1580,1779,higher
+cycle,"Load of an endless cycle, typical",J1 RS00,1.4124786279772696,kg,0.0,median,cycles,load_kg,1780,1979,higher
+cycle,"Load of an endless cycle, typical",spring + J4 N12.5,1.756185785104443,kg,24.33361824521032,median,cycles,load_kg,1980,2179,higher
+cycle,"Load of an endless cycle, typical",wrist + spring,2.235637382698103,kg,58.27760777517974,median,cycles,load_kg,2180,2379,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + J1 RS00,2.235637382698103,kg,58.27760777517974,median,cycles,load_kg,2380,2579,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + J4 N12.5,2.409121674775489,kg,70.55986738896398,median,cycles,load_kg,2580,2779,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + J4 N12.5 + J1 RS00,2.409121674775489,kg,70.55986738896398,median,cycles,load_kg,2780,2979,higher
+cycle,"Load of an endless cycle, typical",spring + J4 N12.5 + J1 RS00,1.756185785104443,kg,24.33361824521032,median,cycles,load_kg,2980,3179,higher
+cycle,"Load of an endless cycle, typical",spring + J4 N12.5 + walls + J1 RS00,1.7950413467891049,kg,27.084496093203313,median,cycles,load_kg,3180,3379,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + walls + J1 RS00,2.243952941617043,kg,58.86632881875747,median,cycles,load_kg,3380,3579,higher
+cycle,"Load of an endless cycle, typical",wrist + belt + J4 N12.5,1.9333483036842933,kg,36.87628721525731,median,cycles,load_kg,3580,3779,higher
+cycle,"Load of an endless cycle, typical",wrist + belt + J4 N12.5 + J1 RS00,1.9333483036842933,kg,36.87628721525731,median,cycles,load_kg,3780,3979,higher
+cycle,"Load of an endless cycle, typical",bars + wrist + J4 N12.5,2.2393745018801,kg,58.54218658777024,median,cycles,load_kg,3980,4159,higher
+cycle,"Load of an endless cycle, typical",belt + J4 N12.5 + J1 RS00,1.1777789248265522,kg,-16.616159600716763,median,cycles,load_kg,4160,4359,higher
+cycle,"Load of an endless cycle, typical",wrist + J2 J8009P + J4 N12.5,2.409121674775489,kg,70.55986738896398,median,cycles,load_kg,4360,4559,higher
+cycle,"Load of an endless cycle, typical",wrist + J2 J8009P + J4 N12.5 + J1 RS00,2.409121674775489,kg,70.55986738896398,median,cycles,load_kg,4560,4759,higher
+cycle,"Load of an endless cycle, typical",wrist + J2 N13.5 + J4 N12.5 + J1 RS00,2.3371746440492744,kg,65.46619522280557,median,cycles,load_kg,4760,4959,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + belt + J4 N12.5,1.9333483036842933,kg,36.87628721525731,median,cycles,load_kg,4960,5159,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",spring,118.27872495082899,mm,-18.08760271222226,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg",wrist,124.32226900071294,mm,-13.902224644897998,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",belt,125.49100365329183,mm,-13.092832615808792,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg",bars,120.28878622777258,mm,-16.695560838603583,p90,stops,stop_mm,4780,5892,lower
+stop,"Stop, 2 kg",J2 N13.5,119.9254099545422,mm,-16.947212364862185,p90,stops,stop_mm,5893,7087,lower
+stop,"Stop, 2 kg",J2 J8009P,125.35236172989218,mm,-13.18884728214016,p90,stops,stop_mm,7088,8282,lower
+stop,"Stop, 2 kg",J4 N12.5,137.9499055634172,mm,-4.464581647970734,p90,stops,stop_mm,8283,9477,lower
+stop,"Stop, 2 kg",walls,139.06035614950645,mm,-3.6955534933807876,p90,stops,stop_mm,9478,10672,lower
+stop,"Stop, 2 kg",J1 RS00,144.39659635012615,mm,-9.53551443361178e-06,p90,stops,stop_mm,10673,11867,lower
+stop,"Stop, 2 kg",spring + J4 N12.5,94.05524964223797,mm,-34.86325644025203,p90,stops,stop_mm,11868,13062,lower
+stop,"Stop, 2 kg",wrist + spring,104.77610197864124,mm,-27.43866916804277,p90,stops,stop_mm,13063,14257,lower
+stop,"Stop, 2 kg",wrist + spring + J1 RS00,105.19369254718755,mm,-27.149472234540028,p90,stops,stop_mm,14258,15452,lower
+stop,"Stop, 2 kg",wrist + spring + J4 N12.5,86.079863322466,mm,-40.38650682209588,p90,stops,stop_mm,15453,16647,lower
+stop,"Stop, 2 kg",wrist + spring + J4 N12.5 + J1 RS00,95.71156431737299,mm,-33.71619718881321,p90,stops,stop_mm,16648,17842,lower
+stop,"Stop, 2 kg",spring + J4 N12.5 + J1 RS00,107.86461087341733,mm,-25.29976238052958,p90,stops,stop_mm,17843,19037,lower
+stop,"Stop, 2 kg",spring + J4 N12.5 + walls + J1 RS00,106.67614585850151,mm,-26.12281841621883,p90,stops,stop_mm,19038,20232,lower
+stop,"Stop, 2 kg",wrist + spring + walls + J1 RS00,103.93348321187732,mm,-28.022213869036104,p90,stops,stop_mm,20233,21427,lower
+stop,"Stop, 2 kg",wrist + belt + J4 N12.5,84.87633612699211,mm,-41.21999397562484,p90,stops,stop_mm,21428,22622,lower
+stop,"Stop, 2 kg",wrist + belt + J4 N12.5 + J1 RS00,93.16326131222509,mm,-35.48099139211638,p90,stops,stop_mm,22623,23817,lower
+stop,"Stop, 2 kg",bars + wrist + J4 N12.5,82.50465160157933,mm,-42.86247334093461,p90,stops,stop_mm,23818,24930,lower
+stop,"Stop, 2 kg",belt + J4 N12.5 + J1 RS00,124.16347776736927,mm,-14.012193454562372,p90,stops,stop_mm,24931,26125,lower
+stop,"Stop, 2 kg",wrist + J2 J8009P + J4 N12.5,98.67381319035538,mm,-31.66473014222577,p90,stops,stop_mm,26126,27320,lower
+stop,"Stop, 2 kg",wrist + J2 J8009P + J4 N12.5 + J1 RS00,101.8107499523063,mm,-29.492285263247076,p90,stops,stop_mm,27321,28515,lower
+stop,"Stop, 2 kg",wrist + J2 N13.5 + J4 N12.5 + J1 RS00,96.66313111573996,mm,-33.057201941222424,p90,stops,stop_mm,28516,29710,lower
+stop,"Stop, 2 kg",wrist + spring + belt + J4 N12.5,84.45086487918344,mm,-41.51464857136485,p90,stops,stop_mm,29711,30905,lower

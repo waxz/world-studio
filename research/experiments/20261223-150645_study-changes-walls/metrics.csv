@@ -1,0 +1,49 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",upper arm wall x 0.5,2.3630843289042573,kg,0.2702538961443235,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque",upper arm wall x 0.7,2.3605366830292787,kg,0.1621523376865941,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",upper arm wall x 0.85,2.3586259486230445,kg,0.08107616884329705,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque",upper arm wall x 1.5,2.3459415298676207,kg,-0.4571483344359084,p10,outer,load_kg,1184,1479,higher
+load,"Load, 85 % torque",upper arm wall x 2.0,2.336169570791065,kg,-0.871791521597709,p10,outer,load_kg,1480,1775,higher
+load,"Load, 85 % torque",forearm wall x 0.5,2.4383383609934857,kg,3.463428516279188,p10,outer,load_kg,1776,2071,higher
+load,"Load, 85 % torque",forearm wall x 0.7,2.4056891022828157,kg,2.078057109767517,p10,outer,load_kg,2072,2367,higher
+load,"Load, 85 % torque",forearm wall x 0.85,2.3812021582498133,kg,1.0390285548837808,p10,outer,load_kg,2368,2663,higher
+load,"Load, 85 % torque",forearm wall x 1.5,2.268271796198496,kg,-3.75282586053598,p10,outer,load_kg,2664,2959,higher
+load,"Load, 85 % torque",forearm wall x 2.0,2.179223521321343,kg,-7.5313169713826404,p10,outer,load_kg,2960,3255,higher
+load,"Load, 85 % torque",both wall x 0.5,2.445103773070146,kg,3.7504980797057996,p10,outer,load_kg,3256,3551,higher
+load,"Load, 85 % torque",both wall x 0.7,2.4095105710952835,kg,2.240209447454111,p10,outer,load_kg,3552,3847,higher
+load,"Load, 85 % torque",both wall x 0.85,2.383112892656047,kg,1.1201047237270556,p10,outer,load_kg,3848,4143,higher
+load,"Load, 85 % torque",both wall x 1.5,2.259741087990073,kg,-4.114800364581351,p10,outer,load_kg,4144,4439,higher
+load,"Load, 85 % torque",both wall x 2.0,2.1668012201964393,kg,-8.058419314931264,p10,outer,load_kg,4440,4735,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",upper arm wall x 0.5,1.4123648853205473,kg,-0.008052699309524236,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical",upper arm wall x 0.7,1.4124182388804787,kg,-0.004275398975583933,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",upper arm wall x 0.85,1.4124513796196478,kg,-0.001929116454013613,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical",upper arm wall x 1.5,1.4153603996648036,kg,0.2040223215030723,median,cycles,load_kg,800,999,higher
+cycle,"Load of an endless cycle, typical",upper arm wall x 2.0,1.42128366803091,kg,0.623375099575818,median,cycles,load_kg,1000,1199,higher
+cycle,"Load of an endless cycle, typical",forearm wall x 0.5,1.5078146426783303,kg,6.74955449326593,median,cycles,load_kg,1200,1399,higher
+cycle,"Load of an endless cycle, typical",forearm wall x 0.7,1.467977292272638,kg,3.9291684274787686,median,cycles,load_kg,1400,1599,higher
+cycle,"Load of an endless cycle, typical",forearm wall x 0.85,1.4395466957824599,kg,1.9163523800677096,median,cycles,load_kg,1600,1799,higher
+cycle,"Load of an endless cycle, typical",forearm wall x 1.5,1.3181636901290732,kg,-6.677264772725056,median,cycles,load_kg,1800,1999,higher
+cycle,"Load of an endless cycle, typical",forearm wall x 2.0,1.2188829974871787,kg,-13.706092726325236,median,cycles,load_kg,2000,2199,higher
+cycle,"Load of an endless cycle, typical",both wall x 0.5,1.5031825626770068,kg,6.421614663977548,median,cycles,load_kg,2200,2399,higher
+cycle,"Load of an endless cycle, typical",both wall x 0.7,1.4653029216192932,kg,3.739829587203758,median,cycles,load_kg,2400,2599,higher
+cycle,"Load of an endless cycle, typical",both wall x 0.85,1.4381754133678615,kg,1.81926897027751,median,cycles,load_kg,2600,2799,higher
+cycle,"Load of an endless cycle, typical",both wall x 1.5,1.3222485945198201,kg,-6.388063625901575,median,cycles,load_kg,2800,2999,higher
+cycle,"Load of an endless cycle, typical",both wall x 2.0,1.222111507349686,kg,-13.477522197995839,median,cycles,load_kg,3000,3199,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",upper arm wall x 0.5,143.9435161337238,mm,-0.3137843644586136,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg",upper arm wall x 0.7,144.27322136379905,mm,-0.08545128253698575,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",upper arm wall x 0.85,144.3369744387344,mm,-0.0412999171533035,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg",upper arm wall x 1.5,144.73770340811748,mm,0.23621973448713085,p90,stops,stop_mm,4780,5974,lower
+stop,"Stop, 2 kg",upper arm wall x 2.0,145.16629225967367,mm,0.5330333862776593,p90,stops,stop_mm,5975,7169,lower
+stop,"Stop, 2 kg",forearm wall x 0.5,136.99443724040194,mm,-5.126278845867049,p90,stops,stop_mm,7170,8364,lower
+stop,"Stop, 2 kg",forearm wall x 0.7,139.31712343827348,mm,-3.5177326369525863,p90,stops,stop_mm,8365,9559,lower
+stop,"Stop, 2 kg",forearm wall x 0.85,141.55996653096503,mm,-1.9644807352342308,p90,stops,stop_mm,9560,10754,lower
+stop,"Stop, 2 kg",forearm wall x 1.5,152.05441712671413,mm,5.303314947153459,p90,stops,stop_mm,10755,11949,lower
+stop,"Stop, 2 kg",forearm wall x 2.0,158.36218452026964,mm,9.67167746505011,p90,stops,stop_mm,11950,13144,lower
+stop,"Stop, 2 kg",both wall x 0.5,136.57363192682337,mm,-5.417702109357469,p90,stops,stop_mm,13145,14339,lower
+stop,"Stop, 2 kg",both wall x 0.7,139.06035614950645,mm,-3.6955534933807876,p90,stops,stop_mm,14340,15534,lower
+stop,"Stop, 2 kg",both wall x 0.85,141.44981396532373,mm,-2.0407654662611296,p90,stops,stop_mm,15535,16729,lower
+stop,"Stop, 2 kg",both wall x 1.5,152.75412067479442,mm,5.787885566576745,p90,stops,stop_mm,16730,17924,lower
+stop,"Stop, 2 kg",both wall x 2.0,160.44068414023045,mm,11.111115425710437,p90,stops,stop_mm,17925,19119,lower

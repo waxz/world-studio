@@ -1,0 +1,25 @@
+# CASE 1 (main) of report version 5: as study_job_light.yaml, but the arm's base stands 0.2 m above the table. Ids: research/requirements/work_data.csv.
+name: light items up to 2 kg, two shifts
+places:                         # ASSUMED reach and heights (no measured reach was found: requirements.md, section 5)
+  radius_m: [0.30, 0.65]
+  outer_m: 0.55
+  height_m: [0.0, 0.70]         # over the table
+  base_m: 0.2                   # the arm's base over the table (study-mount: of the heights tried, most places reached)
+directions_deg: {down: 90, 45 down: 45, forward: 0}     # down into bins, forward into shelves (card 4); shares: no counts found
+spread_deg: 15
+tasks: 3000
+seed: 12
+load_kg: 3.0                    # heaviest item 2 kg (W02: 77.5 % of sold items; F01: 17 of 19 parts are 1 kg or less) + gripper
+gripper_kg: 1.0                 # ASSUMED, always in the hand, added to the arm's own small gripper (0.58 kg in the model); 0 and 0.42 (= 1 kg in all) are also calculated
+items: {products: research/papers/requirements/olist_products.csv, orders: research/papers/requirements/olist_order_items.csv, max_kg: 2.0}
+speed_m_s: 1.0                  # ASSUMED
+accel_m_s2: 2.0                 # ASSUMED
+torque_share: 0.85
+cycle:
+  count: 200
+  seed: 21
+  turn_deg: [30, 120]           # ASSUMED
+  hold_pick_s: 0.5              # ASSUMED
+  hold_place_s: 0.5             # ASSUMED
+  rest_s: 1.0                   # the shortest cycle: moves + 1 s holding + 1 s waiting, about 5 s
+  totals_s: [0, 6, 15, 20]      # 0: the shortest; F02 lowest 6 s and typical 20 s, W16 15 s. What is left over is waiting

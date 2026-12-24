@@ -1,0 +1,48 @@
+{
+ "python": "3.12.3",
+ "system": "Linux",
+ "release": "6.6.87.2-microsoft-standard-WSL2",
+ "machine": "x86_64",
+ "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics",
+ "cores": 32,
+ "packages": {
+  "coal": "3.0.3",
+  "libpinocchio": "4.1.0",
+  "matplotlib": "3.10.9",
+  "mujoco": "4.1.0",
+  "numpy": "2.5.2",
+  "pandas": "3.0.5",
+  "pin": "4.1.0",
+  "plotly": "7.2.0",
+  "pydantic": "2.12.5",
+  "PyYAML": "6.0.3",
+  "scipy": "1.17.1",
+  "torch": "2.14.1+cu130",
+  "trimesh": "4.12.2",
+  "xlsxwriter": "3.3.7"
+ },
+ "variables": {
+  "OMP_NUM_THREADS": "1",
+  "OPENBLAS_NUM_THREADS": "1"
+ },
+ "git": {
+  "commit": "becb512c62458f7696b6efe80fbdcdb1cc2adc5a",
+  "branch": "main",
+  "code_not_committed": [
+   "tools/design_optimize.py",
+   "tools/exprec.py",
+   "tools/linkage_model.py"
+  ]
+ },
+ "code_sha256": {
+  "linkmsg/src/linkmsg/__init__.py": "2ba67a42585fb94ba2ba10050cad2e78b5e6be82eb5fbc52c6aee87a4a8b7114",
+  "linkmsg/src/linkmsg/message.py": "bd543aa9b0078599e1a4bf2fe687189f74bae6426db9ee86d01fe26fdb346b00",
+  "linkmsg/src/linkmsg/topic.py": "6f7ef62d96b7b81f79eeec0bf2f12ab8a94f884b878d567ecd89ecfa074b8d8a",
+  "linkmsg/src/linkmsg/types.py": "e622d33e00734f42b0f72ed138c5f3cdf6eb772f6f4efa92df2c0243fc6c2b10",
+  "robotnode/src/robotnode/__init__.py": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+  "robotnode/src/robotnode/actuator_library.py": "5bbefd39f08f051574b872ce296da5a8c5637db19de1f4f1dbb68163f57d8da5",
+  "tools/design_optimize.py": "a0443069404fe5ea05c185dc7c42828e85eb81cbc387001e87eb09be2c5120b2",
+  "tools/exprec.py": "ceb3429966d31e97c3fc4fddc7a70523e954147968fa70c70f372800d83ffb5a",
+  "tools/linkage_model.py": "cfb2c1b5ea572a61dc3af0c265d6ccbd3c1f17ccf314e96fcf6ed78e83065a22"
+ }
+}

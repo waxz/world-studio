@@ -1,0 +1,139 @@
+{
+ "name": "study-check-best",
+ "question": "Do the programs of the studies agree with MuJoCo and with second formulas?",
+ "note": "",
+ "settings": {
+  "arms": {
+   "spring": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0
+   },
+   "wrist": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0
+   },
+   "J2 N13.5 + J4 N12.5": {
+    "d": {
+     "m2": "robstride_rs06@13.5",
+     "m4": "robstride_rs00@12.5"
+    }
+   },
+   "spring + J4 N12.5": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "robstride_rs00@12.5"
+    }
+   },
+   "wrist + spring + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "bars + wrist + J4 N12.5": {
+    "d": {
+     "elbow_at": "shoulder",
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5"
+    },
+    "ground": true,
+    "loss": 0.0,
+    "parts": 0.25,
+    "usd": 170.0,
+    "window": [
+     28,
+     153
+    ]
+   },
+   "wrist + belt + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 150.0,
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3
+   }
+  },
+  "samples": 60
+ },
+ "started": "2026-12-23T15:24:27-05:00",
+ "tables": {
+  "checks": {
+   "rows": 2520,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U25",
+     "unit": "",
+     "about": "the arm"
+    },
+    "check": {
+     "type": "<U42",
+     "unit": "",
+     "about": "what is compared"
+    },
+    "sample": {
+     "type": "int64",
+     "unit": "",
+     "about": "pose, cycle or start"
+    },
+    "program": {
+     "type": "float64",
+     "unit": "",
+     "about": "tools/study_core.py"
+    },
+    "second": {
+     "type": "float64",
+     "unit": "",
+     "about": "MuJoCo or the exact value"
+    },
+    "unit": {
+     "type": "<U5",
+     "unit": "",
+     "about": "unit"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "The same mass data in both engines: this checks the programs, not the data."
+ ],
+ "ended": "2026-12-23T15:24:52-05:00",
+ "seconds": 25.2,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_check.py",
+  "best"
+ ]
+}

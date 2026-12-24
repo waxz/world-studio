@@ -1,0 +1,43 @@
+tasks 700 starts 3554 not stopped {}
+reBot RS, assumes 0 kg             p90  110.1  typical   74.4
+reBot RS, assumes 1 kg             p90   99.4  typical   64.5
+reBot RS, assumes 1.5 kg           p90   97.2  typical   60.4
+reBot RS, assumes 2 kg             p90   94.8  typical   57.5
+reBot RS, assumes 2.5 kg           p90   92.4  typical   57.3
+reBot RS, assumes 3 kg             p90   90.7  typical   60.0
+arm 1, assumes 0 kg                p90  103.6  typical   68.1
+arm 1, assumes 1 kg                p90   91.5  typical   59.3
+arm 1, assumes 1.5 kg              p90   88.7  typical   56.0
+arm 1, assumes 2 kg                p90   86.5  typical   53.0
+arm 1, assumes 2.5 kg              p90   84.5  typical   52.8
+arm 1, assumes 3 kg                p90   84.1  typical   55.6
+base side, assumes 0 kg            p90  101.3  typical   68.9
+base side, assumes 1 kg            p90   83.8  typical   57.4
+base side, assumes 1.5 kg          p90   77.8  typical   53.4
+base side, assumes 2 kg            p90   73.7  typical   50.3
+base side, assumes 2.5 kg          p90   74.7  typical   52.0
+base side, assumes 3 kg            p90   80.1  typical   55.8
+base side, losses, assumes 0 kg    p90  102.6  typical   69.5
+base side, losses, assumes 1 kg    p90   85.5  typical   59.1
+base side, losses, assumes 1.5 kg  p90   80.0  typical   55.5
+base side, losses, assumes 2 kg    p90   77.0  typical   53.0
+base side, losses, assumes 2.5 kg  p90   76.8  typical   54.3
+base side, losses, assumes 3 kg    p90   81.1  typical   57.0
+arm 1              assumes 0.0 kg  p90 against the reBot -5.9 % [-8.0, -4.3]
+arm 1              assumes 1.0 kg  p90 against the reBot -8.0 % [-10.4, -6.0]
+arm 1              assumes 1.5 kg  p90 against the reBot -8.7 % [-11.2, -6.6]
+arm 1              assumes 2.0 kg  p90 against the reBot -8.8 % [-11.1, -7.1]
+arm 1              assumes 2.5 kg  p90 against the reBot -8.6 % [-11.4, -7.0]
+arm 1              assumes 3.0 kg  p90 against the reBot -7.4 % [-10.1, -5.8]
+base side          assumes 0.0 kg  p90 against the reBot -8.0 % [-10.6, -4.9]
+base side          assumes 1.0 kg  p90 against the reBot -15.7 % [-18.4, -12.1]
+base side          assumes 1.5 kg  p90 against the reBot -20.0 % [-22.4, -15.5]
+base side          assumes 2.0 kg  p90 against the reBot -22.2 % [-25.7, -18.4]
+base side          assumes 2.5 kg  p90 against the reBot -19.2 % [-22.9, -15.7]
+base side          assumes 3.0 kg  p90 against the reBot -11.7 % [-16.1, -9.4]
+base side, losses  assumes 0.0 kg  p90 against the reBot -6.8 % [-9.9, -4.5]
+base side, losses  assumes 1.0 kg  p90 against the reBot -14.0 % [-16.5, -10.4]
+base side, losses  assumes 1.5 kg  p90 against the reBot -17.7 % [-20.2, -12.8]
+base side, losses  assumes 2.0 kg  p90 against the reBot -18.7 % [-21.7, -14.2]
+base side, losses  assumes 2.5 kg  p90 against the reBot -16.9 % [-20.9, -13.1]
+base side, losses  assumes 3.0 kg  p90 against the reBot -10.6 % [-15.0, -8.2]

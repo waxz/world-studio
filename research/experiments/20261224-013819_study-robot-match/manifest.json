@@ -1,0 +1,65 @@
+{
+ "run": "20261224-013819_study-robot-match",
+ "files": {
+  "README.md": {
+   "sha256": "bab7be9076d6145f1e0ae4fa3ca43aa0e4aeaf95754342333eff1288becdd9ca",
+   "bytes": 1886
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/robot_match.py": {
+   "sha256": "38b83c631cf80ddcff75f5dd44b94b8d2783799f98d0262c7eebdbd0aa753870",
+   "bytes": 2733
+  },
+  "code/tools/study_match.py": {
+   "sha256": "11aa6236b4e429d4dd873bd0d42c6daf434685143f93afc146677f3adae1d5e4",
+   "bytes": 2215
+  },
+  "environment.json": {
+   "sha256": "cb7b88d9def305ab9ae10eb68dbab1163ab30f29256f46343f7c1759e8ca5db4",
+   "bytes": 1049
+  },
+  "inputs/research/requirements/robots.csv": {
+   "sha256": "3dd53927e7c9809affa44cf5cc0ddcd7fa571551ff44ae440027939a1378a8be",
+   "bytes": 48357
+  },
+  "inputs/research/requirements/work_data.csv": {
+   "sha256": "c9a97943d7d9c877143995679e7fa3d85c692309e5f7d3240ce7cd4e14e513fd",
+   "bytes": 43621
+  },
+  "inputs/tools/robot_match.py": {
+   "sha256": "38b83c631cf80ddcff75f5dd44b94b8d2783799f98d0262c7eebdbd0aa753870",
+   "bytes": 2733
+  },
+  "log.txt": {
+   "sha256": "2e8342cb441dc3401aacc5fa79c536d58175af722e909904e09995c00c6ecf84",
+   "bytes": 6414
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/match.csv": {
+   "sha256": "58d8524f8a341db580cc1bce73ffba8df8207e240a6636a6fa3d5933df0de4a1",
+   "bytes": 2544
+  },
+  "raw/match.npz": {
+   "sha256": "ec36c016b19cdfa49661aabb043a47862652fbc0b48351ccae3f6b423a4e7c6a",
+   "bytes": 3256
+  },
+  "report.html": {
+   "sha256": "bbe972b7222a9a7683f586d7782109bb4f7ae01bb0a07a8d295070cce902a5b2",
+   "bytes": 4565
+  },
+  "report.xlsx": {
+   "sha256": "11ba7403344168f2c2f67aae307f1844c1a9b35e655bd9e4d0154c71ad563417",
+   "bytes": 13130
+  },
+  "settings.json": {
+   "sha256": "51a08acf4f3d6e41c961282661ac44d1faa9a3204fc27ca35c4bf342c8e9606d",
+   "bytes": 3006
+  }
+ }
+}

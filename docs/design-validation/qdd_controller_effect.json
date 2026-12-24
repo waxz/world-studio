@@ -1,0 +1,23 @@
+{
+ "poses": 116,
+ "motors free (gravity carried)": {
+  "first_10ms_n": 47.5,
+  "peak_100ms_n": 47.5,
+  "after_100ms_n": 0.0
+ },
+ "soft: 300 N/m, 40 N s/m": {
+  "first_10ms_n": 49.9,
+  "peak_100ms_n": 49.9,
+  "after_100ms_n": 17.8
+ },
+ "stiffer: 2,000 N/m, 80 N s/m": {
+  "first_10ms_n": 52.6,
+  "peak_100ms_n": 67.0,
+  "after_100ms_n": 66.5
+ },
+ "position control": {
+  "first_10ms_n": 52.2,
+  "peak_100ms_n": 52.2,
+  "after_100ms_n": 26.1
+ }
+}

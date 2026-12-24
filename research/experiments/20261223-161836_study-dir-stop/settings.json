@@ -1,0 +1,157 @@
+{
+ "name": "study-dir-stop",
+ "question": "How much shorter is the stop with 2 kg, on starts that both arms can make and with torque that falls with speed?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "light items up to 2 kg, two shifts",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ],
+    "base_m": 0.2
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 3.0,
+   "gripper_kg": 1.0,
+   "items": {
+    "products": "research/papers/requirements/olist_products.csv",
+    "orders": "research/papers/requirements/olist_order_items.csv",
+    "max_kg": 2.0
+   },
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0,
+    "totals_s": [
+     0,
+     6,
+     15,
+     20
+    ]
+   }
+  },
+  "load_kg": 2.0,
+  "noload_rpm": {
+   "robstride_rs06": 480,
+   "robstride_rs00": 315,
+   "damiao_dm_j4340p_2ec_24v": 52,
+   "damiao_dm_j4340p_2ec_48v": 100
+  },
+  "seed": null,
+  "line": "peak x (1 - speed / no-load speed), in braking too"
+ },
+ "started": "2026-12-23T16:18:36-05:00",
+ "tables": {
+  "stops": {
+   "rows": 64,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U5",
+     "unit": "",
+     "about": "compared with the arm as sold"
+    },
+    "volt": {
+     "type": "<U3",
+     "unit": "",
+     "about": "voltage of motor 4"
+    },
+    "starts": {
+     "type": "<U7",
+     "unit": "",
+     "about": "starts counted: no motor of either arm above its no-load or its rated speed"
+    },
+    "torque": {
+     "type": "<U4",
+     "unit": "",
+     "about": "full: peak torque at every speed; line: falls to zero at the no-load speed"
+    },
+    "direction": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "tasks": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "sold_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "arm_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "sold_median": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "arm_median": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "sold_lost": {
+     "type": "float64",
+     "unit": "",
+     "about": "% of places with a direction in which the tool moves more than 1 m (or the weight cannot be held)"
+    },
+    "arm_lost": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T16:18:47-05:00",
+ "seconds": 11.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job_bench.yaml": {
+   "sha256": "918e21292b91db7434939823cc88b67e89b30794658be3b33e5973f75e7a27a4",
+   "bytes": 1610,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_dir.py",
+  "stop"
+ ]
+}

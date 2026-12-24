@@ -1,0 +1,530 @@
+{
+ "name": "report-job-tasks",
+ "question": "What does the base-side elbow motor give on tasks drawn from the job, and how many of them does a 125 degree elbow keep?",
+ "note": "",
+ "settings": {
+  "tasks": 9000,
+  "seed": 11,
+  "starts_per_task": 16,
+  "reach_m": [
+   0.3,
+   0.65
+  ],
+  "outer_m": [
+   0.55,
+   0.65
+  ],
+  "height_m": [
+   0,
+   0.7
+  ],
+  "directions": {
+   "down": 90,
+   "45 down": 45,
+   "forward": 0
+  },
+  "spread_deg": 15,
+  "posture": "farthest from the joints' end stops",
+  "load_kg": 2.0,
+  "speed_m_s": 1.0,
+  "step_s": 0.0005,
+  "kp_joint": [
+   300.0,
+   450.0,
+   300.0,
+   60.0,
+   60.0,
+   30.0
+  ],
+  "kd_joint": [
+   15.0,
+   22.0,
+   15.0,
+   3.0,
+   3.0,
+   1.5
+  ],
+  "losses": {
+   "torque": 0.1,
+   "mass_kg": 0.3
+  },
+  "arms": {
+   "reBot RS": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    }
+   },
+   "on the upper arm": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    }
+   },
+   "base side": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true
+   },
+   "base side, losses": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true,
+    "loss": true
+   },
+   "base, losses, motor 4 J4340P": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true,
+    "loss": true
+   }
+  },
+  "rule": "counted: tasks that are reached and directions that every arm can start"
+ },
+ "started": "2026-12-23T13:37:51-05:00",
+ "tables": {
+  "tasks": {
+   "rows": 17670,
+   "note": "Job tasks that are reached.",
+   "columns": {
+    "arm": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the arm"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "distance from the base axis"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "height"
+    },
+    "direction": {
+     "type": "<U7",
+     "unit": "",
+     "about": "tool direction before the spread"
+    },
+    "stop_100_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop from 1 m/s with 2 kg, worst direction (10000: does not stop)"
+    },
+    "stop_85_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "the same at 85 % torque"
+    },
+    "stop_floor_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "the same, torque unlimited"
+    }
+   }
+  },
+  "outer": {
+   "rows": 4110,
+   "note": "Job tasks at 0.55 to 0.65 m that are reached.",
+   "columns": {
+    "arm": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the arm"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "distance from the base axis"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "height"
+    },
+    "direction": {
+     "type": "<U7",
+     "unit": "",
+     "about": "tool direction before the spread"
+    },
+    "load_100_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2"
+    },
+    "load_85_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "the same at 85 % torque"
+    }
+   }
+  },
+  "gains": {
+   "rows": 7068,
+   "note": "Damping times the root of the factor.",
+   "columns": {
+    "arm": {
+     "type": "<U17",
+     "unit": "",
+     "about": "the arm"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "s100_half_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, joint stiffness x 0.5, torque 100 %"
+    },
+    "s100_double_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, joint stiffness x 2, torque 100 %"
+    },
+    "s85_half_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, joint stiffness x 0.5, torque 85 %"
+    },
+    "s85_double_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, joint stiffness x 2, torque 85 %"
+    }
+   }
+  },
+  "windows": {
+   "rows": 8,
+   "note": "",
+   "columns": {
+    "window_deg": {
+     "type": "int64",
+     "unit": "deg",
+     "about": "range of the elbow"
+    },
+    "kept_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "reached job tasks with a posture inside"
+    },
+    "from_deg": {
+     "type": "float64",
+     "unit": "deg",
+     "about": "start of the best window, 0 = straight"
+    }
+   }
+  },
+  "drawn": {
+   "rows": 9000,
+   "note": "Every drawn task.",
+   "columns": {
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "r_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "distance from the base axis"
+    },
+    "z_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "height"
+    },
+    "direction": {
+     "type": "<U7",
+     "unit": "",
+     "about": "tool direction before the spread"
+    },
+    "reached": {
+     "type": "int64",
+     "unit": "",
+     "about": "1: inside the joint ranges"
+    },
+    "postures": {
+     "type": "int64",
+     "unit": "",
+     "about": "different postures found"
+    },
+    "q1_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "joint angle (99: not reached)"
+    },
+    "q2_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "joint angle (99: not reached)"
+    },
+    "q3_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "joint angle (99: not reached)"
+    },
+    "q4_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "joint angle (99: not reached)"
+    },
+    "q5_rad": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "joint angle (99: not reached)"
+    }
+   }
+  },
+  "changes": {
+   "rows": 62,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the arm"
+    },
+    "against": {
+     "type": "<U17",
+     "unit": "",
+     "about": "compared with"
+    },
+    "value": {
+     "type": "<U11",
+     "unit": "",
+     "about": "l: load (kg), s: stop (mm), 100 or 85 % torque; half, double: joint stiffness; floor: unlimited torque"
+    },
+    "percentile": {
+     "type": "int64",
+     "unit": "",
+     "about": "percentile of the tasks"
+    },
+    "from_value": {
+     "type": "float64",
+     "unit": "",
+     "about": "value of the reference"
+    },
+    "to_value": {
+     "type": "float64",
+     "unit": "",
+     "about": "value of the arm"
+    },
+    "change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "change"
+    },
+    "low_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "95 % interval from drawing the tasks again (sampling error only)"
+    },
+    "high_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "its upper end"
+    },
+    "worse_share_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "share of the tasks where the arm is worse"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load",
+   "table": "outer",
+   "column": "load_100_kg",
+   "how": "p10",
+   "by": "arm",
+   "unit": "kg",
+   "label": "Load, 90 % of the outer tasks",
+   "better": "higher",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "load_85",
+   "table": "outer",
+   "column": "load_85_kg",
+   "how": "p10",
+   "by": "arm",
+   "unit": "kg",
+   "label": "Load at 85 % torque",
+   "better": "higher",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "load_85_typical",
+   "table": "outer",
+   "column": "load_85_kg",
+   "how": "median",
+   "by": "arm",
+   "unit": "kg",
+   "label": "Load at 85 % torque, typical",
+   "better": "higher",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "stop",
+   "table": "tasks",
+   "column": "stop_100_mm",
+   "how": "p90",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop, 90 % of the tasks",
+   "better": "lower",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "stop_typical",
+   "table": "tasks",
+   "column": "stop_100_mm",
+   "how": "median",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop, typical",
+   "better": "lower",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "stop_85",
+   "table": "tasks",
+   "column": "stop_85_mm",
+   "how": "p90",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop at 85 % torque",
+   "better": "lower",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "stop_85_typical",
+   "table": "tasks",
+   "column": "stop_85_mm",
+   "how": "median",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop at 85 % torque, typical",
+   "better": "lower",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "floor",
+   "table": "tasks",
+   "column": "stop_floor_mm",
+   "how": "p90",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Floor of the gains",
+   "better": "lower",
+   "reference": "reBot RS"
+  },
+  {
+   "key": "floor_typical",
+   "table": "tasks",
+   "column": "stop_floor_mm",
+   "how": "median",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Floor of the gains, typical",
+   "better": "lower",
+   "reference": "reBot RS"
+  }
+ ],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T13:39:02-05:00",
+ "seconds": 70.4,
+ "error": "IndexError: index -1 is out of bounds for axis 0 with size 0",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_job.py"
+ ]
+}

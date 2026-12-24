@@ -1,0 +1,24 @@
+# CASE 2: load a small lathe. The part is always the heavy one.
+name: load a small lathe, 3.5 kg part
+places:
+  radius_m: [0.45, 0.65]        # ASSUMED (J36: a cobot mounted on a lathe has 500 mm reach)
+  outer_m: 0.55
+  height_m: [0.0, 0.30]         # ASSUMED: base at about 0.9 m, spindle at 0.96 to 1.065 m (J01), tray beside it
+directions_deg: {down: 90, forward: 0}                  # tray and chuck (card 1)
+spread_deg: 15
+tasks: 3000
+seed: 12
+load_kg: 4.5                    # part up to 3.5 kg (F15) + gripper
+gripper_kg: 1.0                 # ASSUMED
+items: {fixed_kg: 3.5}
+speed_m_s: 0.25                 # J08: one shop runs its robots at this speed
+accel_m_s2: 1.0                 # ASSUMED, gentle
+torque_share: 0.85
+cycle:
+  count: 200
+  seed: 21
+  turn_deg: [30, 120]
+  hold_pick_s: 1.0              # ASSUMED
+  hold_place_s: 3.0             # ASSUMED: the chuck closes
+  rest_s: 1.0
+  totals_s: [0, 32, 60]         # J16: 32 s a part; 60 s: ASSUMED longer machining

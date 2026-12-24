@@ -1,0 +1,81 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+easy,"Least push, easiest direction",reBot RS; estimated,1.6333486028959947,N,0.0,median,touch,easy_n,0,690,lower
+easy,"Least push, easiest direction",arm 1; estimated,1.6439411151757986,N,0.6485150972072251,median,touch,easy_n,691,1381,lower
+easy,"Least push, easiest direction",base side; estimated,1.7631033658450204,N,7.944094893090492,median,touch,easy_n,1382,2072,lower
+easy,"Least push, easiest direction","base side, 0.3 N m; estimated",1.7631033658450204,N,7.944094893090492,median,touch,easy_n,2073,2763,lower
+easy,"Least push, easiest direction","spring, 0.25 N m; estimated",1.669705658519053,N,2.225921371506101,median,touch,easy_n,2764,3454,lower
+easy,"Least push, easiest direction","spring, 0.5 N m; estimated",1.6890603295525939,N,3.410890152770807,median,touch,easy_n,3455,4145,lower
+easy,"Least push, easiest direction","spring, 1 N m; estimated",1.6890603295525939,N,3.410890152770807,median,touch,easy_n,4146,4836,lower
+easy,"Least push, easiest direction","spring, 2 N m; estimated",1.6890603295525939,N,3.410890152770807,median,touch,easy_n,4837,5527,lower
+easy,"Least push, easiest direction",reBot RS; measured by others,0.7607377054584084,N,-53.42465753424659,median,touch,easy_n,5528,6218,lower
+easy,"Least push, easiest direction",arm 1; measured by others,0.7656712043284539,N,-53.12260940678021,median,touch,easy_n,6219,6909,lower
+easy,"Least push, easiest direction",base side; measured by others,0.8845380393415317,N,-45.845116114636575,median,touch,easy_n,6910,7600,lower
+easy,"Least push, easiest direction","base side, 0.3 N m; measured by others",0.8845380393415317,N,-45.845116114636575,median,touch,easy_n,7601,8291,lower
+easy,"Least push, easiest direction","spring, 0.25 N m; measured by others",0.7866856329423039,N,-51.83602376446292,median,touch,easy_n,8292,8982,lower
+easy,"Least push, easiest direction","spring, 0.5 N m; measured by others",0.7866856329423039,N,-51.83602376446292,median,touch,easy_n,8983,9673,lower
+easy,"Least push, easiest direction","spring, 1 N m; measured by others",0.7866856329423039,N,-51.83602376446292,median,touch,easy_n,9674,10364,lower
+easy,"Least push, easiest direction","spring, 2 N m; measured by others",0.7866856329423039,N,-51.83602376446292,median,touch,easy_n,10365,11055,lower
+hard,"Least push, hardest direction",reBot RS; estimated,6.250497060475358,N,0.0,median,touch,hard_n,0,690,lower
+hard,"Least push, hardest direction",arm 1; estimated,6.212445726388129,N,-0.6087729298817623,median,touch,hard_n,691,1381,lower
+hard,"Least push, hardest direction",base side; estimated,5.339377255415077,N,-14.57675759615491,median,touch,hard_n,1382,2072,lower
+hard,"Least push, hardest direction","base side, 0.3 N m; estimated",5.556948950555104,N,-11.09588730640102,median,touch,hard_n,2073,2763,lower
+hard,"Least push, hardest direction","spring, 0.25 N m; estimated",6.644036641456,N,6.296132566306856,median,touch,hard_n,2764,3454,lower
+hard,"Least push, hardest direction","spring, 0.5 N m; estimated",6.949468963495608,N,11.182661094909662,median,touch,hard_n,3455,4145,lower
+hard,"Least push, hardest direction","spring, 1 N m; estimated",7.299013352787725,N,16.774926572521665,median,touch,hard_n,4146,4836,lower
+hard,"Least push, hardest direction","spring, 2 N m; estimated",7.509864899195104,N,20.148283033093193,median,touch,hard_n,4837,5527,lower
+hard,"Least push, hardest direction",reBot RS; measured by others,3.190211696623603,N,-48.96067199524475,median,touch,hard_n,5528,6218,lower
+hard,"Least push, hardest direction",arm 1; measured by others,3.3208377743469866,N,-46.87082095684671,median,touch,hard_n,6219,6909,lower
+hard,"Least push, hardest direction",base side; measured by others,2.693970957761462,N,-56.899892413411,median,touch,hard_n,6910,7600,lower
+hard,"Least push, hardest direction","base side, 0.3 N m; measured by others",2.975334647068407,N,-52.39843138423732,median,touch,hard_n,7601,8291,lower
+hard,"Least push, hardest direction","spring, 0.25 N m; measured by others",3.820239710661865,N,-38.88102540166093,median,touch,hard_n,8292,8982,lower
+hard,"Least push, hardest direction","spring, 0.5 N m; measured by others",4.18373701173933,N,-33.06553108880029,median,touch,hard_n,8983,9673,lower
+hard,"Least push, hardest direction","spring, 1 N m; measured by others",4.30824953689121,N,-31.07348911282326,median,touch,hard_n,9674,10364,lower
+hard,"Least push, hardest direction","spring, 2 N m; measured by others",4.30824953689121,N,-31.07348911282326,median,touch,hard_n,10365,11055,lower
+shoulder,Push that the shoulder motor feels,reBot RS; estimated,1.7982013591233614,N,0.0,median,touch,joint2_n,0,690,lower
+shoulder,Push that the shoulder motor feels,arm 1; estimated,1.8042213386761978,N,0.33477783354425306,median,touch,joint2_n,691,1381,lower
+shoulder,Push that the shoulder motor feels,base side; estimated,3.4369114877589446,N,91.13051329437702,median,touch,joint2_n,1382,2072,lower
+shoulder,Push that the shoulder motor feels,"base side, 0.3 N m; estimated",3.4369114877589446,N,91.13051329437702,median,touch,joint2_n,2073,2763,lower
+shoulder,Push that the shoulder motor feels,"spring, 0.25 N m; estimated",2.4140237423847863,N,34.24657534246573,median,touch,joint2_n,2764,3454,lower
+shoulder,Push that the shoulder motor feels,"spring, 0.5 N m; estimated",3.029846125646212,N,68.49315068493154,median,touch,joint2_n,3455,4145,lower
+shoulder,Push that the shoulder motor feels,"spring, 1 N m; estimated",4.2614908921690615,N,136.98630136986299,median,touch,joint2_n,4146,4836,lower
+shoulder,Push that the shoulder motor feels,"spring, 2 N m; estimated",6.724780425214763,N,273.9726027397261,median,touch,joint2_n,4837,5527,lower
+shoulder,Push that the shoulder motor feels,reBot RS; measured by others,0.8375184412355381,N,-53.42465753424659,median,touch,joint2_n,5528,6218,lower
+shoulder,Push that the shoulder motor feels,arm 1; measured by others,0.8403222673286399,N,-53.268733611773925,median,touch,joint2_n,6219,6909,lower
+shoulder,Push that the shoulder motor feels,base side; measured by others,1.6007532956685493,N,-10.980308876591538,median,touch,joint2_n,6910,7600,lower
+shoulder,Push that the shoulder motor feels,"base side, 0.3 N m; measured by others",1.6007532956685493,N,-10.980308876591538,median,touch,joint2_n,7601,8291,lower
+shoulder,Push that the shoulder motor feels,"spring, 0.25 N m; measured by others",1.4533408244969637,N,-19.1780821917808,median,touch,joint2_n,8292,8982,lower
+shoulder,Push that the shoulder motor feels,"spring, 0.5 N m; measured by others",2.069163207758389,N,15.068493150684947,median,touch,joint2_n,8983,9673,lower
+shoulder,Push that the shoulder motor feels,"spring, 1 N m; measured by others",3.3008079742812386,N,83.56164383561644,median,touch,joint2_n,9674,10364,lower
+shoulder,Push that the shoulder motor feels,"spring, 2 N m; measured by others",5.76409750732694,N,220.5479452054795,median,touch,joint2_n,10365,11055,lower
+elbow,Push that the elbow motor feels,reBot RS; estimated,1.824903442558504,N,0.0,median,touch,joint3_n,0,690,lower
+elbow,Push that the elbow motor feels,arm 1; estimated,1.8395554145854425,N,0.8028902617662093,median,touch,joint3_n,691,1381,lower
+elbow,Push that the elbow motor feels,base side; estimated,2.1840949636965514,N,19.682768565248754,median,touch,joint3_n,1382,2072,lower
+elbow,Push that the elbow motor feels,"base side, 0.3 N m; estimated",2.7103829067559615,N,48.521989906272545,median,touch,joint3_n,2073,2763,lower
+elbow,Push that the elbow motor feels,"spring, 0.25 N m; estimated",1.824903442558504,N,0.0,median,touch,joint3_n,2764,3454,lower
+elbow,Push that the elbow motor feels,"spring, 0.5 N m; estimated",1.824903442558504,N,0.0,median,touch,joint3_n,3455,4145,lower
+elbow,Push that the elbow motor feels,"spring, 1 N m; estimated",1.824903442558504,N,0.0,median,touch,joint3_n,4146,4836,lower
+elbow,Push that the elbow motor feels,"spring, 2 N m; estimated",1.824903442558504,N,0.0,median,touch,joint3_n,4837,5527,lower
+elbow,Push that the elbow motor feels,reBot RS; measured by others,0.8499550280409469,N,-53.42465753424659,median,touch,joint3_n,5528,6218,lower
+elbow,Push that the elbow motor feels,arm 1; measured by others,0.8567792341904799,N,-53.05070864520479,median,touch,joint3_n,6219,6909,lower
+elbow,Push that the elbow motor feels,base side; measured by others,1.1578334747307018,N,-36.55371304974766,median,touch,joint3_n,6910,7600,lower
+elbow,Push that the elbow motor feels,"base side, 0.3 N m; measured by others",1.684121417790112,N,-7.714491708723859,median,touch,joint3_n,7601,8291,lower
+elbow,Push that the elbow motor feels,"spring, 0.25 N m; measured by others",0.8499550280409469,N,-53.42465753424659,median,touch,joint3_n,8292,8982,lower
+elbow,Push that the elbow motor feels,"spring, 0.5 N m; measured by others",0.8499550280409469,N,-53.42465753424659,median,touch,joint3_n,8983,9673,lower
+elbow,Push that the elbow motor feels,"spring, 1 N m; measured by others",0.8499550280409469,N,-53.42465753424659,median,touch,joint3_n,9674,10364,lower
+elbow,Push that the elbow motor feels,"spring, 2 N m; measured by others",0.8499550280409469,N,-53.42465753424659,median,touch,joint3_n,10365,11055,lower
+error,Error of a force from all motors,reBot RS; estimated,17.497991042718816,N,0.0,median,touch,force_error_n,0,690,lower
+error,Error of a force from all motors,arm 1; estimated,18.977334802030907,N,8.454363450641189,median,touch,force_error_n,691,1381,lower
+error,Error of a force from all motors,base side; estimated,16.699746209318548,N,-4.5619227455967355,median,touch,force_error_n,1382,2072,lower
+error,Error of a force from all motors,"base side, 0.3 N m; estimated",17.77380789613573,N,1.5762772580209194,median,touch,force_error_n,2073,2763,lower
+error,Error of a force from all motors,"spring, 0.25 N m; estimated",18.879916433770735,N,7.897623148155386,median,touch,force_error_n,2764,3454,lower
+error,Error of a force from all motors,"spring, 0.5 N m; estimated",20.207177821371037,N,15.48284469936081,median,touch,force_error_n,3455,4145,lower
+error,Error of a force from all motors,"spring, 1 N m; estimated",22.902133789898485,N,30.88436114743822,median,touch,force_error_n,4146,4836,lower
+error,Error of a force from all motors,"spring, 2 N m; estimated",28.08429162171075,N,60.50009142847892,median,touch,force_error_n,4837,5527,lower
+error,Error of a force from all motors,reBot RS; measured by others,9.157804516639251,N,-47.66368039461333,median,touch,force_error_n,5528,6218,lower
+error,Error of a force from all motors,arm 1; measured by others,10.27216615673564,N,-41.29516850444356,median,touch,force_error_n,6219,6909,lower
+error,Error of a force from all motors,base side; measured by others,9.132975448312104,N,-47.80557707444664,median,touch,force_error_n,6910,7600,lower
+error,Error of a force from all motors,"base side, 0.3 N m; measured by others",10.235639999025471,N,-41.50391336904542,median,touch,force_error_n,7601,8291,lower
+error,Error of a force from all motors,"spring, 0.25 N m; measured by others",10.492701810656053,N,-40.03482008283329,median,touch,force_error_n,8292,8982,lower
+error,Error of a force from all motors,"spring, 0.5 N m; measured by others",11.865130427029474,N,-32.191470449021985,median,touch,force_error_n,8983,9673,lower
+error,Error of a force from all motors,"spring, 1 N m; measured by others",14.55006501128591,N,-16.847225628564853,median,touch,force_error_n,9674,10364,lower
+error,Error of a force from all motors,"spring, 2 N m; measured by others",19.764224495602797,N,12.95139223326438,median,touch,force_error_n,10365,11055,lower

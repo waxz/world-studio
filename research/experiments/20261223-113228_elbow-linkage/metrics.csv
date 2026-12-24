@@ -1,0 +1,21 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+torque_error,"Largest error of the holding torque, shoulder","parallelogram 40/40, bars 0 g",1.1574829983374002e-09,N m,,max,model,shoulder_nm,0,199,lower
+torque_error,"Largest error of the holding torque, shoulder","parallelogram 40/40, bars 70 g",0.08102571401144587,N m,,max,model,shoulder_nm,200,399,lower
+torque_error,"Largest error of the holding torque, shoulder","four-bar 40/50, bars 0 g",1.2279564032269263e-09,N m,,max,model,shoulder_nm,400,599,lower
+torque_error,"Largest error of the holding torque, shoulder","four-bar 40/50, bars 70 g",0.08595677462380635,N m,,max,model,shoulder_nm,600,799,lower
+accel_error,"Error of the acceleration, typical","parallelogram 40/40, bars 0 g",4.2827233867848463e-07,%,,median,model,accel_pct,0,199,lower
+accel_error,"Error of the acceleration, typical","parallelogram 40/40, bars 70 g",0.5155924981117791,%,,median,model,accel_pct,200,399,lower
+accel_error,"Error of the acceleration, typical","four-bar 40/50, bars 0 g",4.4859326625457264e-07,%,,median,model,accel_pct,400,599,lower
+accel_error,"Error of the acceleration, typical","four-bar 40/50, bars 70 g",0.3549300392714688,%,,median,model,accel_pct,600,799,lower
+load,"Load in 90 % of the poses, outer zone",reBot RS,2.4563696464499136,kg,0.0,p10,outer,load_kg,0,703,higher
+load,"Load in 90 % of the poses, outer zone","base side, ideal",3.7601637270658728,kg,53.07808954976614,p10,outer,load_kg,704,1407,higher
+load,"Load in 90 % of the poses, outer zone","base side, 10 % loss",3.7467671552989703,kg,52.532708613868984,p10,outer,load_kg,1408,2111,higher
+load,"Load in 90 % of the poses, outer zone","base side, 10 % loss, 0.3 kg, 0.3 N m",3.7467671552989703,kg,52.532708613868984,p10,outer,load_kg,2112,2815,higher
+load,"Load in 90 % of the poses, outer zone","the same, elbow 20 to 145 deg",3.7689870207392686,kg,53.43729011577818,p10,outer,load_kg,2816,3514,higher
+load,"Load in 90 % of the poses, outer zone","the same, elbow 10 to 150 deg",3.7158320236732827,kg,51.27332439739338,p10,outer,load_kg,3515,4220,higher
+stop,"Stop with 2 kg, 90 % of the poses",reBot RS,100.05926073973437,mm,0.0,p90,poses,stop_2kg_mm,0,2845,lower
+stop,"Stop with 2 kg, 90 % of the poses","base side, ideal",61.55354984251805,mm,-38.4829056426612,p90,poses,stop_2kg_mm,2846,5691,lower
+stop,"Stop with 2 kg, 90 % of the poses","base side, 10 % loss",67.2399981561452,mm,-32.799825164565064,p90,poses,stop_2kg_mm,5692,8537,lower
+stop,"Stop with 2 kg, 90 % of the poses","base side, 10 % loss, 0.3 kg, 0.3 N m",67.27157342628934,mm,-32.768268595077444,p90,poses,stop_2kg_mm,8538,11383,lower
+stop,"Stop with 2 kg, 90 % of the poses","the same, elbow 20 to 145 deg",65.89989381006433,mm,-34.139135825241084,p90,poses,stop_2kg_mm,11384,14232,lower
+stop,"Stop with 2 kg, 90 % of the poses","the same, elbow 10 to 150 deg",67.89844164370203,mm,-32.14177164439215,p90,poses,stop_2kg_mm,14233,17085,lower

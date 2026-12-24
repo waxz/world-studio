@@ -1,0 +1,89 @@
+{
+ "name": "template",
+ "question": "Which arm stops earlier?",
+ "note": "",
+ "settings": {
+  "seed": 1,
+  "samples": 200,
+  "speed_m_s": 1.0,
+  "arms": {
+   "A": 8.0,
+   "B": 10.0
+  }
+ },
+ "started": "2026-12-23T16:35:58-05:00",
+ "tables": {
+  "stops": {
+   "rows": 400,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U1",
+     "unit": "",
+     "about": "the arm"
+    },
+    "sample": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the stop"
+    },
+    "way_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop distance"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "stop_p90",
+   "table": "stops",
+   "column": "way_mm",
+   "how": "p90",
+   "by": "arm",
+   "unit": "mm",
+   "label": "Stop, 90 % of the stops",
+   "better": "lower",
+   "reference": "A"
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Stop distance",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "stop_p90",
+   "only": []
+  },
+  {
+   "kind": "curve",
+   "table": "stops",
+   "x": "",
+   "y": "way_mm",
+   "by": "arm",
+   "title": "All stops",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": []
+  }
+ ],
+ "findings": [
+  "A made-up example: it only shows the form."
+ ],
+ "ended": "2026-12-23T16:35:58-05:00",
+ "seconds": 0.1,
+ "error": "",
+ "inputs": {},
+ "command": [
+  "tools/exp_template.py",
+  "tools/export_design.py",
+  "tools/exprec.py"
+ ]
+}

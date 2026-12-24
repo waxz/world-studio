@@ -1,0 +1,471 @@
+{
+ "name": "study-changes-wrists",
+ "question": "What does one change alone do to load, heat, stop, touch, price and mass? Group: wrists",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "default pick-and-place job (report version 3)",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 2.0,
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0
+   }
+  },
+  "group": "wrists",
+  "changes": {
+   "reBot": {},
+   "wrist motors at the elbow, extra loss 0.0": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "wrist_loss": 0.0
+   },
+   "wrist motors at the elbow, extra loss 0.05": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "wrist_loss": 0.05
+   },
+   "wrist motors at the elbow, extra loss 0.1": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "wrist_loss": 0.1
+   },
+   "wrist motors at the elbow, extra loss 0.2": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "wrist_loss": 0.2
+   },
+   "the same, belts over joint 4, signs +1 +1": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "couple": [
+     1,
+     1
+    ]
+   },
+   "the same, belts over joint 4, signs +1 -1": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "couple": [
+     1,
+     -1
+    ]
+   },
+   "the same, belts over joint 4, signs -1 +1": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "couple": [
+     -1,
+     1
+    ]
+   },
+   "the same, belts over joint 4, signs -1 -1": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "couple": [
+     -1,
+     -1
+    ]
+   },
+   "the same, 0.2 kg of parts more on the forearm": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "fore": 0.2
+   },
+   "the same, 0.4 kg of parts more on the forearm": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0,
+    "fore": 0.4
+   }
+  },
+  "left_out_no_room": []
+ },
+ "started": "2026-12-23T15:21:07-05:00",
+ "tables": {
+  "outer": {
+   "rows": 3256,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U45",
+     "unit": "",
+     "about": "the change"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2"
+    },
+    "motor": {
+     "type": "int64",
+     "unit": "",
+     "about": "motor that stops it"
+    },
+    "hold_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load held still at the rated torque"
+    }
+   }
+  },
+  "cycles": {
+   "rows": 2200,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U45",
+     "unit": "",
+     "about": "the change"
+    },
+    "cycle": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the cycle"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of an endless cycle"
+    },
+    "motor": {
+     "type": "int64",
+     "unit": "",
+     "about": "motor that stops it"
+    }
+   }
+  },
+  "stops": {
+   "rows": 13145,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U45",
+     "unit": "",
+     "about": "the change"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "stop_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop with 2 kg, worst direction (10000: does not stop)"
+    }
+   }
+  },
+  "changes": {
+   "rows": 11,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U45",
+     "unit": "",
+     "about": "the change"
+    },
+    "usd": {
+     "type": "float64",
+     "unit": "USD",
+     "about": "six motors and assumed parts"
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "USD",
+     "about": ""
+    },
+    "moving_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "links 2 to 5 with motors and parts"
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": ""
+    },
+    "reach_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "share of the drawn job tasks that are reached"
+    },
+    "level_m": {
+     "type": "float64",
+     "unit": "m",
+     "about": "level reach"
+    },
+    "fast_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "share of tasks and directions where 1 m/s needs no more than the rated speed of any motor"
+    },
+    "load": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2 in 90 % of the outer tasks, 85 % torque"
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "load_typical": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "the same, median"
+    },
+    "load_typical_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "cycle": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of an endless cycle (RMS torque = rated torque), 90 % of the cycles"
+    },
+    "cycle_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "cycle_typical": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "the same, median"
+    },
+    "cycle_typical_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "hold_typical": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load held still for ever, median of the outer tasks"
+    },
+    "hold_typical_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop from 1 m/s with 2 kg, 90 % of the tasks, 85 % torque"
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "the same, median"
+    },
+    "stop_typical_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "push": {
+     "type": "float64",
+     "unit": "N",
+     "about": "push that the arm feels in its hardest direction, median"
+    },
+    "push_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "push_shoulder": {
+     "type": "float64",
+     "unit": "N",
+     "about": "push that turns the shoulder motor, median"
+    },
+    "push_shoulder_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "against the reBot, on what both arms can do"
+    },
+    "load_limit_j1": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 1 stops"
+    },
+    "load_limit_j2": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 2 stops"
+    },
+    "load_limit_j3": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 3 stops"
+    },
+    "load_limit_j4": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 4 stops"
+    },
+    "load_limit_j5": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 5 stops"
+    },
+    "load_limit_j6": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the load cases that motor 6 stops"
+    },
+    "cycle_limit_j1": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 1 stops"
+    },
+    "cycle_limit_j2": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 2 stops"
+    },
+    "cycle_limit_j3": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 3 stops"
+    },
+    "cycle_limit_j4": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 4 stops"
+    },
+    "cycle_limit_j5": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 5 stops"
+    },
+    "cycle_limit_j6": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the cycle cases that motor 6 stops"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load",
+   "table": "outer",
+   "column": "load_kg",
+   "how": "p10",
+   "by": "change",
+   "unit": "kg",
+   "label": "Load, 85 % torque",
+   "better": "higher",
+   "reference": "reBot"
+  },
+  {
+   "key": "cycle",
+   "table": "cycles",
+   "column": "load_kg",
+   "how": "median",
+   "by": "change",
+   "unit": "kg",
+   "label": "Load of an endless cycle, typical",
+   "better": "higher",
+   "reference": "reBot"
+  },
+  {
+   "key": "stop",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "p90",
+   "by": "change",
+   "unit": "mm",
+   "label": "Stop, 2 kg",
+   "better": "lower",
+   "reference": "reBot"
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "Calculated. Assumed: the cycle, efficiency 0.9 a stage, friction of most motors, prices and masses of added parts. No collisions."
+ ],
+ "ended": "2026-12-23T15:21:30-05:00",
+ "seconds": 22.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_changes.py",
+  "wrists"
+ ]
+}

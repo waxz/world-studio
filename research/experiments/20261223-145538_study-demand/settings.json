@@ -1,0 +1,360 @@
+{
+ "name": "study-demand",
+ "question": "How much torque, heat and speed does the job ask of every joint of the reBot, which joint limits what, and how much reserve has each?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "default pick-and-place job (report version 3)",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 2.0,
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0
+   }
+  },
+  "arm": {
+   "m1": "robstride_rs06",
+   "m2": "robstride_rs06",
+   "m3": "robstride_rs06",
+   "m4": "robstride_rs00",
+   "m5": "robstride_rs00",
+   "m6": "robstride_rs00",
+   "elbow_at": "elbow",
+   "wrist_at": "joints",
+   "tu": 1.0,
+   "tf": 1.0,
+   "lu": 1.0,
+   "lf": 1.0,
+   "la": 1.0,
+   "lb": 1.0
+  },
+  "cuts": [
+   0.3,
+   0.4,
+   0.5,
+   0.6,
+   0.7,
+   0.8,
+   0.9
+  ],
+  "raised": 1.5,
+  "speed_limit": "rated speed at rated voltage"
+ },
+ "started": "2026-12-23T14:55:38-05:00",
+ "tables": {
+  "static": {
+   "rows": 7170,
+   "note": "",
+   "columns": {
+    "joint": {
+     "type": "<U7",
+     "unit": "",
+     "about": "the joint"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "weight_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "own weight"
+    },
+    "load_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "2 kg at rest"
+    },
+    "accel_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "arm and 2 kg, 2 m/s2 upward"
+    },
+    "total_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "the larger of up and down"
+    },
+    "speed_rad_s": {
+     "type": "float64",
+     "unit": "rad/s",
+     "about": "joint speed for 1 m/s of the tool, worst of six directions"
+    }
+   }
+  },
+  "cycle": {
+   "rows": 1200,
+   "note": "The parts are RMS values of their own; they do not add up to the total.",
+   "columns": {
+    "joint": {
+     "type": "<U7",
+     "unit": "",
+     "about": "the joint"
+    },
+    "cycle": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the cycle"
+    },
+    "rms_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS torque with 2 kg"
+    },
+    "rms_empty_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS torque without a load"
+    },
+    "peak_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "largest torque in the cycle"
+    },
+    "speed_rad_s": {
+     "type": "float64",
+     "unit": "rad/s",
+     "about": "largest speed"
+    },
+    "weight_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS of the weight part alone"
+    },
+    "load_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS of the load part"
+    },
+    "accel_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS of the acceleration part"
+    },
+    "friction_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "RMS of the friction part"
+    }
+   }
+  },
+  "joints": {
+   "rows": 6,
+   "note": "",
+   "columns": {
+    "joint": {
+     "type": "<U7",
+     "unit": "",
+     "about": ""
+    },
+    "motor": {
+     "type": "<U14",
+     "unit": "",
+     "about": ""
+    },
+    "rated_nm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "peak85_nm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "weight_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "accel_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "total_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "use_peak_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "torque of 90 % of the tasks over 85 % of the peak"
+    },
+    "rms_median": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "rms_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "use_rated_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "RMS torque of the median cycle over the rated torque"
+    },
+    "use_rated_p90_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "heat_empty_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "speed_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "too_fast_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of tasks with a direction in which 1 m/s needs more than the rated speed"
+    },
+    "cycle_speed_p90": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "limits_load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the outer tasks whose load this motor stops"
+    },
+    "limits_weak_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same in the weakest fifth"
+    },
+    "limits_cycle_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of cycles whose endless load this motor stops"
+    },
+    "limits_hold_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "share of the outer tasks whose holding load this motor stops"
+    },
+    "raise_load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "change of the load when this motor alone has 1.5 x peak torque"
+    },
+    "raise_stop_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": "change of the stop, the same"
+    },
+    "raise_stop_typ_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cut_load": {
+     "type": "float64",
+     "unit": "",
+     "about": "lowest tested share of its peak torque with less than 1 % loss of the load"
+    },
+    "cut_stop": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same for the stop"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "rms",
+   "table": "cycle",
+   "column": "rms_nm",
+   "how": "median",
+   "by": "joint",
+   "unit": "N m",
+   "label": "RMS torque in the cycle, 2 kg",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "RMS torque in the cycle, 2 kg",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "rms",
+   "only": []
+  }
+ ],
+ "findings": [
+  "Calculated; the cycle's times and turn are assumed; rated torque holds with the maker's cooling plate."
+ ],
+ "ended": "2026-12-23T14:56:07-05:00",
+ "seconds": 28.7,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_demand.py"
+ ]
+}

@@ -1,0 +1,20 @@
+RobStride RS06                   48 V     report    239 maker  210 AliExpress    168 to    168
+RobStride RS00                   48 V     report    125 maker  125 AliExpress    117 to    117
+DAMIAO DM-J4340P-2EC             24 V     report    175 maker  175 AliExpress    240 to    266
+DAMIAO DM-J4340P-2EC             48 V     report      - maker    - AliExpress    240 to    279
+DAMIAO DM-J4310-2EC              48 V     report    125 maker  120 AliExpress    148 to    148
+DAMIAO DM-J8009P-2EC             24/48 V  report    395 maker    - AliExpress    606 to    606
+CubeMars AKE80-8                 48 V     report  339.9 maker    - AliExpress    374 to    374
+CubeMars AK70-10                 24/48 V  report  398.9 maker    - AliExpress    552 to    552
+stepper NEMA 17, 17HS8401        -        report      - maker    - AliExpress      9 to      9
+maker's parts list: motors 1130, all 1705, without power supply 1608, motors' share 70 %
+AliExpress: motors 970, all 1545, without power supply 1448, motors' share 67 %
+report, 24 V               set A   -24  set B   +66  set A + seventh motor  +101  break-even price of the J4 motor 199
+shops, 48 V low            set A   +41  set B  +131  set A + seventh motor  +166  break-even price of the J4 motor 199
+shops, 48 V high           set A   +80  set B  +170  set A + seventh motor  +205  break-even price of the J4 motor 199
+maker's list, 24 V         set A    +5  set B   +95  set A + seventh motor  +130  break-even price of the J4 motor 170
+maker's list, 48 V low     set A   +70  set B  +160  set A + seventh motor  +195  break-even price of the J4 motor 170
+maker's list, 48 V high    set A  +109  set B  +199  set A + seventh motor  +234  break-even price of the J4 motor 170
+AliExpress, 48 V low       set A  +112  set B  +202  set A + seventh motor  +229  break-even price of the J4 motor 128
+AliExpress, 48 V high      set A  +151  set B  +241  set A + seventh motor  +267  break-even price of the J4 motor 128
+OpenArm 2.0, seven motors of one arm: [1515, 2137] of 3250.0

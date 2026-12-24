@@ -1,0 +1,116 @@
+# Design validation against published numbers. Written 2026-12-22 BEFORE tools/validate_design.py was run; nothing below is fitted to a result.
+# The published values were known when the rules were written (they are in this file), so this is a test with fixed rules, not a blind trial.
+# Changing a rule after a run: add a new row and keep the old one.
+pass_within: 0.25        # |predicted - published| / published
+rules:
+  payload_rated: >
+    The project's definition since 2026-12-21, set on the reBot B601-RS (docs/drive-study-infrastructure.md): the tip mass moved at the PEAK joint
+    torque while the tip accelerates at 2 m/s^2 up or down, carried at 90 % of 300 poses even over reach and height (seed 1). Load a point mass at the tip.
+  payload_static: the load held still at a joint torque limit, the arm stretched out level (the worst pose), load at the published reach.
+  tip_mass: 1 / (u' Jv M^-1 Jv' u), M with the reflected rotor inertia.
+  stop: >
+    One joint braking from speed w with its peak torque, the others held; the arm stretched out level the whole way (gravity against the brake for joints
+    1, 2: moving down). t = w / a, a from the full mass matrix; path = w t / 2 x the tool's radius. No reaction time, no friction.
+  backdrive: (0.05 x rated torque + N x 0.02 N m) / 0.9 per single-stage planetary QDD (the library's estimates when a datasheet gives none).
+  stepper_margin: >
+    The share of a stepper's holding torque that is usable while moving, taken from ONE arm (Forte: measured 0.63 kg) and used on ANOTHER (PAROL6).
+  # --- round 2, added AFTER round 1 was seen (the rows above stay as they were) ---
+  payload_limits_fix: >
+    Round 1 fed the reBot arms 85 % of their datasheet peak (their config's driver setting); the rule was set with the datasheet's joint peak (RS06 36,
+    RS00 14; DM4340P 27, DM4310 7 N m). Corrected; round 1's values are kept in the report.
+  stop_identified: >
+    The braking joint gets its peak torque plus a friction identified from ONE published stop (joint 0, 5 kg, 100 % extension, 100 % speed); joints 1, 2 have the
+    same drive. The joints that hold still stay within their datasheet peak. The other 14 stops are predicted.
+  # --- round 3, added after rounds 1 and 2, before it was run: nothing fitted by us ---
+  stop_published_friction: >
+    The braking joint gets its datasheet peak plus the friction PUBLISHED for the UR5e: Clochiatti, Scalera, Boscariol, Gasparetto, Robotica 42(7), 2024,
+    doi 10.1017/S0263574724000833 (CC BY), Table IV (motor and gear inertia) and Table VI (viscous k_v, Coulomb with the power flowing back T_c^rev: a joint
+    that brakes), times 101 (Coulomb) and 101^2 (viscous, inertia) to the joint. I dw/dt = -(T_peak + T_c + k w - gravity). The holding joints as in round 2.
+    All 15 stops are predicted, none is used. Also with the range of Gnad and Carricato, IEEE Access 2026 (first three drives, read from the search
+    summary only: Coulomb 7 to 12 N m, viscous 9 to 15 N m s/rad), with the first paper's inertia.
+  # --- round 4 (2026-12-22), the hand force; written before tools/validate_contact.py was run. The measured values were known ---
+  hand_force: >
+    A trapped body part hit by the flange moving down: F = v sqrt(k m), k the test device's spring, m the arm's apparent mass along the motion with the reflected rotor
+    inertia (rigid joints, no push from the drives, no damping). The flange points down at the published distance from the base; its height is NOT published: 0.2 m, and the
+    range 0 to 0.4 m is reported. The FR3's model stands for the Franka arm of the paper; the free joint: the median of 60 inverse-kinematics solutions.
+    Also reported, not the rule: links only (no rotors); the drives pushing until the 100 N threshold plus 10 ms (drive_arch.clamp_event).
+  # --- round 5 (2026-12-22), force control on surfaces; written before tools/force_dataset.py was run. The measured curves had been looked at ---
+  surface_force: >
+    Data: the force and height curves of Fig. 7 of Pham and Pham (arXiv 1909.04313), taken from the figure's vector lines (controller CLf1, a PI). The surfaces' stiffness is the
+    paper's (3, 20, 80, 60, 4 N/mm), the robot's lag, delay, filter and rate too. Integral gain: the speed of the tool in the air / 5 N (no contact in it). Proportional gain: the one
+    value that fits the first second after landing on the SOFT surfaces (hard paper, carton), found for each contact model on its own. Then steel and aluminium are predicted, nothing
+    changed. Judged on: stable or bouncing (all), and on steel and aluminium the peak force and the time between hits, within 25 %. The tool: 10 kg (not published; 2 and 30 kg also
+    reported). No damping in the measured-stiffness contacts.
+  surface_force_robot_side: >
+    Step 2, added AFTER round 5's first result (forces right, hits 35-40 % too fast): two values of the robot's side, an extra delay and the bending of the robot in series with the
+    surface (1/k = 1/k_surface + 1/k_robot), fitted on STEEL only (peak force, time between hits, height swing). Aluminium (two patches), hard paper and carton are then checked.
+  # --- round 6 (2026-12-22), single hits; written before tools/hit_dataset.py was run. The measured values and some curves had been looked at ---
+  single_hit: >
+    Data: Svarny et al., 3D Collision-Force-Map (arXiv 2009.01036, public dataset): a UR10e moving straight down on a force device with a 75 N/mm spring and a damping pad; peak forces
+    of three repeats, 1 kHz force curves (height 0), the robot's joint angles. Values over the device's range (500 N) are left out, as the authors do. The arm: MuJoCo Menagerie's UR10e
+    links; reflected rotor inertia 3.74 kg m^2 for joints 1 and 2 (Mamedov and Mikhel 2020, joint 2; the same motor size), 1.77 for joint 3 (UR5e's joint of the same size, Clochiatti 2024),
+    0.07, 0.23, 0.44 for joints 4 to 6 (Mamedov). The tool starts at the set speed, straight down; the drives then coast (no push, no brake, no friction). Contact models: ours with 75 N/mm;
+    ours with the pad in series, its stiffness taken from the first 8 ms of ONE hit (nearest place, 0.2 m/s); MuJoCo with that same stiffness; MuJoCo's default; MuJoCo stiff. Step 1 ms.
+    Judged on the peak force (all places, within 25 %) and, for the 1 kHz curves, the time to the peak and the difference of the curves up to the measured peak.
+  single_hit_robot_side: >
+    Step 2, added AFTER round 6's first result (the coasting arm leaves the spring after 15 to 20 ms, the real one pushes for 23 to 53 ms). The drives follow the straight line down (one
+    stiffness for all joints, as a frequency; critically damped; within the joints' torque limits) and pull back after a reaction time. The contact's stiffness and damping, the drives'
+    frequency and the reaction time are fitted on TWO hits only (nearest and farthest place, 0.2 m/s), for each contact model on its own (MuJoCo's default and stiff contacts have no
+    stiffness of their own to fit). The other 149 conditions are predicted. Curves are laid on each other where the force passes the device's first value (about 25 N: it starts to record there).
+  # --- round 7 (2026-12-22), contact force of a quasi-direct drive; written before tools/qdd_dataset.py was run. The measured curves had been looked at ---
+  qdd_contact: >
+    Data: arXiv 2410.03086, Fig. 6 (vector lines) and Table III: a probe on a 6:1 quasi-direct drive presses on tissue that moves +-9.9 mm at 14.6 per minute; targets 2.5, 5, 10, 15 N; force from
+    an external sensor. Published and used as they are: rotor 2.435e-5 kg m^2, ratio 6, pulley 48.25 mm, 0.078 N m/A, back-drive force 4.1 N (as dry friction), the PID gains per target,
+    142.8 Hz loop, 100 Hz sensor. The probe's own mass is not given: 0.3 kg assumed (0.15 and 0.6 also reported). Fitted: the tissue's stiffness, on the 5 N record only (RMS error of the
+    force), for each contact model with a stiffness. Then 2.5, 10 and 15 N are predicted. Judged on the RMS force error against Table III, within 25 %.
+  qdd_contact_correction: >
+    The first run of round 7 left out two values the paper also publishes, the belt between motor and probe (2013.8 N/m) and the motor's viscous damping (0.03 N m s/rad at the rotor); its loop
+    was unstable. Added. The other rules stay.
+targets:
+  payload:
+    - {arm: reBot B601-RS, published: 2.5, note: "the arm the rule was set on: not evidence", evidence: false}
+    - {arm: reBot B601-DM, published: 1.5, note: "Seeed; not used to set the rule, but seen in an earlier audit"}
+    - {arm: UR5e, published: 5.0, note: "datasheet; URDF torque limits 150/150/150/28/28/28 N m"}
+    - {arm: Franka FR3, published: 3.0, note: "datasheet; 87 x4 / 12 x3 N m; the hand taken off, load at the flange"}
+    - {arm: OpenArm 2.0 nominal, published: 4.1, note: "held 1 minute, arm stretched out; end effector included; read as the RATED torque"}
+    - {arm: OpenArm 2.0 peak, published: 6.0, note: "arms down to stretched out in 3 s, held 1 s; end effector included; read as the PEAK torque"}
+  tip_mass:            # AthenaZero, Morgan et al. 2026, arXiv 2609.19194 (Fig. 4A, impact test), rotor inertias from its public parameter files
+    - {arm: Franka FR3, what: "max in the arm's plane, links + rotors", published: 29.96}
+    - {arm: Franka FR3, what: "max in the arm's plane, links only", published: 7.72}
+    - {arm: UR5e, what: "max in the arm's plane, links + rotors", published: 33.30}
+    - {arm: UR5e, what: "max in the arm's plane, links only", published: 5.21}
+    - {arm: Franka FR3, what: "sideways push at the wrist, MEASURED (pendulum impact, 5 trials)", published: 3.3, measured: true}
+  stop:                # Universal Robots, UR5e user manual SW 5.24, stopping time and distance (graphs, read by eye to ~0.002 s): MEASURED by the maker
+    # joint, load kg, extension, speed share, time s, distance m
+    rows:
+      - [0, 5.0, 1.00, 0.33, 0.056, 0.026]
+      - [0, 5.0, 1.00, 0.66, 0.110, 0.096]
+      - [0, 5.0, 1.00, 1.00, 0.164, 0.220]
+      - [0, 5.0, 0.66, 1.00, 0.098, 0.093]
+      - [0, 5.0, 0.33, 1.00, 0.058, 0.033]
+      - [0, 3.3, 1.00, 1.00, 0.140, null]
+      - [0, 1.65, 1.00, 1.00, 0.120, null]
+      - [1, 5.0, 1.00, 0.33, 0.080, 0.039]
+      - [1, 5.0, 1.00, 0.66, 0.168, 0.158]
+      - [1, 5.0, 1.00, 1.00, 0.288, 0.393]
+      - [1, 3.3, 1.00, 1.00, 0.210, null]
+      - [1, 1.65, 1.00, 1.00, 0.164, null]
+      - [2, 5.0, 1.00, 0.33, 0.054, 0.0135]
+      - [2, 5.0, 1.00, 0.66, 0.108, 0.053]
+      - [2, 5.0, 1.00, 1.00, 0.162, 0.123]
+  backdrive:
+    - {arm: DexWrist (arXiv 2507.01008), ratio: 13, rated: 3.75, published: 0.33, measured: true}
+  stepper:             # Forte, Chebly et al. 2025, arXiv 2507.15693: Table II torques, Table III lengths, weights lifted until steps were lost
+    forte: {measured_kg: 0.63, authors_theory_kg: 0.96, elbow_torque: 3.15, elbow_to_tip_m: 0.26445, forearm_kg: 0.069}
+    parol6: {published_kg: 0.5, note: "manual: 0.5 kg over the whole workspace"}
+  hand_force:          # Kirschner, Mansfeld, Abdolshah, Haddadin, arXiv 2203.02706, Table II (Franka Emika arm) and Table III (distances): MEASURED with a Pilz PRMS load cell
+    note: "each row: spring N/mm, speed m/s, force at 0.498 m (C) and at 0.698 m (N) from the base, N"
+    rows:
+      - [75, 0.40, 289, 228]
+      - [75, 0.55, 413, 347]
+      - [35, 0.40, 191, 147]
+      - [35, 0.55, 269, 216]
+      - [35, 0.63, 300, 237]
+left_out:
+  - FANUC CRX-10iA, ABB IRB 1200, KUKA KR6, FANUC LR Mate: the URDFs' torque limits or masses are placeholders (0, 400, 1000)
+  - PACT, the hybrid 4-DoF finger, ATDM, the salamander limb: no complete mass and torque data to rebuild the design

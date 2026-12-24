@@ -1,0 +1,180 @@
+{
+ "name": "report-job-limits",
+ "question": "Which motor limits the load on job tasks, what happens to the heat, and which unknown value moves the gain most?",
+ "note": "",
+ "settings": {
+  "tasks": 3000,
+  "seed": 12,
+  "nominal": {
+   "rs06_peak": 1,
+   "rs00_peak": 1,
+   "rs06_inertia": 1,
+   "rs00_inertia": 1,
+   "rs06_mass": 1,
+   "rs00_mass": 1,
+   "loss": 0.1,
+   "extra_kg": 0.3
+  },
+  "cases": [
+   "nominal {}",
+   "rs06_peak {'rs06_peak': 0.9}",
+   "rs06_peak {'rs06_peak': 1.1}",
+   "rs00_peak {'rs00_peak': 0.9}",
+   "rs00_peak {'rs00_peak': 1.1}",
+   "rs06_inertia {'rs06_inertia': 0.5}",
+   "rs06_inertia {'rs06_inertia': 2}",
+   "rs00_inertia {'rs00_inertia': 0.5}",
+   "rs00_inertia {'rs00_inertia': 5}",
+   "rs00_inertia {'rs00_inertia': 20}",
+   "rs06_mass {'rs06_mass': 0.97}",
+   "rs06_mass {'rs06_mass': 1.03}",
+   "loss {'loss': 0}",
+   "loss {'loss': 0.05}",
+   "loss {'loss': 0.15}",
+   "loss {'loss': 0.2}",
+   "extra_kg {'extra_kg': 0.1}",
+   "extra_kg {'extra_kg': 0.6}"
+  ],
+  "torque_share": 0.85
+ },
+ "started": "2026-12-23T13:45:50-05:00",
+ "tables": {
+  "limit": {
+   "rows": 5975,
+   "note": "Job tasks that are reached.",
+   "columns": {
+    "arm": {
+     "type": "<U28",
+     "unit": "",
+     "about": "the arm"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number"
+    },
+    "outer": {
+     "type": "int64",
+     "unit": "",
+     "about": "1: 0.55 to 0.65 m"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load, 85 %"
+    },
+    "motor": {
+     "type": "int64",
+     "unit": "",
+     "about": "the motor that limits it"
+    },
+    "hold1_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 1, 2 kg at rest"
+    },
+    "hold2_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 2, 2 kg at rest"
+    },
+    "hold3_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 3, 2 kg at rest"
+    },
+    "hold4_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 4, 2 kg at rest"
+    },
+    "hold5_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 5, 2 kg at rest"
+    },
+    "hold6_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "torque of motor 6, 2 kg at rest"
+    }
+   }
+  },
+  "one_at_a_time": {
+   "rows": 18,
+   "note": "",
+   "columns": {
+    "value": {
+     "type": "<U12",
+     "unit": "",
+     "about": "the value that is changed"
+    },
+    "setting": {
+     "type": "float64",
+     "unit": "",
+     "about": "factor, share or kg"
+    },
+    "load_now_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "reBot"
+    },
+    "stop_now_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "reBot"
+    },
+    "load_base_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "base side"
+    },
+    "stop_base_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "base side"
+    },
+    "load_change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "base side against reBot"
+    },
+    "stop_change_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "the same"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load",
+   "table": "limit",
+   "column": "load_kg",
+   "how": "p10",
+   "by": "arm",
+   "unit": "kg",
+   "label": "Load, all job tasks",
+   "better": "higher",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "Explains the other two runs; the ranges are assumptions."
+ ],
+ "ended": "2026-12-23T13:46:10-05:00",
+ "seconds": 20.7,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_job_limits.py"
+ ]
+}

@@ -1,0 +1,173 @@
+{
+ "name": "study-case-arms",
+ "question": "How do conventional, collaborative and light open arms differ in payload per own mass, in the distance to keep from a person, and at the hand?",
+ "note": "",
+ "settings": {
+  "walk_m_s": 1.6,
+  "reaction_s": 0.1,
+  "poses": 300
+ },
+ "started": "2026-12-24T05:58:12-05:00",
+ "tables": {
+  "ratio": {
+   "rows": 9,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U21",
+     "unit": "",
+     "about": ""
+    },
+    "kind": {
+     "type": "<U13",
+     "unit": "",
+     "about": ""
+    },
+    "payload_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "payload_per_mass": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "separation": {
+   "rows": 9,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U21",
+     "unit": "",
+     "about": ""
+    },
+    "speed_m_s": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_s": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "person_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "walked by the person until the arm stands still"
+    },
+    "before_stop_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "moved by the arm during the reaction time"
+    },
+    "stopping_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "moved by the arm while stopping"
+    },
+    "total_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "empty: no stopping data found"
+    }
+   }
+  },
+  "hand": {
+   "rows": 600,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U13",
+     "unit": "",
+     "about": ""
+    },
+    "apparent_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": "mass felt at the tool in a random direction, rotors included"
+    },
+    "links_only_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": "without rotors"
+    },
+    "push_n": {
+     "type": "float64",
+     "unit": "",
+     "about": "force that moves the unpowered arm"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "apparent_kg_median",
+   "table": "hand",
+   "column": "apparent_kg",
+   "how": "median",
+   "by": "arm",
+   "unit": "kg",
+   "label": "apparent_kg",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "links_only_kg_median",
+   "table": "hand",
+   "column": "links_only_kg",
+   "how": "median",
+   "by": "arm",
+   "unit": "kg",
+   "label": "links_only_kg",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "push_n_median",
+   "table": "hand",
+   "column": "push_n",
+   "how": "median",
+   "by": "arm",
+   "unit": "N",
+   "label": "push_n",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "Stops of different kinds and speeds: the distances show orders of size, they are no ranking. Reaction time ASSUMED. The hand values are calculated, not measured."
+ ],
+ "ended": "2026-12-24T05:58:11-05:00",
+ "seconds": -0.9,
+ "error": "",
+ "inputs": {
+  "research/requirements/case_arms.csv": {
+   "sha256": "b6e69035fba3ea2b4e1910ed09cdf01141e43969f754e55aa5604235a8ad1e6b",
+   "bytes": 2203,
+   "copied": true
+  },
+  "examples/robots/ur5e/ur5e.urdf": {
+   "sha256": "7757738aef1a75497b397f1f091c75ce4f2c0cf4e47e5a61994a8639fa95463d",
+   "bytes": 8497,
+   "copied": true
+  },
+  "tools/study_case_arms.py": {
+   "sha256": "34ad8cf3ae699082d8e786231ca5389c82cb928384a38fa46ba0c3be133c6798",
+   "bytes": 4637,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_case_arms.py"
+ ]
+}

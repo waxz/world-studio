@@ -1,0 +1,287 @@
+{
+ "name": "isaac-mujoco-equation",
+ "question": "Do the equations, MuJoCo and Isaac Sim give the same stop distance?",
+ "note": "",
+ "settings": {
+  "cases": [
+   {
+    "name": "reBot RS, 2 kg",
+    "config": "rebot_reference/rebot_reference",
+    "job": {},
+    "full_peak": true
+   },
+   {
+    "name": "reBot RS, empty",
+    "config": "rebot_reference/rebot_reference",
+    "job": {
+     "load": 0
+    },
+    "full_peak": true
+   },
+   {
+    "name": "reBot DM, 0.5 kg",
+    "config": "rebot_b601_dm/rebot_b601_dm",
+    "job": {
+     "load": 0.5
+    },
+    "full_peak": false
+   },
+   {
+    "name": "PAROL6, 0.3 kg",
+    "config": "parol6_mit/parol6_mit",
+    "job": {
+     "load": 0.3,
+     "zone_min": 0.1,
+     "zone_max": 0.35,
+     "speed": 0.5
+    },
+    "full_peak": false
+   },
+   {
+    "name": "UR5e, 3 kg",
+    "config": "robots/ur5e_teleop",
+    "job": {
+     "load": 3.0,
+     "zone_max": 0.8
+    },
+    "full_peak": false
+   }
+  ],
+  "poses": 40,
+  "pose_seed": 7,
+  "step_s": 0.0002
+ },
+ "started": "2026-12-24T01:40:50+09:00",
+ "tables": {
+  "stops": {
+   "rows": 1030,
+   "note": "One row a stop: the same start in all three.",
+   "columns": {
+    "case": {
+     "type": "<U16",
+     "unit": "",
+     "about": "arm and load"
+    },
+    "pose": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the pose"
+    },
+    "direction": {
+     "type": "<U5",
+     "unit": "",
+     "about": "direction of the tool's speed"
+    },
+    "equation_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop by the equation"
+    },
+    "mujoco_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop in MuJoCo"
+    },
+    "isaac_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop in Isaac Sim (PhysX)"
+    },
+    "isaac_vs_mujoco_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "Isaac Sim against MuJoCo"
+    },
+    "equation_vs_isaac_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "equation against Isaac Sim"
+    },
+    "q1": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 1"
+    },
+    "q2": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 2"
+    },
+    "q3": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 3"
+    },
+    "q4": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 4"
+    },
+    "q5": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 5"
+    },
+    "q6": {
+     "type": "float64",
+     "unit": "rad",
+     "about": "angle of joint 6"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "p90_equation_mm",
+   "table": "stops",
+   "column": "equation_mm",
+   "how": "p90",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, 90 % of the stops, equation",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "p90_mujoco_mm",
+   "table": "stops",
+   "column": "mujoco_mm",
+   "how": "p90",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, 90 % of the stops, MuJoCo",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "p90_isaac_mm",
+   "table": "stops",
+   "column": "isaac_mm",
+   "how": "p90",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, 90 % of the stops, Isaac Sim",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "isaac_mujoco",
+   "table": "stops",
+   "column": "isaac_vs_mujoco_pct",
+   "how": "median",
+   "by": "case",
+   "unit": "%",
+   "label": "Isaac Sim against MuJoCo, typical",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "isaac_mujoco_min",
+   "table": "stops",
+   "column": "isaac_vs_mujoco_pct",
+   "how": "min",
+   "by": "case",
+   "unit": "%",
+   "label": "Isaac Sim against MuJoCo, lowest",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "isaac_mujoco_max",
+   "table": "stops",
+   "column": "isaac_vs_mujoco_pct",
+   "how": "max",
+   "by": "case",
+   "unit": "%",
+   "label": "Isaac Sim against MuJoCo, highest",
+   "better": "",
+   "reference": ""
+  },
+  {
+   "key": "equation_isaac",
+   "table": "stops",
+   "column": "equation_vs_isaac_pct",
+   "how": "median",
+   "by": "case",
+   "unit": "%",
+   "label": "Equation against Isaac Sim, typical",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [
+  {
+   "kind": "scatter",
+   "table": "stops",
+   "x": "mujoco_mm",
+   "y": "isaac_mm",
+   "by": "case",
+   "title": "The same stop in two simulators",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": []
+  },
+  {
+   "kind": "curve",
+   "table": "stops",
+   "x": "",
+   "y": "equation_vs_isaac_pct",
+   "by": "case",
+   "title": "Equation against Isaac Sim, every stop",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": []
+  },
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Isaac Sim against MuJoCo, typical stop",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "isaac_mujoco",
+   "only": []
+  }
+ ],
+ "findings": [
+  "Single directions of few poses, joint end stops off: not the page's 90 % value."
+ ],
+ "ended": "2026-12-24T01:46:48+09:00",
+ "seconds": 358.1,
+ "error": "",
+ "inputs": {
+  "examples/parol6_mit/parol6_mit.yaml": {
+   "sha256": "a48426e0eb82296f9f1cf6c89ac1accddb223e0884cb539d0fb61e3ee6597582",
+   "bytes": 2658,
+   "copied": true
+  },
+  "examples/rebot_b601_dm/rebot_b601_dm.yaml": {
+   "sha256": "909a61c480a1c526579aa94340445c7a3fdadf9be5231b210d20398d150fea18",
+   "bytes": 1138,
+   "copied": true
+  },
+  "examples/rebot_reference/rebot_reference.yaml": {
+   "sha256": "58c01ed39da882549acb5d24b5673da1a717d397a06157bd0360b236cdfad4b9",
+   "bytes": 2856,
+   "copied": true
+  },
+  "examples/robots/ur5e_teleop.yaml": {
+   "sha256": "9326d93b4b8b05e7923470c3b8a0c7222ddfabe84158922e83cb0dbb165172b0",
+   "bytes": 3765,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/isaac_check.py",
+  "40"
+ ]
+}

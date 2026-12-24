@@ -1,0 +1,22 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+reach,Random tool poses reached,"reBot, 6 joints",13.981481481481481,%,0.0,share>=1,reach,reached,0,2159,higher
+reach,Random tool poses reached,"reBot, 7 joints, RS06",28.009259259259263,%,100.3311258278146,share>=1,reach,reached,2160,4319,higher
+reach,Random tool poses reached,"reBot, 7 joints, RS00",27.73148148148148,%,98.34437086092716,share>=1,reach,reached,4320,6479,higher
+shared_p10,Load in 90 % of the shared tasks,"reBot, 6 joints",3.2580794757687412,kg,0.0,p10,shared,load_kg,0,301,higher
+shared_p10,Load in 90 % of the shared tasks,"reBot, 7 joints, RS06",4.405605967638099,kg,35.220948426944055,p10,shared,load_kg,302,603,higher
+shared_p10,Load in 90 % of the shared tasks,"reBot, 7 joints, RS00",3.457702169378668,kg,6.127005037617317,p10,shared,load_kg,604,905,higher
+shared_p50,"Load, typical shared task","reBot, 6 joints",4.2327538561052656,kg,0.0,median,shared,load_kg,0,301,higher
+shared_p50,"Load, typical shared task","reBot, 7 joints, RS06",6.483183945855397,kg,53.16704363765783,median,shared,load_kg,302,603,higher
+shared_p50,"Load, typical shared task","reBot, 7 joints, RS00",4.799326176476596,kg,13.385430375407115,median,shared,load_kg,604,905,higher
+least_kg,"Load with the worst elbow position, typical task",OpenArm 2.0,9.517127723102966,kg,,median,elbow,least_kg,0,479,higher
+least_kg,"Load with the worst elbow position, typical task","reBot, 7 joints, RS00",2.7091167324009495,kg,,median,elbow,least_kg,480,959,higher
+least_kg,"Load with the worst elbow position, typical task","reBot, 7 joints, RS06",5.156952127156311,kg,,median,elbow,least_kg,960,1439,higher
+random_kg,"Load with the random elbow position, typical task",OpenArm 2.0,10.773724978115274,kg,,median,elbow,random_kg,0,479,higher
+random_kg,"Load with the random elbow position, typical task","reBot, 7 joints, RS00",4.319355171471097,kg,,median,elbow,random_kg,480,959,higher
+random_kg,"Load with the random elbow position, typical task","reBot, 7 joints, RS06",6.075908118635507,kg,,median,elbow,random_kg,960,1439,higher
+best_kg,"Load with the best elbow position, typical task",OpenArm 2.0,13.196977233530088,kg,,median,elbow,best_kg,0,479,higher
+best_kg,"Load with the best elbow position, typical task","reBot, 7 joints, RS00",5.782337098763745,kg,,median,elbow,best_kg,480,959,higher
+best_kg,"Load with the best elbow position, typical task","reBot, 7 joints, RS06",7.538951289403876,kg,,median,elbow,best_kg,960,1439,higher
+swivel,"Swivel of the elbow, typical task",OpenArm 2.0,74.75348133107069,deg,,median,elbow,swivel_deg,0,479,higher
+swivel,"Swivel of the elbow, typical task","reBot, 7 joints, RS00",90.89234242995289,deg,,median,elbow,swivel_deg,480,959,higher
+swivel,"Swivel of the elbow, typical task","reBot, 7 joints, RS06",90.89234242995289,deg,,median,elbow,swivel_deg,960,1439,higher

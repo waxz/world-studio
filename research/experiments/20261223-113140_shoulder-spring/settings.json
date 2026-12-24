@@ -1,0 +1,230 @@
+{
+ "name": "shoulder-spring",
+ "question": "How strong should a balancing spring at the shoulder be, and how much friction may it have?",
+ "note": "",
+ "settings": {
+  "spring_factors": [
+   0,
+   0.5,
+   0.75,
+   1,
+   1.25,
+   1.5,
+   2
+  ],
+  "poses": 2500,
+  "pose_seed": 3,
+  "zone_m": [
+   0.3,
+   0.65
+  ],
+  "load_kg": 2.0,
+  "friction_nm": [
+   0,
+   0.25,
+   0.5,
+   1,
+   2,
+   3
+  ],
+  "stops": 60,
+  "stop_seed": 1,
+  "step_s": 0.00025
+ },
+ "started": "2026-12-23T11:31:40-05:00",
+ "tables": {
+  "hold": {
+   "rows": 16590,
+   "note": "One row a pose in the work zone.",
+   "columns": {
+    "design": {
+     "type": "<U26",
+     "unit": "",
+     "about": "motor place and spring"
+    },
+    "base_side": {
+     "type": "int64",
+     "unit": "",
+     "about": "1: the elbow's motor on the base side"
+    },
+    "spring_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "largest torque of the shoulder spring"
+    },
+    "hours_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load held still at the continuous torque"
+    },
+    "empty_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "holding torque of the shoulder motor, empty hand"
+    },
+    "full_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "holding torque of the shoulder motor, 2 kg"
+    }
+   }
+  },
+  "stops": {
+   "rows": 60,
+   "note": "",
+   "columns": {
+    "stop": {
+     "type": "int64",
+     "unit": "",
+     "about": "number"
+    },
+    "following_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, the spring's torque follows the angle"
+    },
+    "constant_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop, the spring's torque held at its first value"
+    },
+    "error_pct": {
+     "type": "float64",
+     "unit": "%",
+     "about": "error of the simplification"
+    }
+   }
+  },
+  "feel": {
+   "rows": 6,
+   "note": "",
+   "columns": {
+    "friction_nm": {
+     "type": "float64",
+     "unit": "N m",
+     "about": "friction in the spring's guide"
+    },
+    "easy_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "smallest push felt, easy direction"
+    },
+    "hard_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "smallest push felt, hard direction"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "rms_full",
+   "table": "hold",
+   "column": "full_nm",
+   "how": "rms",
+   "by": "design",
+   "unit": "N m",
+   "label": "Shoulder motor holding 2 kg, RMS torque",
+   "better": "lower",
+   "reference": "reBot RS, spring 0.0 N m"
+  },
+  {
+   "key": "rms_empty",
+   "table": "hold",
+   "column": "empty_nm",
+   "how": "rms",
+   "by": "design",
+   "unit": "N m",
+   "label": "Shoulder motor, empty hand, RMS torque",
+   "better": "lower",
+   "reference": "reBot RS, spring 0.0 N m"
+  },
+  {
+   "key": "hours",
+   "table": "hold",
+   "column": "hours_kg",
+   "how": "median",
+   "by": "design",
+   "unit": "kg",
+   "label": "Load held for hours, typical pose",
+   "better": "higher",
+   "reference": "reBot RS, spring 0.0 N m"
+  },
+  {
+   "key": "simplification",
+   "table": "stops",
+   "column": "error_pct",
+   "how": "median",
+   "by": null,
+   "unit": "%",
+   "label": "Stop: error of a constant spring torque, typical",
+   "better": "",
+   "reference": ""
+  }
+ ],
+ "charts": [
+  {
+   "kind": "bars",
+   "table": "",
+   "x": "",
+   "y": "",
+   "by": null,
+   "title": "Shoulder motor holding 2 kg, RMS torque",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "rms_full",
+   "only": []
+  },
+  {
+   "kind": "line",
+   "table": "feel",
+   "x": "friction_nm",
+   "y": "hard_n",
+   "by": null,
+   "title": "Friction in the spring's guide hides a push",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": []
+  },
+  {
+   "kind": "curve",
+   "table": "hold",
+   "x": "",
+   "y": "full_nm",
+   "by": "design",
+   "title": "Holding torque with 2 kg over all poses",
+   "xlabel": "",
+   "ylabel": "",
+   "metric": "",
+   "only": [
+    "reBot RS, spring 0.0 N m",
+    "reBot RS, spring 10.8 N m",
+    "base side, spring 0.0 N m",
+    "base side, spring 6.6 N m"
+   ]
+  }
+ ],
+ "findings": [
+  "Ideal springs; the friction is an input here, not a result. Heat grows with the square of the RMS torque."
+ ],
+ "ended": "2026-12-23T11:31:48-05:00",
+ "seconds": 8.2,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/spring_model.py"
+ ]
+}

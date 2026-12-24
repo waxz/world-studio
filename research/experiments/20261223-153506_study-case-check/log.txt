@@ -1,0 +1,6 @@
+reBot                                  cycle  0 s: hottest motor, program 1.219, MuJoCo with drawn items 1.217 (median) | difference of single stations: median +0.70 %, largest 3.75 % | same verdict in 16 of 16
+reBot                                  cycle 15 s: hottest motor, program 0.783, MuJoCo with drawn items 0.789 (median) | difference of single stations: median +0.56 %, largest 3.15 % | same verdict in 16 of 16
+wrist + spring + J4 N12.5 + J1 RS00    cycle  0 s: hottest motor, program 0.950, MuJoCo with drawn items 0.923 (median) | difference of single stations: median +0.92 %, largest 4.90 % | same verdict in 14 of 16
+wrist + spring + J4 N12.5 + J1 RS00    cycle 15 s: hottest motor, program 0.602, MuJoCo with drawn items 0.593 (median) | difference of single stations: median +0.80 %, largest 4.29 % | same verdict in 16 of 16
+wrist + spring + J1 RS00               cycle  0 s: hottest motor, program 0.996, MuJoCo with drawn items 1.002 (median) | difference of single stations: median +1.02 %, largest 6.16 % | same verdict in 13 of 16
+wrist + spring + J1 RS00               cycle 15 s: hottest motor, program 0.640, MuJoCo with drawn items 0.644 (median) | difference of single stations: median +0.86 %, largest 5.45 % | same verdict in 16 of 16

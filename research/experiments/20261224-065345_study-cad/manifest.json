@@ -1,0 +1,129 @@
+{
+ "run": "20261224-065345_study-cad",
+ "files": {
+  "README.md": {
+   "sha256": "b3bf35ddf5c6e5070370fddb382e718a3f33e7f4e41923978321ca6729324f2a",
+   "bytes": 1637
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_cad.py": {
+   "sha256": "579f469fa6b7460f6b5027210271ee8ae35bcd74c30b04a5bdee3f3d7a0514fb",
+   "bytes": 17667
+  },
+  "code/tools/study_cad_fem.py": {
+   "sha256": "65ff3844e5015034fc09a6d21675d7b996c2d79c27b402e225488d7fdf412490",
+   "bytes": 3571
+  },
+  "code/tools/study_cad_shapes.py": {
+   "sha256": "18d319190ab47812c57b99b11565ee5969b146d44568104d9cc661927a68d14d",
+   "bytes": 4938
+  },
+  "environment.json": {
+   "sha256": "2c39c70ee1df34c92cfd7808de7613580770a36e152d489bde7731dd3c010600",
+   "bytes": 1180
+  },
+  "inputs/research/papers/cad_files/_parsed/abb_gofa.json": {
+   "sha256": "7d6693dc049b22dc5be4f0b2f9195373ef172440b1bb7f6f03151de41dec07cc",
+   "bytes": 6971
+  },
+  "inputs/research/papers/cad_files/_parsed/faze_cyclo.json": {
+   "sha256": "74fbc201878292fb219f96ae4403f5b3c3d6c682c1a4e20b1ddfe0c2526544d4",
+   "bytes": 1237
+  },
+  "inputs/research/papers/cad_files/_parsed/openarm.json": {
+   "sha256": "fa0222cc154f2276b950e01b800a3a44a1a59c9f8904dcc4d1a542fd4653878c",
+   "bytes": 210050
+  },
+  "inputs/research/papers/cad_files/_parsed/rebot_rs.json": {
+   "sha256": "458093e05b45ada1bafe46281ecbe7baddf6e20b609d336ce5ffabbf08ab8e19",
+   "bytes": 79636
+  },
+  "inputs/research/papers/cad_files/_parsed/so101.json": {
+   "sha256": "8ac31731a23c6b0b468ab820ad0f3231be109a37cc4cd0bafd9ecce60b236d22",
+   "bytes": 122615
+  },
+  "inputs/research/requirements/cad_sources.csv": {
+   "sha256": "5103a87f3ff13f5b922eb1df70be37f04cddcb5f5a70a3b91aef55ba5765f563",
+   "bytes": 4783
+  },
+  "log.txt": {
+   "sha256": "4c34aaf86518da4c797ac71667fbf297e8b8525a0872fac6d570fc4242e7f252",
+   "bytes": 3195
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/closed_arms.csv": {
+   "sha256": "ea94065c4f524b31ae9bb8c50215f32c96a9e4c475164417473fca95d2c6f80b",
+   "bytes": 1260
+  },
+  "raw/closed_arms.npz": {
+   "sha256": "ffce3c3586cd23fc74e4c1cd1578cdb6ae182ae95f17d12a697b2c2a5c157118",
+   "bytes": 2581
+  },
+  "raw/cycloid_discs.csv": {
+   "sha256": "77eb662f98204fd4ac86969b92841e7f76a5dcef31f4693a40829ff1826f00dd",
+   "bytes": 378
+  },
+  "raw/cycloid_discs.npz": {
+   "sha256": "82c9065a24a2f35d9e5f9069ea7f461c4d8d3e01c05b370f0fea6bcf0c05ee17",
+   "bytes": 1187
+  },
+  "raw/open_arms.csv": {
+   "sha256": "c7db4a5b54a52c1d40c310b1603c6fa5cd2dae18bd47dc097e7ae029a62fa375",
+   "bytes": 548
+  },
+  "raw/open_arms.npz": {
+   "sha256": "46175df2d057048503d42fee05796d727ac62a37d458d603824b9073e1c5b9f3",
+   "bytes": 1246
+  },
+  "raw/solver_check.csv": {
+   "sha256": "66cd8daa37b6bbc809ac0f10cafd5feef3984571d2efb2451e12c9536a5c7992",
+   "bytes": 153
+  },
+  "raw/solver_check.npz": {
+   "sha256": "9e5c752d1109380e75e17f9657e46d0787e2a9f5ffdfb3918808d2965612c3be",
+   "bytes": 504
+  },
+  "raw/upper_arm_stiffness.csv": {
+   "sha256": "ca8e9f49fee5a882225d16ef564f5e63e551dd68e65f8198a935cf258931a582",
+   "bytes": 878
+  },
+  "raw/upper_arm_stiffness.npz": {
+   "sha256": "0221e510f0084eecf50918fb1f7e0214d763acad6720f88fd947868f4ed450d9",
+   "bytes": 1563
+  },
+  "raw/volume_check.csv": {
+   "sha256": "1b838e4759c8005a9b9099e32f720fa53aa8090091e873d5049e7d6b0b99bc7f",
+   "bytes": 846
+  },
+  "raw/volume_check.npz": {
+   "sha256": "2dc894d66dc083b7293e20fae778636cdcc50e927825e2e48aabe0ae72ab4247",
+   "bytes": 927
+  },
+  "raw/walls.csv": {
+   "sha256": "59d248657366f655785c505b2cc64119db40741baabcc8fb5e9d32f9c1e8acc0",
+   "bytes": 1438
+  },
+  "raw/walls.npz": {
+   "sha256": "41f9a54aa3911227caf9b05fe42679f6073ac34fdb6ea706a034235871c12d8a",
+   "bytes": 2111
+  },
+  "report.html": {
+   "sha256": "8f36f1585946de967d558f1400652c5219bdfbbba53da22b2d909a7c4bc64930",
+   "bytes": 8389
+  },
+  "report.xlsx": {
+   "sha256": "fa25ac0787f890a8539e7190f239fa02e093d106041e04bb04a4bc87155607cf",
+   "bytes": 30496
+  },
+  "settings.json": {
+   "sha256": "9d5854ff1088312d7652276d52fcf4581ce1e8ed4226824c1534281fe9621e43",
+   "bytes": 6534
+  }
+ }
+}

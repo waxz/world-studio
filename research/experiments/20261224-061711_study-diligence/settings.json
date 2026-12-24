@@ -1,0 +1,180 @@
+{
+ "name": "study-diligence",
+ "question": "What do published values say about industrial, collaborative and open arms: reliability, handling time, price against stand-still?",
+ "note": "",
+ "settings": {
+  "usd_per_eur": 1.0678,
+  "standstill_usd_h": 100.0
+ },
+ "started": "2026-12-24T06:17:11-05:00",
+ "tables": {
+  "evidence": {
+   "rows": 40,
+   "note": "",
+   "columns": {
+    "arm_class": {
+     "type": "<U14",
+     "unit": "",
+     "about": ""
+    },
+    "direction": {
+     "type": "<U10",
+     "unit": "",
+     "about": ""
+    },
+    "grade": {
+     "type": "<U1",
+     "unit": "",
+     "about": ""
+    },
+    "claims": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "reliability": {
+   "rows": 5,
+   "note": "",
+   "columns": {
+    "hours": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "probability": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mtbf_h": {
+     "type": "float64",
+     "unit": "",
+     "about": "mean time between failures at a constant failure rate, as the papers assume"
+    }
+   }
+  },
+  "handling": {
+   "rows": 3,
+   "note": "",
+   "columns": {
+    "speed_m_s": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "least_time_s": {
+     "type": "float64",
+     "unit": "",
+     "about": "way of 0.71 m at constant speed, no time to speed up or to grip"
+    },
+    "times_kuka": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  },
+  "price": {
+   "rows": 4,
+   "note": "",
+   "columns": {
+    "arm": {
+     "type": "<U24",
+     "unit": "",
+     "about": ""
+    },
+    "usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "more_than_rebot_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "standstill_h": {
+     "type": "float64",
+     "unit": "",
+     "about": "hours of stand-still that use up the price advantage of the reBot"
+    }
+   }
+  },
+  "arms": {
+   "rows": 11,
+   "note": "",
+   "columns": {
+    "maker": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "name": {
+     "type": "<U16",
+     "unit": "",
+     "about": ""
+    },
+    "kind": {
+     "type": "<U13",
+     "unit": "",
+     "about": ""
+    },
+    "payload_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "reach_m": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mass_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "repeatability_mm": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "own": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Published values only. The price of an hour of stand-still is ASSUMED. The handling times are lower limits for the slower speeds."
+ ],
+ "ended": "2026-12-24T06:17:11-05:00",
+ "seconds": 0.8,
+ "error": "",
+ "inputs": {
+  "research/requirements/diligence_arms.csv": {
+   "sha256": "6b4d1668485526dcf9523a38a8b068a7caa666385aa1dbd07f2b63837d65519f",
+   "bytes": 513,
+   "copied": true
+  },
+  "research/requirements/diligence_evidence.csv": {
+   "sha256": "f6e10602c712c0d0b6a44b00c7261a7b58df108a257a01210e9e1077a44df3fb",
+   "bytes": 11098,
+   "copied": true
+  },
+  "tools/study_diligence.py": {
+   "sha256": "0b8102793c187bffb44d01a2bff4ae38c1a3883a145877e66409398e0805ba41",
+   "bytes": 6670,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_diligence.py"
+ ]
+}

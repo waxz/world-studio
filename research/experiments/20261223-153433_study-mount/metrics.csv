@@ -1,0 +1,6 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+reached,Share reached,-0.2,0.227,,,mean,reach,reached,0,999,higher
+reached,Share reached,0.0,0.417,,,mean,reach,reached,1000,1999,higher
+reached,Share reached,0.2,0.533,,,mean,reach,reached,2000,2999,higher
+reached,Share reached,0.4,0.455,,,mean,reach,reached,3000,3999,higher
+reached,Share reached,0.6,0.29,,,mean,reach,reached,4000,4999,higher

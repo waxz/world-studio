@@ -1,0 +1,291 @@
+{
+ "name": "study-case-draws-0",
+ "question": "Does the answer for this job hold when motor values, friction and losses are wrong?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "light items up to 2 kg, two shifts",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 3.0,
+   "gripper_kg": 1.0,
+   "items": {
+    "products": "research/papers/requirements/olist_products.csv",
+    "orders": "research/papers/requirements/olist_order_items.csv",
+    "max_kg": 2.0
+   },
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0,
+    "totals_s": [
+     0,
+     6,
+     15,
+     20
+    ]
+   }
+  },
+  "changes": {
+   "reBot": {},
+   "spring": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0
+   },
+   "wrist": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0
+   },
+   "wrist + spring + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + spring + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   }
+  },
+  "part": 0,
+  "draws": 15,
+  "cycles": 60,
+  "stop": "every 5th task"
+ },
+ "started": "2026-12-23T15:36:25-05:00",
+ "tables": {
+  "draws": {
+   "rows": 75,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U35",
+     "unit": "",
+     "about": "the arm"
+    },
+    "draw": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the draw"
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_ok": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_0": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_0": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_6": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_15": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mix_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "mixj_20": {
+     "type": "int64",
+     "unit": "",
+     "about": ""
+    },
+    "hot_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "time_20": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T15:37:08-05:00",
+ "seconds": 43.1,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job_light.yaml": {
+   "sha256": "bb5b517b475328cb6ccc83f90ade5505fbc3682cc30777002bcd2c07b82135e8",
+   "bytes": 1424,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_case.py",
+  "draws",
+  "0"
+ ]
+}

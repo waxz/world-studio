@@ -1,0 +1,73 @@
+{
+ "run": "20261224-014834_study-prices",
+ "files": {
+  "README.md": {
+   "sha256": "58d898dcf726331768615e9a0f57eba2a0f7af773b8f2129eeacb0a78a72a234",
+   "bytes": 1467
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_prices.py": {
+   "sha256": "6298dacf453ba06a61a442ff66c687bd15bf0a77a429ff218525039912819a52",
+   "bytes": 3873
+  },
+  "environment.json": {
+   "sha256": "e8e733c2c7eb22139910f7679382383c8178fb690d575f99eadde53c2b2abd6d",
+   "bytes": 903
+  },
+  "inputs/research/requirements/motor_prices.csv": {
+   "sha256": "80df2eae9697e518f7fe790303db30d9a38294d53c1c1b6b99eb0dce663a06ba",
+   "bytes": 1538
+  },
+  "inputs/tools/study_prices.py": {
+   "sha256": "6298dacf453ba06a61a442ff66c687bd15bf0a77a429ff218525039912819a52",
+   "bytes": 3873
+  },
+  "log.txt": {
+   "sha256": "4989d7985dd5cfddcafd453f1cafc1ab86a4d2d6326910e721b5ab35bb26f647",
+   "bytes": 2037
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/motors.csv": {
+   "sha256": "cbdeb21567530be7858b881e5ffae179bb23329d26bca68421c11ef95b13b275",
+   "bytes": 681
+  },
+  "raw/motors.npz": {
+   "sha256": "72539f5312a19379e3665b3db4f780790e7e130760ded5ae80393f054417e879",
+   "bytes": 1534
+  },
+  "raw/parts.csv": {
+   "sha256": "d574f062f0aba02f272d9c2cb45fd6b3ff167fe2c42ad936c347a3ae46078491",
+   "bytes": 598
+  },
+  "raw/parts.npz": {
+   "sha256": "4d6ed2f5cdab263df0387f745c2bcc5150c9c79a4af69615492afe9ed71734cf",
+   "bytes": 849
+  },
+  "raw/sets.csv": {
+   "sha256": "daaad9e6ae7d439f472966e027421c1f4f6bd6c78058167a4e0c0d73d471311e",
+   "bytes": 643
+  },
+  "raw/sets.npz": {
+   "sha256": "3660138144b21fdfd738e2a9e002312f219c2e3fa62bd1b89a6c40763aa39408",
+   "bytes": 1261
+  },
+  "report.html": {
+   "sha256": "da00fb58355d273a15d1f0266c63ecbaf0720c48af711e11e39219aa35cbbc1f",
+   "bytes": 4286
+  },
+  "report.xlsx": {
+   "sha256": "4afe15cc0408d209b4077b8a54eeb5c6562c62998845ce7914aa595ff3c722e7",
+   "bytes": 16645
+  },
+  "settings.json": {
+   "sha256": "660cab813cdfabed19ba4ecfef2315be64b050067c2e8c0fe7e4743578b946e6",
+   "bytes": 2463
+  }
+ }
+}

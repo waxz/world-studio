@@ -1,0 +1,8 @@
+as sold, base +0.2 m place 0.35 0.25 angles [0.0, 113.0, 90.0, -67.0, 0.0, 67.0] axis [0.0, 0.0, -1.0]
+as sold, base +0.2 m place 0.45 0.35 not reached
+as sold, base +0.2 m place 0.5 0.15 not reached
+gripper 90 deg, base +0.3 m place 0.35 0.25 not reached
+gripper 90 deg, base +0.3 m place 0.45 0.35 not reached
+gripper 90 deg, base +0.3 m place 0.5 0.15 not reached
+turned gripper: weight torque against the slope of the energy, largest difference 2.9e-10 N m
+spring of set A: largest torque 15.2 N m; energy between its end positions 30 J; steel spring at 145 J/kg (600 MPa shear, half used): 0.21 kg

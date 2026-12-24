@@ -1,0 +1,52 @@
+{
+ "name": "study-check-ratio",
+ "question": "Does the reduction rule give the values of a motor that is sold with another reduction?",
+ "note": "",
+ "settings": {},
+ "started": "2026-12-23T15:25:16-05:00",
+ "tables": {
+  "ratio": {
+   "rows": 7,
+   "note": "",
+   "columns": {
+    "value": {
+     "type": "<U15",
+     "unit": "",
+     "about": "value"
+    },
+    "j4310": {
+     "type": "float64",
+     "unit": "",
+     "about": "DM-J4310"
+    },
+    "rule": {
+     "type": "float64",
+     "unit": "",
+     "about": "the rule applied to it"
+    },
+    "j4340": {
+     "type": "float64",
+     "unit": "",
+     "about": "DM-J4340, catalogue"
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T15:25:16-05:00",
+ "seconds": 0.1,
+ "error": "",
+ "inputs": {
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_check.py",
+  "ratio"
+ ]
+}

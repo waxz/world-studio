@@ -1,0 +1,3 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+stop_p90,"Stop, 90 % of the stops",A,66.48365734806326,mm,0.0,p90,stops,way_mm,0,199,lower
+stop_p90,"Stop, 90 % of the stops",B,53.258938087508234,mm,-19.891684344799778,p90,stops,way_mm,200,399,lower

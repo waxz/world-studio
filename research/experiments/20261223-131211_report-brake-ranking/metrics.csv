@@ -1,0 +1,3 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+spearman,Mean rank correlation of the steps,random,0.7709654686398872,,,mean,orders,rank_correlation,0,5,
+spearman,Mean rank correlation of the steps,good,0.7588522588522588,,,mean,orders,rank_correlation,6,11,

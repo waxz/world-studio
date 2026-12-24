@@ -1,0 +1,61 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",J1 peak +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque",J2 peak +20 %,2.84327144948462,kg,20.6455252774147,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",J3 peak +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque",J4 peak +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,1184,1479,higher
+load,"Load, 85 % torque",J5 peak +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,1480,1775,higher
+load,"Load, 85 % torque",J6 peak +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,1776,2071,higher
+load,"Load, 85 % torque",J1 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,2072,2367,higher
+load,"Load, 85 % torque",J2 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,2368,2663,higher
+load,"Load, 85 % torque",J3 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,2664,2959,higher
+load,"Load, 85 % torque",J4 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,2960,3255,higher
+load,"Load, 85 % torque",J5 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,3256,3551,higher
+load,"Load, 85 % torque",J6 rated +20 %,2.3567152142168104,kg,0.0,p10,outer,load_kg,3552,3847,higher
+load,"Load, 85 % torque",all peak x 0.7,1.0785163526427284,kg,-54.23645817973202,p10,outer,load_kg,3848,4143,higher
+load,"Load, 85 % torque",all peak x 0.85,1.714698041732602,kg,-27.242034532270164,p10,outer,load_kg,4144,4439,higher
+load,"Load, 85 % torque",all peak x 1.1764705882352942,3.099865212631154,kg,31.533296595673278,p10,outer,load_kg,4440,4735,higher
+load,"Load, 85 % torque",all rated x 0.7,2.3567152142168104,kg,0.0,p10,outer,load_kg,4736,5031,higher
+load,"Load, 85 % torque",all rated x 0.85,2.3567152142168104,kg,0.0,p10,outer,load_kg,5032,5327,higher
+load,"Load, 85 % torque",all rated x 1.2,2.3567152142168104,kg,0.0,p10,outer,load_kg,5328,5623,higher
+load,"Load, 85 % torque",all rated x 1.5,2.3567152142168104,kg,0.0,p10,outer,load_kg,5624,5919,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",J1 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical",J2 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",J3 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical",J4 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,800,999,higher
+cycle,"Load of an endless cycle, typical",J5 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,1000,1199,higher
+cycle,"Load of an endless cycle, typical",J6 peak +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,1200,1399,higher
+cycle,"Load of an endless cycle, typical",J1 rated +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,1400,1599,higher
+cycle,"Load of an endless cycle, typical",J2 rated +20 %,1.6725732035102319,kg,18.414053875309165,median,cycles,load_kg,1600,1799,higher
+cycle,"Load of an endless cycle, typical",J3 rated +20 %,1.5002900775754409,kg,6.2168338592082595,median,cycles,load_kg,1800,1999,higher
+cycle,"Load of an endless cycle, typical",J4 rated +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,2000,2199,higher
+cycle,"Load of an endless cycle, typical",J5 rated +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,2200,2399,higher
+cycle,"Load of an endless cycle, typical",J6 rated +20 %,1.4124786279772696,kg,0.0,median,cycles,load_kg,2400,2599,higher
+cycle,"Load of an endless cycle, typical",all peak x 0.7,1.4124786279772696,kg,0.0,median,cycles,load_kg,2600,2799,higher
+cycle,"Load of an endless cycle, typical",all peak x 0.85,1.4124786279772696,kg,0.0,median,cycles,load_kg,2800,2999,higher
+cycle,"Load of an endless cycle, typical",all peak x 1.1764705882352942,1.4124786279772696,kg,0.0,median,cycles,load_kg,3000,3199,higher
+cycle,"Load of an endless cycle, typical",all rated x 0.7,0.24338032142221336,kg,-82.76927405473423,median,cycles,load_kg,3200,3399,higher
+cycle,"Load of an endless cycle, typical",all rated x 0.85,0.8314065090249093,kg,-41.13847158059167,median,cycles,load_kg,3400,3599,higher
+cycle,"Load of an endless cycle, typical",all rated x 1.2,2.1615303627793367,kg,53.031013706362515,median,cycles,load_kg,3600,3799,higher
+cycle,"Load of an endless cycle, typical",all rated x 1.5,3.119923967206535,kg,120.88291499846626,median,cycles,load_kg,3800,3999,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",J1 peak +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg",J2 peak +20 %,121.3200850141544,mm,-15.981348236568603,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",J3 peak +20 %,144.01589574415794,mm,-0.2636588037723486,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg",J4 peak +20 %,134.64857726643297,mm,-6.750873752931907,p90,stops,stop_mm,4780,5974,lower
+stop,"Stop, 2 kg",J5 peak +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,5975,7169,lower
+stop,"Stop, 2 kg",J6 peak +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,7170,8364,lower
+stop,"Stop, 2 kg",J1 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,8365,9559,lower
+stop,"Stop, 2 kg",J2 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,9560,10754,lower
+stop,"Stop, 2 kg",J3 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,10755,11949,lower
+stop,"Stop, 2 kg",J4 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,11950,13144,lower
+stop,"Stop, 2 kg",J5 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,13145,14339,lower
+stop,"Stop, 2 kg",J6 rated +20 %,144.39661011908575,mm,0.0,p90,stops,stop_mm,14340,15534,lower
+stop,"Stop, 2 kg",all peak x 0.7,10000.0,mm,6825.3703336614835,p90,stops,stop_mm,15535,16729,lower
+stop,"Stop, 2 kg",all peak x 0.85,262.66166051291447,mm,81.90292715064018,p90,stops,stop_mm,16730,17924,lower
+stop,"Stop, 2 kg",all peak x 1.1764705882352942,97.70829690015236,mm,-32.33338592950965,p90,stops,stop_mm,17925,19119,lower
+stop,"Stop, 2 kg",all rated x 0.7,144.39661011908575,mm,0.0,p90,stops,stop_mm,19120,20314,lower
+stop,"Stop, 2 kg",all rated x 0.85,144.39661011908575,mm,0.0,p90,stops,stop_mm,20315,21509,lower
+stop,"Stop, 2 kg",all rated x 1.2,144.39661011908575,mm,0.0,p90,stops,stop_mm,21510,22704,lower
+stop,"Stop, 2 kg",all rated x 1.5,144.39661011908575,mm,0.0,p90,stops,stop_mm,22705,23899,lower

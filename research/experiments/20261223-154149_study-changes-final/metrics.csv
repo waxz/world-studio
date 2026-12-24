@@ -1,0 +1,19 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, 85 % torque",reBot,2.3567152142168104,kg,0.0,p10,outer,load_kg,0,295,higher
+load,"Load, 85 % torque",spring + J4 J4340P,3.5327648051940965,kg,49.90206639660168,p10,outer,load_kg,296,591,higher
+load,"Load, 85 % torque",spring + J4 J4340P + J1 RS00,3.5327648051940965,kg,49.90206639660168,p10,outer,load_kg,592,887,higher
+load,"Load, 85 % torque",wrist + spring + J4 J4340P + J1 RS00,4.048428698515815,kg,71.78268609180253,p10,outer,load_kg,888,1183,higher
+load,"Load, 85 % torque",spring + J4 N12.5 + J1 RS00,3.2818253804389252,kg,39.25421962914386,p10,outer,load_kg,1184,1479,higher
+load,"Load, 85 % torque",J2 J8009P + J4 J4340P + J1 RS00,2.7866605303997014,kg,18.243414121029964,p10,outer,load_kg,1480,1775,higher
+cycle,"Load of an endless cycle, typical",reBot,1.4124786279772696,kg,0.0,median,cycles,load_kg,0,199,higher
+cycle,"Load of an endless cycle, typical",spring + J4 J4340P,1.7379798528866996,kg,23.04468318756523,median,cycles,load_kg,200,399,higher
+cycle,"Load of an endless cycle, typical",spring + J4 J4340P + J1 RS00,1.7379798528866996,kg,23.04468318756523,median,cycles,load_kg,400,599,higher
+cycle,"Load of an endless cycle, typical",wrist + spring + J4 J4340P + J1 RS00,2.4756646029178526,kg,75.2709424328148,median,cycles,load_kg,600,799,higher
+cycle,"Load of an endless cycle, typical",spring + J4 N12.5 + J1 RS00,1.756185785104443,kg,24.33361824521032,median,cycles,load_kg,800,999,higher
+cycle,"Load of an endless cycle, typical",J2 J8009P + J4 J4340P + J1 RS00,1.7379798528866996,kg,23.04468318756523,median,cycles,load_kg,1000,1199,higher
+stop,"Stop, 2 kg",reBot,144.39661011908575,mm,0.0,p90,stops,stop_mm,0,1194,lower
+stop,"Stop, 2 kg",spring + J4 J4340P,85.42545989042115,mm,-40.83970543354884,p90,stops,stop_mm,1195,2389,lower
+stop,"Stop, 2 kg",spring + J4 J4340P + J1 RS00,108.09972184283134,mm,-25.136939327259753,p90,stops,stop_mm,2390,3584,lower
+stop,"Stop, 2 kg",wrist + spring + J4 J4340P + J1 RS00,92.21173494992337,mm,-36.139958636234496,p90,stops,stop_mm,3585,4779,lower
+stop,"Stop, 2 kg",spring + J4 N12.5 + J1 RS00,107.86461087341733,mm,-25.29976238052958,p90,stops,stop_mm,4780,5974,lower
+stop,"Stop, 2 kg",J2 J8009P + J4 J4340P + J1 RS00,110.17464494853039,mm,-23.69997823517607,p90,stops,stop_mm,5975,7169,lower

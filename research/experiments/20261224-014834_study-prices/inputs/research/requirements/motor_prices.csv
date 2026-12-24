@@ -1,0 +1,10 @@
+id,motor,voltage,report_usd,report_source,maker_bom_usd,maker_bom_source,ali_jpy_low,ali_jpy_high,ali_item,ali_sold,read_date,notes
+rs06,RobStride RS06,48 V,239,rcdrone.top,210,reBot B601-RS parts list,27171,27171,1005012098266754,31,2026-12-24,"variant 'only motor'; other listings with sales 28,600 and 31,423"
+rs00,RobStride RS00,48 V,125,Seeed,125,reBot B601-RS parts list,18853,18853,1005012274144255,64,2026-12-24,"variant 'motor'; other listings with sales 19,118 to 25,103"
+dm4340p_24,DAMIAO DM-J4340P-2EC,24 V,175,aifitlab.com,175,reBot B601-DM parts list,38844,43038,1005011649256048 ; 1005012836538423,0 ; 3,2026-12-24,"shipping 2,318 and 1,360 yen extra"
+dm4340p_48,DAMIAO DM-J4340P-2EC,48 V,,,,,38844,45107,1005011649256048 ; 1005012836538423,0 ; 3,2026-12-24,"48 V variant selected on the page; a listing at 33,898 with ten unnamed variants is not used"
+dm4310_48,DAMIAO DM-J4310-2EC,48 V,125,aifitlab.com,120,reBot B601-DM parts list (24 V),23978,23978,1005012551489684,25,2026-12-24,"24 V variant 22,164; shipping 2,318 yen extra"
+dm8009p,DAMIAO DM-J8009P-2EC,24/48 V,395,aifitlab.com,,,98043,98043,1005010565485434,5,2026-12-24,search list only
+ake80,CubeMars AKE80-8,48 V,339.9,store.cubemars.com,,,60549,60549,1005011731403059,1,2026-12-24,search list only
+ak70,CubeMars AK70-10,24/48 V,398.9,cubemars.com,,,89368,89368,1005013447950978,0,2026-12-24,search list only
+nema17,"stepper NEMA 17, 17HS8401",-,,,,,1507,1507,1005009948673935,19,2026-12-24,"4,521 yen for three; class of the PAROL6 motors, not the exact type"

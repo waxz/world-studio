@@ -1,0 +1,5 @@
+load_change_pct 5, 50, 95 % of the draws: +32.6 +59.3 +108.7
+stop_change_pct 5, 50, 95 % of the draws: -53.0 -31.3 -18.4
+typical_change_pct 5, 50, 95 % of the draws: -20.0 -10.0 -4.1
+reBot moves 2 kg in 54 % of the draws, base side in 100 %
+load better 100.0 %, stop better 100.0 %, load >= +20 % and stop <= -15 %: 100.0 %; reBot does not stop (p90) in 0 draws

@@ -279,3 +279,18 @@ itself, "summary" means a fetch-tool or reader summary that was not checked agai
 ## Not read
 Reliability-based design optimisation of robot dynamic performance (Bowling, Renaud et al.): the page returned HTTP 403, only the search summary is known. The 2018 wait-and-judge theorem proofs; the
 Care et al. appendices; Learn-then-Test appendices.
+
+# Third reading round (2026-12-22): robot design, actuator choice and placement
+Twelve papers in `papers/robot_design/`; what each one does, how it was checked and which of its numbers we test against: `docs/design-validation/report.md`, section 1.
+
+# Fourth reading round (2026-12-22): simulation-based co-design
+RoboBuilder, Dogger, L2D, geared-actuator co-design, heavy-duty arm co-design, fixed-wing co-design, Fadini 2022 (poster only): comparison, reading depth and what is left for us: `docs/codesign-related-work.md`.
+
+# Fifth reading round (2026-12-22): contact models
+Le Lidec 2024, Acosta 2022, Zhou 2026, CENIC, SAP, pressure field (`papers/contact_models/`); MuJoCo and PhysX guides: strengths, weak points and the gap: `docs/contact-models.md`.
+
+# Sixth reading round (2026-12-22): design metrics and measured contact
+Kirschner 2021 and 2022, Gingras 2025, TinyARM-X 2026, Vemula 2018, NIST on ISO 10218-1 (`papers/design_metrics/`), Pham and Pham 2019: `docs/design-metrics.md`, `docs/contact-models.md`.
+
+# Seventh reading round (2026-12-23): motor place, link structure, seven joints, balancing springs
+45 papers in `papers/design_extensions/` and `papers/design_extensions2/`; notes, key numbers and reading depth: `arm-codesign/5-literature.md`; what they change in our model: `arm-codesign/4-extensions.md` and its chapters 4a to 4d.

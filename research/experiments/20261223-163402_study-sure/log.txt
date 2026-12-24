@@ -1,0 +1,79 @@
+as sold
+   1,000 draws, peak 0.9-1.1, rated 0.8-1.1: load passed in   0 %, heat at 15 s in   0 %, both in   0 % (at 6 s   0 %)
+   1,000 draws, peak 0.8-1.1, rated 0.7-1.1: load passed in   0 %, heat at 15 s in   0 %, both in   0 % (at 6 s   0 %)
+   1,000 draws, peak 0.8-1.1, rated 0.6-1.1: load passed in   0 %, heat at 15 s in   0 %, both in   0 % (at 6 s   0 %)
+   1,000 draws, peak 0.7-1.1, rated 0.6-1.1: load passed in   0 %, heat at 15 s in   0 %, both in   0 % (at 6 s   0 %)
+   60 draws of all values: load 2.33 (1.86-2.58) kg; stations at 5 s 0 (0-2), 6 s 2 (0-2), 15 s 58 (37-78) %; load passed 0, 15 s passed 0, both 0 of 60
+   gripper, kg                    0.5: 66 / 92; 1: 6 / 71; 1.5: 0 / 52; 2: 0 / 21
+   share of the peak torque       0.7: 0 / 71; 0.75: 0 / 71; 0.8: 1 / 71; 0.85: 6 / 71; 0.9: 43 / 71; 1: 88 / 71
+   acceleration, m/s2 (load only) 1: 56 / 71; 2: 6 / 71; 3: 1 / 71; 4: 0 / 71
+   peak torque of motor 2         load below 90 % at 1.0, heat at 1.0 of the value
+   rated torque of motor 2        load below 90 % at 1.0, heat at 1.0 of the value
+   peak torque of motor 3         load below 90 % at 1.0, heat at 1.0 of the value
+   rated torque of motor 3        load below 90 % at 1.0, heat at 1.0 of the value
+   peak torque of motor 4         load below 90 % at 1.0, heat at 1.0 of the value
+   rated torque of motor 4        load below 90 % at 1.0, heat at 1.0 of the value
+set A
+   1,000 draws, peak 0.9-1.1, rated 0.8-1.1: load passed in 100 %, heat at 15 s in  99 %, both in  99 % (at 6 s   0 %)
+   1,000 draws, peak 0.8-1.1, rated 0.7-1.1: load passed in  73 %, heat at 15 s in  72 %, both in  53 % (at 6 s   0 %)
+   1,000 draws, peak 0.8-1.1, rated 0.6-1.1: load passed in  73 %, heat at 15 s in  57 %, both in  42 % (at 6 s   0 %)
+   1,000 draws, peak 0.7-1.1, rated 0.6-1.1: load passed in  55 %, heat at 15 s in  57 %, both in  31 % (at 6 s   0 %)
+   60 draws of all values: load 3.70 (3.15-3.98) kg; stations at 5 s 17 (7-50), 6 s 18 (8-52), 15 s 100 (95-100) %; load passed 60, 15 s passed 59, both 59 of 60
+   gripper, kg                    0.5: 100 / 100; 1: 100 / 100; 1.5: 96 / 100; 2: 60 / 65
+   share of the peak torque       0.7: 66 / 100; 0.75: 87 / 100; 0.8: 100 / 100; 0.85: 100 / 100; 0.9: 100 / 100; 1: 100 / 100
+   acceleration, m/s2 (load only) 1: 100 / 100; 2: 100 / 100; 3: 100 / 100; 4: 74 / 100
+   peak torque of motor 2         load below 90 % at 0.75, heat at None of the value
+   rated torque of motor 2        load below 90 % at None, heat at None of the value
+   peak torque of motor 3         load below 90 % at 0.88, heat at None of the value
+   rated torque of motor 3        load below 90 % at None, heat at 0.8 of the value
+   peak torque of motor 4         load below 90 % at 0.53, heat at None of the value
+   rated torque of motor 4        load below 90 % at None, heat at 0.4 of the value
+   torque of the spring           load below 90 % at None, heat at None of the value
+set B
+   1,000 draws, peak 0.9-1.1, rated 0.8-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s  34 %)
+   1,000 draws, peak 0.8-1.1, rated 0.7-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s  25 %)
+   1,000 draws, peak 0.8-1.1, rated 0.6-1.1: load passed in 100 %, heat at 15 s in  90 %, both in  90 % (at 6 s  21 %)
+   1,000 draws, peak 0.7-1.1, rated 0.6-1.1: load passed in  79 %, heat at 15 s in  90 %, both in  71 % (at 6 s  17 %)
+   60 draws of all values: load 4.17 (3.62-4.46) kg; stations at 5 s 65 (23-100), 6 s 70 (30-100), 15 s 100 (100-100) %; load passed 60, 15 s passed 60, both 60 of 60
+   gripper, kg                    0.5: 100 / 100; 1: 100 / 100; 1.5: 100 / 100; 2: 94 / 100
+   share of the peak torque       0.7: 99 / 100; 0.75: 100 / 100; 0.8: 100 / 100; 0.85: 100 / 100; 0.9: 100 / 100; 1: 100 / 100
+   acceleration, m/s2 (load only) 1: 100 / 100; 2: 100 / 100; 3: 100 / 100; 4: 98 / 100
+   peak torque of motor 2         load below 90 % at 0.71, heat at None of the value
+   rated torque of motor 2        load below 90 % at None, heat at None of the value
+   peak torque of motor 3         load below 90 % at 0.78, heat at None of the value
+   rated torque of motor 3        load below 90 % at None, heat at 0.65 of the value
+   peak torque of motor 4         load below 90 % at 0.52, heat at None of the value
+   rated torque of motor 4        load below 90 % at None, heat at None of the value
+   torque of the spring           load below 90 % at None, heat at None of the value
+set A | gripper 90 deg, base +0.3
+   1,000 draws, peak 0.9-1.1, rated 0.8-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s   2 %)
+   1,000 draws, peak 0.8-1.1, rated 0.7-1.1: load passed in  97 %, heat at 15 s in  91 %, both in  88 % (at 6 s   1 %)
+   1,000 draws, peak 0.8-1.1, rated 0.6-1.1: load passed in  97 %, heat at 15 s in  70 %, both in  67 % (at 6 s   1 %)
+   1,000 draws, peak 0.7-1.1, rated 0.6-1.1: load passed in  74 %, heat at 15 s in  70 %, both in  52 % (at 6 s   1 %)
+   60 draws of all values: load 4.03 (3.51-4.29) kg; stations at 5 s 52 (36-90), 6 s 52 (37-90), 15 s 100 (100-100) %; load passed 60, 15 s passed 60, both 60 of 60
+   gripper, kg                    0.5: 99 / 100; 1: 99 / 100; 1.5: 99 / 100; 2: 85 / 92
+   share of the peak torque       0.7: 94 / 100; 0.75: 98 / 100; 0.8: 99 / 100; 0.85: 99 / 100; 0.9: 99 / 100; 1: 99 / 100
+   acceleration, m/s2 (load only) 1: 99 / 100; 2: 99 / 100; 3: 98 / 100; 4: 90 / 100
+   peak torque of motor 2         load below 90 % at 0.79, heat at None of the value
+   rated torque of motor 2        load below 90 % at None, heat at None of the value
+   peak torque of motor 3         load below 90 % at 0.79, heat at None of the value
+   rated torque of motor 3        load below 90 % at None, heat at 0.73 of the value
+   peak torque of motor 4         load below 90 % at 0.42, heat at None of the value
+   rated torque of motor 4        load below 90 % at None, heat at None of the value
+   torque of the spring           load below 90 % at None, heat at None of the value
+set B | gripper 90 deg, base +0.3
+   1,000 draws, peak 0.9-1.1, rated 0.8-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s  74 %)
+   1,000 draws, peak 0.8-1.1, rated 0.7-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s  55 %)
+   1,000 draws, peak 0.8-1.1, rated 0.6-1.1: load passed in 100 %, heat at 15 s in 100 %, both in 100 % (at 6 s  41 %)
+   1,000 draws, peak 0.7-1.1, rated 0.6-1.1: load passed in  91 %, heat at 15 s in 100 %, both in  91 % (at 6 s  38 %)
+   60 draws of all values: load 4.30 (3.82-4.55) kg; stations at 5 s 95 (72-100), 6 s 98 (78-100), 15 s 100 (100-100) %; load passed 60, 15 s passed 60, both 60 of 60
+   gripper, kg                    0.5: 99 / 100; 1: 99 / 100; 1.5: 99 / 100; 2: 96 / 100
+   share of the peak torque       0.7: 99 / 100; 0.75: 99 / 100; 0.8: 99 / 100; 0.85: 99 / 100; 0.9: 99 / 100; 1: 99 / 100
+   acceleration, m/s2 (load only) 1: 99 / 100; 2: 99 / 100; 3: 99 / 100; 4: 98 / 100
+   peak torque of motor 2         load below 90 % at 0.72, heat at None of the value
+   rated torque of motor 2        load below 90 % at None, heat at None of the value
+   peak torque of motor 3         load below 90 % at 0.7, heat at None of the value
+   rated torque of motor 3        load below 90 % at None, heat at 0.59 of the value
+   peak torque of motor 4         load below 90 % at 0.42, heat at None of the value
+   rated torque of motor 4        load below 90 % at None, heat at None of the value
+   torque of the spring           load below 90 % at None, heat at None of the value

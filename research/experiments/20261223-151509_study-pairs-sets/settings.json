@@ -1,0 +1,649 @@
+{
+ "name": "study-pairs-sets",
+ "question": "Which of the best changes add up, and which cancel?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "default pick-and-place job (report version 3)",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 2.0,
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0
+   }
+  },
+  "changes": {
+   "reBot": {},
+   "spring": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0
+   },
+   "wrist": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0
+   },
+   "belt": {
+    "d": {
+     "elbow_at": "shoulder"
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3,
+    "usd": 60.0
+   },
+   "bars": {
+    "d": {
+     "elbow_at": "shoulder"
+    },
+    "ground": true,
+    "loss": 0.0,
+    "parts": 0.25,
+    "usd": 80.0,
+    "window": [
+     28,
+     153
+    ]
+   },
+   "J2 N13.5": {
+    "d": {
+     "m2": "robstride_rs06@13.5"
+    }
+   },
+   "J2 J8009P": {
+    "d": {
+     "m2": "damiao_dm_j8009p_2ec"
+    }
+   },
+   "J4 N12.5": {
+    "d": {
+     "m4": "robstride_rs00@12.5"
+    }
+   },
+   "walls": {
+    "d": {
+     "wu": 0.7,
+     "wf": 0.7
+    }
+   },
+   "J1 RS00": {
+    "d": {
+     "m1": "robstride_rs00"
+    }
+   },
+   "spring + J4 N12.5": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "robstride_rs00@12.5"
+    }
+   },
+   "wrist + spring": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + spring + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + spring + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + spring + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "spring + J4 N12.5 + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    }
+   },
+   "spring + J4 N12.5 + walls + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "robstride_rs00@12.5",
+     "wu": 0.7,
+     "wf": 0.7,
+     "m1": "robstride_rs00"
+    }
+   },
+   "wrist + spring + walls + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "wu": 0.7,
+     "wf": 0.7,
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + belt + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 150.0,
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3
+   },
+   "wrist + belt + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 150.0,
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3
+   },
+   "bars + wrist + J4 N12.5": {
+    "d": {
+     "elbow_at": "shoulder",
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5"
+    },
+    "ground": true,
+    "loss": 0.0,
+    "parts": 0.25,
+    "usd": 170.0,
+    "window": [
+     28,
+     153
+    ]
+   },
+   "belt + J4 N12.5 + J1 RS00": {
+    "d": {
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3,
+    "usd": 60.0
+   },
+   "wrist + J2 J8009P + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "m2": "damiao_dm_j8009p_2ec",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 90.0
+   },
+   "wrist + J2 J8009P + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m2": "damiao_dm_j8009p_2ec",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 90.0
+   },
+   "wrist + J2 N13.5 + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m2": "robstride_rs06@13.5",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 90.0
+   },
+   "wrist + spring + belt + J4 N12.5": {
+    "d": {
+     "wrist_at": "elbow",
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5"
+    },
+    "usd": 190.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3
+   }
+  }
+ },
+ "started": "2026-12-23T15:15:09-05:00",
+ "tables": {
+  "outer": {
+   "rows": 7660,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U38",
+     "unit": "",
+     "about": "the change"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "largest load moved at 2 m/s2"
+    },
+    "motor": {
+     "type": "int64",
+     "unit": "",
+     "about": "motor that stops it"
+    },
+    "hold_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load held still at the rated torque"
+    }
+   }
+  },
+  "cycles": {
+   "rows": 5160,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U38",
+     "unit": "",
+     "about": "the change"
+    },
+    "cycle": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the cycle"
+    },
+    "load_kg": {
+     "type": "float64",
+     "unit": "kg",
+     "about": "load of an endless cycle"
+    },
+    "motor": {
+     "type": "int64",
+     "unit": "",
+     "about": "motor that stops it"
+    }
+   }
+  },
+  "stops": {
+   "rows": 30906,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U38",
+     "unit": "",
+     "about": "the change"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "stop_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "stop with 2 kg, worst direction (10000: does not stop)"
+    }
+   }
+  },
+  "changes": {
+   "rows": 26,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U38",
+     "unit": "",
+     "about": "the set of changes"
+    },
+    "usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "moving_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "extra_kg": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "reach_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "level_m": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "fast_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load": {
+     "type": "float64",
+     "unit": "",
+     "about": "largest load moved at 2 m/s2 in 90 % of the outer tasks, 85 % torque"
+    },
+    "load_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same, median"
+    },
+    "load_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle": {
+     "type": "float64",
+     "unit": "",
+     "about": "load of an endless cycle (RMS torque = rated torque), 90 % of the cycles"
+    },
+    "cycle_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same, median"
+    },
+    "cycle_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "hold_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": "load held still for ever, median of the outer tasks"
+    },
+    "hold_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "float64",
+     "unit": "",
+     "about": "stop from 1 m/s with 2 kg, 90 % of the tasks, 85 % torque"
+    },
+    "stop_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "stop_typical": {
+     "type": "float64",
+     "unit": "",
+     "about": "the same, median"
+    },
+    "stop_typical_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "push": {
+     "type": "float64",
+     "unit": "",
+     "about": "push that the arm feels in its hardest direction, median"
+    },
+    "push_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "push_shoulder": {
+     "type": "float64",
+     "unit": "",
+     "about": "push that turns the shoulder motor, median"
+    },
+    "push_shoulder_pct": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j1": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j3": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j4": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_limit_j6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j1": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j3": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j4": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "cycle_limit_j6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "load_sum": {
+     "type": "float64",
+     "unit": "",
+     "about": "sum of the single gains in %, for comparison"
+    },
+    "load_typical_sum": {
+     "type": "float64",
+     "unit": "",
+     "about": "sum of the single gains in %, for comparison"
+    },
+    "cycle_typical_sum": {
+     "type": "float64",
+     "unit": "",
+     "about": "sum of the single gains in %, for comparison"
+    },
+    "stop_sum": {
+     "type": "float64",
+     "unit": "",
+     "about": "sum of the single gains in %, for comparison"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "load",
+   "table": "outer",
+   "column": "load_kg",
+   "how": "p10",
+   "by": "change",
+   "unit": "kg",
+   "label": "Load, 85 % torque",
+   "better": "higher",
+   "reference": "reBot"
+  },
+  {
+   "key": "cycle",
+   "table": "cycles",
+   "column": "load_kg",
+   "how": "median",
+   "by": "change",
+   "unit": "kg",
+   "label": "Load of an endless cycle, typical",
+   "better": "higher",
+   "reference": "reBot"
+  },
+  {
+   "key": "stop",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "p90",
+   "by": "change",
+   "unit": "mm",
+   "label": "Stop, 2 kg",
+   "better": "lower",
+   "reference": "reBot"
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "Calculated, middle values of all assumed numbers. The set was chosen after S2 was seen."
+ ],
+ "ended": "2026-12-23T15:15:39-05:00",
+ "seconds": 29.7,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job.yaml": {
+   "sha256": "65a42121f2ab9d5477c016dd850ea3c7059d30429c6d951a5375395962b78e62",
+   "bytes": 1584,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_pairs.py",
+  "sets"
+ ]
+}

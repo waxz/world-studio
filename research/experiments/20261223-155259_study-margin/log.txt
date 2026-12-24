@@ -1,0 +1,18 @@
+spring + J4 J4340P + J1 RS00           peak torque of J2            now 100 % | falls below 90 % at 0.69 of the assumed value
+spring + J4 J4340P + J1 RS00           peak torque of J3            now 100 % | falls below 90 % at 0.89 of the assumed value
+spring + J4 J4340P + J1 RS00           peak torque of J4            now 100 % | falls below 90 % at 0.53 of the assumed value
+spring + J4 J4340P + J1 RS00           peak torque of all motors    now 100 % | falls below 90 % at 0.89 of the assumed value
+spring + J4 J4340P + J1 RS00           torque of the spring         now 100 % | falls below 90 % at None of the assumed value
+spring + J4 J4340P + J1 RS00           rated torque of J2           now 100 % | falls below 90 % at None of the assumed value
+spring + J4 J4340P + J1 RS00           rated torque of J3           now 100 % | falls below 90 % at 0.8 of the assumed value
+spring + J4 J4340P + J1 RS00           rated torque of J4           now 100 % | falls below 90 % at None of the assumed value
+spring + J4 J4340P + J1 RS00           rated torque of all motors   now 100 % | falls below 90 % at 0.8 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   peak torque of J2            now 100 % | falls below 90 % at 0.66 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   peak torque of J3            now 100 % | falls below 90 % at 0.78 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   peak torque of J4            now 100 % | falls below 90 % at 0.52 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   peak torque of all motors    now 100 % | falls below 90 % at 0.78 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   torque of the spring         now 100 % | falls below 90 % at None of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   rated torque of J2           now 100 % | falls below 90 % at None of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   rated torque of J3           now 100 % | falls below 90 % at 0.65 of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   rated torque of J4           now 100 % | falls below 90 % at None of the assumed value
+wrist + spring + J4 J4340P + J1 RS00   rated torque of all motors   now 100 % | falls below 90 % at 0.65 of the assumed value

@@ -1,0 +1,101 @@
+{
+ "run": "20261223-113016_seven-joints",
+ "files": {
+  "README.md": {
+   "sha256": "1c36f75a715c2a3d45baa599efbd6734f61d763f2dced2ff2a214f1ea1cbcba3",
+   "bytes": 4056
+  },
+  "code/linkmsg/src/linkmsg/__init__.py": {
+   "sha256": "2ba67a42585fb94ba2ba10050cad2e78b5e6be82eb5fbc52c6aee87a4a8b7114",
+   "bytes": 1203
+  },
+  "code/linkmsg/src/linkmsg/message.py": {
+   "sha256": "bd543aa9b0078599e1a4bf2fe687189f74bae6426db9ee86d01fe26fdb346b00",
+   "bytes": 10042
+  },
+  "code/linkmsg/src/linkmsg/topic.py": {
+   "sha256": "6f7ef62d96b7b81f79eeec0bf2f12ab8a94f884b878d567ecd89ecfa074b8d8a",
+   "bytes": 6483
+  },
+  "code/linkmsg/src/linkmsg/types.py": {
+   "sha256": "e622d33e00734f42b0f72ed138c5f3cdf6eb772f6f4efa92df2c0243fc6c2b10",
+   "bytes": 6747
+  },
+  "code/robotnode/src/robotnode/__init__.py": {
+   "sha256": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+   "bytes": 1554
+  },
+  "code/robotnode/src/robotnode/actuator_library.py": {
+   "sha256": "5bbefd39f08f051574b872ce296da5a8c5637db19de1f4f1dbb68163f57d8da5",
+   "bytes": 14139
+  },
+  "code/tools/exprec.py": {
+   "sha256": "b8b8a2c379f5c6a71fa40f6d7dffc4fef2ed4ddd19cf1e18a80882d763ea0e0d",
+   "bytes": 37380
+  },
+  "code/tools/seven_joints.py": {
+   "sha256": "e9cef86a33fdf678741c1b46839e592854297f9bab28815333b214af4dfd78c5",
+   "bytes": 13534
+  },
+  "environment.json": {
+   "sha256": "508d5ef2ce2251406676998b7bcf34b90b5d4e365cbc1c9361921053040478bf",
+   "bytes": 1600
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "inputs/examples/robots/openarm_v2/openarm_v2_left.urdf": {
+   "sha256": "56aab75d5910c7efc399db22c7eeffd06c2ba09b2ebfa8ed7071f42d8d01a2be",
+   "bytes": 8574
+  },
+  "inputs/robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428
+  },
+  "log.txt": {
+   "sha256": "b2c34e75b747c8d0510a462818ddb771448bc4f36e3c904e88905e4dc4d3c5c2",
+   "bytes": 1189
+  },
+  "metrics.csv": {
+   "sha256": "77fa85406ed814e2a763ff006b155f94fa33e3a3010865fe0cb962964afd5739",
+   "bytes": 2890
+  },
+  "raw/elbow.csv": {
+   "sha256": "661b6d3626926614b569dea67e31cff8e14f2702d7c5877ee46d7c85b983f31c",
+   "bytes": 337354
+  },
+  "raw/elbow.npz": {
+   "sha256": "4ba8f81b8aef1e67ba20eeeaec0439ead89be77fac537d275f27bf996147c807",
+   "bytes": 95591
+  },
+  "raw/reach.csv": {
+   "sha256": "67aab2b2e3b876356ac87c942c3fd8e4030caba295fd69ed80aed6b43d6356fc",
+   "bytes": 1145181
+  },
+  "raw/reach.npz": {
+   "sha256": "8396a47759d69ed6f3cf317dcdb2b2e4d7cfa1a801657dacc07a4b8fdecc62d4",
+   "bytes": 141062
+  },
+  "raw/shared.csv": {
+   "sha256": "b7747ea66d31ea30c1c31d6cc26a79060fd5f9f6a60694e23b01ee1c187d11af",
+   "bytes": 40483
+  },
+  "raw/shared.npz": {
+   "sha256": "b379c57c784922b7a1ca0571ced181b90ca51ed0f1b0fb868d854e737d98e2f7",
+   "bytes": 8354
+  },
+  "report.html": {
+   "sha256": "793e3a491907584335dc1afdda736588a17682778d82ade5b2b4c6abf7db41fa",
+   "bytes": 4915598
+  },
+  "report.xlsx": {
+   "sha256": "8d30ffc3b957d667fc3c11365ad5cf9f3c54bdffca873c17362d40b9c37479c1",
+   "bytes": 1068640
+  },
+  "settings.json": {
+   "sha256": "f6ee4cc6718c746bee9a084432d391ed55168ef4bc4777c8b318b2f88b5389a7",
+   "bytes": 7345
+  }
+ }
+}

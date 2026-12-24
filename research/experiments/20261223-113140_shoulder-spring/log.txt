@@ -1,0 +1,25 @@
+law against MuJoCo's tendon: at most 7.1e-15 N m apart
+{'free_mm': 0.0, 'k_n_m': 4744.324, 'a_mm': 38.956, 'L_mm': 58.435, 'left_nm': 0.0, 'force_n': 333.192, 'length_mm': [19.478, 70.23], 'energy_j': 11.7, 'steel_kg': 0.081}
+{'free_mm': 20.0, 'k_n_m': 3884.789, 'a_mm': 20.0, 'L_mm': 160.0, 'left_nm': 0.089, 'force_n': 548.708, 'length_mm': [140.0, 161.245], 'energy_j': 38.751, 'steel_kg': 0.267}
+{'free_mm': 40.0, 'k_n_m': 4575.522, 'a_mm': 20.0, 'L_mm': 160.0, 'left_nm': 0.21, 'force_n': 554.76, 'length_mm': [140.0, 161.245], 'energy_j': 33.631, 'steel_kg': 0.232}
+{'free_mm': 60.0, 'k_n_m': 5563.871, 'a_mm': 20.0, 'L_mm': 160.0, 'left_nm': 0.379, 'force_n': 563.315, 'length_mm': [140.0, 161.245], 'energy_j': 28.516, 'steel_kg': 0.196}
+{'free_mm': 5.0, 'same_as_ideal': True, 'left_nm': 0.924}
+{'free_mm': 10.0, 'same_as_ideal': True, 'left_nm': 1.848}
+{'free_mm': 20.0, 'same_as_ideal': True, 'left_nm': 3.696}
+two links {'k12': -1059.444, 'k13': 608.333, 'k23': 6891.2, 'h_mm': 100.0, 'b12_mm': 60.0, 'b13_mm': 120.0, 'c_mm': 50.0, 'weight_energy_swing_j': 30.526, 'left_j': 0.0, 'elbow_spring_nm': 17.228, 'elbow_weight_nm': 7.3}
+{'K': 0.0, 'base_side': False, 'hours_p50': 0.54, 'hours_p10': 0.0, 'empty_worst': 14.71, 'full_worst': 27.17, 'full_rms': 17.72, 'empty_rms': 9.24}
+{'K': 5.38, 'base_side': False, 'hours_p50': 1.12, 'hours_p10': 0.43, 'empty_worst': 10.74, 'full_worst': 23.32, 'full_rms': 14.3, 'empty_rms': 5.8}
+{'K': 8.08, 'base_side': False, 'hours_p50': 1.29, 'hours_p10': 0.78, 'empty_worst': 9.23, 'full_worst': 21.81, 'full_rms': 12.65, 'empty_rms': 4.25}
+{'K': 10.77, 'base_side': False, 'hours_p50': 1.43, 'hours_p10': 0.89, 'empty_worst': 8.33, 'full_worst': 20.44, 'full_rms': 11.08, 'empty_rms': 3.09}
+{'K': 13.46, 'base_side': False, 'hours_p50': 1.48, 'hours_p10': 0.95, 'empty_worst': 9.64, 'full_worst': 19.44, 'full_rms': 9.6, 'empty_rms': 2.83}
+{'K': 16.15, 'base_side': False, 'hours_p50': 1.49, 'hours_p10': 0.97, 'empty_worst': 11.66, 'full_worst': 18.45, 'full_rms': 8.29, 'empty_rms': 3.65}
+{'K': 21.54, 'base_side': False, 'hours_p50': 1.49, 'hours_p10': 0.94, 'empty_worst': 15.71, 'full_worst': 21.45, 'full_rms': 6.52, 'empty_rms': 6.7}
+{'K': 0.0, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 6.64, 'full_worst': 11.26, 'full_rms': 7.08, 'empty_rms': 4.16}
+{'K': 3.32, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 3.32, 'full_worst': 7.94, 'full_rms': 5.0, 'empty_rms': 2.08}
+{'K': 4.98, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 1.66, 'full_worst': 6.29, 'full_rms': 3.97, 'empty_rms': 1.04}
+{'K': 6.64, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 0.0, 'full_worst': 4.63, 'full_rms': 2.93, 'empty_rms': 0.0}
+{'K': 8.29, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 1.66, 'full_worst': 2.98, 'full_rms': 1.89, 'empty_rms': 1.04}
+{'K': 9.95, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 3.32, 'full_worst': 1.33, 'full_rms': 0.87, 'empty_rms': 2.08}
+{'K': 13.27, 'base_side': True, 'hours_p50': 1.39, 'hours_p10': 0.86, 'empty_worst': 6.64, 'full_worst': 2.03, 'full_rms': 1.25, 'empty_rms': 4.16}
+friction in the guide (N m), push felt easy and hard (N): [[0.0, 1.62, 6.19], [0.25, 1.72, 6.57], [0.5, 1.74, 6.65], [1.0, 1.74, 6.99], [2.0, 1.74, 6.99], [3.0, 1.74, 6.99]]
+stop with the spring's torque held against following, %: [-0.29 -0.    0.    0.14  1.13]

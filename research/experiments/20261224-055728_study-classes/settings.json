@@ -1,0 +1,97 @@
+{
+ "name": "study-classes",
+ "question": "Which strengths and limits do the published values of all surveyed arms show, by class?",
+ "note": "",
+ "settings": {
+  "need": [
+   3.0,
+   0.65
+  ],
+  "light": 10.0,
+  "eur": 1.0678,
+  "duration": {
+   "kinova_gen3": "2 kg continuous",
+   "galaxea_a1x": "3 kg continuous at 0.6 m",
+   "openarm2": "4.1 kg for 1 min",
+   "berkeley_blue": "2 kg for about 2 min",
+   "raipal": "5 kg for 25 min"
+  }
+ },
+ "started": "2026-12-24T05:57:28-05:00",
+ "tables": {
+  "arms": {
+   "rows": 69,
+   "note": "",
+   "columns": {
+    "id": {
+     "type": "<U17",
+     "unit": "",
+     "about": ""
+    },
+    "cls": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "kg": {
+     "type": "<U4",
+     "unit": "",
+     "about": ""
+    },
+    "m": {
+     "type": "<U18",
+     "unit": "",
+     "about": ""
+    },
+    "mass": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "ratio": {
+     "type": "<U19",
+     "unit": "",
+     "about": ""
+    },
+    "stop": {
+     "type": "bool",
+     "unit": "",
+     "about": ""
+    },
+    "hold": {
+     "type": "<U24",
+     "unit": "",
+     "about": ""
+    },
+    "need": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Published values only. A missing value means not found in the documents read, not absent."
+ ],
+ "ended": "2026-12-24T05:57:28-05:00",
+ "seconds": 0.1,
+ "error": "",
+ "inputs": {
+  "research/requirements/robots.csv": {
+   "sha256": "3dd53927e7c9809affa44cf5cc0ddcd7fa571551ff44ae440027939a1378a8be",
+   "bytes": 48357,
+   "copied": true
+  },
+  "tools/study_classes.py": {
+   "sha256": "8af9221c9860d0e460f95abe49b6846f9888ae1dbebd809a60daedca9a8a3cb0",
+   "bytes": 9351,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_classes.py"
+ ]
+}

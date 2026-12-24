@@ -1,0 +1,21 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+base_85,"reBot, 85 % torque",job tasks,2.3095166881525047,kg,,p10,loads,base_85_kg,0,821,higher
+base_85,"reBot, 85 % torque","random, same places and directions",1.7671395857440366,kg,,p10,loads,base_85_kg,822,8010,higher
+base_85,"reBot, 85 % torque","of these, job-like shoulder and elbow",2.3499211646615414,kg,,p10,loads,base_85_kg,8011,12269,higher
+base_85,"reBot, 85 % torque","other angles, arm over its back",1.3247412480780907,kg,,p10,loads,base_85_kg,12270,13923,higher
+base_85,"reBot, 85 % torque","other angles, arm forward",0.5447956298918251,kg,,p10,loads,base_85_kg,13924,15199,higher
+b_loss_85,"Base side with losses, 85 % torque",job tasks,2.829719926081354,kg,,p10,loads,b_loss_85_kg,0,821,higher
+b_loss_85,"Base side with losses, 85 % torque","random, same places and directions",2.8377638015730895,kg,,p10,loads,b_loss_85_kg,822,8010,higher
+b_loss_85,"Base side with losses, 85 % torque","of these, job-like shoulder and elbow",2.8413605350166784,kg,,p10,loads,b_loss_85_kg,8011,12269,higher
+b_loss_85,"Base side with losses, 85 % torque","other angles, arm over its back",2.835346688619413,kg,,p10,loads,b_loss_85_kg,12270,13923,higher
+b_loss_85,"Base side with losses, 85 % torque","other angles, arm forward",2.821855913046825,kg,,p10,loads,b_loss_85_kg,13924,15199,higher
+base_100,"reBot, 100 % torque",job tasks,3.0596444408956414,kg,,p10,loads,base_100_kg,0,821,higher
+base_100,"reBot, 100 % torque","random, same places and directions",2.4988733768802818,kg,,p10,loads,base_100_kg,822,8010,higher
+base_100,"reBot, 100 % torque","of these, job-like shoulder and elbow",3.1074338172270903,kg,,p10,loads,base_100_kg,8011,12269,higher
+base_100,"reBot, 100 % torque","other angles, arm over its back",2.0916944372546205,kg,,p10,loads,base_100_kg,12270,13923,higher
+base_100,"reBot, 100 % torque","other angles, arm forward",1.4521037679377828,kg,,p10,loads,base_100_kg,13924,15199,higher
+b_loss_100,"Base side with losses, 100 % torque",job tasks,3.462123867590345,kg,,p10,loads,b_loss_100_kg,0,821,higher
+b_loss_100,"Base side with losses, 100 % torque","random, same places and directions",3.4669959517242566,kg,,p10,loads,b_loss_100_kg,822,8010,higher
+b_loss_100,"Base side with losses, 100 % torque","of these, job-like shoulder and elbow",3.476388631887509,kg,,p10,loads,b_loss_100_kg,8011,12269,higher
+b_loss_100,"Base side with losses, 100 % torque","other angles, arm over its back",3.455566034951483,kg,,p10,loads,b_loss_100_kg,12270,13923,higher
+b_loss_100,"Base side with losses, 100 % torque","other angles, arm forward",3.451416840891198,kg,,p10,loads,b_loss_100_kg,13924,15199,higher

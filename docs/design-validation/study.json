@@ -1,0 +1,121 @@
+{
+ "designs": [
+  {
+   "design": "All QDD (as built)",
+   "wrist": "at the joints",
+   "payload_kg": 2.714,
+   "payload_far_kg": 2.125,
+   "payload_median_kg": 4.866,
+   "own_weight_rated_pct": 76.0,
+   "gravity_peak_pct": 41.813,
+   "push_easy_n": 1.616,
+   "push_hard_n": 6.191,
+   "tip_mass_kg": 0.372,
+   "stop_ms": 49.755,
+   "stop_mm": 24.877,
+   "reach_m": 0.756
+  },
+  {
+   "design": "All QDD (as built)",
+   "wrist": "at the elbow",
+   "payload_kg": 2.868,
+   "payload_far_kg": 2.336,
+   "payload_median_kg": 4.872,
+   "own_weight_rated_pct": 85.0,
+   "gravity_peak_pct": 37.435,
+   "push_easy_n": 1.616,
+   "push_hard_n": 6.84,
+   "tip_mass_kg": 0.349,
+   "stop_ms": 37.83,
+   "stop_mm": 18.915,
+   "reach_m": 0.756
+  },
+  {
+   "design": "Hybrid: QDD arm, 40:1 wrist",
+   "wrist": "at the joints",
+   "payload_kg": 2.488,
+   "payload_far_kg": 1.888,
+   "payload_median_kg": 5.989,
+   "own_weight_rated_pct": 69.0,
+   "gravity_peak_pct": 46.65,
+   "push_easy_n": 1.616,
+   "push_hard_n": 9.286,
+   "tip_mass_kg": 1.133,
+   "stop_ms": 62.966,
+   "stop_mm": 31.483,
+   "reach_m": 0.756
+  },
+  {
+   "design": "Hybrid: QDD arm, 40:1 wrist",
+   "wrist": "at the elbow",
+   "payload_kg": 2.78,
+   "payload_far_kg": 2.263,
+   "payload_median_kg": 6.659,
+   "own_weight_rated_pct": 81.667,
+   "gravity_peak_pct": 38.689,
+   "push_easy_n": 1.616,
+   "push_hard_n": 9.859,
+   "tip_mass_kg": 0.986,
+   "stop_ms": 39.261,
+   "stop_mm": 19.631,
+   "reach_m": 0.756
+  },
+  {
+   "design": "All 40:1",
+   "wrist": "at the joints",
+   "payload_kg": 1.067,
+   "payload_far_kg": 0.711,
+   "payload_median_kg": 3.815,
+   "own_weight_rated_pct": 59.0,
+   "gravity_peak_pct": 63.968,
+   "push_easy_n": 3.074,
+   "push_hard_n": 14.258,
+   "tip_mass_kg": 1.19,
+   "stop_ms": 131.767,
+   "stop_mm": 65.883,
+   "reach_m": 0.756
+  },
+  {
+   "design": "All 40:1",
+   "wrist": "at the elbow",
+   "payload_kg": 1.345,
+   "payload_far_kg": 0.94,
+   "payload_median_kg": 4.426,
+   "own_weight_rated_pct": 64.667,
+   "gravity_peak_pct": 53.352,
+   "push_easy_n": 3.074,
+   "push_hard_n": 15.03,
+   "tip_mass_kg": 1.055,
+   "stop_ms": 73.848,
+   "stop_mm": 36.924,
+   "reach_m": 0.756
+  }
+ ],
+ "draws": 100,
+ "first_better": {
+  "wrist drives at the elbow beat at the joints (All QDD (as built))": {
+   "payload_kg": 78,
+   "stop_mm": 100,
+   "push_hard_n": 0,
+   "tip_mass_kg": 100
+  },
+  "wrist drives at the elbow beat at the joints (Hybrid: QDD arm, 40:1 wrist)": {
+   "payload_kg": 100,
+   "stop_mm": 100,
+   "push_hard_n": 0,
+   "tip_mass_kg": 100
+  },
+  "all QDD beats the hybrid": {
+   "payload_kg": 88,
+   "stop_mm": 100,
+   "push_hard_n": 100,
+   "tip_mass_kg": 100
+  },
+  "all QDD beats all 40:1": {
+   "payload_kg": 97,
+   "stop_mm": 100,
+   "push_hard_n": 100,
+   "tip_mass_kg": 100
+  }
+ }
+}

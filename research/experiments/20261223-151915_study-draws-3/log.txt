@@ -1,0 +1,19 @@
+spring                             load  +21.9  cycle typ  +22.4  stop  -16.4
+wrist                              load  +11.3  cycle typ  +53.2  stop  -12.3
+belt                               load  +12.3  cycle typ  -32.5  stop   -4.6
+bars                               load  +21.8  cycle typ   +9.5  stop  -15.1
+J2 N13.5                           load  +21.9  cycle typ  +18.7  stop  -15.4
+J2 J8009P                          load  +19.2  cycle typ  +22.3  stop  -14.2
+J4 N12.5                           load   -0.8  cycle typ   -2.3  stop   -3.8
+walls                              load   +2.3  cycle typ   +4.3  stop   -3.1
+J1 RS00                            load   +0.0  cycle typ   +0.0  stop   -0.0
+motor 4 at the elbow               load   +2.2  cycle typ  +14.4  stop   +3.3
+elbow motor on the upper arm       load   +6.3  cycle typ  -10.4  stop   -8.0
+J3 AKE80-8                         load   +0.5  cycle typ  +13.2  stop   -0.1
+J6 AKE60-8                         load   +1.6  cycle typ   +4.6  stop   -2.6
+spring + J4 N12.5                  load  +40.7  cycle typ  +22.4  stop  -33.2
+wrist + spring                     load  +24.0  cycle typ  +66.5  stop  -25.8
+wrist + spring + J4 N12.5          load  +41.9  cycle typ  +76.1  stop  -38.8
+wrist + spring + J1 RS00           load  +24.0  cycle typ  +66.5  stop  -25.7
+wrist + belt + J4 N12.5            load  +33.4  cycle typ  +37.1  stop  -36.6
+wrist + J2 J8009P                  load  +24.0  cycle typ  +66.5  stop  -22.0

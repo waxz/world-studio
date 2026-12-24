@@ -1,0 +1,374 @@
+{
+ "name": "study-case-sanding",
+ "question": "Can the arm push 47.6 N along the tool axis, for a short time and for hours?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "sanding, 48 N push, base 0.2 m up",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "base_m": 0.2,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 1.0,
+   "gripper_kg": 0.0,
+   "push_n": 47.6,
+   "speed_m_s": 0.016,
+   "accel_m_s2": 0.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 0,
+    "seed": 21,
+    "turn_deg": [
+     0,
+     0
+    ],
+    "hold_pick_s": 0,
+    "hold_place_s": 0,
+    "rest_s": 0
+   }
+  },
+  "changes": {
+   "reBot": {},
+   "spring": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0
+   },
+   "wrist": {
+    "d": {
+     "wrist_at": "elbow"
+    },
+    "usd": 90.0
+   },
+   "belt": {
+    "d": {
+     "elbow_at": "shoulder"
+    },
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3,
+    "usd": 60.0
+   },
+   "bars": {
+    "d": {
+     "elbow_at": "shoulder"
+    },
+    "ground": true,
+    "loss": 0.0,
+    "parts": 0.25,
+    "usd": 80.0,
+    "window": [
+     28,
+     153
+    ]
+   },
+   "J2 N13.5": {
+    "d": {
+     "m2": "robstride_rs06@13.5"
+    }
+   },
+   "J2 J8009P": {
+    "d": {
+     "m2": "damiao_dm_j8009p_2ec"
+    }
+   },
+   "J4 N12.5": {
+    "d": {
+     "m4": "robstride_rs00@12.5"
+    }
+   },
+   "J4 J4340P": {
+    "d": {
+     "m4": "damiao_dm_j4340p_2ec_24v"
+    }
+   },
+   "walls": {
+    "d": {
+     "wu": 0.7,
+     "wf": 0.7
+    }
+   },
+   "J1 RS00": {
+    "d": {
+     "m1": "robstride_rs00"
+    }
+   },
+   "wrist + spring + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "wrist + spring + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "spring + J4 J4340P + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    }
+   },
+   "wrist + spring + J4 J4340P + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    },
+    "usd": 130.0,
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    }
+   },
+   "J2 J8009P + J4 J4340P + J1 RS00": {
+    "d": {
+     "m2": "damiao_dm_j8009p_2ec",
+     "m4": "damiao_dm_j4340p_2ec_24v",
+     "m1": "robstride_rs00"
+    }
+   },
+   "spring + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m1": "robstride_rs00"
+    }
+   },
+   "spring + J4 N12.5 + J1 RS00": {
+    "spring": {
+     "kg": 1,
+     "fr": 0.5
+    },
+    "usd": 40.0,
+    "d": {
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    }
+   },
+   "wrist + J2 J8009P + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "m2": "damiao_dm_j8009p_2ec",
+     "m1": "robstride_rs00"
+    },
+    "usd": 90.0
+   },
+   "wrist + belt + J4 N12.5 + J1 RS00": {
+    "d": {
+     "wrist_at": "elbow",
+     "elbow_at": "shoulder",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "usd": 150.0,
+    "ground": true,
+    "loss": 0.1,
+    "parts": 0.3
+   },
+   "bars + wrist + J4 N12.5 + J1 RS00": {
+    "d": {
+     "elbow_at": "shoulder",
+     "wrist_at": "elbow",
+     "m4": "robstride_rs00@12.5",
+     "m1": "robstride_rs00"
+    },
+    "ground": true,
+    "loss": 0.0,
+    "parts": 0.25,
+    "usd": 170.0,
+    "window": [
+     28,
+     153
+    ]
+   }
+  }
+ },
+ "started": "2026-12-23T16:25:53-05:00",
+ "tables": {
+  "pushes": {
+   "rows": 64096,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U36",
+     "unit": "",
+     "about": "the arm"
+    },
+    "limit": {
+     "type": "<U5",
+     "unit": "",
+     "about": "short: 85 % of the peak torque; hours: rated torque"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the job task"
+    },
+    "push_n": {
+     "type": "float64",
+     "unit": "N",
+     "about": "largest push along the tool axis"
+    }
+   }
+  },
+  "summary": {
+   "rows": 42,
+   "note": "",
+   "columns": {
+    "change": {
+     "type": "<U36",
+     "unit": "",
+     "about": "the arm"
+    },
+    "limit": {
+     "type": "<U5",
+     "unit": "",
+     "about": ""
+    },
+    "extra_usd": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "p10": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "median": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "share_ok": {
+     "type": "float64",
+     "unit": "",
+     "about": "% of reached tasks with the push of the job"
+    },
+    "share_15": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "share_5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_down": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_45 down": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "ok_forward": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j1": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j2": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j3": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j4": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j5": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    },
+    "j6": {
+     "type": "float64",
+     "unit": "",
+     "about": ""
+    }
+   }
+  }
+ },
+ "metrics": [],
+ "charts": [],
+ "findings": [
+  "Calculated. The sander's mass (1 kg), the places and the directions are assumed. No vibration."
+ ],
+ "ended": "2026-12-23T16:26:11-05:00",
+ "seconds": 18.1,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job_sand.yaml": {
+   "sha256": "d00d39974509a5fef651dd86bd2e6e5399048a7856d73bf8043d01367b828d5a",
+   "bytes": 729,
+   "copied": true
+  },
+  "robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_push.py"
+ ]
+}

@@ -1,0 +1,66 @@
+{
+ "run": "20261223-113140_elbow-linkage",
+ "files": {
+  "code/linkmsg/src/linkmsg/__init__.py": {
+   "sha256": "2ba67a42585fb94ba2ba10050cad2e78b5e6be82eb5fbc52c6aee87a4a8b7114",
+   "bytes": 1203
+  },
+  "code/linkmsg/src/linkmsg/message.py": {
+   "sha256": "bd543aa9b0078599e1a4bf2fe687189f74bae6426db9ee86d01fe26fdb346b00",
+   "bytes": 10042
+  },
+  "code/linkmsg/src/linkmsg/topic.py": {
+   "sha256": "6f7ef62d96b7b81f79eeec0bf2f12ab8a94f884b878d567ecd89ecfa074b8d8a",
+   "bytes": 6483
+  },
+  "code/linkmsg/src/linkmsg/types.py": {
+   "sha256": "e622d33e00734f42b0f72ed138c5f3cdf6eb772f6f4efa92df2c0243fc6c2b10",
+   "bytes": 6747
+  },
+  "code/robotnode/src/robotnode/__init__.py": {
+   "sha256": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+   "bytes": 1554
+  },
+  "code/robotnode/src/robotnode/actuator_library.py": {
+   "sha256": "5bbefd39f08f051574b872ce296da5a8c5637db19de1f4f1dbb68163f57d8da5",
+   "bytes": 14139
+  },
+  "code/tools/design_optimize.py": {
+   "sha256": "a0443069404fe5ea05c185dc7c42828e85eb81cbc387001e87eb09be2c5120b2",
+   "bytes": 14366
+  },
+  "code/tools/exprec.py": {
+   "sha256": "ceb3429966d31e97c3fc4fddc7a70523e954147968fa70c70f372800d83ffb5a",
+   "bytes": 38111
+  },
+  "code/tools/linkage_model.py": {
+   "sha256": "cfb2c1b5ea572a61dc3af0c265d6ccbd3c1f17ccf314e96fcf6ed78e83065a22",
+   "bytes": 12907
+  },
+  "environment.json": {
+   "sha256": "360988d1359f79d84969250a282f7970ce9f0ebcc5e18fdf278880ae9e27dc86",
+   "bytes": 1731
+  },
+  "inputs/examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822
+  },
+  "inputs/robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428
+  },
+  "log.txt": {
+   "sha256": "452b34804510aa5d787877916dca4d78c67afac0632d51f2f2a0eb579f31cde4",
+   "bytes": 1377
+  },
+  "settings.json": {
+   "sha256": "aa8a179a278470ee1e337112ba4e72cfaf5c2ba753abe789e15c38615ade67f9",
+   "bytes": 1304
+  },
+  "README.md": {
+   "sha256": "6cb0474029832dc16df2b55f25634e5f9690572f2d92780e08177d2233908b75",
+   "bytes": 368
+  }
+ },
+ "reports_made": "2026-12-23T11:42:42-05:00"
+}

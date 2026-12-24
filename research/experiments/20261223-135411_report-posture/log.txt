@@ -1,0 +1,6 @@
+arm forward, other angles: smallest singular value, median 0.014 (job-like: 0.108)
+job tasks                                n  822  100 %: 3.06 kg +13 %   85 %: 2.31 kg +23 %
+random, same places and directions       n 7189  100 %: 2.50 kg +39 %   85 %: 1.77 kg +61 %
+of these, job-like shoulder and elbow    n 4259  100 %: 3.11 kg +12 %   85 %: 2.35 kg +21 %
+other angles, arm over its back          n 1654  100 %: 2.09 kg +65 %   85 %: 1.32 kg +114 %
+other angles, arm forward                n 1276  100 %: 1.45 kg +138 %   85 %: 0.54 kg +418 %

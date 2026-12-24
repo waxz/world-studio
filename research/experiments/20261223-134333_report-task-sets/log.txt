@@ -1,0 +1,9 @@
+random poses, all      n 2846  below 0.02: 24.3 %  median 0.053
+random poses, outer    n  704  below 0.02: 31.8 %  median 0.035
+job tasks, all         n 1227  below 0.02: 0.3 %  median 0.112
+job tasks, outer       n  306  below 0.02: 0.3 %  median 0.118
+all                              outer  704 reBot 1.72 kg, load +78 % [+71, +90]; tasks 2441 stop -41 % [-45, -36]
+without near-singular            outer  480 reBot 1.95 kg, load +57 % [+53, +63]; tasks 2110 stop -38 % [-42, -33]
+only near-singular               outer  224 reBot 0.01 kg, load +50929 % [+nan, +nan]; tasks  331 stop -70 % [-73, -61]
+job-like                         outer   61 reBot 1.97 kg, load +45 % [+29, +52]; tasks  225 stop -13 % [-26, -8]
+job-like, without near-singular  outer   51 reBot 1.97 kg, load +44 % [+28, +49]; tasks  208 stop -14 % [-28, -8]

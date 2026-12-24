@@ -1,0 +1,17 @@
+# CASE 3: sand a surface: a steady push along the tool axis.
+name: sanding, 48 N push
+places:
+  radius_m: [0.30, 0.65]        # ASSUMED
+  outer_m: 0.55
+  height_m: [0.0, 0.70]         # ASSUMED
+directions_deg: {down: 90, 45 down: 45, forward: 0}     # at right angles to the surface (card 9)
+spread_deg: 15
+tasks: 3000
+seed: 12
+load_kg: 1.0                    # sander: ASSUMED, no measured mass was found
+gripper_kg: 0.0
+push_n: 47.6                    # S07 (people); S08: 2.5 to 5 N and S09: 15 N in robot studies
+speed_m_s: 0.016                # S07
+accel_m_s2: 0.0
+torque_share: 0.85
+cycle: {count: 0, seed: 21, turn_deg: [0, 0], hold_pick_s: 0, hold_place_s: 0, rest_s: 0}

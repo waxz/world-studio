@@ -1,0 +1,100 @@
+{
+ "current arm": {
+  "equation": 25.852035574985337,
+  "tuned_kd": [
+   3.8,
+   17.92,
+   5.0,
+   1.04,
+   1.19,
+   0.36
+  ],
+  "tuned_rate": 320,
+  "tuned_idea_mm": 28.595525539982354,
+  "normal gains": {
+   "gains only": {
+    "mm": 38.406110840534986,
+    "joint_speed_after": 0.018166306203358
+   },
+   "+ friction": {
+    "mm": 35.75991208358662,
+    "joint_speed_after": 1.574602499909985e-06
+   },
+   "+ measurement 1 ms, current 2 ms": {
+    "mm": 36.98869505455687,
+    "joint_speed_after": 1.5713592600034298e-06
+   },
+   "+ command 2 ms, play": {
+    "mm": 38.27706839271827,
+    "joint_speed_after": 1.5712191499084873e-06
+   }
+  },
+  "tuned gains": {
+   "gains only": {
+    "mm": 27.784550093224713,
+    "joint_speed_after": 0.3244178494259046
+   },
+   "+ friction": {
+    "mm": 27.49913360511546,
+    "joint_speed_after": 0.11527719458236244
+   },
+   "+ measurement 1 ms, current 2 ms": {
+    "mm": 28.0968278258379,
+    "joint_speed_after": 0.6649805233017302
+   },
+   "+ command 2 ms, play": {
+    "mm": 29.412623098510956,
+    "joint_speed_after": 0.8916823793005489
+   }
+  }
+ },
+ "design B": {
+  "equation": 18.342439310767688,
+  "tuned_kd": [
+   4.28,
+   9.2,
+   3.81,
+   1.22,
+   1.35,
+   0.43
+  ],
+  "tuned_rate": 480,
+  "tuned_idea_mm": 21.686041068992466,
+  "normal gains": {
+   "gains only": {
+    "mm": 33.94507493140791,
+    "joint_speed_after": 0.007979882510775263
+   },
+   "+ friction": {
+    "mm": 31.380591984797373,
+    "joint_speed_after": 2.0281932738225782e-06
+   },
+   "+ measurement 1 ms, current 2 ms": {
+    "mm": 32.69141585179216,
+    "joint_speed_after": 2.0650825529615257e-06
+   },
+   "+ command 2 ms, play": {
+    "mm": 33.94098061306117,
+    "joint_speed_after": 2.090665919814169e-06
+   }
+  },
+  "tuned gains": {
+   "gains only": {
+    "mm": 21.61452204795654,
+    "joint_speed_after": 0.16107061490628993
+   },
+   "+ friction": {
+    "mm": 21.221627530751405,
+    "joint_speed_after": 0.013735557253883802
+   },
+   "+ measurement 1 ms, current 2 ms": {
+    "mm": 149.25773964482377,
+    "joint_speed_after": 14.307884223149944
+   },
+   "+ command 2 ms, play": {
+    "mm": 155.49269758658295,
+    "joint_speed_after": 23.8723678213922
+   }
+  }
+ }
+}

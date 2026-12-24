@@ -1,0 +1,136 @@
+{
+ "name": "study-mount",
+ "question": "How much of the job does the arm reach, and does the height of its base matter?",
+ "note": "",
+ "settings": {
+  "job": {
+   "name": "light items up to 2 kg, two shifts",
+   "places": {
+    "radius_m": [
+     0.3,
+     0.65
+    ],
+    "outer_m": 0.55,
+    "height_m": [
+     0.0,
+     0.7
+    ]
+   },
+   "directions_deg": {
+    "down": 90,
+    "45 down": 45,
+    "forward": 0
+   },
+   "spread_deg": 15,
+   "tasks": 3000,
+   "seed": 12,
+   "load_kg": 3.0,
+   "gripper_kg": 1.0,
+   "items": {
+    "products": "research/papers/requirements/olist_products.csv",
+    "orders": "research/papers/requirements/olist_order_items.csv",
+    "max_kg": 2.0
+   },
+   "speed_m_s": 1.0,
+   "accel_m_s2": 2.0,
+   "torque_share": 0.85,
+   "cycle": {
+    "count": 200,
+    "seed": 21,
+    "turn_deg": [
+     30,
+     120
+    ],
+    "hold_pick_s": 0.5,
+    "hold_place_s": 0.5,
+    "rest_s": 1.0,
+    "totals_s": [
+     0,
+     6,
+     15,
+     20
+    ]
+   }
+  },
+  "base_heights_m": [
+   -0.2,
+   0.0,
+   0.2,
+   0.4,
+   0.6
+  ],
+  "tasks": 1000
+ },
+ "started": "2026-12-23T15:34:33-05:00",
+ "tables": {
+  "reach": {
+   "rows": 5000,
+   "note": "",
+   "columns": {
+    "base_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "height of the arm's base over the lowest place"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the task"
+    },
+    "direction": {
+     "type": "<U7",
+     "unit": "",
+     "about": "tool direction"
+    },
+    "radius_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "distance from the base axis"
+    },
+    "height_m": {
+     "type": "float64",
+     "unit": "",
+     "about": "height of the place"
+    },
+    "reached": {
+     "type": "int64",
+     "unit": "",
+     "about": "1: at least one posture within the joint ranges"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "reached",
+   "table": "reach",
+   "column": "reached",
+   "how": "mean",
+   "by": "base_m",
+   "unit": "",
+   "label": "Share reached",
+   "better": "higher",
+   "reference": ""
+  }
+ ],
+ "charts": [],
+ "findings": [],
+ "ended": "2026-12-23T15:34:55-05:00",
+ "seconds": 21.6,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "tools/study_job_light.yaml": {
+   "sha256": "bb5b517b475328cb6ccc83f90ade5505fbc3682cc30777002bcd2c07b82135e8",
+   "bytes": 1424,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/study_mount.py"
+ ]
+}

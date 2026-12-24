@@ -1,0 +1,30 @@
+arm 1 against the reBot on the 691 tasks both reach (median N, easiest, hardest direction): {'reBot RS, estimated': [1.63, 6.25], 'arm 1, estimated': [1.64, 6.21], 'reBot RS, measured by others': [0.76, 3.19], 'arm 1, measured by others': [0.77, 3.32]}
+tasks 1890 counted (every arm reaches, away from singular poses) 951
+reBot RS             estimated            back-drive torque (N m) [0.81 0.81 0.81 0.5  0.5  0.5 ]
+base side            estimated            back-drive torque (N m) [0.81 0.81 0.97 0.5  0.5  0.5 ]
+base side, 0.3 N m   estimated            back-drive torque (N m) [0.81 0.81 1.2  0.5  0.5  0.5 ]
+spring, 0.25 N m     estimated            back-drive torque (N m) [0.81 1.09 0.81 0.5  0.5  0.5 ]
+spring, 0.5 N m      estimated            back-drive torque (N m) [0.81 1.37 0.81 0.5  0.5  0.5 ]
+spring, 1 N m        estimated            back-drive torque (N m) [0.81 1.92 0.81 0.5  0.5  0.5 ]
+spring, 2 N m        estimated            back-drive torque (N m) [0.81 3.03 0.81 0.5  0.5  0.5 ]
+reBot RS             measured by others   back-drive torque (N m) [0.38 0.38 0.38 0.33 0.33 0.33]
+base side            measured by others   back-drive torque (N m) [0.38 0.38 0.51 0.33 0.33 0.33]
+base side, 0.3 N m   measured by others   back-drive torque (N m) [0.38 0.38 0.75 0.33 0.33 0.33]
+spring, 0.25 N m     measured by others   back-drive torque (N m) [0.38 0.66 0.38 0.33 0.33 0.33]
+spring, 0.5 N m      measured by others   back-drive torque (N m) [0.38 0.93 0.38 0.33 0.33 0.33]
+spring, 1 N m        measured by others   back-drive torque (N m) [0.38 1.49 0.38 0.33 0.33 0.33]
+spring, 2 N m        measured by others   back-drive torque (N m) [0.38 2.6  0.38 0.33 0.33 0.33]
+reBot RS; estimated                        {'easy_n': 1.59, 'hard_n': 6.02, 'joint1_n': 1.84, 'joint2_n': 1.69, 'joint3_n': 1.85, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 18.68}
+base side; estimated                       {'easy_n': 1.75, 'hard_n': 5.32, 'joint1_n': 1.84, 'joint2_n': 3.44, 'joint3_n': 2.22, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 17.56}
+base side, 0.3 N m; estimated              {'easy_n': 1.75, 'hard_n': 5.5, 'joint1_n': 1.84, 'joint2_n': 3.44, 'joint3_n': 2.75, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 18.73}
+spring, 0.25 N m; estimated                {'easy_n': 1.65, 'hard_n': 6.35, 'joint1_n': 1.84, 'joint2_n': 2.27, 'joint3_n': 1.85, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 20.14}
+spring, 0.5 N m; estimated                 {'easy_n': 1.66, 'hard_n': 6.69, 'joint1_n': 1.84, 'joint2_n': 2.85, 'joint3_n': 1.85, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 21.54}
+spring, 1 N m; estimated                   {'easy_n': 1.66, 'hard_n': 7.05, 'joint1_n': 1.84, 'joint2_n': 4.0, 'joint3_n': 1.85, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 24.39}
+spring, 2 N m; estimated                   {'easy_n': 1.66, 'hard_n': 7.22, 'joint1_n': 1.84, 'joint2_n': 6.32, 'joint3_n': 1.85, 'joint4_n': 2.06, 'joint5_n': 2.47, 'force_error_n': 30.05}
+reBot RS; measured by others               {'easy_n': 0.74, 'hard_n': 3.15, 'joint1_n': 0.86, 'joint2_n': 0.79, 'joint3_n': 0.86, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 9.89}
+base side; measured by others              {'easy_n': 0.86, 'hard_n': 2.73, 'joint1_n': 0.86, 'joint2_n': 1.6, 'joint3_n': 1.18, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 9.57}
+base side, 0.3 N m; measured by others     {'easy_n': 0.86, 'hard_n': 2.99, 'joint1_n': 0.86, 'joint2_n': 1.6, 'joint3_n': 1.71, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 10.78}
+spring, 0.25 N m; measured by others       {'easy_n': 0.77, 'hard_n': 3.73, 'joint1_n': 0.86, 'joint2_n': 1.37, 'joint3_n': 0.86, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 11.33}
+spring, 0.5 N m; measured by others        {'easy_n': 0.77, 'hard_n': 3.98, 'joint1_n': 0.86, 'joint2_n': 1.94, 'joint3_n': 0.86, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 12.76}
+spring, 1 N m; measured by others          {'easy_n': 0.77, 'hard_n': 4.16, 'joint1_n': 0.86, 'joint2_n': 3.1, 'joint3_n': 0.86, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 15.63}
+spring, 2 N m; measured by others          {'easy_n': 0.77, 'hard_n': 4.16, 'joint1_n': 0.86, 'joint2_n': 5.41, 'joint3_n': 0.86, 'joint4_n': 1.37, 'joint5_n': 1.64, 'force_error_n': 21.2}

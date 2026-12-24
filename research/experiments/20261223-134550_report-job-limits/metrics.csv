@@ -1,0 +1,6 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load, all job tasks",reBot RS,2.68740952710493,kg,,p10,limit,load_kg,0,1194,higher
+load,"Load, all job tasks",on the upper arm,2.792416046741141,kg,,p10,limit,load_kg,1195,2389,higher
+load,"Load, all job tasks",base side,2.857459490818454,kg,,p10,limit,load_kg,2390,3584,higher
+load,"Load, all job tasks","base side, losses",2.841889957753158,kg,,p10,limit,load_kg,3585,4779,higher
+load,"Load, all job tasks","base, losses, motor 4 J4340P",2.845720817831896,kg,,p10,limit,load_kg,4780,5974,higher

@@ -1,0 +1,10 @@
+maker,name,kind,payload_kg,reach_m,mass_kg,repeatability_mm
+FANUC,LR Mate 200iD,industrial,7,0.717,25,0.01
+FANUC,CRX-5iA,collaborative,5,0.994,25,0.03
+ABB,IRB 1200-5/0.9,industrial,5,0.901,54,0.025
+ABB,GoFa 5,collaborative,5,0.95,28,0.02
+KUKA,KR 6 R900-2,industrial,6.7,0.901,55,0.02
+KUKA,LBR iisy 6 R1300,collaborative,6,1.3,46.3,0.05
+open,reBot B601-RS,open,2.5,0.754,6.7,0.1
+open,PAROL6,open,0.5,0.408,5.5,0.1
+open,AR4,open,1.9,0.629,12.25,0.2

@@ -1,0 +1,21 @@
+place 558 radius 0.64 m, height 0.26 m over the table, forward, angles [-7.0, 149.0, 78.0, 67.0, -21.0, -157.0]
+own weight of the arm                                                                                           hand   11.80  program   11.82 N m
+item 2 kg and gripper 1 kg                                 3 x 9.81 x 0.62                                      hand   18.20  program   18.24 N m
+start upwards with 2 m/s2: 3 kg and the arm                3 x 2 x 0.62 + 2.6                                   hand    6.30  program    6.32 N m
+as sold: together                                          11.8 + 18.2 + 6.3                                    hand   36.30  program   36.39 N m
+allowed                                                    0.85 x 36                                            hand   30.60  program   30.60 N m
+set A: the spring carries                                                                                       hand   14.50  program   14.55 N m
+set A: left for the motor, with 0.5 N m spring friction    12.0 - 14.5 + 18.2 + 6.3 + 0.5                       hand   22.50  program   22.60 N m
+as sold: effective torque while working                    root(((17.9 + 4.9)^2 + 17.9^2) / 2)                  hand   20.50  program   20.48 N m
+as sold: torque in the cool pose                                                                                hand    0.00  program    0.02 N m
+as sold: 15 s, waiting where it stopped                    root((5 x 20.5^2 + 10 x 17.9^2) / 15)                hand   18.80  program   18.80 N m
+as sold: 15 s, waiting in the cool pose                    root((5 x 20.5^2 + 10 x 0.0^2) / 15)                 hand   11.80  program   11.83 N m
+set A: effective torque while working                      root(((3.6 + 4.9)^2 + 3.6^2) / 2)                    hand    6.50  program    6.48 N m
+set A: torque in the cool pose                                                                                  hand    0.60  program    0.60 N m
+set A: 15 s, waiting where it stopped                      root((5 x 6.5^2 + 10 x 3.6^2) / 15)                  hand    4.80  program    4.75 N m
+set A: 15 s, waiting in the cool pose                      root((5 x 6.5^2 + 10 x 0.6^2) / 15)                  hand    3.80  program    3.77 N m
+full program, both places at this distance and height, turn 57 deg, 15 s, as sold : use of the rated torque, motors 1-6, at the place [10.0, 169.0, 88.0, 98.0, 4.0, 1.0] cool pose [10.0, 119.0, 66.0, 70.0, 5.0, 3.0]
+   load of this place: 2.21 kg, motor 2
+full program, both places at this distance and height, turn 57 deg, 15 s, set A : use of the rated torque, motors 1-6, at the place [21.0, 42.0, 89.0, 54.0, 4.0, 1.0] cool pose [21.0, 35.0, 66.0, 39.0, 6.0, 3.0]
+   load of this place: 4.09 kg, motor 2
+{'motor': [1, 2, 3, 4, 5, 6], 'weight': [0.0, 11.8, 5.2, 1.9, 0.0, 0.0], 'load': [0.0, 18.2, 12.3, 8.1, 0.1, 0.0], 'allowed': [30.6, 30.6, 30.6, 11.9, 11.9, 11.9], 'accel': [-0.0, 6.3, 3.5, 2.0, 0.0, 0.0]}

@@ -1,0 +1,187 @@
+{
+ "run": "20261224-014050_isaac-mujoco-equation",
+ "files": {
+  "code/linkmsg/src/linkmsg/__init__.py": {
+   "sha256": "2ba67a42585fb94ba2ba10050cad2e78b5e6be82eb5fbc52c6aee87a4a8b7114",
+   "bytes": 1203
+  },
+  "code/linkmsg/src/linkmsg/message.py": {
+   "sha256": "bd543aa9b0078599e1a4bf2fe687189f74bae6426db9ee86d01fe26fdb346b00",
+   "bytes": 10042
+  },
+  "code/linkmsg/src/linkmsg/topic.py": {
+   "sha256": "6f7ef62d96b7b81f79eeec0bf2f12ab8a94f884b878d567ecd89ecfa074b8d8a",
+   "bytes": 6483
+  },
+  "code/linkmsg/src/linkmsg/types.py": {
+   "sha256": "e622d33e00734f42b0f72ed138c5f3cdf6eb772f6f4efa92df2c0243fc6c2b10",
+   "bytes": 6747
+  },
+  "code/robotnode/src/robotnode/__init__.py": {
+   "sha256": "b47d63792c1010aaeb8d20711d831635c345fe968b8705173399d64a03436fe6",
+   "bytes": 1554
+  },
+  "code/robotnode/src/robotnode/actuator.py": {
+   "sha256": "d764ed3a5af285ee5839e35f1250181315531e8b44dd3b5c2b4116921a1489be",
+   "bytes": 29519
+  },
+  "code/robotnode/src/robotnode/actuator_library.py": {
+   "sha256": "60df57ce332ed5e727867c12a2b76939036608b2231e32ac24b91ec1032bd6a3",
+   "bytes": 13858
+  },
+  "code/robotnode/src/robotnode/assets/__init__.py": {
+   "sha256": "d955229ed08e05473c915734ae42e91ffa924085adf3b451b4f9eb0e2a829b78",
+   "bytes": 6569
+  },
+  "code/robotnode/src/robotnode/codesign.py": {
+   "sha256": "196ebf534824d46d81912a3bc87edaf25e5769a7a997eccef44cf593a2d73737",
+   "bytes": 12540
+  },
+  "code/robotnode/src/robotnode/config.py": {
+   "sha256": "8230577fccf347161093fa3e4bff345e5be1135f5172d3d869dadee2579e3f0b",
+   "bytes": 27423
+  },
+  "code/robotnode/src/robotnode/control/__init__.py": {
+   "sha256": "4cf8fabb4225c81c7d064fb5e9a803077daccd96916ead5a2429adb3b4da13a3",
+   "bytes": 3819
+  },
+  "code/robotnode/src/robotnode/control/kinematics.py": {
+   "sha256": "b3fcc217f0e314d8bc41f8d23d181968d4e91bf1509eed7a9bc8719d0ec47820",
+   "bytes": 12780
+  },
+  "code/robotnode/src/robotnode/design_tests.py": {
+   "sha256": "049c1e74e54708b79d302c2daef0fe21b068422876b7121cc46b089c50575a4a",
+   "bytes": 8064
+  },
+  "code/robotnode/src/robotnode/drive_arch.py": {
+   "sha256": "d84b075ae1107375b00278cf0eaf6219d1e0b1ad2114f462cf50cb7ef17bfc53",
+   "bytes": 36146
+  },
+  "code/robotnode/src/robotnode/drive_mass.py": {
+   "sha256": "d68a0ab6c5437431d601e98fbf18a0ebb0cc834cb4edcef8a4652d05f4050b2c",
+   "bytes": 6062
+  },
+  "code/robotnode/src/robotnode/joint_loads.py": {
+   "sha256": "142c57e5f38fa7dd5c997afa8ee54b97d368d0f8df2594c2855394f5597d1027",
+   "bytes": 7699
+  },
+  "code/robotnode/src/robotnode/model.py": {
+   "sha256": "49d97c8645106715e1f656a27842b1b339281b7b55d7c3c61411f5188a2d5869",
+   "bytes": 16243
+  },
+  "code/robotnode/src/robotnode/runner/__init__.py": {
+   "sha256": "d9797f8ee9cfdb8a27952052cb5ad05d788e1ccd027ad708067c78c1c04cbab6",
+   "bytes": 1017
+  },
+  "code/robotnode/src/robotnode/runner/base.py": {
+   "sha256": "9d7bd559a41f40b662066455c86681b39158c89a14655bb002589d704910bc67",
+   "bytes": 21734
+  },
+  "code/robotnode/src/robotnode/runner/isaac.py": {
+   "sha256": "d7af848803e75475427466a60102d69d391c5cc1ec0035ba215e41b4b03f9fb0",
+   "bytes": 26646
+  },
+  "code/robotnode/src/robotnode/runner/mujoco.py": {
+   "sha256": "be8664659d076bfbb76ead5bb80663ea69d0e47bbb3f9406c682bff99dd6ba25",
+   "bytes": 25439
+  },
+  "code/robotnode/src/robotnode/runner/sensor.py": {
+   "sha256": "1c7b486cc56908955ff0493d41be564c2abd516b343172e4d99a943b683a709b",
+   "bytes": 5724
+  },
+  "code/robotnode/src/robotnode/urdf/__init__.py": {
+   "sha256": "a69ace31eeb99bd87bccb9907e3982ef0b63d8897591491c46befcae0d0ff0bf",
+   "bytes": 313
+  },
+  "code/robotnode/src/robotnode/urdf/packages.py": {
+   "sha256": "b1ba1399a2386f1bd97870f7d3d88293a9d1a48027fa6af922c6106aac0b8762",
+   "bytes": 5761
+  },
+  "code/robotnode/src/robotnode/urdf/prepare.py": {
+   "sha256": "88f690e46ed58d49f602af0bb4b2fe2993be294fbcd9a6715077ef994d097316",
+   "bytes": 5084
+  },
+  "code/robotnode/src/robotnode/urdf/uri.py": {
+   "sha256": "04a86de7e3a788f85cf283025335fc8028e239a2f0144bfce6d7f16926886053",
+   "bytes": 1353
+  },
+  "code/robotnode/src/robotnode/urdf/usd.py": {
+   "sha256": "a63642e8baa003e4a1c8cc0c2a66181b1168009daf7adc18986cebca2e8245db",
+   "bytes": 1937
+  },
+  "code/robotnode/src/robotnode/urdf/usd_fixes.py": {
+   "sha256": "9c0d2c90d3d69dcc1b95f3adf68140096008251adf71b8235fe368275a537b10",
+   "bytes": 3761
+  },
+  "code/robotnode/src/robotnode/world.py": {
+   "sha256": "f884563d5f82b83ee8da8821fe9375f87561920dc62cf39fceb0936b75845e65",
+   "bytes": 909
+  },
+  "code/tools/exprec.py": {
+   "sha256": "eade31dabee7764e9ca9202c8e167599b14d78bab5dc2ea47719a00fa1e53ec3",
+   "bytes": 39631
+  },
+  "code/tools/isaac_check.py": {
+   "sha256": "8c6f70b52187d087db4b2034f71d8219d2dd52aa8500336b91fa0b30b7f9a958",
+   "bytes": 12581
+  },
+  "environment.json": {
+   "sha256": "6e94f6e7140032d706f85a4d8af11e4237dfc197a01af6328fafcaecbc0e0946",
+   "bytes": 4859
+  },
+  "inputs/examples/parol6_mit/parol6_mit.yaml": {
+   "sha256": "a48426e0eb82296f9f1cf6c89ac1accddb223e0884cb539d0fb61e3ee6597582",
+   "bytes": 2658
+  },
+  "inputs/examples/rebot_b601_dm/rebot_b601_dm.yaml": {
+   "sha256": "909a61c480a1c526579aa94340445c7a3fdadf9be5231b210d20398d150fea18",
+   "bytes": 1138
+  },
+  "inputs/examples/rebot_reference/rebot_reference.yaml": {
+   "sha256": "58c01ed39da882549acb5d24b5673da1a717d397a06157bd0360b236cdfad4b9",
+   "bytes": 2856
+  },
+  "inputs/examples/robots/ur5e_teleop.yaml": {
+   "sha256": "9326d93b4b8b05e7923470c3b8a0c7222ddfabe84158922e83cb0dbb165172b0",
+   "bytes": 3765
+  },
+  "inputs/robotnode/src/robotnode/actuator_library.yaml": {
+   "sha256": "eca482aee99bc5ff942e7c90fda986d6312a827fcbbd1cfa8470a739b7b33c8c",
+   "bytes": 19428
+  },
+  "log.txt": {
+   "sha256": "b1166dab15b7e7004a845366f999092b89e55985817a89ebeb579a27a9ab5ee8",
+   "bytes": 1153
+  },
+  "metrics.csv": {
+   "sha256": "25b36db524e56dca6c3820d920a42d94544f73e9ba8bde6d43ea9c292f1527b8",
+   "bytes": 4502
+  },
+  "raw/stops.csv": {
+   "sha256": "f8674633d57c66de15c818be7a4a5cd12f1316e9d5c2d3c0376c734db74bc722",
+   "bytes": 242528
+  },
+  "raw/stops.npz": {
+   "sha256": "b38c959382c680a4fc1f14d329dda466e24352013c03db20a7da408e7eebe827",
+   "bytes": 50935
+  },
+  "report.html": {
+   "sha256": "af0ab8889702630eda63ac32c70a4c0849c529b8d8244cddf663221cc8dd01a2",
+   "bytes": 4894272
+  },
+  "settings.json": {
+   "sha256": "8fc2402d7395b0bf300735ad0e5c969e126bbcb2c8f120c5aa8a941db94c33dc",
+   "bytes": 5979
+  },
+  "README.md": {
+   "sha256": "cb7964e4cd6f82949ae894fa7fb73603e1b78c56ecbbc6dec2a086cfe2525e86",
+   "bytes": 5622
+  },
+  "report.xlsx": {
+   "sha256": "769f1addedafe5b21273b8ca01f6655906c7ae44fc9eee2a78dfa35d8291e56a",
+   "bytes": 171693
+  }
+ },
+ "reports_made": "2026-12-23T11:47:05-05:00",
+ "note": "log.txt: the home folder's name was replaced by ~ after the run (privacy); nothing else was changed"
+}

@@ -1,0 +1,57 @@
+{
+ "run": "20261224-053459_study-market",
+ "files": {
+  "README.md": {
+   "sha256": "46739155fff72485aac48b68f8a5914b468d8ba55500dfbdd9b7aca1c7fa7ab0",
+   "bytes": 1193
+  },
+  "code/tools/exprec.py": {
+   "sha256": "bfa260eb3399c8d298781cf38a53264216ca327d48cf7fc56e67169f566a68a5",
+   "bytes": 40188
+  },
+  "code/tools/study_market.py": {
+   "sha256": "1d8c2dfaa681d77cc8a682f59accd6f146e18543e71fce73c6b605e37b235fb0",
+   "bytes": 3491
+  },
+  "environment.json": {
+   "sha256": "2da476337ce80a4fa74cfe0ae8e2e8b6e2e6ba9c1be0dce86b6f52a9c75217c6",
+   "bytes": 903
+  },
+  "inputs/research/requirements/aliexpress_arms.csv": {
+   "sha256": "455fdf575483aa26f974f05bbb3174ab460da855ed61590f838cd07a5fcf6273",
+   "bytes": 4608
+  },
+  "inputs/tools/study_market.py": {
+   "sha256": "1d8c2dfaa681d77cc8a682f59accd6f146e18543e71fce73c6b605e37b235fb0",
+   "bytes": 3491
+  },
+  "log.txt": {
+   "sha256": "937d0e12b35884ccc6ca9a5e7b9b1a3806dd88059425fddf1aff26e2f59bba03",
+   "bytes": 1716
+  },
+  "metrics.csv": {
+   "sha256": "9735e946262920b2fd71594b064d9717974cf4de3feda28dab324357d6d6876e",
+   "bytes": 84
+  },
+  "raw/arms.csv": {
+   "sha256": "030f1f2d943eed47e0ad01109e62a6becabc56e54d3b4f48338da4065c5b376b",
+   "bytes": 710
+  },
+  "raw/arms.npz": {
+   "sha256": "9a7ca8b8d7119548a6e1a9b13ad55dd742b191d13869b61aca92235d501d61e1",
+   "bytes": 1890
+  },
+  "report.html": {
+   "sha256": "99d999fe80b0cc0edbb8536d641309adc717e8525b789bd60e1d10f42c6593ed",
+   "bytes": 3072
+  },
+  "report.xlsx": {
+   "sha256": "0179771c6534d603188fe3fc8be970a820380a27d3ead58e59024b1a999c3a9d",
+   "bytes": 11672
+  },
+  "settings.json": {
+   "sha256": "07ba6022373af62f661f0c6fe045a3cfcabf1837ee3fb8931eec3ce0fb7614c3",
+   "bytes": 1485
+  }
+ }
+}

@@ -1,0 +1,85 @@
+metric,label,group,value,unit,change_pct,how,table,column,first_row,last_row,better
+load,"Load in 90 % of the poses, outer zone",reBot RS,2.4563696464499136,kg,0.0,p10,outer,load_kg,0,703,higher
+load,"Load in 90 % of the poses, outer zone",elbow motor at the shoulder,2.7544137454454805,kg,12.133519864419306,p10,outer,load_kg,704,1407,higher
+load,"Load in 90 % of the poses, outer zone",elbow motor on the base,3.7601637270658728,kg,53.07808954976614,p10,outer,load_kg,1408,2111,higher
+load,"Load in 90 % of the poses, outer zone",walls x 0.7,2.5859463250108345,kg,5.275129447564719,p10,outer,load_kg,2112,2815,higher
+load,"Load in 90 % of the poses, outer zone",walls x 1.3,2.349429862160911,kg,-4.353570499601245,p10,outer,load_kg,2816,3519,higher
+load,"Load in 90 % of the poses, outer zone","one spring, arm",3.5446658939255826,kg,44.30506821514169,p10,outer,load_kg,3520,4223,higher
+load,"Load in 90 % of the poses, outer zone","one spring, arm + 1 kg",3.626811896987115,kg,47.64927185241812,p10,outer,load_kg,4224,4927,higher
+load,"Load in 90 % of the poses, outer zone","two springs, arm",3.667457549170262,kg,49.30397607178878,p10,outer,load_kg,4928,5631,higher
+load,"Load in 90 % of the poses, outer zone","two springs, arm + 1 kg",3.716973282154325,kg,51.319785583831326,p10,outer,load_kg,5632,6335,higher
+load,"Load in 90 % of the poses, outer zone","one spring, 5 % friction",3.510131362494325,kg,42.89915068635408,p10,outer,load_kg,6336,7039,higher
+load,"Load in 90 % of the poses, outer zone","one spring, 27 % friction",3.27193784246385,kg,33.20217692775363,p10,outer,load_kg,7040,7743,higher
+load,"Load in 90 % of the poses, outer zone",base motor + one spring,3.7797128243923916,kg,53.87394278605622,p10,outer,load_kg,7744,8447,higher
+load,"Load in 90 % of the poses, outer zone","base motor + spring, 5 %",3.779681144240521,kg,53.87265307170412,p10,outer,load_kg,8448,9151,higher
+load,"Load in 90 % of the poses, outer zone",7th joint's weight,2.3721689665751335,kg,-3.427850527157905,p10,outer,load_kg,9152,9855,higher
+load_zone,"Load in 90 % of the poses, whole zone",reBot RS,2.871917691155623,kg,0.0,p10,poses,load_kg,0,2845,higher
+load_zone,"Load in 90 % of the poses, whole zone",elbow motor at the shoulder,3.141157590435546,kg,9.374916980005255,p10,poses,load_kg,2846,5691,higher
+load_zone,"Load in 90 % of the poses, whole zone",elbow motor on the base,3.9041878089867152,kg,35.94358295887374,p10,poses,load_kg,5692,8537,higher
+load_zone,"Load in 90 % of the poses, whole zone",walls x 0.7,2.9728713966426876,kg,3.515201908396004,p10,poses,load_kg,8538,11383,higher
+load_zone,"Load in 90 % of the poses, whole zone",walls x 1.3,2.759854939826491,kg,-3.9020182115330426,p10,poses,load_kg,11384,14229,higher
+load_zone,"Load in 90 % of the poses, whole zone","one spring, arm",3.7340661083783946,kg,30.019955651161247,p10,poses,load_kg,14230,17075,higher
+load_zone,"Load in 90 % of the poses, whole zone","one spring, arm + 1 kg",3.795815797591602,kg,32.170076088225706,p10,poses,load_kg,17076,19921,higher
+load_zone,"Load in 90 % of the poses, whole zone","two springs, arm",3.8573093982891593,kg,34.31127953869135,p10,poses,load_kg,19922,22767,higher
+load_zone,"Load in 90 % of the poses, whole zone","two springs, arm + 1 kg",3.877426582444423,kg,35.01175867210164,p10,poses,load_kg,22768,25613,higher
+load_zone,"Load in 90 % of the poses, whole zone","one spring, 5 % friction",3.711969331109966,kg,29.250547205491717,p10,poses,load_kg,25614,28459,higher
+load_zone,"Load in 90 % of the poses, whole zone","one spring, 27 % friction",3.592246681152762,kg,25.081811787833242,p10,poses,load_kg,28460,31305,higher
+load_zone,"Load in 90 % of the poses, whole zone",base motor + one spring,3.910297094397101,kg,36.15630790670912,p10,poses,load_kg,31306,34151,higher
+load_zone,"Load in 90 % of the poses, whole zone","base motor + spring, 5 %",3.910297094397101,kg,36.15630790670912,p10,poses,load_kg,34152,36997,higher
+load_zone,"Load in 90 % of the poses, whole zone",7th joint's weight,2.7833427442852434,kg,-3.0841742833771058,p10,poses,load_kg,36998,39843,higher
+stop,"Stop with 2 kg, 90 % of the poses",reBot RS,100.05926073973437,mm,0.0,p90,poses,stop_2kg_mm,0,2845,lower
+stop,"Stop with 2 kg, 90 % of the poses",elbow motor at the shoulder,90.26561480012866,mm,-9.787845589905075,p90,poses,stop_2kg_mm,2846,5691,lower
+stop,"Stop with 2 kg, 90 % of the poses",elbow motor on the base,61.55354984251805,mm,-38.4829056426612,p90,poses,stop_2kg_mm,5692,8537,lower
+stop,"Stop with 2 kg, 90 % of the poses",walls x 0.7,95.5829246469256,mm,-4.473684954011636,p90,poses,stop_2kg_mm,8538,11383,lower
+stop,"Stop with 2 kg, 90 % of the poses",walls x 1.3,105.7635766289343,mm,5.700937471482548,p90,poses,stop_2kg_mm,11384,14229,lower
+stop,"Stop with 2 kg, 90 % of the poses","one spring, arm",73.69077186008452,mm,-26.352871972777525,p90,poses,stop_2kg_mm,14230,17075,lower
+stop,"Stop with 2 kg, 90 % of the poses","one spring, arm + 1 kg",70.78480765138256,mm,-29.25711510551534,p90,poses,stop_2kg_mm,17076,19921,lower
+stop,"Stop with 2 kg, 90 % of the poses","two springs, arm",70.64717132674426,mm,-29.394669914156513,p90,poses,stop_2kg_mm,19922,22767,lower
+stop,"Stop with 2 kg, 90 % of the poses","two springs, arm + 1 kg",68.30501060772664,mm,-31.73544347344738,p90,poses,stop_2kg_mm,22768,25613,lower
+stop,"Stop with 2 kg, 90 % of the poses","one spring, 5 % friction",74.09771458156138,mm,-25.946170265740776,p90,poses,stop_2kg_mm,25614,28459,lower
+stop,"Stop with 2 kg, 90 % of the poses","one spring, 27 % friction",76.9735876274348,mm,-23.07200047414708,p90,poses,stop_2kg_mm,28460,31305,lower
+stop,"Stop with 2 kg, 90 % of the poses",base motor + one spring,61.27635560147965,mm,-38.759935713630256,p90,poses,stop_2kg_mm,31306,34151,lower
+stop,"Stop with 2 kg, 90 % of the poses","base motor + spring, 5 %",61.28801255964804,mm,-38.74828565937021,p90,poses,stop_2kg_mm,34152,36997,lower
+stop,"Stop with 2 kg, 90 % of the poses",7th joint's weight,104.23277309459249,mm,4.171040565364459,p90,poses,stop_2kg_mm,36998,39843,lower
+stop_typical,"Stop with 2 kg, typical pose",reBot RS,55.581161128180234,mm,0.0,median,poses,stop_2kg_mm,0,2845,lower
+stop_typical,"Stop with 2 kg, typical pose",elbow motor at the shoulder,54.262691104533275,mm,-2.37215271664859,median,poses,stop_2kg_mm,2846,5691,lower
+stop_typical,"Stop with 2 kg, typical pose",elbow motor on the base,45.274578110906134,mm,-18.54330281712764,median,poses,stop_2kg_mm,5692,8537,lower
+stop_typical,"Stop with 2 kg, typical pose",walls x 0.7,54.646858378668156,mm,-1.6809701894449525,median,poses,stop_2kg_mm,8538,11383,lower
+stop_typical,"Stop with 2 kg, typical pose",walls x 1.3,56.62454926846843,mm,1.8772334350517728,median,poses,stop_2kg_mm,11384,14229,lower
+stop_typical,"Stop with 2 kg, typical pose","one spring, arm",50.904357416014186,mm,-8.414368496873415,median,poses,stop_2kg_mm,14230,17075,lower
+stop_typical,"Stop with 2 kg, typical pose","one spring, arm + 1 kg",49.68067924160467,mm,-10.6159744899319,median,poses,stop_2kg_mm,17076,19921,lower
+stop_typical,"Stop with 2 kg, typical pose","two springs, arm",49.64277637654808,mm,-10.684168216524236,median,poses,stop_2kg_mm,19922,22767,lower
+stop_typical,"Stop with 2 kg, typical pose","two springs, arm + 1 kg",48.67986228403712,mm,-12.41661509774412,median,poses,stop_2kg_mm,22768,25613,lower
+stop_typical,"Stop with 2 kg, typical pose","one spring, 5 % friction",51.119404398899015,mm,-8.027462252887451,median,poses,stop_2kg_mm,25614,28459,lower
+stop_typical,"Stop with 2 kg, typical pose","one spring, 27 % friction",52.34934674179438,mm,-5.814585951043205,median,poses,stop_2kg_mm,28460,31305,lower
+stop_typical,"Stop with 2 kg, typical pose",base motor + one spring,45.07211785957861,mm,-18.907563381711046,median,poses,stop_2kg_mm,31306,34151,lower
+stop_typical,"Stop with 2 kg, typical pose","base motor + spring, 5 %",45.09237144352133,mm,-18.87112372566283,median,poses,stop_2kg_mm,34152,36997,lower
+stop_typical,"Stop with 2 kg, typical pose",7th joint's weight,56.10744361526624,mm,0.9468720631299998,median,poses,stop_2kg_mm,36998,39843,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",reBot RS,42.663037042997274,mm,0.0,p90,poses,stop_empty_mm,0,2845,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",elbow motor at the shoulder,38.38381278687501,mm,-10.030285119668136,p90,poses,stop_empty_mm,2846,5691,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",elbow motor on the base,29.719967938419025,mm,-30.33789903783404,p90,poses,stop_empty_mm,5692,8537,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",walls x 0.7,40.28124014813158,mm,-5.582811398225673,p90,poses,stop_empty_mm,8538,11383,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",walls x 1.3,45.52131792250785,mm,6.699665747260086,p90,poses,stop_empty_mm,11384,14229,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","one spring, arm",38.67351908875723,mm,-9.351228207732298,p90,poses,stop_empty_mm,14230,17075,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","one spring, arm + 1 kg",38.61730946799512,mm,-9.482980714487654,p90,poses,stop_empty_mm,17076,19921,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","two springs, arm",38.15530452156166,mm,-10.565896930620678,p90,poses,stop_empty_mm,19922,22767,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","two springs, arm + 1 kg",38.63960543757823,mm,-9.430720090002243,p90,poses,stop_empty_mm,22768,25613,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","one spring, 5 % friction",38.824357576658294,mm,-8.99767042479941,p90,poses,stop_empty_mm,25614,28459,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","one spring, 27 % friction",39.782444796380496,mm,-6.751962462760486,p90,poses,stop_empty_mm,28460,31305,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",base motor + one spring,29.491795657654244,mm,-30.872723318006166,p90,poses,stop_empty_mm,31306,34151,lower
+stop_empty,"Stop, empty hand, 90 % of the poses","base motor + spring, 5 %",29.506489082028082,mm,-30.83828267478842,p90,poses,stop_empty_mm,34152,36997,lower
+stop_empty,"Stop, empty hand, 90 % of the poses",7th joint's weight,44.22068745413503,mm,3.6510537437077106,p90,poses,stop_empty_mm,36998,39843,lower
+hours,"Load held for hours, typical pose",reBot RS,0.522356388794107,kg,0.0,median,hold,hours_kg,0,1429,higher
+hours,"Load held for hours, typical pose",elbow motor at the shoulder,0.666543549832563,kg,27.603215760665112,median,hold,hours_kg,1430,2859,higher
+hours,"Load held for hours, typical pose",elbow motor on the base,1.4075862520901508,kg,169.4685625152692,median,hold,hours_kg,2860,4289,higher
+hours,"Load held for hours, typical pose",walls x 0.7,0.5699448166424658,kg,9.110337093458298,median,hold,hours_kg,4290,5719,higher
+hours,"Load held for hours, typical pose",walls x 1.3,0.47328476816956955,kg,-9.394279782395765,median,hold,hours_kg,5720,7149,higher
+hours,"Load held for hours, typical pose","one spring, arm",1.453174596834272,kg,178.1960033434296,median,hold,hours_kg,7150,8579,higher
+hours,"Load held for hours, typical pose","one spring, arm + 1 kg",1.5003024007426182,kg,187.21815850786513,median,hold,hours_kg,8580,10009,higher
+hours,"Load held for hours, typical pose","two springs, arm",2.1796678096827966,kg,317.27599325715124,median,hold,hours_kg,10010,11439,higher
+hours,"Load held for hours, typical pose","two springs, arm + 1 kg",2.4013641183948087,kg,359.7175740376242,median,hold,hours_kg,11440,12869,higher
+hours,"Load held for hours, typical pose","one spring, 5 % friction",1.4264750924018788,kg,173.08464546494542,median,hold,hours_kg,12870,14299,higher
+hours,"Load held for hours, typical pose","one spring, 27 % friction",1.2630894361437555,kg,141.80606636393938,median,hold,hours_kg,14300,15729,higher
+hours,"Load held for hours, typical pose",base motor + one spring,1.4075862520901508,kg,169.4685625152692,median,hold,hours_kg,15730,17159,higher
+hours,"Load held for hours, typical pose","base motor + spring, 5 %",1.4075862520901508,kg,169.4685625152692,median,hold,hours_kg,17160,18589,higher
+hours,"Load held for hours, typical pose",7th joint's weight,0.46109975381073265,kg,-11.726981099013479,median,hold,hours_kg,18590,20019,higher

@@ -1,6 +1,7 @@
 # Certified, risk-aware design of robot arms and their controllers from identified actuator models
 
 Research proposal, version 2 (2026-12-16). Mathematics and workflow: `docs/research-formulation.md`. Evidence: `research/paper-notes.md` (items 1 to 32).
+Checked against the 2026 co-design papers, and against what is built, in `docs/codesign-related-work.md` (2026-12-22).
 Earlier framing documents (`research-gap-analysis.md`, `research-process-and-contribution.md`) stay as working notes; where they differ, this file and the formulation win.
 
 ## Abstract

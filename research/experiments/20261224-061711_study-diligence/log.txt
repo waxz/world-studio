@@ -1,0 +1,8 @@
+industrial       {'strength': 'A1 B4 ', 'limitation': 'A5 B3 C1 '}
+cobot            {'strength': 'B4 C1 ', 'limitation': 'A1 B2 C3 D1 '}
+low-cost cobot   {'strength': 'B1 C1 ', 'limitation': 'N1 '}
+open             {'strength': 'A1 B4 ', 'limitation': 'A1 C1 D3 N2 '}
+MTBF h [ 5271. 20919.  5112. 21240.  5168.]
+way 0.71 least time [2.84  0.71  0.355] against 0.4 = [7.1    1.775  0.8875]
+{'reBot B601-RS': (1799, 0), 'Fairino FR5': (5232, 34), 'FANUC LR Mate (estimate)': (17500, 157), 'UR7e': (32695, 309)}
+{'LR Mate 200iD': 3.6, 'CRX-5iA': 5.0, 'IRB 1200-5/0.9': 10.8, 'GoFa 5': 5.6, 'KR 6 R900-2': 18.3, 'LBR iisy 6 R1300': 7.7, 'reBot B601-RS': 2.7, 'PAROL6': 11.0, 'AR4': 6.4, 'OpenArm 2.0': 1.3, 'SO-101': 1.4}

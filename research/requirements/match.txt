@@ -1,0 +1,29 @@
+# Output of tools/robot_match.py. A pass means: the published numbers do not exclude it. Pushing tasks are not matched: payload says nothing about a push.
+arms with payload and reach: 61 of 69 ; with price 45
+
+gripper allowance 0.5 kg (assumed)
+Small parts, tester or tray    need  1.5 kg at 0.65 m: 39 arms | <5000: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, fairino_fr5, i2rt_bigyam | <10000: 9 | arm mass <=10 kg: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, i2rt_bigyam, igus_rebel, kinova_gen3, unitree_z1air, galaxea_a1
+Web-shop items, 78 %           need  2.5 kg at 0.65 m: 32 arms | <5000: rebot_b601_rs, fairino_fr5, i2rt_bigyam | <10000: 5 | arm mass <=10 kg: rebot_b601_rs, i2rt_bigyam
+Web-shop items, 88 %           need  5.5 kg at 0.65 m: 15 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+Load a small lathe             need  1.0 kg at 0.65 m: 39 arms | <5000: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, fairino_fr5, i2rt_bigyam | <10000: 9 | arm mass <=10 kg: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, i2rt_bigyam, igus_rebel, kinova_gen3, unitree_z1air, galaxea_a1
+Lift parts, line to pallet     need  4.0 kg at 0.65 m: 28 arms | <5000: fairino_fr5, i2rt_bigyam | <10000: 4 | arm mass <=10 kg: i2rt_bigyam
+Serve two machines, 3.5 kg     need  4.0 kg at 1.0 m:  7 arms | <5000: i2rt_bigyam | <10000: 1 | arm mass <=10 kg: i2rt_bigyam
+Grocery cases, 90 %            need 11.1 kg at 1.44 m:  1 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+
+gripper allowance 1.0 kg (assumed)
+Small parts, tester or tray    need  2.0 kg at 0.65 m: 37 arms | <5000: rebot_b601_rs, i2rt_yam, fairino_fr5, i2rt_bigyam | <10000: 7 | arm mass <=10 kg: rebot_b601_rs, i2rt_yam, i2rt_bigyam, igus_rebel, kinova_gen3, unitree_z1air, galaxea_a1
+Web-shop items, 78 %           need  3.0 kg at 0.65 m: 31 arms | <5000: fairino_fr5, i2rt_bigyam | <10000: 4 | arm mass <=10 kg: i2rt_bigyam
+Web-shop items, 88 %           need  6.0 kg at 0.65 m: 15 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+Load a small lathe             need  1.5 kg at 0.65 m: 39 arms | <5000: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, fairino_fr5, i2rt_bigyam | <10000: 9 | arm mass <=10 kg: rebot_b601_dm, rebot_b601_rs, i2rt_yam, trossen_wxai, i2rt_bigyam, igus_rebel, kinova_gen3, unitree_z1air, galaxea_a1
+Lift parts, line to pallet     need  4.5 kg at 0.65 m: 26 arms | <5000: fairino_fr5 | <10000: 3 | arm mass <=10 kg: -
+Serve two machines, 3.5 kg     need  4.5 kg at 1.0 m:  6 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+Grocery cases, 90 %            need 11.6 kg at 1.44 m:  1 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+
+gripper allowance 1.5 kg (assumed)
+Small parts, tester or tray    need  2.5 kg at 0.65 m: 32 arms | <5000: rebot_b601_rs, fairino_fr5, i2rt_bigyam | <10000: 5 | arm mass <=10 kg: rebot_b601_rs, i2rt_bigyam
+Web-shop items, 78 %           need  3.5 kg at 0.65 m: 28 arms | <5000: fairino_fr5, i2rt_bigyam | <10000: 4 | arm mass <=10 kg: i2rt_bigyam
+Web-shop items, 88 %           need  6.5 kg at 0.65 m: 12 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+Load a small lathe             need  2.0 kg at 0.65 m: 37 arms | <5000: rebot_b601_rs, i2rt_yam, fairino_fr5, i2rt_bigyam | <10000: 7 | arm mass <=10 kg: rebot_b601_rs, i2rt_yam, i2rt_bigyam, igus_rebel, kinova_gen3, unitree_z1air, galaxea_a1
+Lift parts, line to pallet     need  5.0 kg at 0.65 m: 26 arms | <5000: fairino_fr5 | <10000: 3 | arm mass <=10 kg: -
+Serve two machines, 3.5 kg     need  5.0 kg at 1.0 m:  6 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -
+Grocery cases, 90 %            need 12.1 kg at 1.44 m:  1 arms | <5000: - | <10000: 0 | arm mass <=10 kg: -

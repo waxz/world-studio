@@ -1,0 +1,1528 @@
+{
+ "job": {
+  "load": 2.0,
+  "force": 20.0,
+  "zone": [
+   0.3,
+   0.65
+  ],
+  "far": 0.55,
+  "reach": 0.75
+ },
+ "limits": {
+  "kg": 4.824601,
+  "push": 6.029669776126204,
+  "own": 73.33333233333333
+ },
+ "prices": {
+  "robstride_rs06": [
+   239,
+   "rcdrone.top"
+  ],
+  "robstride_rs00": [
+   125,
+   "Seeed, by actuatorlist.com"
+  ],
+  "damiao_dm_j4310_2ec": [
+   125,
+   "aifitlab.com"
+  ],
+  "damiao_dm_j4340p_2ec_24v": [
+   175,
+   "aifitlab.com"
+  ],
+  "damiao_dm_j4340_2ec": [
+   315,
+   "roboticscenter.ai"
+  ],
+  "damiao_dm_j8009p_2ec": [
+   395,
+   "aifitlab.com"
+  ],
+  "cubemars_ak70_9_v3_kv60": [
+   398.9,
+   "store.cubemars.com"
+  ],
+  "cubemars_ak80_9_v3_kv100": [
+   479.9,
+   "cubemars.com"
+  ],
+  "cubemars_ak60_6_v3_kv80": [
+   298.9,
+   "cubemars.com"
+  ],
+  "cubemars_ak45_10_v3_kv75": [
+   175,
+   "picassointelligence.com"
+  ],
+  "cubemars_ak10_9_v3_kv60": [
+   895,
+   "picassointelligence.com"
+  ],
+  "cubemars_ake60_8_kv80": [
+   218.9,
+   "store.cubemars.com"
+  ],
+  "cubemars_ake80_8_kv30": [
+   339.9,
+   "store.cubemars.com"
+  ],
+  "cubemars_ak80_8_kv60": [
+   469.9,
+   "cubemars.com"
+  ],
+  "cubemars_ak70_10_kv100": [
+   398.9,
+   "cubemars.com"
+  ],
+  "myactuator_rmd_x6_6": [
+   236,
+   "robotshop.com, by thonrobot.com"
+  ],
+  "myactuator_rmd_x8_9": [
+   377,
+   "robotshop.com, by thonrobot.com (X8 Pro V2)"
+  ]
+ },
+ "today": {
+  "payload_kg": 2.6255643938228594,
+  "payload_far_kg": 1.9949125293584695,
+  "payload_median_kg": 4.7240074632262985,
+  "own_weight_rated_pct": 73.33333333333333,
+  "gravity_peak_pct": 41.897927078995444,
+  "push_easy_n": 1.4870722488954207,
+  "push_hard_n": 6.029668776126204,
+  "tip_mass_kg": 0.47408953710917,
+  "stop_ms": 51.70407114997068,
+  "stop_mm": 25.852035574985337,
+  "reach_m": 0.7615374910575483,
+  "reach_level_m": 0.786409760693096,
+  "bend": 1.0,
+  "arm_kg": 4.8246,
+  "load_kg": 2.4755447791860976,
+  "force_n": 41.23026238823443,
+  "price": 1092
+ },
+ "front": [
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5812115996222487,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3776,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5549
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5812115996222487,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3776,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5549
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8415813028146336,
+    "lf": 1.023134132772999,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.2468,
+   "force_n": 42.7646,
+   "stop_mm": 17.5797,
+   "price": 1373.7,
+   "reach_level_m": 0.7541,
+   "arm_kg": 4.601
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.7880178560433699,
+    "lf": 1.0628340469903634,
+    "tu": 1.4496896542838866,
+    "tf": 0.5
+   },
+   "load_kg": 2.9088,
+   "force_n": 39.6088,
+   "stop_mm": 17.3205,
+   "price": 1309.7,
+   "reach_level_m": 0.7501,
+   "arm_kg": 4.2453
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8837735804207801,
+    "lf": 1.035748168905646,
+    "tu": 1.2800562035579153,
+    "tf": 0.621753678849474
+   },
+   "load_kg": 3.1956,
+   "force_n": 44.4429,
+   "stop_mm": 20.4805,
+   "price": 1092.0,
+   "reach_level_m": 0.7668,
+   "arm_kg": 4.714
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8427368987574222,
+    "lf": 1.0359366613880159,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.1588,
+   "force_n": 43.9112,
+   "stop_mm": 19.4824,
+   "price": 1092.0,
+   "reach_level_m": 0.7571,
+   "arm_kg": 4.7569
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8428470753648647,
+    "lf": 1.008893667839757,
+    "tu": 1.3823511173942884,
+    "tf": 0.5
+   },
+   "load_kg": 3.1515,
+   "force_n": 42.0432,
+   "stop_mm": 17.4161,
+   "price": 1373.7,
+   "reach_level_m": 0.7513,
+   "arm_kg": 4.4884
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5294545952536969,
+    "tf": 0.5
+   },
+   "load_kg": 3.1009,
+   "force_n": 40.6371,
+   "stop_mm": 17.3763,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5235
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.325498789360852,
+    "tf": 0.5
+   },
+   "load_kg": 3.1004,
+   "force_n": 40.6371,
+   "stop_mm": 17.3711,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.3999
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8415329702252099,
+    "lf": 1.0092511317417012,
+    "tu": 1.727638158675577,
+    "tf": 0.5
+   },
+   "load_kg": 3.0132,
+   "force_n": 40.3496,
+   "stop_mm": 17.403,
+   "price": 1309.7,
+   "reach_level_m": 0.751,
+   "arm_kg": 4.451
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ak70_9_v3_kv60",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.447471213814697,
+    "tf": 0.5
+   },
+   "load_kg": 3.1007,
+   "force_n": 40.6371,
+   "stop_mm": 17.3732,
+   "price": 1533.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.4438
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8412209288121246,
+    "lf": 1.008893667839757,
+    "tu": 1.5294545952536969,
+    "tf": 0.5
+   },
+   "load_kg": 3.2037,
+   "force_n": 41.6838,
+   "stop_mm": 17.3957,
+   "price": 1474.6,
+   "reach_level_m": 0.7509,
+   "arm_kg": 4.5251
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.0164312839279845,
+    "tu": 1.7046261147618287,
+    "tf": 0.5016288511901017
+   },
+   "load_kg": 3.3079,
+   "force_n": 41.9064,
+   "stop_mm": 17.4776,
+   "price": 1474.6,
+   "reach_level_m": 0.7522,
+   "arm_kg": 4.6337
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5410865565885659,
+    "tf": 0.5
+   },
+   "load_kg": 3.1009,
+   "force_n": 40.6371,
+   "stop_mm": 17.3766,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5306
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8406765938151262,
+    "lf": 1.035748168905646,
+    "tu": 1.4528828745271951,
+    "tf": 0.5
+   },
+   "load_kg": 2.9779,
+   "force_n": 43.2306,
+   "stop_mm": 19.4465,
+   "price": 1092.0,
+   "reach_level_m": 0.7566,
+   "arm_kg": 4.6886
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8412209288121246,
+    "lf": 1.030361714021597,
+    "tu": 1.514145042590757,
+    "tf": 0.5238466081904799
+   },
+   "load_kg": 3.1903,
+   "force_n": 43.258,
+   "stop_mm": 19.4394,
+   "price": 1192.9,
+   "reach_level_m": 0.7555,
+   "arm_kg": 4.6911
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8474818864976561,
+    "lf": 1.0360785260356693,
+    "tu": 1.414364931580145,
+    "tf": 0.5309512208386554
+   },
+   "load_kg": 3.253,
+   "force_n": 41.144,
+   "stop_mm": 17.8964,
+   "price": 1373.7,
+   "reach_level_m": 0.7583,
+   "arm_kg": 4.5453
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.47857643674101,
+    "tf": 0.5
+   },
+   "load_kg": 3.1008,
+   "force_n": 40.6371,
+   "stop_mm": 17.3767,
+   "price": 1373.7,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5437
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8415813028146336,
+    "lf": 1.023134132772999,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.2468,
+   "force_n": 42.7646,
+   "stop_mm": 17.5797,
+   "price": 1373.7,
+   "reach_level_m": 0.7541,
+   "arm_kg": 4.601
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8398096745967834,
+    "lf": 1.008893667839757,
+    "tu": 1.5613255289226156,
+    "tf": 0.5
+   },
+   "load_kg": 3.101,
+   "force_n": 40.6371,
+   "stop_mm": 17.3771,
+   "price": 1474.6,
+   "reach_level_m": 0.7505,
+   "arm_kg": 4.5429
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.9098742078227479,
+    "lf": 0.981806396309318,
+    "tu": 1.46775229326435,
+    "tf": 0.5
+   },
+   "load_kg": 2.8992,
+   "force_n": 41.0294,
+   "stop_mm": 19.7593,
+   "price": 1028.0,
+   "reach_level_m": 0.7612,
+   "arm_kg": 4.5057
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340_2ec",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8751770154897158,
+    "lf": 0.969813926401668,
+    "tu": 1.310435411850176,
+    "tf": 0.5
+   },
+   "load_kg": 3.0111,
+   "force_n": 40.9582,
+   "stop_mm": 17.3666,
+   "price": 1449.7,
+   "reach_level_m": 0.7504,
+   "arm_kg": 4.2022
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.799959474611385,
+    "lf": 1.0600709628114058,
+    "tu": 1.3362849984030711,
+    "tf": 0.6277117553215353
+   },
+   "load_kg": 2.6441,
+   "force_n": 39.2832,
+   "stop_mm": 19.4674,
+   "price": 1028.0,
+   "reach_level_m": 0.7523,
+   "arm_kg": 4.4384
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8913963740675421,
+    "lf": 0.958074788321397,
+    "tu": 1.3173596617907632,
+    "tf": 0.5078519685089933
+   },
+   "load_kg": 3.1634,
+   "force_n": 41.0923,
+   "stop_mm": 17.4716,
+   "price": 1373.7,
+   "reach_level_m": 0.7517,
+   "arm_kg": 4.4822
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.876826984310357,
+    "lf": 0.9671389417285898,
+    "tu": 1.3385951469512634,
+    "tf": 0.5
+   },
+   "load_kg": 2.985,
+   "force_n": 40.8161,
+   "stop_mm": 17.3577,
+   "price": 1309.7,
+   "reach_level_m": 0.7502,
+   "arm_kg": 4.2336
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8539138036956453,
+    "lf": 1.0404508599487297,
+    "tu": 1.4963491673809743,
+    "tf": 0.5
+   },
+   "load_kg": 2.8367,
+   "force_n": 39.7105,
+   "stop_mm": 19.7142,
+   "price": 1028.0,
+   "reach_level_m": 0.7607,
+   "arm_kg": 4.485
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8332552364002624,
+    "lf": 1.0206857726960885,
+    "tu": 1.3979743730186374,
+    "tf": 0.5191808609243658
+   },
+   "load_kg": 3.0207,
+   "force_n": 41.2676,
+   "stop_mm": 17.4672,
+   "price": 1309.7,
+   "reach_level_m": 0.7516,
+   "arm_kg": 4.2605
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8390464852800313,
+    "lf": 1.0169002343133715,
+    "tu": 1.3979743730186374,
+    "tf": 0.5191808609243658
+   },
+   "load_kg": 3.0371,
+   "force_n": 40.9317,
+   "stop_mm": 17.5001,
+   "price": 1309.7,
+   "reach_level_m": 0.7521,
+   "arm_kg": 4.2649
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.799959474611385,
+    "lf": 1.050657976411422,
+    "tu": 1.5025218801899098,
+    "tf": 0.5028994213549866
+   },
+   "load_kg": 2.9887,
+   "force_n": 40.4307,
+   "stop_mm": 17.349,
+   "price": 1474.6,
+   "reach_level_m": 0.7502,
+   "arm_kg": 4.4811
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.9152557181318517,
+    "lf": 0.9772147241129439,
+    "tu": 1.2678604521427468,
+    "tf": 0.581986272992895
+   },
+   "load_kg": 2.2123,
+   "force_n": 28.4981,
+   "stop_mm": 13.9382,
+   "price": 1549.7,
+   "reach_level_m": 0.7615,
+   "arm_kg": 4.7951
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.9125331405290618,
+    "lf": 0.969813926401668,
+    "tu": 1.2847092227441315,
+    "tf": 0.8143612094798254
+   },
+   "load_kg": 3.211,
+   "force_n": 43.4047,
+   "stop_mm": 20.5014,
+   "price": 1192.9,
+   "reach_level_m": 0.7592,
+   "arm_kg": 4.7973
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.799959474611385,
+    "lf": 1.0600709628114058,
+    "tu": 1.3020437785774086,
+    "tf": 0.5729130498432906
+   },
+   "load_kg": 2.9693,
+   "force_n": 43.1501,
+   "stop_mm": 19.3351,
+   "price": 1092.0,
+   "reach_level_m": 0.7523,
+   "arm_kg": 4.623
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8611023734836247,
+    "lf": 0.9865057126262565,
+    "tu": 1.4963491673809743,
+    "tf": 0.5
+   },
+   "load_kg": 3.0096,
+   "force_n": 39.735,
+   "stop_mm": 17.3849,
+   "price": 1309.7,
+   "reach_level_m": 0.7507,
+   "arm_kg": 4.3234
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8895354783485174,
+    "lf": 0.9633200379847926,
+    "tu": 1.4986141257721015,
+    "tf": 0.6348506592817484
+   },
+   "load_kg": 3.0648,
+   "force_n": 40.2169,
+   "stop_mm": 17.8115,
+   "price": 1309.7,
+   "reach_level_m": 0.7524,
+   "arm_kg": 4.4405
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "elbow",
+    "wrist_at": "elbow",
+    "lu": 0.9299371463189672,
+    "lf": 0.9956385557549121,
+    "tu": 1.062947108370892,
+    "tf": 0.7806890777366573
+   },
+   "load_kg": 2.3268,
+   "force_n": 29.0291,
+   "stop_mm": 15.6728,
+   "price": 1549.7,
+   "reach_level_m": 0.7689,
+   "arm_kg": 4.7705
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ake80_8_kv30",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.799959474611385,
+    "lf": 1.0574285186342354,
+    "tu": 1.4666225047921042,
+    "tf": 0.52425400450789
+   },
+   "load_kg": 3.0489,
+   "force_n": 42.7537,
+   "stop_mm": 19.1746,
+   "price": 1192.9,
+   "reach_level_m": 0.7517,
+   "arm_kg": 4.629
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.943412202170368,
+    "lf": 0.9768359463361485,
+    "tu": 1.2617317433073414,
+    "tf": 0.5833216481069454
+   },
+   "load_kg": 2.287,
+   "force_n": 28.5074,
+   "stop_mm": 14.3254,
+   "price": 1549.7,
+   "reach_level_m": 0.768,
+   "arm_kg": 4.8175
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8390464852800313,
+    "lf": 1.0169002343133715,
+    "tu": 1.3979743730186374,
+    "tf": 0.5191808609243658
+   },
+   "load_kg": 3.0371,
+   "force_n": 40.9317,
+   "stop_mm": 17.5001,
+   "price": 1309.7,
+   "reach_level_m": 0.7521,
+   "arm_kg": 4.2649
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "elbow",
+    "wrist_at": "elbow",
+    "lu": 0.9331719666278886,
+    "lf": 0.9956385557549121,
+    "tu": 1.176384992486529,
+    "tf": 0.7232590215076573
+   },
+   "load_kg": 2.3195,
+   "force_n": 28.8913,
+   "stop_mm": 15.5874,
+   "price": 1549.7,
+   "reach_level_m": 0.7697,
+   "arm_kg": 4.8084
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "elbow",
+    "wrist_at": "joints",
+    "lu": 0.8538811553177315,
+    "lf": 1.0100650867400331,
+    "tu": 1.4880499713644588,
+    "tf": 0.5
+   },
+   "load_kg": 3.168,
+   "force_n": 41.3509,
+   "stop_mm": 18.498,
+   "price": 1309.7,
+   "reach_level_m": 0.7541,
+   "arm_kg": 4.269
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8444022216428397,
+    "lf": 1.0221265499100067,
+    "tu": 1.4761481572960518,
+    "tf": 0.6824059425410889
+   },
+   "load_kg": 3.2983,
+   "force_n": 42.0485,
+   "stop_mm": 18.0455,
+   "price": 1373.7,
+   "reach_level_m": 0.7545,
+   "arm_kg": 4.6856
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.9203843548478223,
+    "lf": 0.9819027949335533,
+    "tu": 1.261611739068375,
+    "tf": 0.6064336235935084
+   },
+   "load_kg": 2.9359,
+   "force_n": 41.2624,
+   "stop_mm": 20.2246,
+   "price": 1028.0,
+   "reach_level_m": 0.7637,
+   "arm_kg": 4.4548
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8444022216428397,
+    "lf": 1.034470672114959,
+    "tu": 1.4761481572960518,
+    "tf": 0.554443021918645
+   },
+   "load_kg": 3.1769,
+   "force_n": 44.1809,
+   "stop_mm": 19.6308,
+   "price": 1092.0,
+   "reach_level_m": 0.7572,
+   "arm_kg": 4.7467
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340_2ec",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.8480142027326445,
+    "lf": 1.0447342316324435,
+    "tu": 1.3404960363995193,
+    "tf": 0.54950822125172
+   },
+   "load_kg": 2.1828,
+   "force_n": 27.9365,
+   "stop_mm": 13.4558,
+   "price": 1689.7,
+   "reach_level_m": 0.7603,
+   "arm_kg": 4.7688
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "cubemars_ak70_9_v3_kv60",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8887214072104421,
+    "lf": 0.9531390550055261,
+    "tu": 1.3511760815495475,
+    "tf": 0.5
+   },
+   "load_kg": 3.0215,
+   "force_n": 39.8919,
+   "stop_mm": 17.3541,
+   "price": 1533.6,
+   "reach_level_m": 0.75,
+   "arm_kg": 4.4132
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "elbow",
+    "wrist_at": "joints",
+    "lu": 1.023230245705642,
+    "lf": 0.98262591386632,
+    "tu": 1.4290682902196736,
+    "tf": 0.6959101846734582
+   },
+   "load_kg": 2.9966,
+   "force_n": 42.0178,
+   "stop_mm": 23.7569,
+   "price": 1028.0,
+   "reach_level_m": 0.7881,
+   "arm_kg": 4.6856
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.9080312112701834,
+    "lf": 0.9807546588656917,
+    "tu": 1.181516264353243,
+    "tf": 0.6635903525913808
+   },
+   "load_kg": 2.261,
+   "force_n": 28.8246,
+   "stop_mm": 14.0393,
+   "price": 1549.7,
+   "reach_level_m": 0.7605,
+   "arm_kg": 4.7907
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340_2ec",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.9061867581255758,
+    "lf": 0.9807546588656917,
+    "tu": 1.2047638802308978,
+    "tf": 0.617081651991637
+   },
+   "load_kg": 2.2136,
+   "force_n": 27.8347,
+   "stop_mm": 13.9134,
+   "price": 1689.7,
+   "reach_level_m": 0.7601,
+   "arm_kg": 4.7587
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 1.0421369104418114,
+    "lf": 0.8153475142777158,
+    "tu": 1.274239077644534,
+    "tf": 0.5607457995995178
+   },
+   "load_kg": 3.0666,
+   "force_n": 41.5212,
+   "stop_mm": 17.8925,
+   "price": 1309.7,
+   "reach_level_m": 0.7567,
+   "arm_kg": 4.3261
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8444022216428397,
+    "lf": 1.0226773463236671,
+    "tu": 1.4761481572960518,
+    "tf": 0.6401054989788877
+   },
+   "load_kg": 3.2834,
+   "force_n": 41.1187,
+   "stop_mm": 17.9493,
+   "price": 1373.7,
+   "reach_level_m": 0.7546,
+   "arm_kg": 4.6548
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.849897837008202,
+    "lf": 1.0065271868831998,
+    "tu": 1.511523020334081,
+    "tf": 0.5
+   },
+   "load_kg": 3.2456,
+   "force_n": 41.8685,
+   "stop_mm": 17.4875,
+   "price": 1373.7,
+   "reach_level_m": 0.7524,
+   "arm_kg": 4.5738
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 1.0232899956112809,
+    "lf": 0.98262591386632,
+    "tu": 1.42693937151531,
+    "tf": 0.6592274140103861
+   },
+   "load_kg": 2.9662,
+   "force_n": 40.7169,
+   "stop_mm": 22.1655,
+   "price": 1028.0,
+   "reach_level_m": 0.7881,
+   "arm_kg": 4.7082
+  },
+  {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "cubemars_ak60_6_v3_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "elbow",
+    "lu": 0.9028969094265176,
+    "lf": 0.9641210204435704,
+    "tu": 1.3330808267801115,
+    "tf": 0.538867915182992
+   },
+   "load_kg": 2.1325,
+   "force_n": 28.3167,
+   "stop_mm": 13.5915,
+   "price": 1549.7,
+   "reach_level_m": 0.7557,
+   "arm_kg": 4.791
+  }
+ ],
+ "weights": {
+  "equal": [
+   1,
+   1,
+   1
+  ],
+  "load first": [
+   3,
+   1,
+   1
+  ],
+  "stop first": [
+   1,
+   3,
+   1
+  ],
+  "price first": [
+   1,
+   1,
+   3
+  ]
+ },
+ "chosen": {
+  "equal": {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8444022216428397,
+    "lf": 1.034470672114959,
+    "tu": 1.4761481572960518,
+    "tf": 0.554443021918645
+   }
+  },
+  "load first": {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.8444022216428397,
+    "lf": 1.034470672114959,
+    "tu": 1.4761481572960518,
+    "tf": 0.554443021918645
+   }
+  },
+  "stop first": {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "robstride_rs06",
+    "wrist": "cubemars_ake60_8_kv80",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.849897837008202,
+    "lf": 1.0065271868831998,
+    "tu": 1.511523020334081,
+    "tf": 0.5
+   }
+  },
+  "price first": {
+   "design": {
+    "shoulder": "robstride_rs06",
+    "elbow": "damiao_dm_j4340p_2ec_24v",
+    "wrist": "robstride_rs00",
+    "elbow_at": "shoulder",
+    "wrist_at": "joints",
+    "lu": 0.9098742078227479,
+    "lf": 0.981806396309318,
+    "tu": 1.46775229326435,
+    "tf": 0.5
+   }
+  }
+ },
+ "checked": {
+  "today": {
+   "payload_kg": 2.5470613820016457,
+   "payload_far_kg": 2.0541641631197685,
+   "payload_median_kg": 4.714754556045742,
+   "own_weight_rated_pct": 75.91666666666667,
+   "gravity_peak_pct": 42.239532130683735,
+   "push_easy_n": 1.4884903431810015,
+   "push_hard_n": 6.370488009276808,
+   "tip_mass_kg": 0.4379527900892697,
+   "stop_ms": 51.70407114997068,
+   "stop_mm": 25.852035574985337,
+   "reach_m": 0.7814225964505317,
+   "reach_level_m": 0.786409760693096,
+   "bend": 1.0,
+   "arm_kg": 4.8246,
+   "load_kg": 2.3569564188278664,
+   "force_n": 40.76187995323344,
+   "price": 1092
+  },
+  "first search": {
+   "payload_kg": 2.9061605323928172,
+   "payload_far_kg": 2.4284379797951807,
+   "payload_median_kg": 4.350887006635057,
+   "own_weight_rated_pct": 87.66666666666667,
+   "gravity_peak_pct": 35.07568461135383,
+   "push_easy_n": 1.5255961371542806,
+   "push_hard_n": 6.020036032965069,
+   "tip_mass_kg": 0.5061323780520223,
+   "stop_ms": 40.93592465638695,
+   "stop_mm": 20.467962328193476,
+   "reach_m": 0.7782948416005476,
+   "reach_level_m": 0.7864228583236957,
+   "bend": 0.8576564309759691,
+   "arm_kg": 4.8200584461547,
+   "load_kg": 2.9550840255176505,
+   "force_n": 40.33683066582613,
+   "price": 1533.6
+  },
+  "equal": {
+   "payload_kg": 3.093370446384712,
+   "payload_far_kg": 2.569681304071948,
+   "payload_median_kg": 5.085653440202368,
+   "own_weight_rated_pct": 90.0,
+   "gravity_peak_pct": 34.05802414557193,
+   "push_easy_n": 1.5859982514952682,
+   "push_hard_n": 6.364061905896048,
+   "tip_mass_kg": 0.4350062283622995,
+   "stop_ms": 39.26165707081189,
+   "stop_mm": 19.630828535405946,
+   "reach_m": 0.7532271404238214,
+   "reach_level_m": 0.7571968112176289,
+   "bend": 0.9304646325947922,
+   "arm_kg": 4.746681810122846,
+   "load_kg": 3.0371558628869133,
+   "force_n": 43.27229585705533,
+   "price": 1092
+  },
+  "load first": {
+   "payload_kg": 3.093370446384712,
+   "payload_far_kg": 2.569681304071948,
+   "payload_median_kg": 5.085653440202368,
+   "own_weight_rated_pct": 90.0,
+   "gravity_peak_pct": 34.05802414557193,
+   "push_easy_n": 1.5859982514952682,
+   "push_hard_n": 6.364061905896048,
+   "tip_mass_kg": 0.4350062283622995,
+   "stop_ms": 39.26165707081189,
+   "stop_mm": 19.630828535405946,
+   "reach_m": 0.7532271404238214,
+   "reach_level_m": 0.7571968112176289,
+   "bend": 0.9304646325947922,
+   "arm_kg": 4.746681810122846,
+   "load_kg": 3.0371558628869133,
+   "force_n": 43.27229585705533,
+   "price": 1092
+  },
+  "stop first": {
+   "payload_kg": 3.122241712935366,
+   "payload_far_kg": 2.700162227199972,
+   "payload_median_kg": 4.761110457641742,
+   "own_weight_rated_pct": 98.5,
+   "gravity_peak_pct": 31.377290078106086,
+   "push_easy_n": 1.598260064658829,
+   "push_hard_n": 5.995849441251014,
+   "tip_mass_kg": 0.4907794939048222,
+   "stop_ms": 34.97504892227379,
+   "stop_mm": 17.487524461136896,
+   "reach_m": 0.7486171479644287,
+   "reach_level_m": 0.7524104830541973,
+   "bend": 0.9489017224472107,
+   "arm_kg": 4.573829624691786,
+   "load_kg": 3.1204854476279533,
+   "force_n": 40.86279875381952,
+   "price": 1373.7
+  },
+  "price first": {
+   "payload_kg": 2.9129651016417375,
+   "payload_far_kg": 2.5327371563790733,
+   "payload_median_kg": 4.390022581582201,
+   "own_weight_rated_pct": 91.33333333333333,
+   "gravity_peak_pct": 33.86284256486486,
+   "push_easy_n": 1.541398244367867,
+   "push_hard_n": 6.996918759108462,
+   "tip_mass_kg": 0.4591324799342884,
+   "stop_ms": 39.518524251905674,
+   "stop_mm": 19.75926212595284,
+   "reach_m": 0.750558912879582,
+   "reach_level_m": 0.7611969583599087,
+   "bend": 0.9684303008620881,
+   "arm_kg": 4.5056677186241,
+   "load_kg": 2.8496664270484007,
+   "force_n": 41.11077644157925,
+   "price": 1028
+  }
+ },
+ "by_budget": {
+  "900": {
+   "best_load": null,
+   "best_stop": null,
+   "n": 0
+  },
+  "1000": {
+   "best_load": null,
+   "best_stop": null,
+   "n": 0
+  },
+  "1100": {
+   "best_load": 3.195582449761992,
+   "best_stop": 19.335109664166705,
+   "n": 187
+  },
+  "1300": {
+   "best_load": 3.2110177917284473,
+   "best_stop": 19.174642128629742,
+   "n": 306
+  },
+  "1500": {
+   "best_load": 3.3078811753536312,
+   "best_stop": 17.32052891540826,
+   "n": 2417
+  },
+  "2000": {
+   "best_load": 3.3078811753536312,
+   "best_stop": 13.45577514831496,
+   "n": 3293
+  },
+  "3000": {
+   "best_load": 3.3078811753536312,
+   "best_stop": 13.45577514831496,
+   "n": 3298
+  }
+ },
+ "n": 17280,
+ "allowed": 3298,
+ "seeds": [
+  [
+   [
+    -3.158768984389407,
+    19.482448687932887,
+    1092.0
+   ],
+   [
+    -3.195582449761992,
+    20.480537291876214,
+    1092.0
+   ],
+   [
+    -3.158768984389407,
+    19.482448687932887,
+    1092.0
+   ],
+   [
+    -2.885918347277636,
+    20.428759831478327,
+    1028.0
+   ]
+  ],
+  [
+   [
+    -3.1638742085104914,
+    19.723293273935756,
+    1092.0
+   ],
+   [
+    -3.1638742085104914,
+    19.723293273935756,
+    1092.0
+   ],
+   [
+    -3.2466759324736154,
+    17.676200291712263,
+    1373.7
+   ],
+   [
+    -2.8992092796784323,
+    19.75926212595284,
+    1028.0
+   ]
+  ],
+  [
+   [
+    -3.176929600432136,
+    19.630828535405946,
+    1092.0
+   ],
+   [
+    -3.176929600432136,
+    19.630828535405946,
+    1092.0
+   ],
+   [
+    -3.245561434805047,
+    17.487524461136896,
+    1373.7
+   ],
+   [
+    -2.935859307062746,
+    20.224626940987655,
+    1028.0
+   ]
+  ]
+ ]
+}

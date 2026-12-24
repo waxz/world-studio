@@ -1,0 +1,60 @@
+-- load: median change % (5-95 %), sure %, per 100 USD, per kg
+wrist + spring + J4 N12.5          $ +129 +0.19 kg   +40.9 ( +18.4 to  +66.1)  sure 100  per $100   29.1  per kg  219.9
+spring + J4 N12.5                  $  +40 +0.04 kg   +40.3 ( +16.5 to  +56.3)  sure 100  per $100   89.8  per kg 1113.4
+wrist + belt + J4 N12.5            $ +149 +0.54 kg   +32.0 ( +18.4 to  +56.6)  sure 100  per $100   21.4  per kg   59.7
+wrist + spring + J1 RS00           $  +15 +0.15 kg   +23.3 (  +3.3 to  +45.4)  sure 100  per $100   20.2  per kg  155.2
+wrist + spring                     $ +129 +0.15 kg   +23.3 (  +3.3 to  +45.4)  sure 100  per $100   17.2  per kg  155.2
+wrist + J2 J8009P                  $ +245 +0.46 kg   +23.0 (  +3.2 to  +44.8)  sure  98  per $100    9.6  per kg   50.0
+spring                             $  +40 +0.00 kg   +21.8 (  +0.7 to  +43.6)  sure 100  per $100   51.0  per kg    nan
+J2 N13.5                           $   +0 +0.11 kg   +21.8 (  +0.7 to  +43.6)  sure 100  per $100    nan  per kg  194.9
+bars                               $  +80 +0.30 kg   +21.6 (  +0.6 to  +42.4)  sure 100  per $100   25.3  per kg   72.2
+J2 J8009P                          $ +156 +0.31 kg   +19.1 (  -0.1 to  +42.6)  sure  93  per $100   12.3  per kg   61.9
+belt                               $  +60 +0.35 kg   +12.1 (  +0.7 to  +31.9)  sure 100  per $100   17.3  per kg   34.6
+wrist                              $  +89 +0.15 kg   +11.2 (  +3.3 to  +13.3)  sure 100  per $100   10.8  per kg   74.9
+elbow motor on the upper arm       $  +60 +0.05 kg    +6.2 (  +0.6 to   +7.6)  sure 100  per $100    9.2  per kg  124.4
+walls                              $   +0 -0.19 kg    +2.2 (  +0.3 to   +3.1)  sure 100  per $100    nan  per kg    nan
+motor 4 at the elbow               $  +40 +0.05 kg    +2.2 (  -5.7 to   +3.0)  sure  80  per $100    4.8  per kg   43.2
+J6 AKE60-8                         $  +94 -0.05 kg    +1.6 (  +0.9 to   +1.9)  sure 100  per $100    1.7  per kg    nan
+J3 AKE80-8                         $ +101 -0.05 kg    +0.5 (  -6.1 to   +0.7)  sure  78  per $100    0.5  per kg    nan
+J1 RS00                            $ -114 +0.00 kg    +0.0 (  +0.0 to   +0.0)  sure   0  per $100    nan  per kg    nan
+J4 N12.5                           $   +0 +0.04 kg    -0.8 (  -1.1 to   +0.7)  sure   7  per $100    nan  per kg  -23.1
+-- cycle_typical: median change % (5-95 %), sure %, per 100 USD, per kg
+wrist + spring + J4 N12.5          $ +129 +0.19 kg   +66.2 ( +39.2 to +136.4)  sure 100  per $100   53.1  per kg  355.7
+wrist + J2 J8009P                  $ +245 +0.46 kg   +52.5 ( +19.3 to +130.8)  sure 100  per $100   20.4  per kg  114.3
+wrist + spring                     $ +129 +0.15 kg   +52.5 ( +19.3 to +130.8)  sure 100  per $100   39.5  per kg  349.9
+wrist + spring + J1 RS00           $  +15 +0.15 kg   +52.5 ( +19.3 to +130.8)  sure 100  per $100   36.3  per kg  349.9
+wrist                              $  +89 +0.15 kg   +36.8 ( +15.0 to  +97.9)  sure 100  per $100   45.4  per kg  245.7
+wrist + belt + J4 N12.5            $ +149 +0.54 kg   +34.7 ( +11.2 to  +70.4)  sure 100  per $100   20.9  per kg   64.7
+spring + J4 N12.5                  $  +40 +0.04 kg   +20.3 ( +15.3 to  +30.3)  sure 100  per $100   56.0  per kg  561.8
+spring                             $  +40 +0.00 kg   +18.8 (  +6.0 to  +34.1)  sure 100  per $100   43.2  per kg    nan
+J2 J8009P                          $ +156 +0.31 kg   +18.6 (  +6.0 to  +34.1)  sure 100  per $100   12.0  per kg   60.4
+J2 N13.5                           $   +0 +0.11 kg   +17.4 (  +5.6 to  +24.3)  sure 100  per $100    nan  per kg  155.6
+motor 4 at the elbow               $  +40 +0.05 kg   +10.8 (  -5.5 to  +28.2)  sure  78  per $100   22.6  per kg  216.5
+J3 AKE80-8                         $ +101 -0.05 kg   +10.2 ( -16.2 to  +23.1)  sure  73  per $100   10.1  per kg    nan
+bars                               $  +80 +0.30 kg    +7.8 (  +1.9 to  +12.4)  sure 100  per $100   10.6  per kg   26.0
+J6 AKE60-8                         $  +94 -0.05 kg    +4.3 (  +1.9 to   +8.1)  sure 100  per $100    4.6  per kg    nan
+walls                              $   +0 -0.19 kg    +4.0 (  +0.3 to   +7.1)  sure  98  per $100    nan  per kg    nan
+J1 RS00                            $ -114 +0.00 kg    +0.0 (  +0.0 to   +0.0)  sure   0  per $100    nan  per kg    nan
+J4 N12.5                           $   +0 +0.04 kg    -2.1 (  -4.0 to  +13.2)  sure  20  per $100    nan  per kg  -57.3
+elbow motor on the upper arm       $  +60 +0.05 kg    -9.3 ( -13.8 to   +1.7)  sure  10  per $100  -16.0  per kg -186.8
+belt                               $  +60 +0.35 kg   -27.2 ( -53.5 to   -6.0)  sure   2  per $100  -40.4  per kg  -77.8
+-- stop: median change % (5-95 %), sure %, per 100 USD, per kg
+wrist + spring + J4 N12.5          $ +129 +0.19 kg   -39.0 ( -47.5 to  -34.1)  sure 100  per $100   30.1  per kg  209.4
+wrist + belt + J4 N12.5            $ +149 +0.54 kg   -36.3 ( -45.7 to  -26.9)  sure 100  per $100   23.2  per kg   67.7
+spring + J4 N12.5                  $  +40 +0.04 kg   -32.7 ( -39.3 to  -28.3)  sure 100  per $100   80.8  per kg  904.2
+wrist + spring                     $ +129 +0.15 kg   -25.1 ( -38.1 to  -19.3)  sure 100  per $100   18.8  per kg  167.5
+wrist + spring + J1 RS00           $  +15 +0.15 kg   -24.7 ( -37.7 to  -19.2)  sure 100  per $100   26.5  per kg  164.4
+wrist + J2 J8009P                  $ +245 +0.46 kg   -22.0 ( -37.8 to  -10.2)  sure 100  per $100    8.8  per kg   47.9
+spring                             $  +40 +0.00 kg   -16.3 ( -30.4 to   -4.2)  sure 100  per $100   35.2  per kg    nan
+J2 N13.5                           $   +0 +0.11 kg   -15.2 ( -28.8 to   -3.4)  sure 100  per $100    nan  per kg  136.1
+bars                               $  +80 +0.30 kg   -14.9 ( -28.1 to   -3.8)  sure 100  per $100   16.7  per kg   49.7
+J2 J8009P                          $ +156 +0.31 kg   -12.8 ( -29.8 to   +0.0)  sure  95  per $100    8.2  per kg   41.5
+wrist                              $  +89 +0.15 kg   -12.6 ( -17.4 to   -8.6)  sure 100  per $100   14.1  per kg   84.1
+elbow motor on the upper arm       $  +60 +0.05 kg    -7.7 ( -10.4 to   -2.1)  sure 100  per $100   12.0  per kg  155.0
+J4 N12.5                           $   +0 +0.04 kg    -3.9 ( -18.6 to   +1.2)  sure  80  per $100    nan  per kg  108.2
+belt                               $  +60 +0.35 kg    -3.5 ( -16.7 to  +26.1)  sure  60  per $100    4.5  per kg   10.1
+walls                              $   +0 -0.19 kg    -3.0 (  -4.6 to   -1.3)  sure 100  per $100    nan  per kg    nan
+J6 AKE60-8                         $  +94 -0.05 kg    -2.6 (  -3.8 to   -2.1)  sure 100  per $100    2.8  per kg    nan
+J1 RS00                            $ -114 +0.00 kg    -0.0 (  -0.0 to   +0.0)  sure  60  per $100    nan  per kg    nan
+J3 AKE80-8                         $ +101 -0.05 kg    +0.4 (  -1.2 to  +31.3)  sure  48  per $100   -0.4  per kg    nan
+motor 4 at the elbow               $  +40 +0.05 kg    +4.0 (  -2.9 to  +13.6)  sure  22  per $100  -10.6  per kg  -79.6

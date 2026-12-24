@@ -1,0 +1,182 @@
+{
+ "name": "report-wrong-load",
+ "question": "How much longer is the stop when the controller assumes a wrong load?",
+ "note": "",
+ "settings": {
+  "poses": 3000,
+  "pose_seed": 1,
+  "true_load_kg": 2.0,
+  "assumed_kg": [
+   0,
+   1,
+   1.5,
+   2,
+   2.5,
+   3
+  ],
+  "speed_m_s": 1.0,
+  "kp_joint": [
+   300.0,
+   450.0,
+   300.0,
+   60.0,
+   60.0,
+   30.0
+  ],
+  "kd_joint": [
+   15.0,
+   22.0,
+   15.0,
+   3.0,
+   3.0,
+   1.5
+  ],
+  "arms": {
+   "reBot RS": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    }
+   },
+   "arm 1": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "damiao_dm_j4310_2ec",
+     "elbow_at": "elbow",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 0.9005255015081735,
+     "lf": 1.0317010353372125,
+     "la": 0.7658870006699546,
+     "lb": 1.277596114920293
+    }
+   },
+   "base side": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true
+   },
+   "base side, losses": {
+    "design": {
+     "m1": "robstride_rs06",
+     "m2": "robstride_rs06",
+     "m3": "robstride_rs06",
+     "m4": "robstride_rs00",
+     "m5": "robstride_rs00",
+     "m6": "robstride_rs00",
+     "elbow_at": "shoulder",
+     "wrist_at": "joints",
+     "tu": 1.0,
+     "tf": 1.0,
+     "lu": 1.0,
+     "lf": 1.0,
+     "la": 1.0,
+     "lb": 1.0
+    },
+    "ground": true,
+    "loss": true
+   }
+  }
+ },
+ "started": "2026-12-23T13:11:55-05:00",
+ "tables": {
+  "stops": {
+   "rows": 16800,
+   "note": "",
+   "columns": {
+    "case": {
+     "type": "<U33",
+     "unit": "",
+     "about": "arm, load in the controller's weight term; 2 kg in the hand"
+    },
+    "task": {
+     "type": "int64",
+     "unit": "",
+     "about": "number of the tool task"
+    },
+    "stop_mm": {
+     "type": "float64",
+     "unit": "mm",
+     "about": "tool's largest way in 1 s, sag included, worst direction (10000: over 1 m)"
+    }
+   }
+  }
+ },
+ "metrics": [
+  {
+   "key": "stop",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "p90",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, 90 % of the tasks",
+   "better": "lower",
+   "reference": "reBot RS, assumes 2 kg"
+  },
+  {
+   "key": "typical",
+   "table": "stops",
+   "column": "stop_mm",
+   "how": "median",
+   "by": "case",
+   "unit": "mm",
+   "label": "Stop, typical task",
+   "better": "lower",
+   "reference": "reBot RS, assumes 2 kg"
+  }
+ ],
+ "charts": [],
+ "findings": [
+  "The tool sags to a new rest pose when the load is wrong; that way is counted. No integrator, no delay."
+ ],
+ "ended": "2026-12-23T13:12:04-05:00",
+ "seconds": 9.4,
+ "error": "",
+ "inputs": {
+  "examples/rebot_b601_rs/model/rebot_b601_rs.urdf": {
+   "sha256": "a0cad7f3e743e4a71fe0c7a105c2a7554ab15ff4065201064770c18edb8ed59c",
+   "bytes": 17822,
+   "copied": true
+  },
+  "docs/design-validation/new_arm.json": {
+   "sha256": "b50d14ae91f9f6cd156e0c00d5f2c8da953fa41750dc29ced153f01b27253674",
+   "bytes": 9543,
+   "copied": true
+  }
+ },
+ "command": [
+  "tools/report_load_error.py"
+ ]
+}

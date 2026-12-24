@@ -1,0 +1,43 @@
+reBot                                    short push p10 106.4  median 139.1 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 75 J3 23 J4 0 J5 0 %
+reBot                                    hours push p10   0.0  median   0.0 N | tasks with 47.6 N  17 % (down  20, 45  27, forward   3) | 15 N  22 % | limited by J2 74 J3 26 J4 0 J5 0 %
+spring                                   short push p10  76.3  median 113.9 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 77 J3 22 J4 0 J5 0 %
+spring                                   hours push p10   0.0  median  23.7 N | tasks with 47.6 N   9 % (down   0, 45  19, forward   1) | 15 N  57 % | limited by J2 45 J3 55 J4 0 J5 0 %
+wrist                                    short push p10 103.4  median 135.5 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 76 J3 22 J4 0 J5 0 %
+wrist                                    hours push p10   0.0  median  18.8 N | tasks with 47.6 N  36 % (down  35, 45  43, forward  28) | 15 N  52 % | limited by J2 85 J3 15 J4 0 J5 0 %
+belt                                     short push p10 103.9  median 154.3 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 55 J3 45 J4 0 J5 0 %
+belt                                     hours push p10   0.0  median   0.0 N | tasks with 47.6 N  25 % (down 100, 45  20, forward   0) | 15 N  34 % | limited by J2 9 J3 90 J4 0 J5 0 %
+bars                                     short push p10 118.8  median 159.3 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 61 J3 39 J4 0 J5 0 %
+bars                                     hours push p10   0.0  median   8.2 N | tasks with 47.6 N  36 % (down 100, 45  43, forward   1) | 15 N  46 % | limited by J2 20 J3 80 J4 0 J5 0 %
+J2 N13.5                                 short push p10 123.2  median 167.5 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 69 J3 28 J4 0 J5 0 %
+J2 N13.5                                 hours push p10   0.0  median   0.0 N | tasks with 47.6 N  33 % (down  63, 45  45, forward   6) | 15 N  40 % | limited by J2 54 J3 45 J4 0 J5 0 %
+J2 J8009P                                short push p10 112.6  median 148.9 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 74 J3 24 J4 0 J5 0 %
+J2 J8009P                                hours push p10   0.0  median  37.4 N | tasks with 47.6 N  47 % (down 100, 45  62, forward   6) | 15 N  57 % | limited by J2 27 J3 68 J4 0 J5 0 %
+J4 N12.5                                 short push p10 106.6  median 139.5 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 75 J3 23 J4 0 J5 0 %
+J4 N12.5                                 hours push p10   0.0  median   0.0 N | tasks with 47.6 N  16 % (down  19, 45  26, forward   2) | 15 N  20 % | limited by J2 73 J3 27 J4 0 J5 0 %
+J4 J4340P                                short push p10 106.8  median 139.7 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 75 J3 23 J4 0 J5 0 %
+J4 J4340P                                hours push p10   0.0  median   0.0 N | tasks with 47.6 N  15 % (down  18, 45  24, forward   2) | 15 N  19 % | limited by J2 73 J3 27 J4 0 J5 0 %
+walls                                    short push p10 106.2  median 139.1 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 75 J3 23 J4 0 J5 0 %
+walls                                    hours push p10   0.0  median   0.0 N | tasks with 47.6 N  19 % (down  23, 45  30, forward   5) | 15 N  24 % | limited by J2 75 J3 25 J4 0 J5 0 %
+J1 RS00                                  short push p10  98.2  median 127.8 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 56 J3 15 J4 0 J5 0 %
+J1 RS00                                  hours push p10   0.0  median   0.0 N | tasks with 47.6 N  17 % (down  20, 45  27, forward   3) | 15 N  22 % | limited by J2 70 J3 26 J4 0 J5 0 %
+wrist + spring + J4 N12.5 + J1 RS00      short push p10  74.6  median 108.7 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 13 J4 0 J5 0 %
+wrist + spring + J4 N12.5 + J1 RS00      hours push p10  17.5  median  32.2 N | tasks with 47.6 N  21 % (down   0, 45  28, forward  21) | 15 N  94 % | limited by J2 65 J3 28 J4 0 J5 0 %
+wrist + spring + J1 RS00                 short push p10  74.6  median 108.7 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 13 J4 0 J5 0 %
+wrist + spring + J1 RS00                 hours push p10  17.6  median  32.2 N | tasks with 47.6 N  21 % (down   0, 45  28, forward  21) | 15 N  94 % | limited by J2 65 J3 28 J4 0 J5 0 %
+spring + J4 J4340P + J1 RS00             short push p10  76.3  median 106.6 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 14 J4 0 J5 0 %
+spring + J4 J4340P + J1 RS00             hours push p10   0.0  median  21.9 N | tasks with 47.6 N   7 % (down   0, 45  15, forward   1) | 15 N  54 % | limited by J2 41 J3 57 J4 0 J5 0 %
+wrist + spring + J4 J4340P + J1 RS00     short push p10  74.6  median 108.7 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 13 J4 0 J5 0 %
+wrist + spring + J4 J4340P + J1 RS00     hours push p10  17.5  median  32.2 N | tasks with 47.6 N  21 % (down   0, 45  28, forward  21) | 15 N  94 % | limited by J2 65 J3 28 J4 0 J5 0 %
+J2 J8009P + J4 J4340P + J1 RS00          short push p10 101.9  median 133.9 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 50 J3 15 J4 0 J5 0 %
+J2 J8009P + J4 J4340P + J1 RS00          hours push p10   0.0  median  30.9 N | tasks with 47.6 N  41 % (down  97, 45  51, forward   5) | 15 N  54 % | limited by J2 14 J3 64 J4 0 J5 0 %
+spring + J1 RS00                         short push p10  76.2  median 106.6 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 14 J4 0 J5 0 %
+spring + J1 RS00                         hours push p10   0.0  median  23.7 N | tasks with 47.6 N   8 % (down   0, 45  16, forward   1) | 15 N  57 % | limited by J2 43 J3 54 J4 0 J5 0 %
+spring + J4 N12.5 + J1 RS00              short push p10  76.3  median 106.6 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 66 J3 14 J4 0 J5 0 %
+spring + J4 N12.5 + J1 RS00              hours push p10   0.0  median  22.9 N | tasks with 47.6 N   7 % (down   0, 45  15, forward   0) | 15 N  56 % | limited by J2 42 J3 56 J4 0 J5 0 %
+wrist + J2 J8009P + J1 RS00              short push p10 100.2  median 130.9 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 53 J3 14 J4 0 J5 0 %
+wrist + J2 J8009P + J1 RS00              hours push p10  17.6  median  63.8 N | tasks with 47.6 N  68 % (down  97, 45  80, forward  40) | 15 N  94 % | limited by J2 26 J3 38 J4 0 J5 0 %
+wrist + belt + J4 N12.5 + J1 RS00        short push p10  96.5  median 139.1 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 34 J3 35 J4 0 J5 0 %
+wrist + belt + J4 N12.5 + J1 RS00        hours push p10   0.0  median  47.7 N | tasks with 47.6 N  50 % (down  97, 45  72, forward   3) | 15 N  71 % | limited by J2 26 J3 55 J4 0 J5 0 %
+bars + wrist + J4 N12.5 + J1 RS00        short push p10 103.5  median 146.2 N | tasks with 47.6 N 100 % (down 100, 45 100, forward 100) | 15 N 100 % | limited by J2 38 J3 29 J4 0 J5 0 %
+bars + wrist + J4 N12.5 + J1 RS00        hours push p10  13.1  median  52.4 N | tasks with 47.6 N  55 % (down  97, 45  79, forward   9) | 15 N  87 % | limited by J2 36 J3 42 J4 0 J5 0 %
+MuJoCo: the worst motor at the largest push stands at 1.000000 to 1.000000 of its limit (77 tasks)
