@@ -173,6 +173,7 @@ class Layout:
         self.ortho = False  # F8
         self.grid = 0.05
         self._click_on = False
+        self._sketches_sent = ("", 0)  # the page's last sending of sketches (its id, the version it made)
         self.versions = {"drawings": 0, "sketches": 0}  # the plan's parts (the equipment: its own signature)
         self.read_drawings()
         self.draw()
@@ -197,10 +198,18 @@ class Layout:
                 arcs += [list(v) for v in x["arcs"]]
         return lines, arcs
 
-    def set_sketches(self, sketches: list, active: int = 0, base: int | None = None) -> dict:
+    def set_sketches(self, sketches: list, active: int = 0, base: int | None = None, sent: str = "", after: list = ()) -> dict:
         """The plan editor's sketches, all at once (it edits them in the browser and sends them when an edit is
         done): one undo step, the 3D view drawn again. base: the sketches' version the page started from; another
-        page's change since then refuses this one (the page reads them again)."""
+        page's change since then refuses this one (the page reads them again). sent: this sending's id; after: the ids
+        of the page's sendings that got no answer. The same sending again changes nothing, and an edit made on top of
+        one whose answer was lost is taken."""
+        last, version = self._sketches_sent
+        here = bool(last) and version == self.versions["sketches"]   # the sketches are as that sending left them
+        if here and sent == last:
+            return {"versions": self.plan_versions(), "active": self.active}
+        if here and last in after:
+            base = version
         if base is not None and int(base) != self.versions["sketches"]:
             raise ValueError("the sketches changed meanwhile (another page, an undo): read again, edit again")
         clean = []
@@ -223,6 +232,7 @@ class Layout:
         self.active = min(max(int(active), 0), len(clean) - 1)
         self.app.dirty = True
         self.draw_sketches()
+        self._sketches_sent = (sent, self.versions["sketches"])
         return {"versions": self.plan_versions(), "active": self.active}
 
     # ---- the drawings ----

@@ -140,5 +140,21 @@ const CAD = (() => {
     const P = arcPolyline(e, 10);
     return [Math.min(...P.map((q) => q[0])), Math.min(...P.map((q) => q[1])), Math.max(...P.map((q) => q[0])), Math.max(...P.map((q) => q[1]))];
   }
-  return { segSeg, lineCircle, circleCircle, nearest, trim, extend, rectCorners, arcPolyline, sweep, isCircle, bbox, distLine, distArc };
+  function hull(P) {   // the convex hull, counter-clockwise (Andrew's chain)
+    const pts = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list) => { const h = []; for (const q of list) { while (h.length >= 2 && cr(h[h.length - 2], h[h.length - 1], q) <= 1e-12) h.pop(); h.push(q); } h.pop(); return h; };
+    return [...half(pts), ...half([...pts].reverse())];
+  }
+  function footprint(o) {   // a world object (box, cylinder, sphere; its pose) seen from above: its outline [[x, y], ...]
+    const ring = (r, z) => Array.from({ length: 32 }, (_, i) => [r * Math.cos(i * Math.PI / 16), r * Math.sin(i * Math.PI / 16), z]);
+    const [x, y] = o.pos, sz = o.size;
+    if (o.shape === "sphere") return ring(sz[0], 0).map((q) => [x + q[0], y + q[1]]);
+    const P = o.shape === "cylinder" ? [...ring(sz[0], -sz[1] / 2), ...ring(sz[0], sz[1] / 2)]
+      : [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((j) => [-0.5, 0.5].map((k) => [i * sz[0], j * sz[1], k * sz[2]])));
+    const [r, p, w] = o.rpy || [0, 0, 0], [sr, cr, sp, cp, sw, cw] = [Math.sin(r), Math.cos(r), Math.sin(p), Math.cos(p), Math.sin(w), Math.cos(w)];
+    return hull(P.map(([a, b, c]) => [x + cw * cp * a + (cw * sp * sr - sw * cr) * b + (cw * sp * cr + sw * sr) * c, y + sw * cp * a + (sw * sp * sr + cw * cr) * b + (sw * sp * cr - cw * sr) * c]));
+  }
+  const area = (P) => Math.abs(P.reduce((s, q, i) => { const n = P[(i + 1) % P.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
+  function inside(P, x, y) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+  return { hull, footprint, area, inside, segSeg, lineCircle, circleCircle, nearest, trim, extend, rectCorners, arcPolyline, sweep, isCircle, bbox, distLine, distArc };
 })();

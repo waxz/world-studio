@@ -19,18 +19,63 @@ from robotnode import drive_arch as da
 G0 = 9.81
 
 
-def even_poses(kin, n: int = 300, seed: int = 1) -> np.ndarray:
-    """n poses within the joint limits, the tool not below the base, even over the tool's reach and height (random angles crowd near the base)."""
+def tool_direction(kin) -> np.ndarray:
+    """The way the tool points, in the tip's frame: the last joint's axis, from the joint before it towards the tip."""
+    q = np.zeros(len(kin.lower))
+    axis = kin.jacobian(q)[3:, -1]
+    if np.linalg.norm(axis) < 0.5:
+        raise ValueError("the tool's tilt needs an arm whose last joint turns")
+    t, R = kin.tip_pose(q)
+    before = kin.data.oMi[kin.model.parents[kin.model.frames[kin.tip].parentJoint]].translation
+    return R.T @ axis * (1.0 if float((t - before) @ axis) >= 0 else -1.0)
+
+
+def tool_inside(box: dict | None, kin):
+    """f(p, R): is the tool above the base and in the box (even_poses)?"""
+    box = box or {}
+    ways = tool_direction(kin) if "tilt" in box else None
+    return lambda p, R: (p[2] >= 0 and ("r" not in box or box["r"][0] <= np.hypot(p[0], p[1]) <= box["r"][1]) and ("z" not in box or box["z"][0] <= p[2] <= box["z"][1])
+                         and (ways is None or box["tilt"][0] <= np.degrees(np.arccos(np.clip(-(R[2] @ ways), -1, 1))) <= box["tilt"][1]))
+
+
+def fill_poses(kin, r, z, cell: float, per: int, box: dict | None = None, seed: int = 2, tries: int = 300_000) -> np.ndarray:
+    """More poses for a side-view map with squares of `cell` m whose poses are at r, z: until every square the arm can reach holds `per` of them, or `tries` random poses are
+    used up (squares at the very edge can stay below). None beyond the largest r and z given."""
+    rng, inside = np.random.default_rng(seed), tool_inside(box, kin)
+    lo, hi = np.maximum(kin.lower, -np.pi), np.minimum(kin.upper, np.pi)
+    rmax, zmax, held, out = float(np.max(r)), float(np.max(z)), {}, []
+    for c in zip((np.asarray(r) / cell).astype(int).tolist(), (np.asarray(z) / cell).astype(int).tolist()):
+        held[c] = held.get(c, 0) + 1
+    for _ in range(tries // 1000):
+        for q in rng.uniform(lo, hi, (1000, len(lo))):
+            p, R = kin.tip_pose(q)
+            d = float(np.hypot(p[0], p[1]))
+            c = (int(d / cell), int(p[2] / cell))
+            if d <= rmax and p[2] <= zmax and held.get(c, 0) < per and inside(p, R):
+                held[c] = held.get(c, 0) + 1
+                out.append(q)
+    return np.array(out).reshape(-1, len(lo))
+
+
+def even_poses(kin, n: int = 300, seed: int = 1, box: dict | None = None) -> np.ndarray:
+    """n poses within the joint limits, the tool not below the base, even over the tool's reach and height (random angles crowd near the base).
+    box: only poses whose tool is in it: "r" (m, m) from the base axis, "z" (m, m) high, "tilt" (deg, deg) its direction off straight down. A narrow box
+    can give fewer than n, 200 at least."""
     rng = np.random.default_rng(seed)
     lo, hi = np.maximum(kin.lower, -np.pi), np.minimum(kin.upper, np.pi)
-    Q, tried = [], 0
-    while len(Q) < n * 8 and tried < n * 400:
+    box = box or {}
+    inside = tool_inside(box, kin)
+    Q, tried, want, most = [], 0, n * (4 if box else 8), min(n * 400, 600_000) if box else n * 400
+    while len(Q) < want and tried < most:
         tried += 1
         q = rng.uniform(lo, hi)
-        if kin.tip_pose(q)[0][2] >= 0:
+        if inside(*kin.tip_pose(q)):
             Q.append(q)
-    if len(Q) < n:
+    if box and len(Q) < min(n, 200):
+        raise ValueError(f"sample range: only {len(Q)} of {tried} random poses have the tool in it: make it wider")
+    if len(Q) < n and not box:
         raise ValueError("design tests: hardly any pose has the tool above the base")
+    n = min(n, len(Q))
     T = np.array([kin.tip_pose(q)[0] for q in Q])
     r, z = np.hypot(T[:, 0], T[:, 1]), T[:, 2]
     cr = np.minimum((r / max(r.max(), 1e-9) * 24).astype(int), 23)
@@ -106,11 +151,11 @@ def brake(kin, q, joint: int, jref, peak, speed: float, load: float = 0.0, frict
     return {"time": t, "path": float(speed * t / 2 * np.linalg.norm(J[:, joint])), "limited_by": by}
 
 
-def design_metrics(kin, jref, peak, rated, backdrive, n: int = 300, seed: int = 1, accel: float = 2.0, tool_speed: float = 1.0) -> dict:
+def design_metrics(kin, jref, peak, rated, backdrive, n: int = 300, seed: int = 1, accel: float = 2.0, tool_speed: float = 1.0, box: dict | None = None) -> dict:
     """The tests' numbers. jref: reflected rotor inertia (kg m^2), peak / rated: joint torques (N m), backdrive: the torque at each joint's output that
     turns it unpowered (drive_arch.backdrive_torque)."""
     peak, rated, B = (np.asarray(x, float) for x in (peak, rated, backdrive))
-    Q = even_poses(kin, n, seed)
+    Q = even_poses(kin, n, seed, box)
     k = len(peak)
     up = np.array([0, 0, 1.0])
     g = np.array([kin.inverse_dynamics(q, np.zeros(k), np.zeros(k)) for q in Q])

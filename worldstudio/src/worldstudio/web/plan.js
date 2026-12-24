@@ -11,13 +11,13 @@
 //     before what needs them there (placing along a line, Save, another project): the 3D view then shows them
 //   - placing equipment and a drawing's position: the server's tools (each click a snapped point, layout_point)
 // Wheel: zoom at the pointer · middle or right drag: pan · Home, Fit or a middle double-click: all of it · a click
-// with no tool: the equipment under it chosen.
+// with no tool: the robot, the equipment or the object under it chosen; a drag (Edit) moves it.
 "use strict";
 
-const PL = { on: true, parts: { drawings: null, sketches: null, assets: null }, robots: [], extent: null, versions: {},
+const PL = { on: true, parts: { drawings: null, sketches: null, assets: null }, extent: null, versions: {},
   loading: false, cx: 0, cy: 0, k: 20, W: 0, H: 0, mouse: null, hit: null, pan: null, raf: 0, idxS: null, idxK: null,
-  pickPx: 12, box: null, fitted: false };
-const SK = { list: [], active: 0, base: null, dirty: false, syncing: false, timer: null, undo: [], redo: [], open: null };
+  pickPx: 12, box: null, fitted: false, drag: null, objOf: null, objs: [], objV: 0 };   // drag: a thing held {kind, name, from, down, at, moving}
+const SK = { list: [], active: 0, base: null, dirty: false, syncing: false, sent: 0, lost: [], timer: null, undo: [], redo: [], open: null };
 let CT = null;   // the tool in the browser: {mode, points, start, chain, angle, sel: Map, note}
 const SK_MODES = new Set(["line", "rect", "rect3", "circle", "arc", "trim", "extend", "erase", "point", "angle", "length"]);
 
@@ -58,9 +58,9 @@ async function planSync() {
   const r = await api("/api/layout_plan", { parts: want });
   PL.loading = false;
   if (!r || r.ok === false) return;
-  PL.robots = r.robots; PL.extent = r.extent;
+  PL.extent = r.extent;
   for (const p of want) { if (r[p] !== undefined) { PL.parts[p] = r[p]; PL.versions[p] = r.versions[p]; } }
-  if (want.includes("sketches") && !SK.dirty) {   // the server's sketches (another page, an undo there): ours anew
+  if (want.includes("sketches") && !SK.dirty && !SK.syncing) {   // the server's sketches (another page, an undo there): ours anew
     SK.list = JSON.parse(JSON.stringify(r.sketches)); SK.active = Math.min(r.active || 0, SK.list.length - 1); SK.base = r.versions.sketches;
     SK.undo = []; SK.redo = [];
     renderSketches();
@@ -75,7 +75,9 @@ async function planSync() {
   if (PL.versions.drawings !== (st().layout.versions || {}).drawings || PL.versions.assets !== (st().layout.versions || {}).assets) planSync();
 }
 function planFit() {
-  const [x0, y0, x1, y1] = PL.extent || [-5, -5, 5, 5];
+  const P = [...plRobots().flatMap((r) => [[r.pos[0] - 0.7, r.pos[1] - 0.7], [r.pos[0] + 0.7, r.pos[1] + 0.7]]), ...plObjects().flatMap((o) => o.outline)];
+  if (PL.extent) P.push([PL.extent[0], PL.extent[1]], [PL.extent[2], PL.extent[3]]);
+  const [x0, y0, x1, y1] = P.length ? [0, 1].map((i) => Math.min(...P.map((p) => p[i]))).concat([0, 1].map((i) => Math.max(...P.map((p) => p[i])))) : [-5, -5, 5, 5];
   PL.cx = (x0 + x1) / 2; PL.cy = (y0 + y1) / 2;
   PL.k = 0.9 * Math.min(PL.W / Math.max(x1 - x0, 2), PL.H / Math.max(y1 - y0, 2));
   planDraw();
@@ -110,10 +112,14 @@ async function skSync() {
   clearTimeout(SK.timer);
   if (!SK.dirty || SK.syncing) return;
   SK.syncing = true; SK.dirty = false; renderSketches();
-  const r = await api("/api/layout_sketches", { sketches: SK.list, active: SK.active, base: SK.base });
+  const id = `${LIVE.id}-${++SK.sent}`;
+  const r = await api("/api/layout_sketches", { sketches: SK.list, active: SK.active, base: SK.base, id, after: SK.lost });
   SK.syncing = false;
-  if (r && r.ok !== false) { SK.base = r.versions.sketches; PL.versions.sketches = r.versions.sketches; }
-  else { SK.dirty = false; PL.versions.sketches = null; toast("error", "the sketches were changed elsewhere: read again"); planSync(); }
+  if (r && r.ok !== false) { SK.lost = []; SK.base = r.versions.sketches; PL.versions.sketches = r.versions.sketches; }
+  else if (r && r.lost) {   // no answer: the drawing stays here, and goes again a little later
+    SK.lost = [...SK.lost, id].slice(-50); SK.dirty = true; clearTimeout(SK.timer); SK.timer = setTimeout(skSync, 3000);
+    return renderSketches();
+  } else { SK.lost = []; SK.dirty = false; PL.versions.sketches = null; toast("error", "the sketches were changed elsewhere: read again"); planSync(); }
   if (SK.dirty) skSync();
   renderSketches();
 }
@@ -138,7 +144,7 @@ function planIndexStatic() {
     for (const s of d.segments) { segs.push(s); pts.push([s[0], s[1], "endpoint"], [s[2], s[3], "endpoint"], [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2, "midpoint"]); }
     for (const p of d.inserts) pts.push([p[0], p[1], "block"]);
   }
-  for (const a of PL.parts.assets || []) { for (const e of a.ends) pts.push([e[0], e[1], "endpoint"]); if (a.centre) pts.push([a.centre[0], a.centre[1], "center"]); }
+  for (const a of PL.parts.assets || []) { for (const e of a.ends) pts.push([e[0], e[1], "endpoint", a.name]); if (a.centre) pts.push([a.centre[0], a.centre[1], "center", a.name]); }
   PL.idxS = plGridIndex(pts, segs, plCellSize());
 }
 function planIndexSketch() {
@@ -162,13 +168,32 @@ function plNear(idx, map, x, y, r) {
     for (let j = Math.floor((y - r) / idx.cell); j <= Math.floor((y + r) / idx.cell); j++) for (const n of idx[map].get(`${i},${j}`) || []) out.add(n);
   return [...out];
 }
-function plNearPts(x, y, r) { const o = []; for (const idx of [PL.idxS, PL.idxK]) for (const i of plNear(idx, "pc", x, y, r)) o.push(idx.pts[i]); return o; }
+function plNearPts(x, y, r) { const o = []; for (const idx of [PL.idxS, PL.idxK]) for (const i of plNear(idx, "pc", x, y, r)) { const q = idx.pts[i]; if (!(PL.drag && PL.drag.kind === "asset" && q[3] === PL.drag.name)) o.push(q); } return o; }   // a thing in the hand does not snap to itself
 function plNearSegs(x, y, r) { const o = []; for (const idx of [PL.idxS, PL.idxK]) for (const i of plNear(idx, "sc", x, y, r)) o.push(idx.segs[i]); return o; }
+
+function plObjects() {   // the world's boxes, cylinders and spheres seen from above: {name, pos, outline, area, color, z}
+  const list = (st() && st().world && st().world.objects) || [];
+  if (PL.objOf !== list) {
+    PL.objOf = list; PL.objV++;
+    PL.objs = list.map((o) => { const outline = CAD.footprint(o); return { name: o.name, pos: o.pos, z: o.pos[2], color: o.color, outline, area: CAD.area(outline) }; }).sort((a, b) => b.area - a.area);
+  }
+  return PL.objs;
+}
+const plRobots = () => (st() ? st().robots.map((r) => ({ name: r.name, pos: r.base_pos })) : []);
+function plMinor() { return [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500, 1000].find((s) => s * PL.k >= 10) || 1000; }   // the finest grid drawn at this zoom (m)
+// A coordinate on the grid. The step (5 cm) can be finer than the lines drawn (50 cm): then steps of 3 pixels, which nobody sees. So while a thing
+// is placed or moved the drawn lines hold it too: within 10 pixels (at most 0.3 of a cell) it goes onto the line, between them onto the step.
+function plOnGrid(v, g, hold) {
+  const m = plMinor(), n = m / g, line = Math.round(v / m) * m;
+  const q = hold && n > 1.001 && Math.abs(n - Math.round(n)) < 1e-6 && Math.abs(v - line) * PL.k < Math.min(10, 0.3 * m * PL.k) ? line : Math.round(v / g) * g;
+  return +q.toFixed(6);
+}
 
 // ---------- snapping: ortho, object snaps, nearest, tracking, grid ----------
 function plSnap(p) {
   const L = st().layout, t = curTool(), on = L.on ? new Set(L.snaps) : new Set(L.snaps.filter((k) => k === "grid")), r = PL.pickPx / PL.k;   // SNAP (F3) is the object snaps; GRID (F9) snaps on its own
   const last = t && t.points && t.points.length ? t.points[t.points.length - 1] : null;
+  const hold = !!PL.drag || (!!t && ["place", "robot", "drawing"].includes(t.mode));
   let [x, y] = p;
   if (L.ortho && last) { const dx = x - last[0], dy = y - last[1]; if (Math.abs(dx) >= Math.abs(dy)) y = last[1]; else x = last[0]; }
   const raw = [x, y];
@@ -198,16 +223,17 @@ function plSnap(p) {
     }
     if (nb) return { point: nb.point, snap: "on a line", raw };
   }
-  const tr = plTrack([x, y], r, on, last, L.grid, L.ortho);
+  const tr = plTrack([x, y], r, on, last, L.grid, L.ortho, hold);
   if (tr) return { ...tr, raw };
   if (on.has("grid")) {
     const g = L.grid;
     if (L.ortho && last) { const dx = x - last[0], dy = y - last[1], Ln = Math.hypot(dx, dy), s = Ln > 1e-12 ? Math.round(Ln / g) * g / Ln : 0; return { point: [last[0] + dx * s, last[1] + dy * s], snap: "ortho", raw }; }
-    return { point: [Math.round(x / g) * g, Math.round(y / g) * g], snap: "grid", raw };
+    const q = [plOnGrid(x, g, hold), plOnGrid(y, g, hold)], m = plMinor(), line = (v) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
+    return { point: q, snap: hold && line(q[0]) && line(q[1]) ? "grid point" : hold && (line(q[0]) || line(q[1])) ? "grid line" : "grid", raw };
   }
   return { point: [x, y], snap: L.ortho && last ? "ortho" : "free", raw };
 }
-function plTrack(p, r, on, last, g, ortho) {
+function plTrack(p, r, on, last, g, ortho, hold) {
   const snapG = (v) => (on.has("grid") ? Math.round(v / g) * g : v);
   let ax = null, ay = null;
   if (on.has("align")) {
@@ -239,8 +265,8 @@ function plTrack(p, r, on, last, g, ortho) {
       if (s > 0) { const q = [last[0] + s * polar.u[0], last[1] + s * polar.u[1]]; return { point: q, snap: `polar ${deg(polar.a)} and aligned`, track: [[f, q], [last, q]] }; }
     }
   }
-  if (ax) { const q = [ax[0], snapG(p[1])]; return { point: q, snap: "aligned x", track: [[ax, q]] }; }
-  if (ay) { const q = [snapG(p[0]), ay[1]]; return { point: q, snap: "aligned y", track: [[ay, q]] }; }
+  if (ax) { const q = [ax[0], on.has("grid") ? plOnGrid(p[1], g, hold) : p[1]]; return { point: q, snap: "aligned x", track: [[ax, q]] }; }
+  if (ay) { const q = [on.has("grid") ? plOnGrid(p[0], g, hold) : p[0], ay[1]]; return { point: q, snap: "aligned y", track: [[ay, q]] }; }
   if (polar) {
     const s = Math.max(snapG((p[0] - last[0]) * polar.u[0] + (p[1] - last[1]) * polar.u[1]), 0);
     return { point: [last[0] + s * polar.u[0], last[1] + s * polar.u[1]], snap: `polar ${deg(polar.a)}`, track: [[last, [last[0] + s * polar.u[0], last[1] + s * polar.u[1]]]] };
@@ -282,12 +308,13 @@ async function plcConfirm() {
   PLC.yaw = yaw * Math.PI / 180;   // the next one starts turned the same way
   renderLayoutTool(); planDraw();
 }
-function plRobotGhost(g, p, set) {   // a robot to add: where its base goes (as the project's robots are drawn)
+function plRobotGhost(g, p, set, name = LY.robot ? LY.robot.name : "robot") {   // a robot to add or in the hand: where its base goes
   const s = plW2S(p[0], p[1]), r = Math.max(6, 0.25 * PL.k), c = set ? "#22b35a" : D("#a78bfa", "#7c3aed");
   g.save(); g.strokeStyle = c; g.lineWidth = 2; g.fillStyle = set ? "rgba(34,179,90,.18)" : "rgba(124,58,237,.12)"; if (!set) g.setLineDash([5, 3]);
   g.beginPath(); g.arc(s[0], s[1], r, 0, 2 * Math.PI); g.fill(); g.stroke();
-  plText(g, `${LY.robot ? LY.robot.name : "robot"}  ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`, s[0] + r + 4, s[1] + 4, c, 12, "left"); g.restore();
+  g.setLineDash([]); plCentre(g, s); plText(g, `${name}  ${p[0].toFixed(2)}, ${p[1].toFixed(2)}`, s[0] + r + 4, s[1] + 4, c, 12, "left"); g.restore();
 }
+function plCentre(g, s) { g.lineWidth = 1.5; g.beginPath(); g.moveTo(s[0] - 5, s[1]); g.lineTo(s[0] + 5, s[1]); g.moveTo(s[0], s[1] - 5); g.lineTo(s[0], s[1] + 5); g.stroke(); }
 function plcGhost(g, hit) {   // the preview: the part's outline at the place and direction, an arrow for its direction
   const t = plcActive();
   if (!t) return;
@@ -542,14 +569,15 @@ function planPaint() {
   if (!c || $("#plan").classList.contains("hidden")) return;
   const g = c.getContext("2d"), dpr = window.devicePixelRatio || 1;
   // the grid, the drawings, the equipment, the robots: drawn once per view (a bitmap); the pointer redraws the rest
-  const sel = st() && st().selection, selName = sel && sel.kind === "asset" ? sel.name : "";
-  const key = [PL.cx, PL.cy, PL.k, PL.W, PL.H, dpr, PL.versions.drawings, PL.versions.assets, skZ(), selName, (PL.robots || []).map((r) => r.pos.join()).join()].join("|");
+  const sel = st() && st().selection, selId = sel ? `${sel.kind}:${sel.name}` : "", held = PL.drag && PL.drag.moving ? `${PL.drag.kind}:${PL.drag.name}` : "";
+  plObjects();
+  const key = [PL.cx, PL.cy, PL.k, PL.W, PL.H, dpr, PL.versions.drawings, PL.versions.assets, PL.objV, skZ(), selId, held, D(1, 0), plRobots().map((r) => r.name + r.pos.join()).join()].join("|");
   if (!PL.bg || PL.bgKey !== key) {
     PL.bg = PL.bg || document.createElement("canvas");
     if (PL.bg.width !== c.width || PL.bg.height !== c.height) { PL.bg.width = c.width; PL.bg.height = c.height; }
     const b = PL.bg.getContext("2d");
     b.setTransform(dpr, 0, 0, dpr, 0, 0);
-    planPaintStatic(b, selName);
+    planPaintStatic(b, selId, held);
     PL.bgKey = key;
   }
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(PL.bg, 0, 0);
@@ -557,7 +585,7 @@ function planPaint() {
   SK.list.forEach((x, k) => { if (x.visible !== false) plSketch(g, x, k); });
   plToolLayer(g);
 }
-function planPaintStatic(g, selName) {
+function planPaintStatic(g, selId, held) {
   g.fillStyle = D("#14171b", "#fbfbfc"); g.fillRect(0, 0, PL.W, PL.H);
   plGrid(g);
   for (const d of PL.parts.drawings || []) {
@@ -573,24 +601,37 @@ function planPaintStatic(g, selName) {
     for (const [col, segs] of by) { g.strokeStyle = `rgb(${col})`; g.beginPath(); for (const s of segs) { const p = plW2S(s[0], s[1]), q = plW2S(s[2], s[3]); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); } g.stroke(); }
     g.globalAlpha = 1;
   }
+  for (const o of plObjects()) {   // the big ones first: what stands on a bench is over it
+    const chosen = selId === `object:${o.name}`, c = (o.color || [0.6, 0.6, 0.6]).map((v) => Math.round(v * 255)).join(",");
+    g.globalAlpha = held === `object:${o.name}` ? 0.3 : 1;
+    g.fillStyle = `rgba(${c},0.3)`; g.strokeStyle = chosen ? D("#3fa0f0", "#2563eb") : D("#8f9aa8", "#64748b"); g.lineWidth = chosen ? 2.5 : 1;
+    g.beginPath(); o.outline.forEach((p, i) => { const s = plW2S(p[0], p[1]); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.closePath(); g.fill();
+    if (chosen) { g.fillStyle = "rgba(63,160,240,0.15)"; g.fill(); }
+    g.stroke();
+    const xs = o.outline.map((p) => p[0]), ys = o.outline.map((p) => p[1]);
+    if (chosen || (Math.max(...xs) - Math.min(...xs)) * PL.k > 7 * o.name.length + 12) { const s = plW2S(Math.min(...xs), Math.min(...ys)); plText(g, o.name, s[0] + 5, s[1] - 6, chosen ? D("#7cc0f8", "#1d4ed8") : D("#9aa6b6", "#475569"), 11); }
+    g.globalAlpha = 1;
+  }
   for (const a of PL.parts.assets || []) {
-    const chosen = a.name === selName;
-    g.globalAlpha = Math.abs((a.z || 0) - skZ()) < 0.5 ? 1 : 0.4;
+    const chosen = selId === `asset:${a.name}`;
+    g.globalAlpha = held === `asset:${a.name}` ? 0.3 : Math.abs((a.z || 0) - skZ()) < 0.5 ? 1 : 0.4;
     g.fillStyle = chosen ? D("rgba(63,160,240,0.22)", "rgba(37,99,235,0.18)") : D("rgba(160,174,192,0.07)", "rgba(100,116,139,0.10)"); g.strokeStyle = chosen ? D("#3fa0f0", "#2563eb") : D("#9fb0c4", "#64748b"); g.lineWidth = chosen ? 1.6 : 0.8;
     for (const o of a.outlines) { g.beginPath(); o.forEach((p, i) => { const s = plW2S(p[0], p[1]); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.closePath(); g.fill(); g.stroke(); }
     if (PL.k > 25 || chosen) { const s = plW2S(a.pos[0], a.pos[1]); plText(g, a.name + (a.z ? ` (z ${a.z.toFixed(2)})` : ""), s[0] + 4, s[1] - 4, chosen ? D("#7cc0f8", "#1d4ed8") : D("#9aa6b6", "#475569"), 11); }
     g.globalAlpha = 1;
   }
-  for (const r of PL.robots || []) {
+  for (const r of plRobots()) {
+    const chosen = selId === `robot:${r.name}`;
+    if (held === `robot:${r.name}`) g.globalAlpha = 0.35;   // where it was, while it is moved
     const s = plW2S(r.pos[0], r.pos[1]), rad = Math.max(4, 0.25 * PL.k);
-    g.fillStyle = "rgba(124,58,237,0.15)"; g.strokeStyle = D("#a78bfa", "#7c3aed"); g.lineWidth = 1.5;
-    g.beginPath(); g.arc(s[0], s[1], rad, 0, 2 * Math.PI); g.fill(); g.stroke();
-    plText(g, r.name, s[0] + rad + 3, s[1] + 4, D("#c4a5ff", "#6d28d9"), 12);
+    g.fillStyle = chosen ? D("rgba(63,160,240,0.3)", "rgba(37,99,235,0.22)") : "rgba(124,58,237,0.15)"; g.strokeStyle = chosen ? D("#3fa0f0", "#2563eb") : D("#a78bfa", "#7c3aed"); g.lineWidth = chosen ? 2.5 : 1.5;
+    g.beginPath(); g.arc(s[0], s[1], rad, 0, 2 * Math.PI); g.fill(); g.stroke(); plCentre(g, s);
+    plText(g, r.name, s[0] + rad + 3, s[1] + 4, chosen ? D("#7cc0f8", "#1d4ed8") : D("#c4a5ff", "#6d28d9"), 12);
+    g.globalAlpha = 1;
   }
 }
 function plGrid(g) {
-  const steps = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 50, 100, 500, 1000];
-  const minor = steps.find((s) => s * PL.k >= 10) || 1000, major = minor * (String(minor).startsWith("5") ? 2 : 5);
+  const minor = plMinor(), major = minor * (String(minor).startsWith("5") ? 2 : 5);
   const [x0, y1] = plS2W(0, 0), [x1, y0] = plS2W(PL.W, PL.H);
   const lines = (step, color) => {
     g.strokeStyle = color; g.lineWidth = 1; g.beginPath();
@@ -637,6 +678,7 @@ function plToolLayer(g) {
     for (const p of t.points) { const s = plW2S(p[0], p[1]); g.strokeRect(s[0] - 4, s[1] - 4, 8, 8); }
   }
   if (t && t.mode === "robot" && (t.points.length || hit)) plRobotGhost(g, t.points.length ? t.points[0] : hit.point, !!t.points.length);
+  if (PL.drag && PL.drag.moving) { plThingGhost(g, PL.drag); if (hit) plMark(g, hit); }
   if (PL.box) {   // the erase window: left to right inside (solid blue), right to left crossing (dashed green)
     const [a, b] = PL.box, cross = b[0] < a[0];
     g.save(); g.fillStyle = cross ? "rgba(22,163,74,0.08)" : "rgba(37,99,235,0.08)"; g.strokeStyle = cross ? "#16a34a" : "#2563eb";
@@ -686,6 +728,7 @@ function plMark(g, hit) {
   else if (k === "center") g.arc(x, y, r, 0, 2 * Math.PI);
   else if (k === "intersection") { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x - r, y + r); g.lineTo(x + r, y - r); }
   else if (k === "on a line") { g.moveTo(x - r, y - r); g.lineTo(x + r, y - r); g.lineTo(x - r, y + r); g.lineTo(x + r, y + r); g.closePath(); }
+  else if (k === "grid point") { g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); }
   else { g.strokeStyle = "#94a3b8"; g.lineWidth = 1; g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); }
   g.stroke();
 }
@@ -758,6 +801,61 @@ function plAssetAt(x, y) {
   for (let i = A.length - 1; i >= 0; i--) if (A[i].outlines.some(inside)) return A[i].name;
   return null;
 }
+function plObjectAt(x, y) {   // the box, cylinder or sphere under a point: the smallest one (a crate on the bench, not the bench)
+  let best = null;
+  for (const o of plObjects()) if (CAD.inside(o.outline, x, y) && (!best || o.area < best.area)) best = o;
+  return best;
+}
+function plThingAt(sx, sy) {   // what a click takes: a robot (its circle, the nearest), a piece of equipment, an object: {kind, name, pos}
+  let best = null;
+  for (const r of plRobots()) {
+    const s = plW2S(r.pos[0], r.pos[1]), d = Math.hypot(s[0] - sx, s[1] - sy);
+    if (d <= Math.max(0.25 * PL.k, 10) && (!best || d < best.d)) best = { r, d };
+  }
+  if (best) return { kind: "robot", name: best.r.name, pos: best.r.pos };
+  const [x, y] = plS2W(sx, sy), n = plAssetAt(x, y);
+  if (n) { const a = (st().world.assets || []).find((v) => v.name === n); return a ? { kind: "asset", name: n, pos: a.pos } : null; }
+  const o = plObjectAt(x, y);
+  return o ? { kind: "object", name: o.name, pos: o.pos } : null;
+}
+function plOutlines(kind, name) {
+  if (kind === "asset") { const a = (PL.parts.assets || []).find((v) => v.name === name); return a ? a.outlines : []; }
+  const o = plObjects().find((v) => v.name === name);
+  return o ? [o.outline] : [];
+}
+function plDragMove(sx, sy) {
+  const d = PL.drag;
+  if (!d.moving && Math.hypot(sx - d.down[0], sy - d.down[1]) < 4) return;   // a click, not a drag
+  if (st().mode !== "edit") { if (!d.told) toast("info", "Play: things stay where they are. Choose Edit to move them."); d.told = true; return; }
+  d.moving = true;
+  const [wx, wy] = plS2W(sx, sy), [w0x, w0y] = plS2W(...d.down);
+  PL.hit = plSnap([d.from[0] + wx - w0x, d.from[1] + wy - w0y]); d.at = PL.hit.point;
+  $("#plan-xy").textContent = `${d.at[0].toFixed(3)}, ${d.at[1].toFixed(3)} m`;
+  plCanvas().style.cursor = "grabbing"; planDraw();
+}
+function plDragEnd(keep) {   // let go: there it stands (keep false, Esc: back where it was)
+  const d = PL.drag; PL.drag = null; PL.hit = null; plCanvas().style.cursor = "";
+  if (d && keep && d.moving && (d.at[0] !== d.from[0] || d.at[1] !== d.from[1])) {
+    const pos = [d.at[0], d.at[1], d.from[2]], w = st().world;
+    const x = d.kind === "robot" ? robotCard(d.name) : (d.kind === "asset" ? w.assets : w.objects).find((v) => v.name === d.name);
+    if (x) {   // shown there at once; the studio's answer follows
+      if (d.kind === "robot") x.base_pos = pos; else x.pos = pos;
+      if (d.kind === "object") PL.objOf = null;
+      const a = d.kind === "asset" && (PL.parts.assets || []).find((v) => v.name === d.name);
+      if (a) { a.outlines = a.outlines.map((o) => o.map((p) => [p[0] + pos[0] - d.from[0], p[1] + pos[1] - d.from[1]])); a.pos = [pos[0], pos[1]]; PL.bg = null; }
+      act(...(d.kind === "robot" ? ["robot_base", { robot: d.name, pos }] : [d.kind === "asset" ? "asset_update" : "world_update", { name: d.name, fields: { pos } }]))
+        .then((r) => { if (r.ok === false) { PL.versions.assets = null; loadState(); } else { SK.undo = []; SK.redo = []; } });   // Ctrl+Z: this step first
+    }
+  }
+  planDraw();
+}
+function plThingGhost(g, d) {   // a thing in the hand: its outline where it goes
+  if (d.kind === "robot") { plRobotGhost(g, d.at, false, d.name); return; }
+  const dx = d.at[0] - d.from[0], dy = d.at[1] - d.from[1], s = plW2S(d.at[0], d.at[1]);
+  g.save(); g.lineWidth = 2; g.strokeStyle = D("#7cc0f8", "#2563eb"); g.fillStyle = "rgba(63,160,240,.15)";
+  for (const o of plOutlines(d.kind, d.name)) { g.beginPath(); o.forEach((p, i) => { const q = plW2S(p[0] + dx, p[1] + dy); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); g.stroke(); }
+  plCentre(g, s); plText(g, `${d.name}  ${d.at[0].toFixed(2)}, ${d.at[1].toFixed(2)}`, s[0] + 10, s[1] - 10, g.strokeStyle, 12); g.restore();
+}
 function plWindowSelect(a, b) {   // the erase window: inside (left to right) or crossing (right to left)
   const [x0, y1] = plS2W(Math.min(a[0], b[0]), Math.min(a[1], b[1])), [x1, y0] = plS2W(Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   const cross = b[0] < a[0], inBox = (q) => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
@@ -776,11 +874,13 @@ function wirePlan() {
   c.addEventListener("pointermove", (e) => {
     const [sx, sy] = local(e);
     if (PL.pan) { PL.cx = PL.pan.cx - (sx - PL.pan.x) / PL.k; PL.cy = PL.pan.cy + (sy - PL.pan.y) / PL.k; planDraw(); return; }
+    if (PL.drag) { PL.mouse = [sx, sy]; plDragMove(sx, sy); return; }
     if (PL.down && CT && CT.mode === "erase" && Math.hypot(sx - PL.down[0], sy - PL.down[1]) > 5) { PL.box = [PL.down, [sx, sy]]; planDraw(); return; }
     PL.mouse = [sx, sy];
     const t = curTool(), w = plS2W(sx, sy);
     PL.hit = t ? plSnap(w) : null;
     PL.hover = t && ["erase", "trim", "extend"].includes(t.mode) ? plPick(w) : PL.hover && PL.hover.fromTable ? PL.hover : null;
+    if (!t) c.style.cursor = plThingAt(sx, sy) ? (st() && st().mode === "edit" ? "grab" : "pointer") : ""; else c.style.cursor = "";
     plDyn(sx, sy);
     const p = PL.hit ? PL.hit.point : w;
     $("#plan-xy").textContent = `${p[0].toFixed(3)}, ${p[1].toFixed(3)} m · z ${skZ()}`;
@@ -790,6 +890,7 @@ function wirePlan() {
   c.addEventListener("pointerdown", (e) => {
     c.focus();
     const [sx, sy] = local(e);
+    if (PL.drag) return;
     if (e.button === 1 || e.button === 2) { c.setPointerCapture(e.pointerId); PL.pan = { x: sx, y: sy, cx: PL.cx, cy: PL.cy }; c.style.cursor = "grabbing"; e.preventDefault(); return; }
     if (e.button !== 0) return;
     if (CT && CT.mode === "erase") { PL.down = [sx, sy]; c.setPointerCapture(e.pointerId); return; }
@@ -797,9 +898,15 @@ function wirePlan() {
     if (CT) ctPoint(hit);
     else if (plcActive()) plcPoint(hit);
     else if (serverTool()) act("layout_point", { x: hit.point[0], y: hit.point[1], snap: hit.snap, radius: PL.pickPx / PL.k });
-    else { const [x, y] = plS2W(sx, sy), name = plAssetAt(x, y); act("select", name ? { kind: "asset", name } : {}); }
+    else {
+      const x = plThingAt(sx, sy);
+      if (x) { PL.drag = { ...x, from: [...x.pos], at: [...x.pos], down: [sx, sy], moving: false }; c.setPointerCapture(e.pointerId); }
+      act("select", x ? { kind: x.kind, name: x.name } : {});
+    }
   });
+  c.addEventListener("pointercancel", () => { if (PL.drag) plDragEnd(false); });
   c.addEventListener("pointerup", (e) => {
+    if (PL.drag && e.button === 0) { plDragEnd(true); return; }
     if (PL.pan) { PL.pan = null; c.style.cursor = ""; c.releasePointerCapture(e.pointerId); return; }
     if (PL.down && CT && CT.mode === "erase") {
       if (PL.box) plWindowSelect(PL.box[0], PL.box[1]);

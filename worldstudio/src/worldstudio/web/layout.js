@@ -39,6 +39,7 @@ function renderLayout() {
       ...lib.filter((x) => x.category === c).map((x) => h("button", { class: "ag-tile", "data-asset": x.name, title: `${x.name}: ${x.description}`,
         onclick: () => { LY.robot = null; sel.value = x.name; lyAssetChosen(); lyStartKey("place"); } }, partIcon(x.name, x.kind, x.category), h("span", {}, x.name.replace(/_/g, " "))))]));
   }
+  lyThingCard();
   lyAssetChosen();
   renderLayoutTool();
   const flag = { on: L.on, grid: L.snaps.includes("grid"), ortho: L.ortho, polar: L.snaps.includes("polar"), align: L.snaps.includes("align") };
@@ -59,6 +60,18 @@ function renderLayout() {
   lyWireViewer();
   renderSketches();
   if (S.tab === "layout") planSync();
+}
+function lyThingCard() {   // what is chosen in the plan (a robot, equipment, an object): where it stands and its numbers
+  const s = st(), box = $("#ly-thing"), sel = s.selection, k = sel && sel.kind;
+  const x = k === "robot" ? robotCard(sel.name) : k === "asset" ? s.world.assets.find((v) => v.name === sel.name) : k === "object" ? s.world.objects.find((v) => v.name === sel.name) : null;
+  box.classList.toggle("hidden", !x);
+  if (!x) { box.dataset.sig = ""; return; }
+  const sig = JSON.stringify([k, x.name, x.base_pos || x, x.moved, s.mode, k !== "robot" && s.project.dirty]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(h("div", { class: "card-title" }, x.name, h("span", { class: "hint" }, s.mode === "edit" ? "drag it in the plan, or type its numbers" : "Play: choose Edit to drag it, or type its numbers")),
+    k === "robot" ? baseEditor(x) : k === "asset" ? assetEditor(x) : objectEditor(x),
+    k !== "robot" && s.project.dirty && s.studio ? h("div", { class: "hint warn-text" }, "a running simulation has the world as last saved, until its nodes start again ", saveRestart()) : null);
 }
 function lyAssetChosen() {   // the chosen part: its tile lit, its words
   const cur = (st().world.library || []).find((x) => x.name === $("#ly-asset").value);
@@ -219,6 +232,7 @@ function lyKeys(ev) {
   const inCmd = ev.target && ev.target.id === "ly-input", t = lyTool(), onLayout = S.tab === "layout";
   const fkeys = { F3: "on", F8: "ortho", F9: "grid", F10: "polar", F11: "align" };
   if (fkeys[ev.key] && (t || onLayout)) { ev.preventDefault(); lyToggle(fkeys[ev.key]); return; }
+  if (ev.key === "Escape" && PL.drag) { ev.preventDefault(); plDragEnd(false); return; }
   if (ev.key === "Escape" && t) { ev.preventDefault(); toolEsc(); return; }
   if (onLayout && !typing && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") && typeof plcActive === "function" && plcActive() && PLC.pos) { ev.preventDefault(); plcTurn(ev.key === "ArrowLeft" ? 15 : -15); return; }
   const mod = ev.ctrlKey || ev.metaKey || ev.altKey;

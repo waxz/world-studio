@@ -171,11 +171,12 @@ class Teleop:
         joints = list(cfg.robot.joints)
         try:
             self._fric = np.abs(per_joint(act.get("friction"), joints, 0.0))
+            self._stick = np.maximum(self._fric, np.nan_to_num(per_joint(act.get("friction_static"), joints, np.nan)))   # (at rest)
             self._damp = np.abs(per_joint(act.get("damping"), joints, 0.0))
             arm = act.get("armature")
             self._arm = np.zeros(len(joints)) if isinstance(arm, str) else np.abs(per_joint(arm, joints, 0.0))   # a file name: the model's own
         except (ValueError, TypeError):
-            self._fric = self._damp = self._arm = np.zeros(len(joints))
+            self._fric = self._stick = self._damp = self._arm = np.zeros(len(joints))
         self._fi = np.zeros(len(joints))   # the integrator at rest (N m per joint)
         self.comp.guard = self._stability_guard()
         self.comp_task: int | None = None
@@ -298,13 +299,15 @@ class Teleop:
             self.comp.set(params, t)
             self._comp_status()
             return
-        old = (self.comp.mode, self.comp.p, self.comp.t0, self.comp.info)
+        old, gave_way = (self.comp.mode, self.comp.p, self.comp.t0, self.comp.info), self._compliant()
         self.comp.reset()
         try:
             self.comp.set(params, t)
         except Exception:
             self.comp.mode, self.comp.p, self.comp.t0, self.comp.info = old  # refused: the running mode goes on
             raise
+        if gave_way:
+            self._from_here()
         if self.comp_task is not None:  # (its row only: _end_compliance would reset the new mode just set)
             self.board.end(self.comp_task, self._now(), "done", f"replaced by task {req['id']}")
         self.comp_task = req["id"]
@@ -327,7 +330,26 @@ class Teleop:
             return
         self.board.end(self.comp_task, self._now(), state, message)
         self.comp_task = None
+        gave_way = self._compliant()
         self.comp.reset()
+        if gave_way:
+            self._from_here()
+
+    def _compliant(self) -> bool:
+        """A compliance mode drives the arm now (it is set, and the exclusive task is one it goes with)."""
+        return self.comp.active and self.meas is not None and self.q is not None and (
+            self.control is None or self.control["kind"] in ("teleop", "hold"))
+
+    FROM_HERE = 0.005   # rad: nearer than this to its reference the arm keeps it (no creep from one mode change to the next)
+
+    def _from_here(self) -> None:
+        """A compliant arm has been moved off its reference: the reference to where the arm is, at rest there. Otherwise position control's
+        gains pull it back over the whole way at once, with all the torque the motors have."""
+        q = np.asarray(self.meas.q, float)
+        if np.max(np.abs(q - self.q)) <= self.FROM_HERE:
+            return
+        self.q, self.v, self.a = q.copy(), np.zeros_like(q), np.zeros_like(q)
+        self._hold_here()
 
     def _comp_status(self) -> None:
         if self.comp_task is not None:
@@ -413,6 +435,8 @@ class Teleop:
             self.board.add(req, t, "pending", "waiting for its waypoints")
             self._hold_here()
             return
+        if self._compliant() and kind not in ("teleop", "hold"):   # a task of position control: from where the arm is
+            self._from_here()
         self._end_control("stopped", f"preempted by task {req['id']} ({kind})")
         self.control = req
         self.board.add(req, t, "running")
@@ -939,6 +963,9 @@ class Teleop:
                 self.message = f"control law {self.comp.mode}: {type(e).__name__}: {e}"
                 self.log(f"[teleop] {self.message}")
                 self._end_compliance("error", self.message)
+                cmd = {**cmd, "q": self.q.copy(), "dq": self.v.copy()}
+                if cmd.get("tau_ff") is not None:
+                    cmd["tau_ff"] = self.kin(self.tip).inverse_dynamics(self.q, self.v, np.zeros_like(self.q))
             if self.comp_task is not None and time.monotonic() - self._comp_sent > 0.1:
                 self._comp_sent = time.monotonic()
                 self.board.update(self.comp_task, message=self._comp_message(), result={**self.comp.info})
@@ -957,13 +984,13 @@ class Teleop:
         anywhere within friction / kp of it, and follows its plan instead of lagging it:
           moving (the plan's speed): friction sign(dq*) + damping dq* fed forward, and the rotors' inertia (armature ddq*: the
                    reflected rotor inertia the URDF, and so the RNEA feed-forward, does not have)
-          at rest: an integrator on the joint's error, capped at the joint's friction (it cannot push harder than the friction it
+          at rest: an integrator on the joint's error, capped at the joint's static friction (it cannot push harder than the friction it
                    overcomes: no hunting), reset as the next move starts
           a compliance mode (impedance, force, your law): friction sign(dq) from the measured speed only, so a pushed tool moves as
                    if there were none; no integrator, which would stiffen the arm against the give the mode is for
         controller.friction_comp false, no friction in the actuator or no state yet: the command as it is."""
         f, b = self._fric, self._damp
-        if not self.c.friction_comp or self.meas is None or not (np.any(f > 0) or np.any(b > 0) or np.any(self._arm > 0)):
+        if not self.c.friction_comp or self.meas is None or not (np.any(self._stick > 0) or np.any(b > 0) or np.any(self._arm > 0)):
             return cmd
         tau = np.zeros_like(self._fi) if cmd.get("tau_ff") is None else np.asarray(cmd["tau_ff"], float).copy()
         if compliant:
@@ -980,7 +1007,7 @@ class Teleop:
             e = np.asarray(cmd["q"], float) - np.asarray(self.meas.q, float)
             kp = np.asarray(cmd.get("kp") if cmd.get("kp") is not None and np.all(np.isfinite(cmd["kp"])) else self._base_gains()[0], float)
             if np.all(np.isfinite(e)):
-                self._fi = np.where(moving, 0.0, np.clip(self._fi + self.FRICTION_KI * kp * e * dt, -f, f))
+                self._fi = np.where(moving, 0.0, np.clip(self._fi + self.FRICTION_KI * kp * e * dt, -self._stick, self._stick))
             tau = tau + self._fi
         return {**cmd, "tau_ff": tau}
 

@@ -1,0 +1,23 @@
+# RobStride RS06 (joints 1-3) and RS00 (joints 4-6) as MIT-mode drives. Torques: as ../rebot_b601_rs/rebot_b601_rs_actuator.yaml (which says
+# where they come from). README.md says which numbers here are the maker's, which follow from the arm and which are placeholders.
+name: reBot RobStride RS06 x3 + RS00 x3 (MIT mode)
+kind: mit
+motors: [robstride_rs06, robstride_rs06, robstride_rs06, robstride_rs00, robstride_rs00, robstride_rs00]
+# from the arm's inertia, for this 1 ms step: kd dt / (lightest link inertia + armature) is 0.2 at most (docs/explicit-pd-stability.md)
+kp: [180, 300, 300, 60, 60, 14]
+kd: [3.7, 13, 15, 2.3, 1.5, 0.29]
+motor_peak: [4.4444, 4.4444, 4.4444, 1.5556, 1.5556, 1.5556]
+motor_rated: [1.3580, 1.3580, 1.3580, 0.5556, 0.5556, 0.5556]
+ratio: [9, 9, 9, 10, 10, 10]
+current: 0.85
+efficiency: 0.9
+armature: [0.012, 0.012, 0.012, 0.001, 0.001, 0.001]   # kg m^2 at the joint: the maker's rotor inertia at the output
+# the command's ranges: kp, kd, t from Seeed's table (wiki.seeedstudio.com/robstride_control); v the motors' top speed (480 and 315 rpm); p assumed
+mit_ranges: {p: 12.57, v: [50, 50, 50, 33, 33, 33], kp: [5000, 5000, 5000, 500, 500, 500], kd: [100, 100, 100, 5, 5, 5], t: [36, 36, 36, 14, 14, 14]}
+mit_bits: {p: 16, v: 12, kp: 12, kd: 12, t: 12}  # the 11-bit MIT protocol's; RobStride's own protocol sends 16 bits each
+cmd_delay_steps: 2                               # 2 ms at the 1 ms step: bus and receive (typical, not measured)
+loop_steps: 1
+current_tau: 0.002                               # s, the current loop (typical, not measured)
+delay_steps: 1
+damping: 0.05                                    # N m s/rad and N m at the joint: placeholders, identify them on the arm
+friction: 0.05

@@ -64,8 +64,13 @@ r4 = lambda k: [round(float(x[k]), 5) for x in v]  # noqa: E731
 act = dict(name="co-design drives (catalogue values)", kind="mit", motor_peak=[round(x["peak"] / x["N"] / x["eta"], 5) for x in v], motor_rated=[round(x["rated"] / x["N"] / x["eta"], 5) for x in v],
            current=0.85, efficiency=r4("eta"), ratio=r4("N"), armature=r4("jref"), friction=r4("fr"), motors=[do.motor(d, j) for j in range(1, 7)])
 src = yaml.safe_load((ROOT / "examples/rebot_b601_rs/rebot_b601_rs_actuator_mit.yaml").read_text(encoding="utf-8"))
+if which == "built":      # joints 5 and 6: at 3 and 1.5 they could shake without end after a push or a move (small inertia); calm up to 2.5 and 1.0
+    src["kd"] = [*src["kd"][:4], 1.5, 0.6]
 (dst / f"{NAME}_actuator.yaml").write_text("# written by tools/export_design.py from docs/design-validation/optimize.json: do not edit by hand\n" + yaml.safe_dump({**src, **act}, sort_keys=False), encoding="utf-8", newline="\n")
 c = (ROOT / "examples/rebot_b601_rs/rebot_b601_rs_mit.yaml").read_text(encoding="utf-8")
 c = c.replace("model/rebot_b601_rs.urdf", f"model/{NAME}.urdf").replace("rebot_b601_rs_actuator_mit.yaml", f"{NAME}_actuator.yaml").replace("rebot_b601_rs_mit", NAME).replace("rebot_rs_mit", NAME)
+if which == "built":
+    assert c.count("kd: [15, 22, 15, 3, 3, 1.5]") == 1
+    c = c.replace("kd: [15, 22, 15, 3, 3, 1.5]", "kd: [15, 22, 15, 3, 1.5, 0.6]")
 (dst / f"{NAME}.yaml").write_text(c, encoding="utf-8", newline="\n")
 print(which, d, "->", dst)

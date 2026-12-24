@@ -268,7 +268,7 @@ class IsaacRobot:
 
         av.set_dof_armatures(self._full(a["armature"]), idx)
         props = np.zeros((1, self.nd, 3), np.float32)
-        props[0, self.ids, 0] = props[0, self.ids, 1] = a["friction"]
+        props[0, self.ids, 0], props[0, self.ids, 1] = a["friction_static"], a["friction"]
         props[0, self.ids, 2] = a["damping"]
         av.set_dof_friction_properties(props, idx)
         av.set_dof_max_velocities(self._full(np.full(nj, BIG), BIG), idx)

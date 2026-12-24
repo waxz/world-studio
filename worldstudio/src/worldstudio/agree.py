@@ -159,6 +159,7 @@ def agreement(app, data: dict) -> dict:
     act = st.get("joints") or []
     col = lambda k: np.array([float(r.get(k) or 0.0) for r in act]) if len(act) == n else np.zeros(n)  # noqa: E731
     sim = {"armature": col("armature"), "kp": col("kp"), "friction": col("friction")}
+    stick = col("stick")   # the static friction: what a joint standing still can hold
     eq = {"armature": _vec(data.get("jref"), n), "kp": _vec(data.get("stiffness"), n), "friction": _vec(data.get("friction"), n)}
     rated, peak = _vec(data.get("rated"), n, np.nan), _vec(data.get("peak"), n, np.nan)
     kin_sim = v.kin               # the simulator's model (the actuator file's drive masses)
@@ -212,7 +213,7 @@ def agreement(app, data: dict) -> dict:
         rows.append(_row("Disturb", "joint change under the push", "Disturb (simulator)", "Tip feel's balance", None, None, None, "°", False,
                          skip="the last push was a sine: it never stands still to compare; push with a step or an S-curve"))
     elif lp.get("control") and lp["control"].get("mode") in ("cartesian_impedance", "force"):
-        rows.extend(_compliance_push_rows(kin_sim, lp, sim["friction"]))
+        rows.extend(_compliance_push_rows(kin_sim, lp, stick))
     else:
         p = lp["params"]
         q0, q1 = np.asarray(lp["q0"], float), np.asarray(lp["q1"], float)
@@ -222,7 +223,7 @@ def agreement(app, data: dict) -> dict:
                                  frame=p.get("frame") or "world")
             pred, meas = np.degrees(np.asarray(dfl["x"]) - q0), np.degrees(q1 - q0)
             d = np.abs(pred - meas)
-            tol = np.maximum(TOL_DEG, 0.03 * np.abs(pred)) + np.degrees(sim["friction"] / np.where(sim["kp"] > 0, sim["kp"], np.inf))   # friction stops a joint short by up to f/kp
+            tol = np.maximum(TOL_DEG, 0.03 * np.abs(pred)) + np.degrees(stick / np.where(sim["kp"] > 0, sim["kp"], np.inf))   # friction stops a joint short by up to f/kp
             what = f"joint change under {np.linalg.norm(p.get('force') or [0, 0, 0]):.0f} N" + (f" and {np.linalg.norm(p.get('torque')):.1f} N m" if p.get("torque") and np.linalg.norm(p.get("torque")) else "") + f" on {p.get('link') or 'the tip'}"
             note = f"largest on {v.cfg.robot.joints[int(d.argmax())]}" + ("" if lp["settled"] else "; the arm had not settled when the push ended (a longer push settles)")
             if p.get("point") is None:
@@ -241,7 +242,7 @@ def agreement(app, data: dict) -> dict:
         A, B = np.array([r["tau"] for r in got]), np.array([r["tau_model"] for r in got])
         d = np.abs(A - B)
         k = np.unravel_index(int(d.argmax()), d.shape)
-        tol = np.maximum(TOL_NM, TOL_REL * lim_t) + (sim["friction"] if run.get("mode") == "static" else 0.0)   # standing, friction carries part
+        tol = np.maximum(TOL_NM, TOL_REL * lim_t) + (stick if run.get("mode") == "static" else 0.0)   # standing, friction carries part
         rows.append(_row("Load test", f"torque along the path ({run.get('mode')}, {len(got)} samples)", "measured (simulator)", "the model", A[k[0]].tolist(), B[k[0]].tolist(), float(d.max()), "N m",
                          bool(np.all(d <= tol[None, :])), f"largest at sample {got[k[0]]['i']} on {v.cfg.robot.joints[k[1]]}"))
 

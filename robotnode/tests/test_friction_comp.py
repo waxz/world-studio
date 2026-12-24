@@ -294,3 +294,89 @@ def test_the_design_tests():
     assert moved.model.inertias[moved.order[4]].mass == pytest.approx(kin.model.inertias[kin.order[4]].mass - 0.15)
     r = run(copy.deepcopy(cfg), "design")
     assert r["conditions"] == {} and r["metrics"]["payload_kg"]["value"] > 0 and r["metrics"]["stop_mm"]["value"] > 0
+
+
+def _held_arm(**act):
+    """The reference reBot's runner alone, its drives with the given values (N m, ...) in place of the file's."""
+    from pathlib import Path
+
+    from robotnode.config import load
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+
+    cfg = load(Path(__file__).resolve().parents[2] / "examples/rebot_reference/rebot_reference.yaml")
+    cfg.controller.record_dir, cfg.runner.speed, cfg.runner.collision.check = "", 0.0, "none"
+    if act:
+        import robotnode.runner.mujoco as rm
+
+        new = {**rm.actuator(cfg), **{k: np.broadcast_to(np.asarray(v, float), 6).copy() for k, v in act.items()}}
+        keep, rm.actuator = rm.actuator, lambda c: new
+        try:
+            robot = make_robot(cfg, lambda *a: None)
+        finally:
+            rm.actuator = keep
+    else:
+        robot = make_robot(cfg, lambda *a: None)
+    bus = Bus()
+    return cfg, bus, Runner(cfg, robot, bus=bus, log=lambda *a: None)
+
+
+def test_static_and_dynamic_friction():
+    """friction: what drags on a turning joint; friction_static: what first turns it (none: the same; never less)."""
+    from pathlib import Path
+
+    from robotnode.actuator import ActuatorSpec
+    from robotnode.actuator import actuator_arrays as arrays
+
+    actuator_arrays = lambda d, joints: arrays(ActuatorSpec(**d), joints, np.full(2, 10.0), np.full(2, 5.0), Path("."))  # noqa: E731
+    base = {"kind": "implicit", "kp": 100, "kd": 5, "friction": 0.3}
+    a = actuator_arrays(base, ["a", "b"])
+    np.testing.assert_allclose(a["friction_static"], 0.3)
+    assert np.all(np.isnan(a["friction_stated"]))
+    a = actuator_arrays({**base, "friction_static": {"a": 0.5}}, ["a", "b"])
+    np.testing.assert_allclose(a["friction_static"], [0.5, 0.3])
+    with pytest.raises(ValueError, match="friction_static"):
+        actuator_arrays({**base, "friction_static": 0.2}, ["a", "b"])
+
+
+def test_mujoco_switches_from_static_to_dynamic_friction_with_the_speed():
+    pytest.importorskip("mujoco")
+    _, _, run = _held_arm(friction=0.4, friction_static=1.0)
+    r = run.robot
+    loss = lambda: r.m.dof_frictionloss[r.da]  # noqa: E731
+    np.testing.assert_allclose(loss(), 1.0)
+    r.d.qvel[r.da] = [0, 0.01, 0.1, 0, 0, -1.0]
+    r._stribeck()
+    np.testing.assert_allclose(loss(), [1.0, 0.4 + 0.6 * np.exp(-1), 0.4, 1.0, 1.0, 0.4], atol=1e-6)
+    r.set_friction([2.0] * 6)                                     # a push with its own friction, and back
+    np.testing.assert_allclose(loss(), 2.0)
+    r.set_friction(None)
+    np.testing.assert_allclose(loss(), 1.0)
+
+
+def test_a_steered_push_finds_the_friction():
+    """disturb with a rate, floating: nothing moves below friction / lever arm, the right joint gives above it; let go at `release`, the friction put back."""
+    pytest.importorskip("mujoco")
+    from robotnode.tasks import TaskClient
+
+    cfg, bus, run = _held_arm()
+    client, r = TaskClient(cfg, bus), run.robot
+    own = r.m.dof_frictionloss[r.da].copy()
+    run.run(duration=0.2)
+    link = r.m.body(int(r.m.jnt_bodyid[r.m.dof_jntid[r.da[-1]]])).name.split("/")[-1]   # the last joint's
+    o, R, com = r.link_frame(link)
+    u = np.array([0.0, 1.0, 0.0])
+    B = np.array([1.0, 1.0, 1.0, 5.0, 5.0, 5.0])
+    lever = np.abs(r.push_torque(link, com, u))
+    need = float(np.min(B / np.maximum(lever, 1e-9)))
+    kw = dict(link=link, rate=2 * need, friction=B.tolist(), float=True, release=0.05)
+    t = client.start("disturb", force=(0.9 * need * u).tolist(), **kw)
+    run.run(duration=1.5)
+    np.testing.assert_allclose(r.m.dof_frictionloss[r.da], B)
+    res = run.disturb[t]
+    assert res["moved"] is None and np.linalg.norm(res["now"]) == pytest.approx(0.9 * need)
+    client.start("disturb", update=t, force=(2 * need * u).tolist(), rate=0.3 * need)
+    run.run(duration=4.0)
+    assert t not in run.disturb and res["moved"][1] == int(np.argmin(B / np.maximum(lever, 1e-9))) + 1
+    assert need < res["moved"][0] < 1.15 * need
+    np.testing.assert_allclose(r.m.dof_frictionloss[r.da], own)

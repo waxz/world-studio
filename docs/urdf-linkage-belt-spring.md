@@ -116,15 +116,15 @@ in the joints' ranges), and an arrow at each end shows the force there, 0.5 mm a
 
 ![The coil's colour and its two force arrows, and the spring table](../examples/rebot_balancer/spring_force.jpg)
 
-**Change a spring:** Control tab, Setup page, Springs card (only where the URDF of a robot has one). Change the stiffness or the free length: the pull, the
+**Change a spring:** Control tab, Setup page, Springs card (only where the URDF of a robot has one). Change the stiffness, the free length or the two mount points: the pull, the
 torque on the joint and what the motor must hold follow at once, at the pose shown. *Save and restart* writes the URDF and restarts the runner and the
-controller. The mounting points are not in the table: the post and the pin are drawn as links of their own and would not move with them.
+controller. A mount point is in mm from its link's origin, along the link's own axes. The coil in the 3D view follows at once, marked *new spring* until it is saved. The post and the pin are links of their own: they stay where they are, in the picture and in the mass, so move them in the URDF once the points are chosen.
 `tools/build_rebot_balancer.py` writes the fitted spring (1698.3 N/m) back.
 
 ![Both arms under the same 15 N push](../examples/rebot_balancer/mirror.jpg)
 
 The charts under the 3D view show both arms too (the chart button in the top bar opens and closes them). *Joints* draws the mirrored arm's joints in the
-same colours, dashed; its table has a column for each arm and the difference, the spring's pull and torque included. A click on a joint's dot hides it.
+same colours, dashed; its table has a column for each arm, the spring's pull and torque included. A click on a joint's dot hides it.
 *Tool* adds the mirrored tool (wide, underneath), *Error* shows its error on the same scale, and *Difference* how far apart the two tools are.
 
 ![The charts with both arms: joint torques and the difference](../examples/rebot_balancer/mirror_charts.jpg)

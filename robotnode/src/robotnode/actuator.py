@@ -128,7 +128,9 @@ class ActuatorSpec(_Strict):
     # each joint's motor by its id in actuator_library.yaml, joint order (a note: only the co-design metrics read it, for the price)
     motors: list[str] | None = None
     damping: PerJoint = 0.0  # N m s/rad
-    friction: PerJoint = 0.0  # N m (Coulomb)
+    friction: PerJoint = 0.0  # N m (Coulomb): the dynamic friction, what drags on a joint that turns
+    # N m: the static friction, the torque at the joint that first turns it from rest (at least the dynamic one). None: as the dynamic one
+    friction_static: PerJoint | None = None
     encoder_bias: PerJoint = 0.0  # rad
     bias_convention: Literal["released", "q_plus_bias"] = "released"  # released: encoder = q - bias
     # kind mit: the drive's command frame and loop (see MITDrive). A range None: the default above (speed and torque: the limits)
@@ -175,6 +177,10 @@ def actuator_arrays(act: ActuatorSpec, joints: list[str], urdf_effort: np.ndarra
         if missing:
             raise ValueError(f"{f} has no values for {', '.join(missing)}")
     out = {k: per_joint(a[k], joints) for k in ("kp", "kd", "armature", "damping", "friction", "encoder_bias")}
+    out["friction_stated"] = per_joint(a["friction_static"], joints, np.nan)   # NaN: the file says no static friction for this joint
+    out["friction_static"] = np.where(np.isfinite(out["friction_stated"]), out["friction_stated"], out["friction"])
+    if np.any(out["friction_static"] < out["friction"] - 1e-12):
+        raise ValueError("friction_static is what first turns a joint from rest: at least its (dynamic) friction")
     mt, ra, mp, mr = a.get("motor_torque"), a.get("ratio"), a.get("motor_peak"), a.get("motor_rated")
     if mt is not None and mp is not None:
         raise ValueError("motor_torque (one rating and a hold share) or motor_peak / motor_rated (two ratings): not both")

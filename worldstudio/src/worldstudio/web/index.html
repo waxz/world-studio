@@ -15,13 +15,11 @@
     <iframe id="viser" title="3D view"></iframe>
     <div id="plan" class="plan hidden"><canvas id="plan-canvas" tabindex="0" title="the floor plan: wheel zoom · middle or right drag pan · Home fit"></canvas></div>
     <div id="plan-switch" class="plan-switch hidden">
-      <span class="seg small" id="mode-seg" title="Edit: a click in the 3D view chooses a device or robot and opens its card. Play: a click works the device (a panel's button) and chooses nothing."><button data-mode="edit" class="active" aria-pressed="true">Edit</button><button data-mode="play" aria-pressed="false">Play</button></span>
+      <span class="seg small" id="mode-seg" title="Edit: a click in the 3D view chooses a device or robot, opens its card and shows arrows to move it. Play: a click works the device (a panel's button) or chooses the robot to teleoperate; the frame to drag shows only here."><button data-mode="edit" class="active" aria-pressed="true">Edit</button><button data-mode="play" aria-pressed="false">Play</button></span>
       <span class="seg small pl-only"><button id="plan-2d" title="the floor plan, top-down: draw and place here (snaps live)">2D plan</button><button id="plan-3d" title="the 3D view">3D</button></span>
       <span class="viewgrp v3d" title="the 3D view: where the camera looks from, and at what">
         <span class="seg small" id="views"><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="iso">Iso</button></span>
         <span class="seg small" id="view-on" title="around the robot chosen, or the whole cell"><button data-on="robot" class="active">Robot</button><button data-on="*">Cell</button></span>
-        <span class="seg small"><button id="torque-on" aria-pressed="true" title="a ring at every joint: the motor's torque as a share of its rated (continuous) torque. Green: below 50 %. Orange: 50 to 100 %. Red: above 100 %, the motor heats up and cannot hold this for long. A balancer spring shows its pull, the torque it gives its joint and an arrow at each end; its coil goes from blue (slack) to pink (its most).">Torque</button></span>
-        <button id="v-clear-path" class="btn small ghost" title="clear the blue line: the path the tool has gone, of every robot. A new one starts at once; Control, More, 3D view switches it off.">Clear path</button>
       </span>
       <button id="plan-fit" class="btn small pl-only" title="all of it (Home, a middle double-click)">Fit</button>
       <span id="plan-xy" class="mono hint pl-only"></span>
@@ -87,6 +85,7 @@
       <div id="nodes-list" class="switcher-list"></div>
       <pre id="nodes-log" class="fb-file mono hidden"></pre>
     </div>
+    <div id="stale-bar" class="stale-bar hidden" role="alert"><span><b>Restart the studio.</b> Its files were updated, but the program that is running is the older one: new controls do not work yet. Save the project, stop the studio in its terminal, start it again and reload this page.</span><button id="stale-x" class="btn small ghost" title="hide this" aria-label="hide this">✕</button></div>
     <div class="simbar" id="linkbar">
       <span id="link-dot" class="dot-lg off" title="the data link"></span>
       <span id="link-text" class="simtime">no link</span>
@@ -190,6 +189,7 @@
         <div id="ly-result" class="ly-result hidden"></div>
         <div id="ly-note" class="hint ly-note"></div>
       </div>
+      <div id="ly-thing" class="card hidden"></div>
       <div class="card">
         <div class="card-title">Place <span class="hint">choose a part or a robot, then place it with clicks</span></div>
         <input type="hidden" id="ly-asset" value="">
@@ -311,6 +311,9 @@
       <div class="card no-collapse ctl-robot">
         <div id="ctl-robots"></div>
         <div id="mr-bar" class="mr-bar"><button class="btn small" id="mr-match">Match pose</button><div id="mr-notes" class="hint"></div></div>
+        <div id="v3-bar" class="v3-bar"><span class="hint" title="what the 3D view shows on every robot">3D view</span>
+          <span class="seg small"><button id="torque-on" aria-pressed="true" title="a ring at every joint: the motor's torque as a share of its rated (continuous) torque. Green: below 50 %. Orange: 50 to 100 %. Red: above 100 %, the motor heats up and cannot hold this for long. A balancer spring has an arrow at each end; its coil goes from blue (slack) to pink (its most).">Torque</button><button id="names-on" aria-pressed="true" title="the joints' names in the 3D view: J1, J2, ...">Names</button><button id="budget-on" aria-pressed="true" title="the numbers in the 3D view: each joint's torque as a share of its motor's rated torque (none below 5 %), and a balancer spring's pull and the torque it gives its joint">Load %</button></span>
+          <button id="v-clear-path" class="btn small ghost" title="clear the blue line: the path the tool has gone, of every robot. A new one starts at once; the Control card, More, switches it off.">Clear path</button></div>
       </div>
       <div class="card" id="nav-control" data-page="operate">
         <div class="card-title ctl-title" title="one control task at a time: a new one stops the one running; with none, the arm holds">Control <span id="tk-running" class="running-ind"></span>
@@ -351,7 +354,7 @@
           <div class="row-actions">
             <button id="tp-from" class="btn small" title="the target to the end-effector's pose now">From the tool</button>
             <button id="tp-send" class="btn small primary">Send</button>
-            <label class="switch mini" title="a frame in the 3D view: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
+            <label class="switch mini" title="a frame in the 3D view, in Play: drag it and the robot follows"><input type="checkbox" id="tp-gizmo"><span></span>drag in 3D</label>
           </div>
           <div class="jog">
             <span class="k">jog</span>

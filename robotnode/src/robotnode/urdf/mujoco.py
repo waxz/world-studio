@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -230,7 +231,9 @@ def load_urdf(path: Path, packages: dict[str, Path] | None = None) -> tuple[mujo
         for comp in mj.findall("compiler"):
             comp.attrib.pop("meshdir", None)  # paths are absolute now
     stripped = cache / "robot.urdf"
-    tree.write(stripped)
+    part = cache / f"robot.{os.getpid()}.{threading.get_ident()}.tmp"
+    tree.write(part)   # whole or not at all: a runner and the studio start together and read the same file
+    os.replace(part, stripped)
     spec = mujoco.MjSpec.from_file(str(stripped))
     # URDF default discardvisual=true drops every geom without contacts at compile time: our visual geoms. (Hidden in
     # the studio, where attach uses the scene's compiler; visible when this spec is compiled on its own.)

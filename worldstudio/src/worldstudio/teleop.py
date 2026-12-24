@@ -256,6 +256,7 @@ class Teleop:
         self.scene, self.log = scene, log
         self.selected = self.order[0] if self.order else None  # (a project without robots: none)
         self.gizmo = False
+        self.paused = False  # the frame to drag not shown for now (Edit: the 3D view is for choosing and placing)
         self.show_trail = True
         self.show_arrows = True  # force arrows: a disturbance's and a compliance mode's wrench
         self.show_shadow = False  # a see-through copy of the robot at the commanded angles
@@ -409,7 +410,20 @@ class Teleop:
             self.scene.show_teleop_target(self.selected, False)
         return {}
 
+    def pause(self, on: bool) -> None:
+        """The frame to drag away while the view is in Edit, back in Play (at the target, or the tool)."""
+        with self.lock:
+            self.paused = bool(on)
+            if not self.gizmo or not self.order:
+                return
+            if on:
+                self.scene.show_teleop_target(self.selected, False)
+            else:
+                self._place_gizmo()
+
     def _place_gizmo(self) -> None:
+        if self.paused:
+            return
         r = self.robot
         if r.target is not None:
             pos, wxyz = r.target["pos"], rpy_quat(r.target["rpy"])

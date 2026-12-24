@@ -520,13 +520,15 @@ function driveBuild(R, name) {
 }
 
 // ---- the Springs card (app.py springs_now): a balancer between two links or a coil at a joint, its numbers changed here ----
-const SPR = { draft: {}, sig: "", rows: [] };   // draft: robot -> spring -> {k, x0} (the free length in m, or the angle in rad)
+// draft: robot -> spring -> {k, x0, pa, pb}: the free length in m or the angle in rad; the mount points in m, each in its link's frame.
+// A balancer's draft also goes to the server (spring_try): it draws it in the 3D view and gives its length and lever at the pose (x.try)
+const SPR = { draft: {}, sig: "", rows: [] };
 const springsNow = () => { const s = st(), l = s && S.live && S.live.robots_live && S.live.robots_live[s.selected]; return l ? l.springs : null; };
 const sprKey = (x) => x.name || "@" + x.at;
 function sprValues(robot, x) {   // the numbers in force: the draft's, else the file's; and what the spring would do with them at the pose now
   const d = (SPR.draft[robot] || {})[sprKey(x)] || {}, k = d.k ?? x.k, x0 = d.x0 ?? (x.at ? x.q0 : x.s0);
-  const pull = x.at ? null : k * Math.max(0, x.length - x0);
-  return { k, x0, pull, tau: x.at ? -k * (x.q - x0) : pull * (x.lever || 0), changed: d.k !== undefined || d.x0 !== undefined };
+  const moved = !!(d.pa || d.pb), at = (moved && x.try) || x, pull = x.at ? null : k * Math.max(0, at.length - x0);
+  return { k, x0, pa: d.pa || x.pa, pb: d.pb || x.pb, moved, length: at.length, pull, tau: x.at ? -k * (x.q - x0) : pull * (at.lever || 0), changed: moved || d.k !== undefined || d.x0 !== undefined };
 }
 function springLive() {
   const host = $("#cr-springs"), s = st();
@@ -539,7 +541,11 @@ function springLive() {
     if (SPR.sig !== none) { SPR.sig = none; host.replaceChildren(h("div", { class: "hint" }, `${robot} has no spring in its URDF. `, ...have.map((n) => h("button", { class: "btn small", onclick: () => selectRobot(n) }, `Show ${n}'s`)))); }
     return;
   }
-  const sig = JSON.stringify([robot, now.file, now.rows.map((x) => [sprKey(x), x.k, x.s0, x.q0])]);
+  if (!SPR.draft[robot] && now.rows.some((x) => x.try)) {   // a page opened anew: the server still has the draft
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), all = (SPR.draft[robot] = {});
+    for (const x of now.rows) if (x.try) { const t = x.try, d = (all[sprKey(x)] = {}); if (t.k !== x.k) d.k = t.k; if (t.s0 !== x.s0) d.x0 = t.s0; if (!eq(t.pa, x.pa)) d.pa = t.pa; if (!eq(t.pb, x.pb)) d.pb = t.pb; }
+  }
+  const sig = JSON.stringify([robot, now.file, now.rows.map((x) => [sprKey(x), x.k, x.s0, x.q0, x.pa, x.pb])]);
   if (SPR.sig !== sig) { SPR.sig = sig; springBuild(host, robot, now); }
   const extra = {};   // what the drafts add to each joint, over the file's springs
   now.rows.forEach((x) => { extra[x.joint] = (extra[x.joint] || 0) + sprValues(robot, x).tau - x.tau; });
@@ -547,12 +553,12 @@ function springLive() {
   SPR.rows.forEach((r, i) => {
     const x = now.rows[i], v = sprValues(robot, x), hold = now.hold[x.joint] - extra[x.joint], rated = now.rated[x.joint];
     any = any || v.changed;
-    r.len.textContent = x.at ? `${(x.q * DEG).toFixed(1)}°` : `${(1000 * x.length).toFixed(0)} mm`;
+    r.len.textContent = x.at ? `${(x.q * DEG).toFixed(1)}°` : `${(1000 * v.length).toFixed(0)} mm`;
     const cell = (el, was, val, d, unit) => { el.replaceChildren(h("b", { class: v.changed ? "spr-new" : "" }, `${val.toFixed(d)} ${unit}`)); el.title = v.changed ? `with the file's numbers: ${was.toFixed(d)} ${unit}` : ""; };
     if (x.at) r.pull.textContent = "–"; else cell(r.pull, x.pull, v.pull, 0, "N");
     cell(r.tau, x.tau, v.tau, 2, "");
     cell(r.hold, now.hold[x.joint], hold, 2, rated ? `(${Math.round(100 * Math.abs(hold) / rated)}%)` : "");
-    r.inputs.forEach((el) => el.classList.toggle("changed", v.changed && el.value !== el.dataset.file));
+    [...r.inputs, ...(r.ends || []).flatMap((e) => [...e.querySelectorAll("input")])].forEach((el) => el.classList.toggle("changed", v.changed && el.value !== el.dataset.file));
   });
   for (const b of host.querySelectorAll("button")) b.disabled = !any;
 }
@@ -562,13 +568,24 @@ function springBuild(host, robot, now) {
     if (ev.target.value === "" || !Number.isFinite(v) || (key === "k" && v <= 0) || (key === "x0" && !x.at && v < 0)) {
       delete d[key]; ev.target.value = ev.target.dataset.file; toast("warn", key === "k" ? "the stiffness must be above 0" : "the free length is 0 or more");
     } else if (ev.target.value === ev.target.dataset.file) delete d[key]; else d[key] = v / scale;
-    springLive();
+    springLive(); springTry(robot);
   };
+  // a mount point's coordinate: the whole point goes into the draft; back at the file's numbers it leaves it
+  const setAt = (x, key, i) => (ev) => {
+    const all = (SPR.draft[robot] = SPR.draft[robot] || {}), d = (all[sprKey(x)] = all[sprKey(x)] || {}), p = [...(d[key] || x[key])], v = Number(ev.target.value);
+    if (ev.target.value === "" || !Number.isFinite(v)) { ev.target.value = mm(p[i]); toast("warn", "a mount point needs a number, in mm"); return; }
+    p[i] = ev.target.value === ev.target.dataset.file ? x[key][i] : v / 1000;
+    if (p.every((c, j) => c === x[key][j])) delete d[key]; else d[key] = p;
+    springLive(); springTry(robot);
+  };
+  const mm = (v) => String(+(1000 * v).toFixed(2));
+  const point = (x, key, link) => h("label", { title: `where the spring is fixed on ${link}: mm from the link's origin, along the link's own axes (they turn with it)` }, h("span", { class: "hint" }, `on ${link}`),
+    ...[0, 1, 2].flatMap((i) => [h("span", { class: "hint" }, "xyz"[i]), h("input", { class: "num tiny cell", type: "number", step: 5, value: mm((((SPR.draft[robot] || {})[sprKey(x)] || {})[key] || x[key])[i]), "data-file": mm(x[key][i]), "data-spr": key + i, "aria-label": `${link} ${"xyz"[i]}, mm`, onchange: setAt(x, key, i) })]), h("span", { class: "hint" }, "mm"));
   const field = (x, key, val, scale, step, title) => {
     const file = String(+(val * scale).toFixed(3)), d = ((SPR.draft[robot] || {})[sprKey(x)] || {})[key];
     return h("input", { class: "num tiny cell", type: "number", step, value: d === undefined ? file : String(+(d * scale).toFixed(3)), "data-file": file, "data-spr": key, title, onchange: set(x, key, scale) });
   };
-  SPR.rows = now.rows.map((x) => ({ x, len: h("td"), pull: h("td"), tau: h("td"), hold: h("td"), inputs: x.at
+  SPR.rows = now.rows.map((x) => ({ x, ends: x.at ? null : [point(x, "pa", x.a), point(x, "pb", x.b)], len: h("td"), pull: h("td"), tau: h("td"), hold: h("td"), inputs: x.at
     ? [field(x, "k", x.k, 1, "any", "N m/rad"), field(x, "x0", x.q0, DEG, "any", "degrees: the joint angle where the spring gives no torque")]
     : [field(x, "k", x.k, 1, "any", "N/m: a stiffer spring pulls more at the same length"), field(x, "x0", x.s0, 1000, "any", "mm: the length at which it stops pulling. 0: the pull is stiffness × length (the coil's own length sits behind a roller)")] }));
   const J = robotCard(robot).joints.map((j) => j.name || j);
@@ -577,19 +594,24 @@ function springBuild(host, robot, now) {
     h("table", { class: "t compact", id: "cr-spring-t" },
       h("tr", {}, ...[["spring", ""], ["stiffness", "N/m between two links; N m/rad at a joint"], ["free", "the length (mm) or the joint angle (degrees) where it gives nothing"], ["now", "its length, or the joint's angle"],
         ["pull", "stiffness × (length − free length)"], ["on joint, N m", "the torque it gives its joint"], ["motor holds, N m", "what the joint's motor must give to hold this pose, by the model, and its share of the rated torque"]].map(([t, tip]) => h("th", { title: tip }, t))),
-      ...SPR.rows.map((r) => h("tr", {}, h("td", { title: r.x.at ? `a coil at ${r.x.at}` : `from ${r.x.a} to ${r.x.b}` }, r.x.name || r.x.at, " ", h("span", { class: "hint" }, J[r.x.joint].replace(/_joint$/, ""))),
-        h("td", {}, r.inputs[0], h("span", { class: "hint" }, r.x.at ? " N m/rad" : " N/m")), h("td", {}, r.inputs[1], h("span", { class: "hint" }, r.x.at ? " °" : " mm")), r.len, r.pull, r.tau, r.hold))),
+      ...SPR.rows.flatMap((r) => [h("tr", {}, h("td", { title: r.x.at ? `a coil at ${r.x.at}` : `from ${r.x.a} to ${r.x.b}` }, r.x.name || r.x.at, " ", h("span", { class: "hint" }, J[r.x.joint].replace(/_joint$/, ""))),
+        h("td", {}, r.inputs[0], h("span", { class: "hint" }, r.x.at ? " N m/rad" : " N/m")), h("td", {}, r.inputs[1], h("span", { class: "hint" }, r.x.at ? " °" : " mm")), r.len, r.pull, r.tau, r.hold),
+        ...(r.ends ? [h("tr", { class: "spr-at" }, h("td", { colspan: 7 }, ...r.ends, h("div", { class: "hint" }, "The two mount points. The coil in the 3D view follows at once; a post or pin drawn in the robot's model stays where it is.")))] : [])])),
     h("div", { class: "row-actions" },
       h("button", { class: "btn small primary", id: "spr-restart", title: "write the springs into the URDF, then restart this robot's runner and controller, so that the simulation and the gravity compensation have them", onclick: () => springSave(robot, true) }, "Save and restart"),
       h("button", { class: "btn small", id: "spr-save", title: "write the springs into the URDF; the simulation and the controller keep the old ones until they restart", onclick: () => springSave(robot, false) }, "Save to file"),
-      h("button", { class: "btn small", id: "spr-undo", onclick: () => { delete SPR.draft[robot]; SPR.sig = ""; springLive(); } }, "Undo the changes")));
+      h("button", { class: "btn small", id: "spr-undo", onclick: () => { SPR.draft[robot] = {}; SPR.sig = ""; springLive(); springTry(robot); } }, "Undo the changes")));
+}
+async function springTry(robot) {   // the changed balancers, for the 3D view and their numbers at the pose; none: the file's again
+  const now = springsNow(); if (!now || st().selected !== robot) return;
+  await act("spring_try", { robot, springs: now.rows.filter((x) => !x.at && sprValues(robot, x).changed).map((x) => { const v = sprValues(robot, x); return { name: x.name, k: v.k, s0: v.x0, pa: v.pa, pb: v.pb }; }) });
 }
 async function springSave(robot, restart) {
   const now = springsNow(); if (!now) return;
-  const springs = now.rows.filter((x) => sprValues(robot, x).changed).map((x) => { const v = sprValues(robot, x); return x.at ? { joint: x.at, k: v.k, q0: v.x0 } : { name: x.name, k: v.k, s0: v.x0 }; });
+  const springs = now.rows.filter((x) => sprValues(robot, x).changed).map((x) => { const v = sprValues(robot, x); return x.at ? { joint: x.at, k: v.k, q0: v.x0 } : { name: x.name, k: v.k, s0: v.x0, ...(v.moved ? { pa: v.pa, pb: v.pb } : {}) }; });
   if (!springs.length) return;
   const r = await act("spring_save", { robot, springs }); if (!r || r.ok === false) return;
-  delete SPR.draft[robot];
+  SPR.draft[robot] = {};
   toast("ok", `saved to ${now.file}` + (restart ? "" : ": restart the runner and the controller to use it"));
   if (!restart) return;
   const names = ((S.live && S.live.nodes && S.live.nodes.nodes) || []).filter((x) => r.robots.some((n) => x.name === "runner " + n || x.name === "controller " + n) && x.running !== false).map((x) => x.name);

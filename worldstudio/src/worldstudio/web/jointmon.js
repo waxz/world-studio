@@ -1,7 +1,7 @@
 // The charts: one dock that floats over the 3D view's lower edge, open from the top bar on any tab and beside any task (teleop, replay, a control law, your program).
 //   Joints       every joint's torque as a share of its rated (or peak) torque, and a table of now / worst since Reset
 //   Tool, Error, Difference   the tool against its target and planned path (cmplot.js draws them)
-// With the mirror on, the mirrored robots too: the same joint in the same colour, dashed, and in the table a column each and the difference.
+// With the mirror on, the mirrored robots too: the same joint in the same colour, dashed, and in the table a column each (what differs between them: the Difference chart).
 // It reads the data link's states (TP.states) and the limits of the Drives card, so it needs no task and no recording.
 const JM = { open: localStorage.getItem("ws.jm.open") !== "0", win: +(localStorage.getItem("ws.jm.win") || 20), unit: localStorage.getItem("ws.jm.unit") || "rated",
   view: localStorage.getItem("ws.jm.view") || "joints", table: localStorage.getItem("ws.jm.table") !== "0", fold: localStorage.getItem("ws.jm.fold") === "1", max: {}, hide: new Set(), at: 0 };
@@ -128,12 +128,11 @@ function jmDraw(force) {
   if (JM.table) jmTable(r, bots, n);
 }
 
-function jmTable(r, bots, n) {   // now and the worst since Reset: one robot against both limits; with mirrored ones a column each and the difference
-  const many = bots.length > 1, rest = bots.slice(1);
+function jmTable(r, bots, n) {   // now and the worst since Reset: one robot against both limits; with mirrored ones a column each
+  const many = bots.length > 1;
   const share = (v, d) => (d && Number.isFinite(v) ? Math.abs(v) / d : null), pct = (f) => (f === null ? "–" : `${Math.round(f * 100)} %`);
   const cls = (f) => "mono" + (f === null ? "" : f > 1 ? " sf-bad" : f > 0.8 ? " sf-warn" : " sf-ok");
   const fix = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d));
-  const gap = (a, b, d = 2) => (Number.isFinite(a) && Number.isFinite(b) ? `${b - a >= 0.5 * 10 ** -d ? "+" : ""}${fix(b - a, d)}` : "–");
   const dot = (jn, j) => () => h("button", { class: "jm-dot", style: `color:${JM_INK[j % JM_INK.length]}`, "aria-pressed": String(!JM.hide.has(j)), "aria-label": `${jn} in the chart`,
     title: JM.hide.has(j) ? `show ${jn} in the chart` : `hide ${jn} in the chart`, onclick: () => { JM.hide.has(j) ? JM.hide.delete(j) : JM.hide.add(j); jmDraw(true); } }, `${JM.hide.has(j) ? "○" : "●"} ${jn.replace(/_joint$/, "")}`);
   const L = (b, j) => b.lim[j] || {}, tau = (b, j) => { const s = b.rows[b.rows.length - 1]; return s ? s[1 + 2 * n + j] : NaN; }, mx = (b, j) => (b.rows.length ? JM.max[b.name][j] : NaN);
@@ -141,15 +140,17 @@ function jmTable(r, bots, n) {   // now and the worst since Reset: one robot aga
   const tip = (b, j, v) => `${fix(v)} N m: ${pct(share(v, L(b, j).rated))} of rated, ${pct(share(v, L(b, j).effort))} of peak`;
   const both = (b, j, v) => ({ t: `${fix(v)} · ${pct(share(v, lim(b, j)))}`, c: cls(share(v, lim(b, j))), tip: tip(b, j, v) });
   const rows = r.joints.map((jn, j) => [{ el: dot(jn, j) }, ...(many
-    ? [...bots.map((b) => both(b, j, tau(b, j))), ...rest.map((b) => ({ t: gap(tau(bots[0], j), mrSign(bots[0].name, b.name, j) * tau(b, j)), c: "mono", tip: mrSign(bots[0].name, b.name, j) < 0 ? `${b.name}'s ${jn} turns the other way: its sign is turned for the difference` : "" })), ...bots.map((b) => both(b, j, mx(b, j)))]
+    ? [...bots.map((b) => both(b, j, tau(b, j))), ...bots.map((b) => both(b, j, mx(b, j)))]
     : [tau, mx].flatMap((f) => { const v = f(bots[0], j), a = share(v, L(bots[0], j).rated), p = share(v, L(bots[0], j).effort); return [{ t: fix(v), c: "mono" }, { t: pct(a), c: cls(a) }, { t: pct(p), c: cls(p) }]; }))]);
   const extra = many ? mirrorRows(bots.map((b) => b.name)) : [];
   for (const [label, v, d, u, why, more] of extra) rows.push([{ t: label, tip: why }, ...v.map((x, i) => ({ t: x === null || x === undefined ? "–" : `${fix(x, d)} ${u}${more ? more[i] : ""}`, c: "mono" })),
-    ...v.slice(1).map((x) => ({ t: [v[0], x].some((y) => y === null || y === undefined) ? "–" : gap(v[0], x, d), c: "mono" })), ...bots.map(() => ({ t: "" }))]);
-  const of = `N m · % of ${peak ? "peak" : "rated"}`, bot = (b) => h("th", { class: "bot", title: b.name }, b.name);
-  const head = () => (many ? [h("tr", {}, h("th", {}), h("th", { class: "grp", colspan: bots.length }, `now: ${of}`), h("th", { class: "grp", colspan: rest.length, title: `each robot less ${bots[0].name}, N m` }, "difference"), h("th", { class: "grp", colspan: bots.length, title: "the largest since Reset" }, "worst")),
-    h("tr", {}, h("th", {}, "joint"), ...bots.map(bot), ...rest.map((b) => h("th", { class: "bot", title: `${b.name} less ${bots[0].name}, N m` }, rest.length > 1 ? b.name : "N m")), ...bots.map(bot))]
-    : [h("tr", {}, h("th", {}, "joint"), h("th", {}, "now N m"), h("th", {}, "of rated"), h("th", {}, "of peak"), h("th", { title: "the largest since Reset" }, "worst N m"), h("th", {}, "of rated"), h("th", {}, "of peak"))]);
+    ...bots.map(() => ({ t: "" }))]);
+  const of = `N m · % of ${peak ? "peak" : "rated"}`, bot = (b, end = "") => h("th", { class: "bot" + end, title: b.name }, b.name);
+  const head = () => (many ? [h("tr", {}, h("th", { class: "gend" }), h("th", { class: "grp gend", colspan: bots.length }, `now: ${of}`), h("th", { class: "grp", colspan: bots.length, title: "the largest since Reset" }, "worst")),
+    h("tr", {}, h("th", { class: "gend" }, "joint"), ...bots.map((b, i) => bot(b, i === bots.length - 1 ? " gend" : "")), ...bots.map((b) => bot(b)))]
+    : [h("tr", {}, h("th", { class: "gend" }, "joint"), h("th", {}, "now N m"), h("th", {}, "of rated"), h("th", { class: "gend" }, "of peak"), h("th", { title: "the largest since Reset" }, "worst N m"), h("th", {}, "of rated"), h("th", {}, "of peak"))]);
+  const last = many ? bots.length : 3;   // the last column of "now": a stronger line after the joints and after it
+  for (const row of rows) for (const k of [0, last]) row[k].c = `${row[k].c || ""} gend`.trim();
   jmFill($("#jm-table"), JSON.stringify([bots.map((b) => b.name), r.joints, [...JM.hide], peak, extra.map((x) => x[0])]), head, rows);
 }
 

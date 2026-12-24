@@ -4,7 +4,8 @@ robot steps, and every `publish_every` steps its state goes out.
 A command's parts, per joint: the target angle and speed, a feed-forward torque, the gains. Missing (NaN): no target
 angle means no position term; no speed, 0; no torque, 0; no gains, the runner's (config runner.kp, kd). Before the
 first command, and when commands stop for `command_timeout` s (wall time), the robot is held where it is with the
-runner's gains (the actuator's: runner.actuator kp, kd).
+runner's gains (the actuator's: runner.actuator kp, kd) and, in a simulator, the model's gravity torque (controller.feedforward; a
+real arm holds with its gains alone).
 
 The collision check (runner.collision.check: coal), the same for every backend: robotnode.model's Guard, Pinocchio + Coal on the
 URDF's own shapes (meshes as they are, not a simulator's hulls), on the pairs that can come within 5 cm somewhere in
@@ -41,6 +42,8 @@ class Runner:
         self.put_back = None   # after a reset: (the pose, until when): the controller's commands for the old pose are not obeyed
         self.commands = 0
         self.guard = self._guard() if cfg.runner.collision.check == "coal" else None
+        self._kin = self._gravity_model()
+        self._grav = (None, None)   # (a held pose, its gravity torque)
         self.hits: list[dict] = []  # a hit: pair, from t, to t, closest m
         self._hit = None  # the hit going on
         self.tripped = False
@@ -117,6 +120,28 @@ class Runner:
             self.board.add({"id": self.trip_task, "kind": "collision", "params": {"pair": [a, b]}}, t, "running",
                             f"holding: {a} - {b} {dist * 1e3:.1f} mm apart (margin {margin * 1e3:g} mm); commands ignored until a reset")
 
+    def _gravity_model(self):
+        """The model that holds the arm's weight while no command does (else it sags, and swings as it does); None: the gains alone.
+        Not on real motors (nothing there but the gains), nor under a joint_controller of your own (it may add gravity itself)."""
+        c = self.cfg
+        if c.runner.kind == "hardware" or c.runner.joint_controller or not c.controller.feedforward:
+            return None
+        try:
+            from robotnode.control.kinematics import Kinematics
+
+            return Kinematics(c.robot.urdf, list(c.robot.joints), c.robot.tip)
+        except Exception as e:  # noqa: BLE001  (no Pinocchio here, or a model it does not take)
+            self.log(f"[runner] holding without gravity compensation: {type(e).__name__}: {e}")
+            return None
+
+    def _hold(self, pose: np.ndarray):
+        z = np.zeros_like(pose)
+        if self._kin is None:
+            return pose, z, z, self.kp, self.kd
+        if self._grav[0] is None or not np.array_equal(self._grav[0], pose):
+            self._grav = (pose.copy(), self._kin.inverse_dynamics(pose, z, z))
+        return pose, z, self._grav[1], self.kp, self.kd
+
     def _target(self, q: np.ndarray):
         now = time.monotonic()
         c = self.side.command()
@@ -124,19 +149,19 @@ class Runner:
             self.cmd, self.cmd_at, self.held = c, now, False
             self.commands += 1
         if self.tripped:  # the collision check stopped it
-            return self.hold_q, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
+            return self._hold(self.hold_q)
         stale = self.cmd is None or now - self.cmd_at > self.cfg.runner.command_timeout
         if stale:
             if not self.held:
                 self.hold_q, self.held = q.copy(), True
                 if self.cmd is not None:
                     self.log(f"[runner] no command for {self.cfg.runner.command_timeout:g} s: holding where it is")
-            return self.hold_q, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
+            return self._hold(self.hold_q)
         c = self.cmd
         if self.put_back is not None:   # the controller goes on from the old pose until it is told (a hold with here:)
             pose, until = self.put_back
             if now < until and np.max(np.abs(np.asarray(c.q, float) - pose)) > 0.05:
-                return pose, np.zeros_like(q), np.zeros_like(q), self.kp, self.kd
+                return self._hold(pose)
             self.put_back = None
         fill = lambda a, d: np.where(np.isfinite(a), a, d)  # noqa: E731
         return c.q, fill(c.dq, 0.0), fill(c.tau_ff, 0.0), fill(c.kp, self.kp), fill(c.kd, self.kd)
@@ -171,7 +196,8 @@ class Runner:
         self.robot.set_state(q)
         if self.sensor is not None:
             self.sensor.reset()
-        self.disturb.clear()
+        for tid in list(self.disturb):
+            self.board.end(tid, t, "stopped", "ended by a reset", **_touch(self.disturb.pop(tid)))
         if getattr(self.robot, "set_wrenches", None) is not None:
             self.robot.set_wrenches({})
             self._wrenched = False
@@ -192,7 +218,10 @@ class Runner:
         for req in self.requests.poll():
             if req["action"] == "stop":
                 if req["id"] in self.disturb:
-                    self.board.end(req["id"], t, "stopped", "stopped", **_touch(self.disturb.pop(req["id"])))
+                    d = self.disturb.pop(req["id"])
+                    self.board.end(req["id"], t, "stopped", "stopped", **_touch(d))
+                    if d.get("float") or d.get("known"):
+                        self._held_again()
                     self.log(f"[task] {req['id']} stopped")
                 continue
             if KINDS.get(req["kind"], {}).get("node") != "runner":
@@ -200,6 +229,11 @@ class Runner:
             p = req["params"]
             if req["kind"] == "reset":
                 self._reset(req, t, p)
+                continue
+            if p.get("update") is not None:   # a running push with a rate: a new force to go to
+                d, f = self.disturb.get(int(p["update"])), np.asarray(p.get("force", [0, 0, 0]), float)
+                if d is not None and d.get("rate") and f.shape == (3,) and np.all(np.isfinite(f)):
+                    d["f"], d["rate"] = f, max(float(p.get("rate") or d["rate"]), 1e-3)
                 continue
             try:
                 if not hasattr(self.robot, "set_wrenches"):
@@ -229,6 +263,14 @@ class Runner:
                 freq = float(p.get("freq", 1.0) or 1.0)
                 if profile in ("sine", "sine_pos") and not 0 < freq <= 50:
                     raise ValueError("freq: above 0 and at most 50 Hz")
+                live = None
+                if p.get("rate"):   # a push steered while it runs: the force goes to `force` (and to each update's) at `rate` N/s
+                    rub = None if p.get("friction") is None else np.asarray(p["friction"], float)
+                    if rub is not None and (not hasattr(self.robot, "set_friction") or rub.shape != (len(self.cfg.robot.joints),) or not np.all(np.isfinite(rub)) or np.any(rub < 0)):
+                        raise ValueError(f"friction: a value of at least 0 for each joint, in MuJoCo only (this is the {self.cfg.runner.kind} runner)")
+                    if (p.get("float") or p.get("known")) and not hasattr(self.robot, "carry"):
+                        raise ValueError(f"the {self.cfg.runner.kind} runner cannot hold the arm for a push (MuJoCo only)")
+                    live = {"rate": max(float(p["rate"]), 1e-3), "now": np.zeros(3), "release": float(p.get("release") or 0.0), "friction": rub, "float": bool(p.get("float")), "known": bool(p.get("known")), "give": float(p.get("moved") or self.MOVED), "q0": None, "moved": None, "said": 0}
                 body = None
                 if p.get("contact") is not None:   # a soft body touching the arm: `force` is only its direction (robotnode/contact.py)
                     from robotnode.contact import BodyContact
@@ -248,7 +290,7 @@ class Runner:
                 self.log(f"[task] {req['id']} disturb refused: {e}")
                 continue
             self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "point": point if at_point else None, "t0": t, "duration": dur, "frame": frame,
-                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0), "profile": profile, "freq": freq, "contact": body}
+                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0), "profile": profile, "freq": freq, "contact": body, **(live or {})}
             if body is not None:
                 self.board.add(req, t, "running", f"a soft body ({body.k / 1000:g} N/mm, {'trapped' if body.m is None else f'{body.m:g} kg'}) on {link}, pushing along {np.round(f, 2).tolist()}")
                 self.log(f"[task] {req['id']} contact: {link}, {p['contact']}")
@@ -256,6 +298,10 @@ class Runner:
             self.board.add(req, t, "running", f"{np.round(f, 2).tolist()} N, {np.round(tau, 2).tolist()} N m ({frame} frame) on {link}" + (f" at {np.round(point * 1000, 1).tolist()} mm from its origin" if at_point else "")
                            + (f" for {dur:g} s" if dur else " until stopped") + ("" if profile == "step" else f", {PROFILES[profile]}" + (f" at {freq:g} Hz" if profile.startswith("sine") else "")))
             self.log(f"[task] {req['id']} disturb: {link}, force {f.tolist()} N, torque {tau.tolist()} N m")
+        rub = next((d["friction"] for d in self.disturb.values() if d.get("friction") is not None), None)
+        if rub is not getattr(self, "_rubs", None):   # the friction a push assumes, while it runs
+            self.robot.set_friction(rub)
+            self._rubs = rub
         if not self.disturb and not getattr(self, "_wrenched", False):
             return
         wrenches: dict[str, list] = {}
@@ -281,6 +327,12 @@ class Runner:
             k = disturb_gain(d.get("profile", "step"), e, d["duration"], d["ramp"], d.get("freq", 1.0))
             w = wrenches.setdefault(d["link"], [np.zeros(3), np.zeros(3)])
             f_k, tau_k = k * d["f"], k * d["tau"]
+            if d.get("rate"):
+                if self._steer(tid, d, t):
+                    self.disturb.pop(tid)
+                    self._held_again()
+                    continue
+                f_k = d["now"].copy()
             if d.get("point") is not None or d.get("frame") == "link":
                 o, R, com = self.robot.link_frame(d["link"])
                 if d.get("frame") == "link":   # given in the link's axes: turned with the link, this step
@@ -292,6 +344,61 @@ class Runner:
                 self.board.update(tid, progress=round(min(e / d["duration"], 1.0), 3))
         self.robot.set_wrenches({k: tuple(v) for k, v in wrenches.items()})
         self._wrenched = bool(wrenches)
+
+    def _held_again(self) -> None:
+        """After a steered push: the drives hold the arm where it is, not where it was, until the controller knows (a hold with here:)."""
+        self.put_back = (np.asarray(self.robot.state()[1], float).copy(), time.monotonic() + 2.0)
+
+    def _drive(self, q) -> None:
+        """The drives' step: the command; during a steered push with `float`, no drive at all, the arm's weight carried; with `known`, the command plus
+        the joint torque that carries the push (a load the controller was told of)."""
+        cmd = self._target(q)
+        live = [d for d in self.disturb.values() if d.get("rate")]
+        if any(d["float"] for d in live):
+            self.robot.carry()
+            return
+        for d in live:
+            if d["known"] and np.any(d["now"]):
+                o, R, com = self.robot.link_frame(d["link"])
+                cmd = (*cmd[:2], cmd[2] - self.robot.push_torque(d["link"], com if d["point"] is None else o + R @ d["point"], d["now"]), *cmd[3:])
+        self.robot.apply(*cmd)
+
+    CALM = (0.3, 1.0)   # s without force at the start of a push with float, and with known (the controller's own friction compensation fades there)
+    SHAKE = 0.5         # rad/s of a joint that should stand still
+    MOVED = 0.001   # rad: a joint that turned this far under a growing push has let go
+
+    def _steer(self, tid: int, d: dict, t: float) -> bool:
+        """A steered push's step: the force nearer to where it should be, and when the first joint lets go (result: force_n now, moved_n and
+        moved_joint at that moment, turn: each joint's way in rad). True: a joint went further than `release`, the push is over."""
+        q = np.asarray(self.robot.state()[1], float)
+        if d["q0"] is None:
+            d["q0"] = q.copy()
+        d["n"] = d.get("n", 0) + 1
+        if d["n"] * self.robot.dt < (self.CALM[1] if d["known"] else self.CALM[0] if d["float"] else 0.0):   # the arm comes to rest first under the changed friction and drives
+            d["q0"] = q.copy()
+            return False
+        if d["known"] and "calm" not in d:   # drives that shake by themselves cannot show what they hold
+            v = np.abs(np.asarray(self.robot.state()[2], float))
+            d["calm"], j = True, int(np.argmax(v))
+            if v[j] > self.SHAKE:
+                self.board.end(tid, t, "error", f"joint {j + 1} shakes without any load ({v[j]:.1f} rad/s): its damping gain kd is too high for its small inertia (the kd limit in the Drives card)")
+                return True
+        step = d["f"] - d["now"]
+        size, most = float(np.linalg.norm(step)), d["rate"] * self.robot.dt
+        d["now"] = d["f"].copy() if size <= most else d["now"] + step * (most / size)
+        if not np.any(d["now"]):   # not pushed yet: what moves until then is not the push's
+            d["q0"] = q.copy()
+        turn = q - d["q0"]
+        j = int(np.argmax(np.abs(turn)))
+        if d["moved"] is None and abs(turn[j]) > d["give"]:
+            d["moved"] = (round(float(np.linalg.norm(d["now"])), 4), j + 1)
+        over = d["release"] > 0 and abs(turn[j]) > d["release"]
+        d["said"] += 1
+        if over or d["said"] % max(1, int(0.05 / self.robot.dt)) == 0:
+            res = {"force_n": round(float(np.linalg.norm(d["now"])), 4), "force": np.round(d["now"], 4).tolist(), "turn": np.round(turn, 5).tolist(),
+                   "moved_n": d["moved"][0] if d["moved"] else None, "moved_joint": d["moved"][1] if d["moved"] else None}
+            self.board.end(tid, t, "done", "let go: the arm moved far enough", **res) if over else self.board.update(tid, result=res)
+        return over
 
     def tick(self) -> None:
         t, q, dq, tau = self.robot.state()
@@ -307,7 +414,7 @@ class Runner:
                 self.sensor_w.write(t=t, values=self.robot.sensors())
             if self.guard is not None:
                 self._check(t, q)
-        self.robot.apply(*self._target(q))
+        self._drive(q)
         self.robot.step()
         self.k += 1
 

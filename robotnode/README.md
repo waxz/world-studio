@@ -255,7 +255,11 @@ channel keeps the command's `kp`, `kd` per joint and the mode's wrench beside `q
 same command); a replay design's `gains` scale the config's `kp`, `kd`.
 
 All ramp in over `ramp` s, cap the force (`max_force`, `max_torque`) and push away from the joints' limits. They need the measured speed
-(the runner's state). Not on replay or forward tasks. `examples/rebot_b601_rs_mit` runs the reBot on MIT-mode drives.
+(the runner's state). Not on replay or forward tasks. `examples/rebot_b601_rs_mit` runs the reBot on MIT-mode drives, `examples/rebot_mit` all three reBot arms.
+
+When a mode ends, or another one or a move home replaces it, the arm goes on from where it is: a tool that sank or was pushed away stays
+there (it does not jump back to the old target). While no command comes (before the controller starts, after a reset, when it stops), a
+simulated arm is held with its gains and the model's gravity torque; a real arm (`runner.kind: hardware`) with its gains alone, so it sags a little.
 
 ## Replay tasks: a joint trajectory, collected (a replay task)
 
@@ -650,7 +654,8 @@ file serves every simulator runner (MuJoCo now, Isaac later) and PACE's identifi
 | `mit_ranges`, `mit_bits` | `mit`: the command's range per channel (p rad, v rad/s, kp, kd, t N m; default p 12.5, kp 500, kd 5, v and t the limits) and its bit width (16, 12, 12, 12, 12; 0: not rounded) |
 | `command` | `pd` or `mit`: what the drive takes each cycle. `mit`: q*, dq*, kp, kd and a feed-forward torque (impedance and force control possible); `pd`: a position setpoint with the drive's own gains (position control, and position-based laws like admittance). Default `mit` for kind `mit`, else `pd`; the Control tab disables the modes a drive cannot take, and the controller refuses them. Say `command: mit` for a PD-law drive whose real counterpart takes gains and torque |
 | `cmd_delay_steps`, `loop_steps`, `current_tau` | `mit`: the bus latency in steps; the drive recomputes its torque every `loop_steps` steps (zero-order hold); the current loop's time constant in seconds |
-| `armature`, `damping`, `friction` | the joint's own: reflected rotor inertia, viscous, Coulomb |
+| `armature`, `damping` | the joint's own: reflected rotor inertia, viscous friction |
+| `friction`, `friction_static` | dry friction at the joint, N m: dynamic (while it turns) and static (what first turns it; none: as the dynamic one). MuJoCo has one value a joint, so the runner sets it each step from the speed (Stribeck, 0.01 rad/s); Isaac takes both |
 | `encoder_bias`, `bias_convention` | the angle published is the encoder's (PACE's conventions) |
 | `from_file` | a PACE model (pace_repro / pace_safety JSON): fills the joint parameters and the gains |
 

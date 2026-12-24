@@ -42,14 +42,38 @@ const TOKEN = document.querySelector('meta[name="studio-token"]')?.content || ""
   };
 }
 
+// a page that goes away (closed, loaded again) drops its requests: no error then
+let LEAVING = false;
+window.addEventListener("pagehide", () => { LEAVING = true; });
+window.addEventListener("pageshow", () => { LEAVING = false; });
+
+// Always an answer: {ok: false, error} when the studio refused, failed, or did not answer at all (lost: true). An action is not sent again here: it may
+// have been done, only its answer lost (the browser itself may repeat it once, when a connection it kept open was reset); the events' reconnect reads the state again (liveEvents).
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  const r = await fetch(path, opt);
+  let r;
+  for (let go = 0; !r; go++) {
+    try { r = await fetch(path, opt); } catch (e) {
+      if (body === undefined && go < 2 && !LEAVING) { await new Promise((ok) => setTimeout(ok, 400)); continue; }   // only reading: again
+      return apiLost(path, body);
+    }
+  }
   if (r.status === 401) { location.href = "/login"; return {}; }
   let j;
-  try { j = await r.json(); } catch { j = { ok: false, error: `${r.status} ${r.statusText}` }; }
+  try { j = await r.json(); } catch {
+    if (r.ok) return apiLost(path, body);   // cut off half way
+    j = { ok: false, error: `${r.status} ${r.statusText}` };
+  }
   if (j && j.ok === false) toast("error", j.error || "failed");
   return j;
+}
+function apiLost(path, body) {
+  const name = path.replace("/api/", "").split("?")[0].replace(/_/g, " ");
+  const error = body === undefined ? "the studio is not answering: is it still running?"
+    : name === "layout sketches" ? "the sketch did not reach the studio: it is kept here and sent again in 3 s"   // skSync
+    : `no answer from the studio to "${name}": it may have been done or not. Look at the state before you try again.`;
+  if (!LEAVING) toast("error", error);
+  return { ok: false, lost: true, error };
 }
 const act = async (name, body = {}) => {   // the sketches edited in the browser (plan.js) go first: the server acts on them
   if (typeof skFlush === "function" && name !== "layout_plan") await skFlush();
@@ -116,8 +140,7 @@ function renderTop() {
   ti.className = "count" + (rep && rep.errors ? " err" : rep && rep.warnings ? " warn" : "");
   if (s.message && s.message !== S.lastMessage) { toast("info", s.message); }
   S.lastMessage = s.message;
-  $("#torque-on").classList.toggle("active", !!s.display.torque);
-  $("#torque-on").setAttribute("aria-pressed", String(!!s.display.torque));
+  for (const k of ["torque", "names", "budget"]) { const b = $(`#${k}-on`); b.classList.toggle("active", !!s.display[k]); b.setAttribute("aria-pressed", String(!!s.display[k])); b.disabled = s.display[k] === undefined; }   // (undefined: an older studio is running)
 }
 
 // ---------- the robot bar: the robot every tab shows; each robot's link and control task ----------
@@ -387,7 +410,7 @@ function renderTree() {
     if (!open) continue;
     if (!sec.rows.length) out.push(h("div", { class: "empty", style: "padding-left:30px" }, "none"));
     for (const r of sec.rows) {
-      const selected = r.kind === "robot" ? r.name === s.selected && !sel
+      const selected = r.kind === "robot" ? r.name === s.selected && (!sel || sel.kind === "robot")
         : sel && sel.kind === r.kind && sel.name === r.name && (r.kind === "object" || r.kind === "asset" || sel.robot === r.robot);
       const meta = r.kind === "joint" ? (jointValue(r.robot, r.name) ?? r.meta) : r.meta;
       const key = r.kind === "robot" ? "robot:" + r.name : `link:${r.robot}/${r.name}`;
@@ -399,7 +422,7 @@ function renderTree() {
             S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key);
             return renderTree();
           }
-          if (r.kind === "robot") { S.collapsed.delete(key); return selectRobot(r.name).then(() => select(null)); }
+          if (r.kind === "robot") { S.collapsed.delete(key); return select({ kind: "robot", name: r.name }); }
           select(selected ? null : { kind: r.kind, name: r.name, robot: r.robot });
         },
       }, h("span", { class: "twisty" }, twisty),
@@ -458,15 +481,16 @@ function detSwitch(control, design) {
 function poseCard() {
   const s = st();
   return h("div", {},
-    h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "pose"), h("span", { class: "d-title" }, s.robot.name),
+    h("div", { class: "d-head" }, h("span", { class: "d-kind" }, "robot"), h("span", { class: "d-title" }, s.robot.name),
       h("span", { class: "hint" }, s.offline ? "no state from the robot: the robot shows the sliders"
         : s.preview ? "the preview (orange, see-through): the robot stays where it is" : "the robot as it is: a slider starts a preview")),
-    ...detSwitch([...s.robot.joints.map((j, k) => jointRow(j, k)),
+    baseEditor(s.robot), h("div", { class: "section-title" }, "pose"),
+    ...s.robot.joints.map((j, k) => jointRow(j, k)),
     h("div", { class: "sel-actions" },
       s.preview && !s.offline ? h("button", { class: "btn small primary", onclick: () => act("preview_go"), title: "a home task to these joints" }, "Move the robot there") : null,
       s.preview ? h("button", { class: "btn small", onclick: () => act("preview", { on: false }) }, "Clear the preview") : null,
       h("button", { class: "btn small", onclick: () => act("initial") }, "Initial pose"),
-      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot"))], [baseEditor(s.robot)]));
+      h("button", { class: "btn small", disabled: !s.has_link, onclick: () => act("from_robot"), title: "the sliders to the robot's measured pose" }, "From the robot")));
 }
 
 function renderDetails() {
@@ -592,7 +616,7 @@ function assetEditor(a) {
   const libEntry = lib.find((x) => x.name === a.asset);
   const params = libEntry ? { ...libEntry.params, ...a.params } : a.params;
   const setParam = (k, v) => { const p = { ...a.params, [k]: v }; upd({ params: p }); };
-  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag its gizmo in the 3D view"),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag it: in the 2D plan, or by its arrows in the 3D view (Edit)"),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: a.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", { title: "the automation line (or cell) it belongs to; Explore groups by it (empty: by position)" }, "line"),
@@ -620,7 +644,7 @@ function objectEditor(o) {
     h("span", { class: "ax" }, "xyz"[i]),
     h("input", { class: "num", type: "number", step, value: +(v * scale).toFixed(4), onchange: (ev) => { const nv = vals.map((x) => x * scale); nv[i] = +ev.target.value; onset(nv.map((x) => x / scale)); } })]).flat());
   const sizeLabels = { box: ["x", "y", "z"], cylinder: ["radius", "height"], sphere: ["radius"] }[o.shape];
-  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag its gizmo in the 3D view"),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "or drag it: in the 2D plan, or by its arrows in the 3D view (Edit)"),
     h("div", { class: "form" },
       h("label", {}, "name"), h("input", { class: "text", type: "text", value: o.name, onchange: (ev) => upd({ name: ev.target.value.trim() }) }),
       h("label", {}, "shape"), h("span", { class: "seg small" }, ...Object.keys(s.world.shapes).map((sh) =>
@@ -648,12 +672,14 @@ async function robotChange(name, body, ask) {
 }
 const robotRemove = (name) => st().studio && st().project.file ? h("button", { class: "btn small danger", title: "take this robot out of the project; its config file stays",
   onclick: () => robotChange("workspace_robot_remove", { name }, `Take ${name} out of the project?`) }, "Remove") : null;
+const saveRestart = () => h("button", { class: "btn small", onclick: async () => { const s = await act("save"); if (s.ok) await restartAll(); } }, "Save and restart");
 function baseEditor(r) {   // where a robot stands (its base, the world frame)
-  return h("div", { class: "editor" }, h("div", { class: "hint" }, "its base in the world frame, m; a runner takes it when it starts again"),
+  return h("div", { class: "editor" }, h("div", { class: "hint" }, "its base in the world frame, m; or drag it: in the 2D plan, or by its arrows in the 3D view (Edit)"),
     h("div", { class: "xyz" }, ...r.base_pos.map((v, i) => [h("span", { class: "ax" }, "xyz"[i]),
       h("input", { class: "num tiny", type: "number", step: 0.05, value: +v.toFixed(4),
         onchange: (ev) => { const p = [...r.base_pos]; p[i] = +ev.target.value; act("robot_base", { robot: r.name, pos: p }); } })]).flat()),
-    r.moved ? h("div", { class: "hint warn-text" }, "moved: Save keeps it") : null,
+    r.moved ? h("div", { class: "hint warn-text" }, "moved here only: the simulation has it at the old place until the project is saved and its nodes start again ",
+      st().studio ? saveRestart() : null) : null,
     h("div", { class: "sel-actions" }, h("button", { class: "btn small ghost", onclick: () => act("view", { view: "iso", robot: r.name }) }, "Look at it"), robotRemove(r.name)));
 }
 
@@ -777,7 +803,7 @@ function worldCard() {  // nothing chosen: the world at a glance, each row a way
     kv(["robots", String(s.robots.length)], ["assets", String(assets.length)], ["objects", `${objs.length}${w.ground ? " and the ground" : ""}`],
       ["lines", String(lines.length)], ["active robot", s.robot ? s.robot.name : "–"]),
     s.robots.length ? h("div", { class: "section-title" }, "robots") : null,
-    ...s.robots.map((r) => row(`${r.name}${s.robot && s.robot.name === r.name ? " (shown)" : ""}`, r.joints.length + " joints", () => act("robot_select", { robot: r.name }))),
+    ...s.robots.map((r) => row(`${r.name}${s.robot && s.robot.name === r.name ? " (shown)" : ""}`, r.joints.length + " joints", () => select({ kind: "robot", name: r.name }))),
     lines.length ? h("div", { class: "section-title" }, "lines") : null,
     ...lines.map((l) => row(l.name, l.assets.length, () => select({ kind: "asset", name: l.assets[0].name }))),
     objs.length ? h("div", { class: "section-title" }, "objects") : null,
@@ -881,6 +907,7 @@ function onEvent(ev) {
     plotsLive(ev.monitor);
     if (typeof tasksLive === "function") tasksLive(ev.tasks);
     mirrorLive(ev.mirror);
+    if (typeof cdLive === "function") cdLive(ev.push_live);
     noteSingular(ev.robots_live);
     springLive();
     $("#cr-resetj").classList.toggle("hidden", !ev.selected || !!(ev.robots_live[ev.selected] || {}).offline);
@@ -1022,7 +1049,7 @@ function wire() {
   $("#pv-go").addEventListener("click", () => act("preview_go"));
   $("#pv-off").addEventListener("click", () => act("preview", { on: false }));
   $$("#views button").forEach((b) => b.addEventListener("click", () => act("view", { view: b.dataset.v, robot: S.viewOn === "*" ? "*" : null })));
-  $("#torque-on").addEventListener("click", () => act("display", { torque: !$("#torque-on").classList.contains("active") }));
+  for (const k of ["torque", "names", "budget"]) $(`#${k}-on`).addEventListener("click", () => act("display", { [k]: !$(`#${k}-on`).classList.contains("active") }));
   $$("#view-on button").forEach((b) => b.addEventListener("click", () => {
     S.viewOn = b.dataset.on;
     $$("#view-on button").forEach((x) => x.classList.toggle("active", x === b));
@@ -1071,6 +1098,8 @@ function wire() {
   LIVE.path = `${cfg.viser_path}~${LIVE.id}/`;   // the 3D view, through this page's own port; the id: which view is this page's
   $("#viser").src = LIVE.path;
   $("#btn-logout").classList.toggle("hidden", !cfg.signed_in);
+  $("#stale-bar").classList.toggle("hidden", cfg.stale === false);   // this page is newer than the program behind it (one that does not say: older still)
+  $("#stale-x").addEventListener("click", () => $("#stale-bar").classList.add("hidden"));
   if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r));   // the other scripts (loaded after this one) are there
   await loadState();
   liveEvents(true);

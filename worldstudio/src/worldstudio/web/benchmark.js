@@ -5,7 +5,8 @@ const BM = { benches: {}, designs: [], folder: "", reports: {}, pick: JSON.parse
   cond: JSON.parse(localStorage.getItem("ws.bm.cond") || "null"), condDefault: null, limits: {}, target: null, label: "", cols: JSON.parse(localStorage.getItem("ws.bm.cols") || "[]"), busy: null, seen: null };
 const BM_PAL = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#56B4E9", "#CC79A7", "#8c564b", "#555555"];   // Okabe-Ito, one a column, fixed order
 
-const BM_FREE = ["ik", "design", "codesign"];   // tests that run under no conditions (robotnode/benchmark.py: FREE)
+const bmIsFree = (bench) => bench === "ik" || bench === "design" || bench === "codesign" || bench.startsWith("cd_") || bench.startsWith("sim_");   // tests that run under no conditions (robotnode/benchmark.py: FREE)
+const bmTests = () => Object.keys(BM.benches).filter((b) => !/^(cd|sim)_/.test(b));   // the control tests of part 1; the co-design modules have a part of their own
 const bmSaveCols = () => localStorage.setItem("ws.bm.cols", JSON.stringify(BM.cols));
 const bmDesign = (cfg) => BM.designs.find((d) => d.config === cfg);
 const bmName = (cfg) => (bmDesign(cfg) || { name: String(cfg).split(/[\\/]/).pop().replace(/\.ya?ml$/, "") }).name;
@@ -16,7 +17,7 @@ async function bmLoad() {
   BM.benches = r.benches; BM.designs = r.designs; BM.folder = r.folder; BM.condDefault = r.conditions; BM.limits = r.limits || {};
   cdSetup(r);
   if (!BM.cond) BM.cond = { ...r.conditions };
-  if (!BM.pick) BM.pick = Object.keys(BM.benches);
+  if (!BM.pick) BM.pick = bmTests();
   const cur = BM.designs.find((d) => d.current);
   if (!BM.target || !bmDesign(BM.target)) BM.target = cur ? cur.config : BM.designs[0] && BM.designs[0].config;
   BM.cols = BM.cols.filter((c) => bmDesign(c.config));
@@ -30,7 +31,8 @@ async function bmLoad() {
 async function bmReport(cfg, again) {   // a design's report, loaded once (again: after a run)
   if (BM.reports[cfg] && !again) return BM.reports[cfg];
   const r = await act("bench_load", { config: cfg });
-  BM.reports[cfg] = r && r.runs ? r.runs : [];
+  BM.reports[cfg] = r && r.runs ? r.runs.flatMap(cdSplit) : [];
+  const d = bmDesign(cfg); if (d && r && r.runs) d.runs = r.runs.length;
   return BM.reports[cfg];
 }
 
@@ -43,7 +45,7 @@ function bmBatches(cfg) {   // a design's batches, newest first: {batch, label, 
   }
   return [...by.values()].sort((a, b) => (a.time < b.time ? 1 : -1));
 }
-const bmSameCond = (r) => r.bench === "codesign" ? cdSameJob(r.job, CD.job) : BM_FREE.includes(r.bench) || !BM.cond || JSON.stringify(Object.keys(BM.cond).sort().map((k) => [k, (r.conditions || {})[k]])) === JSON.stringify(Object.keys(BM.cond).sort().map((k) => [k, BM.cond[k]]));
+const bmSameCond = (r) => /^(cd|sim)_/.test(r.bench) ? cdSameJob(r.job, CD.job) && cdSameRange(r) : bmIsFree(r.bench) || !BM.cond || JSON.stringify(Object.keys(BM.cond).sort().map((k) => [k, (r.conditions || {})[k]])) === JSON.stringify(Object.keys(BM.cond).sort().map((k) => [k, BM.cond[k]]));
 function bmColumn(c) {   // a column: one batch of a design, or (batch null) the latest run of each test under the card's conditions
   const bs = bmBatches(c.config);
   if (c.batch) return bs.find((b) => b.batch === c.batch) || null;
@@ -65,41 +67,65 @@ async function bmRun(list, cfg) {
     bmDraw();
     for (let i = 0; i < list.length; i++) {
       BM.busy.i = i; bmProgress();
-      const r = await act("bench_run", { bench: list[i], config: cfg, batch, label, conditions: BM.cond, job: CD.job || undefined });
+      const r = await act("bench_run", { bench: list[i], config: cfg, batch, label, conditions: BM.cond, job: CD.job || undefined, sampling: CD.set || undefined });
       if (r && r.run) ok++; else break;
     }
   } finally {
     clearInterval(tick); BM.busy = null; if (ok === list.length) BM.label = "";   // (kept after a failure: the same name for the retry)
     await bmReport(cfg, true);
     if (!BM.cols.some((c) => c.config === cfg)) { BM.cols.push({ config: cfg, batch: null }); bmSaveCols(); }
-    const d = bmDesign(cfg); if (d) d.runs = (BM.reports[cfg] || []).length;
     bmDraw();
+    if (ok === list.length && CD.sims.includes(list.at(-1))) cdPlayTypical(cfg, list.at(-1));   // the simulated arm in the 3D view
     toast(ok === list.length ? "info" : "warn", `benchmark ${bmName(cfg)}: ${ok} of ${list.length} test${list.length > 1 ? "s" : ""} in ${((performance.now() - t0) / 1000).toFixed(0)} s, saved`);
   }
 }
 function bmProgress() {
-  const el = $("#bm-progress"); if (!el || !BM.busy) return;
+  if (!BM.busy) return;
   const { list, i, t0, cfg } = BM.busy;
-  el.textContent = `${bmName(cfg)}: ${BM.benches[list[i]] || list[i]} (${i + 1} of ${list.length}) · ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+  const text = `${bmName(cfg)}: ${BM.benches[list[i]] || list[i]} (${i + 1} of ${list.length}) · ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+  document.querySelectorAll("#bm-body .bm-progress").forEach((el) => { el.textContent = text; });
 }
 
 // ---- drawing ----
+// Draws the card anew without moving the page: what was clicked (or else the first part in view) stays where it is, keeps the keyboard focus, and opened details stay open.
+function bmKeep(body, draw) {
+  const pane = body.closest('[id^="tab-"]'), win = pane && pane.getBoundingClientRect(), seen = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > win.top && r.top < win.bottom; };
+  const part = (e) => e.closest("[id]"), of = (e) => { const p = part(e.parentElement), same = [...p.querySelectorAll(e.tagName)]; return { id: e.id, part: p.id, tag: e.tagName, n: same.indexOf(e), text: e.textContent, like: same.filter((x) => x.textContent === e.textContent).length }; };
+  const find = (k) => { if (k.id && document.getElementById(k.id)) return document.getElementById(k.id); const p = document.getElementById(k.part), all = p ? [...p.querySelectorAll(k.tag)] : [], like = all.filter((e) => e.textContent === k.text); return like.length < k.like ? null : like.includes(all[k.n]) ? all[k.n] : like[0] || null; };   // (fewer alike than before: this one is gone)
+  const open = [...body.querySelectorAll("details")].map((e) => [of(e), e.open]);
+  const on = body.contains(document.activeElement) ? document.activeElement : null, key = on && of(on);
+  if (on) BM.last = key;                                                  // (a run or a replay disables or replaces its button: the place of the last click still counts)
+  const was = on || (BM.last && find(BM.last)), home = was ? part(was) : BM.last ? document.getElementById(BM.last.part) : null;
+  const marks = !pane || !pane.offsetParent ? [] : [was && seen(was) ? was : null, home && home !== body && seen(home) ? home : null, ...[...body.querySelectorAll("[id]")].filter((e) => seen(e) && e.getBoundingClientRect().top >= win.top), ...[...body.querySelectorAll("[id]")].filter(seen)].filter(Boolean).slice(0, 8).map((e) => [of(e), e.getBoundingClientRect().top]);
+  const at = pane && pane.scrollTop;
+  draw();
+  for (const [k, shown] of open) { const p = document.getElementById(k.part), e = k.id ? document.getElementById(k.id) : p && [...p.querySelectorAll("details")][k.n]; if (e) e.open = shown; }
+  if (typeof cdReserve === "function") cdReserve(body);
+  if (pane && marks.length) {
+    pane.scrollTop = at;
+    for (const [k, top] of marks) { const e = find(k); if (e && e.getBoundingClientRect().height) { pane.scrollTop += e.getBoundingClientRect().top - top; break; } }
+  }
+  const e = key && find(key); if (e && e !== document.activeElement) e.focus({ preventScroll: true });
+}
+
 function bmDraw() {
   const body = $("#bm-body"); if (!body) return;
-  body.replaceChildren(bmRunPanel(), bmComparePanel(), cdPanel(),
+  bmKeep(body, () => body.replaceChildren(bmRunPanel(), bmComparePanel(), cdPanel(),
     h("div", { class: "hint" }, "Each test runs in a fresh MuJoCo simulator of the design's config as saved, with fixed seeds: the same config gives the same numbers. ",
       "Every design runs under the same conditions (above): what a real arm has and the simulator leaves out. ",
       "Without them a design whose drives have no friction comes back to within a nanometre. Reports: ",
-      h("span", { class: "mono" }, BM.folder || "reports/benchmark/"), "."));
+      h("span", { class: "mono" }, BM.folder || "reports/benchmark/"), ".")));
   bmProgress();
 }
 
+const bmDesignPick = (id) => h("select", { id, disabled: !!BM.busy, title: "the design to run: a robot config of the workspace",
+  onchange: async (e) => { BM.target = e.target.value; await bmReport(BM.target); bmDraw(); } },
+  ...BM.designs.map((d) => h("option", { value: d.config, selected: d.config === BM.target }, `${d.name}${d.current ? " (shown)" : ""}${d.runs ? ` · ${d.runs} runs` : ""}`)));
+
 function bmRunPanel() {
-  const busy = !!BM.busy, names = Object.keys(BM.benches), tgt = BM.target;
+  const busy = !!BM.busy, names = bmTests(), tgt = BM.target;
   const last = tgt ? bmColumn({ config: tgt, batch: null }) : null;
-  const design = h("select", { id: "bm-design", disabled: busy, title: "the design to run: a robot config of the workspace",
-    onchange: async (e) => { BM.target = e.target.value; await bmReport(BM.target); bmDraw(); } },
-    ...BM.designs.map((d) => h("option", { value: d.config, selected: d.config === tgt }, `${d.name}${d.current ? " (shown)" : ""}${d.runs ? ` · ${d.runs} runs` : ""}`)));
+  const design = bmDesignPick("bm-design");
   const tests = h("div", { class: "bm-list" }, ...names.map((b) => {
     const on = BM.pick.includes(b), r = last && last.runs[b];
     return h("div", { class: "bm-row" },
@@ -111,10 +137,10 @@ function bmRunPanel() {
   const sel = names.filter((b) => BM.pick.includes(b));
   return h("div", { class: "bm-run" },
     h("div", { class: "bm-bar" }, h("b", {}, "1 · Run"), h("span", { class: "hint" }, "on the design"), design),
-    tests, bmCondPanel(busy), cdJobPanel(busy),
+    tests, bmCondPanel(busy),
     h("div", { class: "bm-bar" },
       h("button", { id: "bm-sel", class: "btn primary", disabled: busy || !sel.length, onclick: () => bmRun(sel) }, busy ? "Running…" : `▶ Run selected (${sel.length})`),
-      h("button", { id: "bm-all", class: "btn", disabled: busy, title: "every test", onclick: () => bmRun(names) }, "Run all"),
+      h("button", { id: "bm-all", class: "btn", disabled: busy, title: "every test of this list (the co-design metrics have their own buttons, part 3)", onclick: () => bmRun(names) }, "Run all"),
       h("input", { id: "bm-label", class: "bm-label", placeholder: "name this run (optional): e.g. kd 0.8", disabled: busy, value: BM.label,
         oninput: (e) => { BM.label = e.target.value; } })),
     h("div", { id: "bm-progress", class: "hint bm-progress" }));
@@ -170,7 +196,7 @@ const bmWhat = (bench, k) => (k.startsWith("imp_") ? "impedance (compliance: han
 function bmScore(cols) {   // per metric with a better direction: the best column(s); per column the wins, the mean rank, the metrics it lacks
   const rows = [], score = cols.map(() => ({ wins: 0, ranks: [], missing: 0 }));
   for (const bench of Object.keys(BM.benches)) {
-    const apart = bench === "codesign" && cdMixedJobs(cols);   // other jobs, other questions: no best
+    const apart = /^(cd|sim)_/.test(bench) && cdMixedJobs(cols, bench);   // other jobs, other questions: no best
     const keys = [...new Set(cols.flatMap((c) => (c.col && c.col.runs[bench] ? Object.keys(c.col.runs[bench].metrics) : [])))];
     for (const k of keys) {
       const ms = cols.map((c) => (c.col && c.col.runs[bench] ? c.col.runs[bench].metrics[k] : null));
@@ -222,7 +248,7 @@ function bmComparePanel() {
       c.batch ? h("button", { class: "bm-x", title: "delete this batch from the design's report", onclick: async () => {
         if (!confirm(`delete the run ${(c.col && c.col.label) || c.batch} of ${bmName(c.config)} from its report?`)) return;
         await act("bench_delete", { config: c.config, batch: c.batch }); BM.cols.splice(i, 1); bmSaveCols();
-        await bmReport(c.config, true); const d = bmDesign(c.config); if (d) d.runs = BM.reports[c.config].length; bmDraw(); } }, "🗑") : null));
+        await bmReport(c.config, true); bmDraw(); } }, "🗑") : null));
   const rankRow = h("tr", { class: "bm-rank" }, h("td", { title: "over the metrics that say which way is better: rank 1 + how many columns beat it by more than 2 %, averaged; wins: the metrics it is best on" }, "mean rank (1 is best) · wins"),
     ...cols.map((c, i) => h("td", { class: "num" + (order[0] === i && order.length > 1 ? " best" : "") }, score[i].mean == null ? "–" : `${score[i].mean.toFixed(2)} · ${score[i].wins}`)));
   const out = [rankRow];
@@ -249,7 +275,7 @@ function bmMixed(c) {   // the settings that changed between the tests of one co
   return keys.length ? keys : null;
 }
 // like for like: the same arm model, the same tool point, and the drives modelled alike (ideal or with friction and inertia)
-const bmCond = (c) => { const r = c.col && Object.values(c.col.runs).find((x) => !BM_FREE.includes(x.bench)); const k = r && r.conditions;
+const bmCond = (c) => { const r = c.col && Object.values(c.col.runs).find((x) => !bmIsFree(x.bench)); const k = r && r.conditions;
   return bmCondText(k); };
 const bmKind = (c) => `${bmFp(c)["robot.urdf"] || "?"} · tool ${bmFp(c)["robot.tip"] || "?"} · ${bmWarn(c) ? "ideal drives" : "modelled drives"} · ${bmCond(c)}`;
 
@@ -262,7 +288,7 @@ function bmRefused(cols, bench) {   // the modes a design's drives refused (a PD
 function bmVerdict(cols, score, order, rows) {
   if (order.length < 2) return h("div", { class: "hint", style: "margin:4px 0" }, "Load a second design's report to compare (the menu above), or run the tests on another design.");
   // the inverse kinematics and the design tests run under no conditions and say nothing of the control: no best from them alone
-  const ran = order.filter((i) => Object.keys(cols[i].col.runs).some((b) => !BM_FREE.includes(b)));
+  const ran = order.filter((i) => Object.keys(cols[i].col.runs).some((b) => !bmIsFree(b)));
   if (ran.length < 2) return h("div", { class: "bm-verdict warn" }, h("b", {}, "No best yet: "),
     `${ran.length ? `only ${bmName(cols[ran[0]].config)} has` : "no design here has"} a control test run under these conditions (${bmCondText(BM.cond)}). Run the tests on the designs under them, or set the conditions back to those of the saved runs.`);
   const kinds = [...new Set(order.map((i) => bmKind(cols[i])))];

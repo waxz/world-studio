@@ -185,11 +185,12 @@ def parse(root: ET.Element) -> Mechanism:
 
 
 def edit_springs(text: str, changes: list[dict]) -> str:
-    """A URDF's text with springs changed, everything else as it is. A change: {name, k, s0} of a <spring_link> (N/m, m) or {joint, k, q0} of a
+    """A URDF's text with springs changed, everything else as it is. A change: {name, k, s0} of a <spring_link> (N/m, m), with pa and
+    pb too where its mount points move (three numbers each, m, in link1's and link2's own frame), or {joint, k, q0} of a
     joint's <dynamics spring_stiffness spring_reference> (N m/rad, rad)."""
     def attrs(tag: str, vals: dict) -> str:
         for key, v in vals.items():
-            new = f'{key}="{v:.6g}"'
+            new = f'{key}="{v if isinstance(v, str) else format(v, ".6g")}"'
             tag, n = re.subn(rf"\b{key}\s*=\s*(\"[^\"]*\"|'[^']*')", new, tag)
             if not n:
                 tag = re.sub(r"\s*(/?>)$", rf" {new}\1", tag)
@@ -214,6 +215,19 @@ def edit_springs(text: str, changes: list[dict]) -> str:
             vals = {"spring_stiffness": k, "spring_reference": x0}
         if len(hit) != 1:
             raise ValueError(f"no single spring {c.get('name') or c.get('joint')} in the URDF's own text (a xacro or an included file?)")
+        ends = {"link1": c.get("pa"), "link2": c.get("pb")} if "name" in c else {}
+        for link, p in ends.items():   # behind the opening tag: its place in the text stays
+            if p is None:
+                continue
+            p = np.asarray(p, float)
+            if p.shape != (3,) or not np.all(np.isfinite(p)):
+                raise ValueError(f"spring {c['name']}: a mount point needs three numbers")
+            stop = text.find("</spring_link>", hit[0].end())
+            old = [m for m in re.finditer(rf"<{link}\b[^>]*>", text) if live(m) and hit[0].end() <= m.start() < stop]
+            if len(old) != 1:
+                raise ValueError(f"spring {c['name']}: no single <{link}> in the URDF's own text")
+            text = text[:old[0].start()] + attrs(old[0][0], {"xyz": " ".join(format(x + 0.0, ".6g") for x in p)}) + text[old[0].end():]
+            skip = [m.span() for m in re.finditer(r"<!--.*?-->", text, re.S)]
         text = text[:hit[0].start()] + attrs(hit[0][0], vals) + text[hit[0].end():]
         skip = [m.span() for m in re.finditer(r"<!--.*?-->", text, re.S)]
     return text

@@ -14,7 +14,7 @@ Copied from robot_studio's studio/web.py (2026-12-08), the parts that are not th
     GET  /login, POST /login, GET /logout
     *    /viser/...         the 3D view, proxied
     GET  /static/<file>     worldstudio/web/<file>
-    GET  /api/config        {"viser_path"}
+    GET  /api/config        {"viser_path", "signed_in", "stale"}
     GET  /api/state         everything the panel shows (WorldApp.state)
     GET  /api/events        server-sent events: {"type": "live"} a few times a second, {"type": "state"} on a change
     POST /api/<action>      WorldApp.action(name, body): see app.py
@@ -33,7 +33,9 @@ import re
 import secrets
 import socket
 import threading
+import sys
 import time
+import traceback
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -41,6 +43,25 @@ from pathlib import Path
 from worldstudio.debug import DEBUG
 
 STATIC = Path(__file__).with_name("web")
+
+
+def plotly_js() -> Path | None:
+    """The browser library inside the Python package plotly (read from its folder: importing it takes a second); None: not installed."""
+    from importlib.util import find_spec
+
+    spec = find_spec("plotly")
+    f = Path(spec.origin).parent / "package_data" / "plotly.min.js" if spec and spec.origin else None
+    return f if f is not None and f.is_file() else None
+
+
+def _code_stamp() -> int:
+    """The newest change of the studio's Python files (the page's files are read anew at every load, these only at the start)."""
+    import robotnode
+
+    return max(f.stat().st_mtime_ns for d in (Path(__file__).parent, Path(robotnode.__file__).parent) for f in d.rglob("*.py"))
+
+
+STARTED_FROM = _code_stamp()
 
 
 def _versioned(page: bytes) -> bytes:
@@ -85,7 +106,7 @@ class WorldWeb:
         handler = type("Handler", (_Handler,), {"web": self, "token": self.token, "lock": threading.RLock(),
                                                 "viser_secret": self.viser_secret, "sessions_scope": id(self),
                                                 "allowed_hosts": self.allowed_hosts, "access_key": self.access_key})
-        self.httpd = ThreadingHTTPServer((host, port), handler)
+        self.httpd = _Server((host, port), handler)
         self.httpd.daemon_threads = True
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
@@ -225,6 +246,25 @@ _LOGIN_PAGE = """<!doctype html>
 </body>
 </html>
 """
+
+
+# the browser hung up before its answer was out (a page closed, reloaded or put to sleep): nobody is there to tell, and nothing is wrong
+GONE = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)
+
+
+class _Left(ConnectionResetError):
+    """The browser hung up in the middle of its request."""
+
+
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """What no request handler took: into the Debug panel, and on the terminal in one piece (two threads' tracebacks do not mix)."""
+        e = sys.exc_info()[1]
+        if isinstance(e, GONE):
+            return
+        text = traceback.format_exc()
+        DEBUG.add("web server", f"{type(e).__name__}: {e}", "error", text[-2000:])
+        sys.stderr.write(f"[web] a request failed:\n{text}")
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -374,6 +414,12 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # quiet
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except GONE:
+            self.close_connection = True
+
     # ---- helpers -----------------------------------------------------------------------------------------------------
     def _send(self, code: int, body: bytes, ctype: str) -> None:
         self.send_response(code)
@@ -394,6 +440,24 @@ class _Handler(BaseHTTPRequestHandler):
 
     # ---- GET ---------------------------------------------------------------------------------------------------------
     def do_GET(self):
+        self._answered = False
+        try:
+            self._get()
+        except GONE:
+            raise   # (handle: the browser is gone)
+        except Exception as e:  # noqa: BLE001  (the page hears of it; the server goes on)
+            path = self.path.split("?", 1)[0]
+            DEBUG.add(f"request {path}", f"{type(e).__name__}: {e}", "error", traceback.format_exc()[-2000:])
+            if self._answered:   # half an answer is out: the browser sees it cut off
+                self.close_connection = True
+                return
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
+
+    def send_response(self, *args, **kw):
+        self._answered = True
+        super().send_response(*args, **kw)
+
+    def _get(self):
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
@@ -425,12 +489,16 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith("/solidcraft/"):
             return self._site_file(path[len("/solidcraft/"):])
         if path.startswith("/static/"):
+            if path == "/static/vendor/plotly.min.js":   # the charts' library, from the Python package plotly (not a copy of it here)
+                f = plotly_js()
+                return self._file(f) if f else self._send(404, b"the Python package plotly is not installed", "text/plain")
             p = (STATIC / path[len("/static/"):]).resolve()
             if STATIC.resolve() not in p.parents:
                 return self._send(403, b"forbidden", "text/plain")
             return self._file(p)
         if path == "/api/config":
-            return self._json({"viser_path": "/viser/", "signed_in": bool(self.access_key and self._signed_in())})
+            return self._json({"viser_path": "/viser/", "signed_in": bool(self.access_key and self._signed_in()),
+                               "stale": _code_stamp() != STARTED_FROM})   # the program is older than its files: restart it
         if path == "/api/state":
             return self._json(self.app.state())
         if path == "/api/events":
@@ -481,7 +549,11 @@ class _Handler(BaseHTTPRequestHandler):
             lines.append(f"X-Studio-View: {view}")
         if not upgrade:
             lines.append("Connection: close")
-        upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
+        try:
+            upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
+        except OSError as e:   # (the 3D view's server just stopped)
+            upstream.close()
+            return self._send(502, f"3D view unavailable: {e}".encode(), "text/plain")
         try:
             n = self._length(MAX_JSON)
         except ValueError as e:
@@ -630,19 +702,34 @@ class _Handler(BaseHTTPRequestHandler):
             return self._proxy_viser()
         if not path.startswith("/api/"):
             return self._send(404, b"not found", "text/plain")
+        code, answer, t0 = self._act(path)
+        try:   # (apart from the action: an answer that cannot be delivered is no failed action)
+            self._send(code, answer if isinstance(answer, bytes) else json.dumps(answer).encode(), "application/json")
+        except GONE:
+            self.close_connection = True
+            dt = time.monotonic() - t0
+            if dt > 1.0:
+                print(f"[web] the page left before {path[5:]} was answered ({'done' if code == 200 else 'refused'}, {dt:.1f} s)", flush=True)
+
+    def _act(self, path: str) -> tuple[int, dict | bytes, float]:
+        """The action a page asked for: (status, answer or its JSON, when it began)."""
+        t0 = time.monotonic()
         try:
-            data = self._body()
+            try:
+                data = self._body()
+            except GONE as e:   # it left while still sending: nothing was asked for
+                raise _Left from e
             with self.lock:
                 out = self.app.action(path[len("/api/"):], data)
-            return self._json({"ok": True, **(out or {})})
+            return 200, json.dumps({"ok": True, **(out or {})}).encode(), t0
+        except _Left:
+            raise
         except PermissionError as e:   # a path the page may not name
-            return self._json({"ok": False, "error": str(e)}, 403)
+            return 403, {"ok": False, "error": str(e)}, t0
         except (KeyError, ValueError, TypeError, RuntimeError) as e:
             msg = str(e) if not isinstance(e, KeyError) else f"unknown {e}"
             DEBUG.add(f"action {path[5:]}", msg, "warn")
-            return self._json({"ok": False, "error": msg}, 400)
+            return 400, {"ok": False, "error": msg}, t0
         except Exception as e:  # noqa: BLE001  (the page shows it; the server goes on)
-            import traceback
-
             DEBUG.add(f"action {path[5:]}", f"{type(e).__name__}: {e}", "error", traceback.format_exc()[-2000:])
-            return self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
+            return 500, {"ok": False, "error": f"{type(e).__name__}: {e}"}, t0

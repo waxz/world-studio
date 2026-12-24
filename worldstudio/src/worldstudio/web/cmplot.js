@@ -109,7 +109,7 @@ function cmpDraw(view) {   // called by the dock (jmDraw), four times a second
     [0, 1].forEach((f) => svg.append(mk("text", { x: f ? box[k].x1 : box[k].x0, y: box[k].y1 + 13, "text-anchor": f ? "end" : "start", "font-size": 11, fill: "currentColor", opacity: ".8" }, `${(-win * (1 - f)).toFixed(0)} s`)));
     return cmpStrip(svg, rows, X[k], box[k], s);
   });
-  // the hover: a line in every chart at that time, a dot on each of their lines, and a tooltip with the values (kept through the redraws)
+  // the hover: a line in every chart at that time, a dot on each of their lines, and a tooltip with the values of the chart under the pointer (kept through the redraws)
   const marks = mk("g", { "pointer-events": "none" }), hit = mk("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
   svg.append(marks, hit);
   const tip = h("div", { class: "cmp-tip hidden", role: "tooltip" });
@@ -118,18 +118,20 @@ function cmpDraw(view) {   // called by the dock (jmDraw), four times a second
     let best = null; for (const r of rows) if (!best || Math.abs(r.t - t) < Math.abs(best.t - t)) best = r;
     if (!best) return;
     marks.replaceChildren();
-    const groups = strips.map((s, k) => {
+    const rowsOf = strips.map((s, k) => {
       const x = X[k](best.t);
       marks.append(mk("line", { x1: x, x2: x, y1: box[k].y0 + 14, y2: box[k].y1, stroke: "currentColor", opacity: ".35" }));
-      return h("div", { class: "cmp-tip-group" }, h("div", { class: "cmp-tip-title" }, s.title), ...s.series.map((q) => {
+      return s.series.map((q) => {
         const v = q.v(best);
         if (Ys[k] && Number.isFinite(v)) marks.append(mk("circle", { cx: x, cy: Ys[k](v), r: 3, fill: q.ink, stroke: "var(--panel)", "stroke-width": 1 }));
         return h("div", { class: "cmp-tip-row" }, cmpKey(mk, q.ink, q.dash), h("span", {}, q.name), h("b", {}, Number.isFinite(v) ? `${v.toFixed(Math.abs(v) >= 100 ? 1 : 2)} ${s.unit}` : "–"));
-      }));
+      });
     });
-    tip.replaceChildren(h("div", { class: "cmp-tip-title" }, `${(best.t - t1).toFixed(1)} s`), ...groups);
+    const k = strips[at.k] ? at.k : 0;
+    tip.replaceChildren(h("div", { class: "cmp-tip-title" }, `${strips[k].title} · ${(best.t - t1).toFixed(1)} s`), ...rowsOf[k]);
     tip.classList.remove("hidden");
-    const px = X[at.k] ? X[at.k](best.t) : X[0](best.t);   // beside the line, on the side with room
+    tip.style.top = `${svg.getBoundingClientRect().top - host.getBoundingClientRect().top + box[k].y0}px`;
+    const px = X[k](best.t);   // beside the line, on the side with room
     tip.style.left = px > W / 2 ? "" : `${px + 12}px`;
     tip.style.right = px > W / 2 ? `${W - px + 12}px` : "";
   };

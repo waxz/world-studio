@@ -15,7 +15,7 @@ examples/                    this workspace
     crx10ia_actuator.yaml
     plugins/                 your own code: a planner (quintic_planner.py), a joint controller (pd_gravity.py)
   recordings/                what replay and record tasks keep (npz; not in git)
-  (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, parol6, parol6_pd, parol6_mit, fanuc_crx, ...,
+  (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, rebot_mit, parol6, parol6_pd, parol6_mit, fanuc_crx, ...,
    each with its README; their robots' models beside them in model/)
   two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
     project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell, its nodes

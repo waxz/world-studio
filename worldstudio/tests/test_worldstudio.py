@@ -154,6 +154,10 @@ def test_app_designs_the_world(world_app):
     o = next(o for o in app.cfg.world.objects if o.name == "pillar")
     np.testing.assert_allclose(o.pos, [0.1, 0.2, 0.3])
     np.testing.assert_allclose(o.rpy, [0, 0, 0.5])
+    assert app._dragged_object("pillar", np.array([0.32, 0.2, 0.3]), np.zeros(3)) == [0.3, 0.2, 0.3]   # by the grid's steps
+    app.action("undo", {})                                  # the whole drag is one step
+    np.testing.assert_allclose(next(o for o in app.cfg.world.objects if o.name == "pillar").pos, [0.3, 0.3, 0.2])
+    app.action("redo", {})
     app.action("world_remove", {"name": "pillar"})
     assert len(app.cfg.world.objects) == n and app.selection is None
 
@@ -180,6 +184,49 @@ def test_play_mode_clicks_work_devices_and_choose_nothing(world_app):
     with pytest.raises(ValueError):
         app.action("set_mode", {"mode": "fly"})
     app.line = None
+
+
+def test_edit_moves_a_robot_and_play_drives_it(world_app):
+    app, _ = world_app
+    n = app.selected
+    was, rv = list(app.robots[n].cfg.robot.base_pos), app.robots[n]
+    app.action("teleop_gizmo", {"on": True})                # play: the teleop frame, no arrows at the base
+    assert n in app.scene.teleop_targets and app.scene.base_handle is None
+    app.action("set_mode", {"mode": "edit"})                # edit: the other way round
+    assert n not in app.scene.teleop_targets and app.scene.base_handle[0] == n
+    app.action("teleop_select", {"frame": app.teleop.robot.frames[-1]})
+    assert n not in app.scene.teleop_targets
+    app._dragged_base(n, [0.3, -0.2, 0.1])                  # dragged: the base goes, the handle is not pushed back
+    h = app.scene.base_handle[1]
+    assert rv.cfg.robot.base_pos == [0.3, -0.2, 0.1] and rv.moved and app.dirty
+    np.testing.assert_allclose(app.scene.robots[n]["base"].position, [0.3, -0.2, 0.1])
+    np.testing.assert_allclose(h.position, was)
+    app.action("robot_base", {"robot": n, "pos": [0.5, 0, 0]})   # typed: the handle follows
+    np.testing.assert_allclose(h.position, [0.5, 0, 0])
+    app._last_drag = (None, 0.0)
+    steps = len(app._undo)
+    app._dragged_base(n, [0.57, 0.0, 0.0])                  # by the grid's steps (5 cm); the axis not dragged stays
+    app._dragged_base(n, [0.62, 0.0, 0.0])
+    assert rv.cfg.robot.base_pos == [0.6, 0.0, 0.0] and len(app._undo) == steps + 1
+    app.action("undo", {})                                  # one step back: the whole drag
+    assert rv.cfg.robot.base_pos == [0.5, 0, 0]
+    np.testing.assert_allclose(app.scene.robots[n]["base"].position, [0.5, 0, 0])
+    app.action("redo", {})
+    assert rv.cfg.robot.base_pos == [0.6, 0.0, 0.0]
+    if app.cfg.world.objects:                               # an object chosen has its own arrows; the robot chosen again takes over
+        app._picked("object", app.cfg.world.objects[0].name)
+        assert app.scene.base_handle is None and app.scene.gizmo is not None
+        app.action("robot_select", {"robot": n})
+        assert app.scene.base_handle[0] == n and app.scene.gizmo is None
+    app._picked_robot(n, f"/robots/{n}/model/no_link")      # the robot itself: its card, with where it stands
+    assert app.selection == {"kind": "robot", "name": n, "robot": n} and app.scene.base_handle[0] == n
+    app.action("select", {"kind": "robot", "name": n})
+    assert app.state()["selection"]["kind"] == "robot"
+    app.action("robot_base", {"robot": n, "pos": was})
+    app.action("set_mode", {"mode": "play"})
+    assert app.scene.base_handle is None and n in app.scene.teleop_targets
+    app.action("teleop_gizmo", {"on": False})
+    app.selection, app.dirty, rv.moved = None, False, False
 
 
 def test_app_ik_and_target(world_app):
@@ -216,7 +263,8 @@ def test_save_world_keeps_the_rest(tmp_path):
 
 
 # ---- the web server (web.py) -----------------------------------------------------------------------------------------
-def test_web_guards_and_sign_in(world_app):
+def test_web_guards_and_sign_in(world_app, monkeypatch):
+    import json
     import urllib.error
     import urllib.request
 
@@ -244,7 +292,79 @@ def test_web_guards_and_sign_in(world_app):
         assert req("/api/state", headers={"Host": "studio.test"})[0] == 401  # a known one: signed in only
         assert req("/login", b"key=wrong", {"Host": "studio.test"})[0] == 401
         assert req("/api/nothing", b"{}", {"X-Studio-Token": web.token})[0] == 400
+        assert json.loads(req("/api/config")[1])["stale"] is False
+        monkeypatch.setattr("worldstudio.web.STARTED_FROM", 1)   # its files changed after it started: the page asks for a restart
+        assert json.loads(req("/api/config")[1])["stale"] is True
     finally:
+        web.stop()
+
+
+def test_a_page_that_hangs_up_is_no_error_and_a_real_one_is_told(world_app, capfd):
+    import json
+    import socket
+    import struct
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from worldstudio.debug import DEBUG
+    from worldstudio.web import WorldWeb
+
+    app, _ = world_app
+    web = WorldWeb(app, port=0)
+    web.start()
+    host, port = web.url.split("//")[1].split(":")
+    done, go, real, state = [], threading.Event(), app.action, app.state
+
+    def action(name, data):
+        if name == "slow":
+            go.wait(5)
+            done.append(name)
+            return {"big": "x" * 5_000_000}   # more than the socket's buffer: the write meets the closed connection
+        if name == "plc":
+            raise BrokenPipeError("the PLC hung up")   # an action's own broken connection: that is an error
+        return real(name, data)
+
+    def ask(name, body=b"{}", n=None):
+        s = socket.create_connection((host, int(port)), timeout=5)
+        s.sendall(f"POST /api/{name} HTTP/1.1\r\nHost: {host}:{port}\r\nX-Studio-Token: {web.token}\r\nContent-Length: {n or len(body)}\r\n\r\n".encode() + body)
+        return s
+
+    def hang_up(s):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # a reset, as a killed tab
+        s.close()
+
+    def req(path, data=None):
+        r = urllib.request.Request(web.url + path, data=data, headers={"X-Studio-Token": web.token})
+        try:
+            with urllib.request.urlopen(r, timeout=5) as resp:
+                return resp.status, json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    app.action = action
+    n = DEBUG.total
+    try:
+        a, b, c = ask("slow"), ask("slow"), ask("slow", b"{", 500)   # two wait for their answer, one is still sending
+        time.sleep(0.3)
+        for s in (a, b, c):
+            hang_up(s)
+        go.set()
+        t0 = time.time()
+        while len(done) < 2 and time.time() - t0 < 5:
+            time.sleep(0.02)
+        time.sleep(0.5)
+        out = "".join(capfd.readouterr())
+        assert done == ["slow", "slow"] and DEBUG.total == n and "Traceback" not in out and "Exception" not in out, out
+        code, r = req("/api/plc", b"{}")
+        assert code == 500 and not r["ok"] and "PLC" in r["error"] and DEBUG.total == n + 1
+        app.state = lambda: 1 / 0   # a read that fails: an answer, not a dropped connection
+        code, r = req("/api/state")
+        assert code == 500 and "ZeroDivisionError" in r["error"] and DEBUG.total == n + 2
+        app.state = state
+        assert req("/api/state")[0] == 200
+    finally:
+        app.action, app.state = real, state
         web.stop()
 
 
@@ -1083,6 +1203,18 @@ def test_layout_plan_editor_side(tmp_path):
         with pytest.raises(Exception, match="changed meanwhile"):  # an old base: refused, nothing lost
             app.action("layout_sketches", {"sketches": two[:1], "active": 0, "base": base})
         assert len(app.layout.data["sketches"]) == 2
+        # a sending whose answer was lost: the same again changes nothing, an edit on top of it is taken, another page's change still refuses
+        def send(sk, base, **kw):
+            return app.action("layout_sketches", {"sketches": sk, "active": 1, "base": base, **kw})["versions"]["sketches"]
+
+        old, steps = r["versions"]["sketches"], len(app._undo)
+        v = send(two, old, id="p-1")
+        assert send(two, old, id="p-1") == v and len(app._undo) == steps + 1
+        assert send(two, old, id="p-2", after=["p-1"]) == v + 1
+        with pytest.raises(Exception, match="changed meanwhile"):
+            send(two, old, id="q-1", after=["p-1"])
+        app.action("undo", {})
+        app.action("undo", {})
         # walls from the active sketch stand on its height; equipment placed goes there too
         n = len(app.world.objects)
         app.action("walls_from_sketch", {"height": 1.0})
@@ -1684,6 +1816,10 @@ def test_the_drives_card_loads_a_library_preset_and_saves_damping_and_friction(t
     after = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None).cur.actuator_state()
     assert after["joints"][0]["friction"] == pytest.approx(0.75) and after["joints"][0]["damping"] == 0.0
     assert "actPresetBar" in (STATIC / "tasks.js").read_text(encoding="utf-8")
+    assert after["joints"][0]["friction_static"] is None and after["joints"][0]["stick"] == pytest.approx(0.75)   # none given: as the dynamic one
+    app.action("actuator_save", {"friction_static": [1.0] * 6})
+    after = WorldApp(load(str(tmp_path / "ur5e_reach.yaml")), None, bus=Bus(), log=lambda *a: None).cur.actuator_state()
+    assert after["joints"][5]["friction_static"] == pytest.approx(1.0) and after["joints"][5]["friction"] == pytest.approx(0.75)
 
 
 def test_the_actuator_library_card_keeps_the_users_motors_in_the_workspace_and_the_drive_card_follows_the_drives_values(tmp_path):
@@ -1833,9 +1969,32 @@ def test_the_benchmark_keeps_a_report_per_design(tmp_path, monkeypatch):
         app.action("bench_load", {"config": str(tmp_path.parent / "elsewhere.yaml")})
     with pytest.raises(ValueError, match="no bench"):
         app.action("bench_run", {"bench": "nope"})
-    assert "codesign" in got["benches"] and got["job"]["load"] == 2.0 and set(got["job_limits"]) < set(got["job"])
+    mods = got["modules"]                                                     # the co-design metrics: a bench each, with the job's values it uses
+    assert list(mods) == [b for b in got["benches"] if b.startswith("cd_")] == ["cd_load", "cd_stop", "cd_speed", "cd_touch", "cd_price"]
+    assert all(set(m["job"]) <= set(got["job"]) for m in mods.values()) and "speed" not in mods["cd_load"]["job"]
+    assert got["job"]["load"] == 2.0 and set(got["job_limits"]) < set(got["job"])
     with pytest.raises(ValueError, match="job load"):                        # a wrong job is said at once
-        app.action("bench_run", {"bench": "codesign", "config": str(other), "job": {"load": -1}})
+        app.action("bench_run", {"bench": "cd_load", "config": str(other), "job": {"load": -1}})
+    with pytest.raises(ValueError, match="sampling poses"):
+        app.action("bench_run", {"bench": "cd_load", "config": str(other), "sampling": {"poses": 1}})
+    assert got["sims"] == ["sim_load", "sim_stop", "sim_speed", "sim_touch"] and set(got["sampling"]) == {"poses", "grid", "sim_poses", "r_min", "r_max", "z_min", "z_max", "tilt_min", "tilt_max"}
+    with pytest.raises(ValueError, match="no simulation"):
+        app.action("bench_movie", {"bench": "cd_load", "config": str(other)})
+    # a simulated pose in the 3D view: the design's arm and the force on its tool; no q: away
+    name, k = app.cur.name, len(app.cur.cfg.robot.joints)
+    app.action("bench_ghost", {"config": got["designs"][0]["config"], "q": [0.1] * k, "tool": [0.3, 0, 0.3], "force": [0, 0, -20], "label": "2 kg: 20 N"})
+    assert app.scene._ghosts[(name, "bench")]["urdf"].show_visual and len(app.scene._arrows[(name, "bench")]) == 2
+    app.action("bench_ghost", {})
+    assert not app.scene._ghosts[(name, "bench")]["urdf"].show_visual and (name, "bench") not in app.scene._arrows
+
+
+def test_the_charts_library_is_the_python_packages():
+    from worldstudio.web import STATIC, plotly_js
+
+    f = plotly_js()
+    assert f is not None and f.name == "plotly.min.js" and f.stat().st_size > 1e6 and not list(STATIC.rglob("plotly*"))
+    assert "/static/vendor/plotly.min.js" in (STATIC / "codesign.js").read_text(encoding="utf-8")
+    assert "bmKeep(body, () => body.replaceChildren(" in (STATIC / "benchmark.js").read_text(encoding="utf-8")   # a click must not move the page
 
 
 def test_linkage_arm_verifies_and_per_joint_studies_refuse_it():
@@ -1912,9 +2071,15 @@ def test_motor_torque_rings(world_app, monkeypatch):
     assert np.all(rings[2]["h"].colors == RING_COLORS["bad"]) and rings[2]["label"].visible and not rings[3]["label"].visible
     assert rv.live_state()["motor_load"][2] == pytest.approx(1.5)
     app.action("display", {"torque": False})
-    assert not rings[0]["h"].visible and not rings[0]["label"].visible
-    app.action("display", {"torque": True})
-    assert rings[0]["h"].visible
+    assert not rings[0]["h"].visible and rings[0]["label"].visible   # the rings, the names and the numbers: each its own switch
+    app.action("display", {"names": False})
+    assert [g["label"].text for g in rings][:3] == ["10%", "60%", "150%"] and not rings[3]["label"].visible
+    app.action("display", {"budget": False})
+    assert not any(g["label"].visible for g in rings)
+    app.action("display", {"names": True})
+    assert [g["label"].text for g in rings] == [f"J{i + 1}" for i in range(n)] and all(g["label"].visible for g in rings)
+    app.action("display", {"torque": True, "budget": True})
+    assert rings[0]["h"].visible and rings[1]["label"].text == "J2 60%"
     rv.load_at = (time.monotonic() - 3.0, rv.load_at[1])   # nothing new for 3 s
     app._loads_at = 0.0
     app.step()
@@ -2106,6 +2271,27 @@ def test_springs_are_shown_and_changed(tmp_path):
         y = s["rows"][0]
         assert y["pull"] == pytest.approx(1000 * (x["length"] - 0.02)) and s["hold"][1] + y["tau"] == pytest.approx(plain, abs=1e-3)   # the arm's own weight is as it was
 
+        # the mount points: tried (drawn and counted, the file as it was), dropped, then saved
+        old, r = urdf.read_bytes(), app.scene.robots[rv.name]
+        spec = dict(rv.kin.mech.balancers[0])
+        pb = [spec["pb"][0] - 0.05, spec["pb"][1], spec["pb"][2]]
+        app.action("spring_try", {"springs": [{"name": "shoulder", "pb": pb}]})
+        z = rv.live_state()["springs"]["rows"][0]
+        assert z["pb"] == spec["pb"] and z["try"]["pb"] == pb and z["try"]["length"] > z["length"] and urdf.read_bytes() == old
+        app.scene.show_robot(rv.name, rv.q_pose)
+        end = np.array(r["coils"][0].points[-1][1])
+        assert np.linalg.norm(end - rv.spring_kin.balancers(rv.q_pose)[0][1]) < 1e-6 and r["pulls"][0][0].text.startswith("new spring")
+        assert np.linalg.norm(end - rv.kin.balancers(rv.q_pose)[0][1]) == pytest.approx(0.05, abs=1e-6)
+        for bad in ({"pa": [0, 0]}, {"pa": [0, 0, float("nan")]}, {"k": 0}, {"name": "elbow"}):
+            with pytest.raises(ValueError):
+                app.action("spring_try", {"springs": [{"name": "shoulder", **bad}]})
+        app.action("spring_try", {"springs": []})
+        assert rv.live_state()["springs"]["rows"][0]["try"] is None and r["kin"] is rv.kin
+        app.action("spring_try", {"springs": [{"name": "shoulder", "pb": pb}]})
+        app.action("spring_save", {"springs": [{"name": "shoulder", "k": spec["k"], "s0": spec["s0"], "pa": spec["pa"], "pb": pb}]})
+        w = rv.live_state()["springs"]["rows"][0]
+        assert w["try"] is None and w["pb"] == pytest.approx(pb) and w["length"] == pytest.approx(z["try"]["length"]) and w["lever"] == pytest.approx(z["try"]["lever"])
+
         assert [pull_color(v) for v in (0, 0.5, 1, 2)] == [*PULL_COLORS, PULL_COLORS[2]]
         P = pull_arrows([0, 0, 0], [0.1, 0, 0], 100.0)
         np.testing.assert_allclose(P[0], [[-0.05, 0, 0], [0, 0, 0]], atol=1e-7)   # each ends at the spring's end and points inward
@@ -2205,3 +2391,71 @@ def test_every_part_has_an_icon_and_the_charts_float():
     icons = (STATIC / "icons.js").read_text(encoding="utf-8")
     assert not [n for n in (*CATALOG, "robot") if f"\n  {n}: " not in icons] and "/static/icons.js" in (STATIC / "index.html").read_text(encoding="utf-8")
     assert ".dock { position: absolute" in (STATIC / "app.css").read_text(encoding="utf-8")
+
+
+def test_a_push_and_a_load_on_the_running_robot():
+    """pushlive: the arm goes to the pose, stands still below the smallest push, gives way above it, is held again; a load the same, the drives on; refusals; E-stop."""
+    pytest.importorskip("mujoco")
+    from robotnode.control import ControllerNode
+    from robotnode.runner import Runner, make_robot
+    from worldstudio import pushlive
+    from worldstudio.app import WorldApp
+    from worldstudio.live import Live
+
+    f = (EXAMPLE.parents[1] / "rebot_balancer/rebot_balancer.yaml").resolve()
+    cfg, bus = load(str(f)), Bus()
+    cfg.controller.record_dir, cfg.runner.speed, cfg.runner.collision.check = "", 0.0, "none"
+    app = WorldApp(cfg, live=Live(cfg, bus=bus), bus=bus, log=lambda *a: None)
+    app._sketch_lib_dir = lambda: f.parents[1] / "sketches"
+    clock = [0.0]
+    was, pushlive.time = pushlive.time, type("T", (), {"monotonic": staticmethod(lambda: clock[0])})
+    q = [0.3, 1.9, 1.5, 0.5, 0.2, 0.0]
+    try:
+        with pytest.raises(RuntimeError, match="no state"):
+            app.action("push_live_go", {"config": str(f), "q": q, "which": "easy"})
+        run, node = Runner(cfg, make_robot(cfg, lambda *a: None), bus=bus, log=lambda *a: None), ControllerNode(cfg, bus=bus, log=lambda *a: None)
+
+        def go(T):
+            for _ in range(int(round(T / 0.05))):
+                run.run(duration=0.05, poll=node.poll)
+                clock[0] += 0.05
+                app.live.poll()
+                app.step()
+        go(0.5)
+        for bad, say in (({"which": "sideways", "q": q[:3]}, "every joint"), ({"kind": "pull"}, "push or load"), ({"force": -1}, "force"), ({"then": "jump"}, "grow or hold")):
+            with pytest.raises(ValueError, match=say):
+                app.action("push_live_go", {"config": str(f), "q": q, "which": "easy", **bad})
+        for kind in ("push", "load"):
+            feel = app.action("bench_pose", {"config": str(f), "q": q, "which": "easy", "kind": kind})["feel"]
+            assert feel["need_n"] > 0 and len(feel["arm"]) == 8 and len(feel["q"]) == 6
+            ask = {"config": str(f), "q": q, "which": "easy", "kind": kind}
+            app.action("push_live_go", {**ask, "then": "hold", "force": 0.9 * feel["need_n"]})
+            assert app.pushlive.state()["phase"] == "moving" or kind == "load"
+            for _ in range(60):
+                go(0.25)
+                if app.pushlive.state()["phase"] == "pushing":
+                    break
+            go(3.0)
+            s = app.pushlive.state()
+            assert s["phase"] == "pushing" and s["moved_n"] is None and s["force_n"] == pytest.approx(0.9 * feel["need_n"], rel=1e-3) and s["tool_mm"] < 1
+            app.action("push_live_go", {**ask, "then": "grow"})
+            go(5.0)
+            s = app.pushlive.state()
+            assert s["phase"] == "released" and s["moved_joint"] == feel["joint"] and 1.0 < s["moved_n"] / feel["need_n"] < 1.15, s
+        app.action("push_live_go", {**ask, "then": "hold", "force": 1.0})
+        app.action("estop", {})
+        go(0.1)
+        assert app.pushlive.state()["phase"] == "failed"
+        app.action("push_live_clear", {})
+        assert app.pushlive.state() is None
+    finally:
+        pushlive.time = was
+        app.stop()
+
+
+def test_the_maps_have_the_buttons_that_try_a_pose():
+    from worldstudio.web import STATIC
+
+    js = (STATIC / "codesign.js").read_text(encoding="utf-8")
+    assert all(x in js for x in ("Push until it moves", "Load it until it sinks", "Move the robot here", "push_live_stop", "function cdLive(")) and "cdLive(ev.push_live)" in (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "friction_static" in (STATIC / "tasks.js").read_text(encoding="utf-8")

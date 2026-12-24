@@ -245,13 +245,21 @@ opened) and **Setup** (Springs, where the URDF has one; Drives, Actuator library
 - **Charts** (web/jointmon.js, web/cmplot.js): one dock under the 3D view, on every tab, opened and closed with the chart button in the top
   bar. *Joints*: every joint's torque against its limits, now and at its worst; *Tool*: the tool, its target and its planned path; *Error*
   (*Force* in a force mode); *Difference*: only with the mirror on. On a phone-sized window it comes after the controls.
-  *Hide* leaves only the dock's bar, *Show* brings the charts back. *Clear path*, over the 3D view, clears the tool's blue line.
+  *Hide* leaves only the dock's bar, *Show* brings the charts back. Under the robot list of the Control tab, *Torque*, *Names* and *Load %* switch the
+  joints' torque rings, their names (J1, J2, ...) and the numbers (the share of the rated torque, a spring's pull) in the 3D view, each on its own; *Clear path* clears the tool's blue line.
+  A yellow bar at the top of the panel says when the studio's files are newer than the program running: restart it.
 - **Robots in the Layout tab** (robots.py): the Place card's robot tiles are the workspace's robot configs. Choose one, click its place in the 2D plan (or
   the 3D view, or type `x,y`), then *Add it here*. It stands on the bench, work table or floor under the click. The project file is saved and opened again, so all
   its robots stop and start. The same robot again: a small config beside the project file (`extends: ../rebot_b601_rs/rebot_b601_rs.yaml`, its own
-  `robot.name`), with data link topics of its own; it shares the first one's model and drive file. *Remove*: the robot's card in Project or Explore. A base
+  `robot.name`), with data link topics of its own; it shares the first one's model and drive file. *Remove*: the robot's card in Project or Explore. Move one:
+  *Edit*, drag it in the 2D plan (Esc while dragging: back; Ctrl+Z: undone), or click it in the 3D view and drag the arrows at its base, or type its place on
+  its card, then *Save and restart*: the simulation has it at the
+  old place until then. The frame that teleoperates the tool shows in *Play* only; there a click on a robot chooses the one to drive. A base
   has a position only, no turn. Real arms (`runner.kind: hardware`) are not offered: their motors would start with the project.
 - **Charts** float over the lower edge of the 3D view, which keeps its size when they are shown or hidden. The parts' icons: icons.js.
+- **Lost connections**: a browser that hangs up before its answer (a page closed, loaded again, asleep) is no error of the studio's and prints nothing; an
+  action that took over a second leaves one line. The page says so when the studio does not answer, does not send an action again by itself, and reads the
+  state again once the link is back. A sketch whose answer was lost stays on the page and is sent again every 3 s until it arrives. What fails inside a request is in the Debug panel.
 - **A tab in the background** lets the live data and the 3D view go after 20 s, and takes them again, with the same camera, when it is seen (app.js,
   `LIVE`). Why: a tab the browser has put to sleep keeps its connections but reads nothing; behind WSL, Windows' relay (wslrelay) then waits for it once
   the studio has stopped, and passes nobody on to the next studio on that port (inside WSL it answers, from Windows the page never loads). `run.sh`
@@ -347,7 +355,7 @@ passed *Verify* and followed a joint command in the simulator to the commanded p
     predicts a robot's, it does not certify it;
   - plots per joint (measured against commanded), and below them the target, the goal and each sensor (a group each);
   - **a closer look** (⤢ at a joint or a group): large plots, dragged over to zoom in, double-click for all of it, a
-    tooltip with every value at the time under the pointer;
+    tooltip with the values of the chart under the pointer at that time;
   - **a slice:** drag over any plot, type from and to, *Replay part* (the replay phase alone), or *All*. *Save slice*
     keeps it as a recording of its own; *Delete*; a name you can edit;
   - **export of the slice** as CSV, JSON or NPZ (`GET /api/export?robot=&id=&format=&all=1`). Columns: `x` (s from
@@ -403,7 +411,10 @@ I/O map, SIMATIC AX structured text) is here.
 
 The Layout tab's 2D plan (`web/plan.js`) draws the floor plan top-down on a canvas and does what CAD does as the
 pointer moves: the crosshair, the snap and its mark, tracking guides, the tool's rubber band with its dimensions, a box
-by the pointer with the coordinates (dynamic input).
+by the pointer with the coordinates (dynamic input). With no tool on, a click chooses a robot, a piece of equipment or
+an object (a bench, a wall, a box) and shows its card; in *Edit* a drag moves it (Esc: back; Ctrl+Z: undone; Delete;
+Ctrl+D: a copy, not for robots). What stands on a bench is not carried along. While something is placed or moved, the grid lines drawn at this
+zoom hold it when it comes within 10 pixels; between them it goes by the grid step (which can be finer than the lines).
 
 **The sketches are edited in the page.** Drawing, trimming, erasing, undo and redo of the sketches happen in the
 browser (`web/cad.js`: the sketch geometry, the same as `cad/sketch.py`), so a line is there as the click lands. A

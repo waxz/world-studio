@@ -29,9 +29,9 @@ TOL = {"model": 1e-6, "static hold": 0.01, "payload": 0.02, "payload accel": 0.0
        "tip mass": 0.02, "contact": 0.01, "monitor": 0.01, "clamp peak": 0.03, "clamp left": 0.02}
 
 
-def mujoco_arm(urdf, joints, jref=None, tip_body=None, tip_off=None):
+def mujoco_arm(urdf, joints, jref=None, tip_body=None, tip_off=None, servo=False):
     """The arm in MuJoCo, every joint not in `joints` welded (a gripper's fingers), the rotors' reflected inertia as joint armature; with tip_body, a
-    massless body at tip_off on it for a payload (its mass set per test)."""
+    massless body at tip_off on it for a payload (its mass set per test). servo: an actuator servo/<joint> on every joint, its gains 0."""
     import mujoco
 
     from robotnode.urdf.mujoco import load_robot
@@ -53,6 +53,8 @@ def mujoco_arm(urdf, joints, jref=None, tip_body=None, tip_off=None):
         b = spec.body(tip_body).add_body(name="__payload", pos=[float(x) for x in tip_off], mass=1e-9, inertia=[1e-12, 1e-12, 1e-12])
         b.ipos = [0.0, 0.0, 0.0]          # the point mass at the body's origin, the tip (not left where the compiler would put it)
         b.explicitinertial = True
+    for j in joints if servo else ():
+        spec.add_actuator(name=f"servo/{j}", target=j, trntype=mujoco.mjtTrn.mjTRN_JOINT, gaintype=mujoco.mjtGain.mjGAIN_FIXED, biastype=mujoco.mjtBias.mjBIAS_AFFINE)
     m = spec.compile()
     # only the drives may hold the arm: no self-collision, no joint limits (a pose near a limit would lean on it), no friction or damping from the URDF
     m.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_CONTACT | mujoco.mjtDisableBit.mjDSBL_LIMIT
@@ -64,7 +66,7 @@ def mujoco_arm(urdf, joints, jref=None, tip_body=None, tip_off=None):
 class _Arm:
     """MuJoCo's view of the arm: the tip as a point fixed on the body of the tip frame's joint, a payload body there."""
 
-    def __init__(self, kin, urdf, joints, jref):
+    def __init__(self, kin, urdf, joints, jref, servo=False):
         import mujoco
 
         self.mj = mujoco
@@ -78,7 +80,7 @@ class _Arm:
         mujoco.mj_forward(m, d)
         bid = m.body(name).id
         off = d.xmat[bid].reshape(3, 3).T @ (kin.tip_pose(q0)[0] - d.xpos[bid])
-        self.m, self.d, self.dof, self.adr = mujoco_arm(urdf, joints, jref, name, off)
+        self.m, self.d, self.dof, self.adr = mujoco_arm(urdf, joints, jref, name, off, servo)
         self.body, self.off, self.pay = self.m.body(name).id, off, self.m.body("__payload").id
 
     def set(self, q, qd=None):
@@ -184,7 +186,8 @@ def sim_breakaway(arm: _Arm, q0, B, force=None, torque=None, t=0.1, dt=2e-4, vto
     True when a joint gives way within t (its speed past vtol rad/s). vtol 1e-6: a heavy joint (a UR5e's shoulder, ~4 kg m^2) pushed just past
     its friction speeds up slowly, and 1e-4 rad/s in 0.1 s read its breakaway ~10 % high; below 1e-6 the solver's own noise trips it."""
     mj, m, d = arm.mj, arm.m, arm.d
-    old = (m.opt.timestep, m.opt.gravity.copy(), m.dof_frictionloss.copy(), m.dof_damping.copy(), m.opt.noslip_iterations, m.dof_solimp.copy(), m.dof_solref.copy())
+    old = (m.opt.timestep, m.opt.gravity.copy(), m.dof_frictionloss.copy(), m.dof_damping.copy(), m.opt.noslip_iterations, m.dof_solimp.copy(), m.dof_solref.copy(), m.opt.disableflags)
+    m.opt.disableflags |= mj.mjtDisableBit.mjDSBL_SPRING   # (the springs' pull is part of the weight that is carried)
     m.opt.timestep, m.opt.gravity[:] = dt, 0.0
     m.opt.noslip_iterations = 100                # dry friction that sticks: MuJoCo's soft constraint would let a joint creep below its friction
     m.dof_solimp[:] = [0.9999, 0.9999, 0.001, 0.5, 2.0]
@@ -207,6 +210,7 @@ def sim_breakaway(arm: _Arm, q0, B, force=None, torque=None, t=0.1, dt=2e-4, vto
     m.opt.noslip_iterations = old[4]
     m.dof_solimp[:] = old[5]
     m.dof_solref[:] = old[6]
+    m.opt.disableflags = old[7]
     return moved
 
 

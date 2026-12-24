@@ -190,6 +190,22 @@ def test_balancer_in_the_simulator(q):
     assert np.max(np.abs(r.state()[1] - q)) < 1e-4 and np.allclose(r.state()[3], tau, atol=0.02)
 
 
+def test_balancer_with_moved_ends_in_the_simulator(tmp_path):
+    """The mount points written by edit_springs: the simulator and the model still give the same torque, another than before."""
+    c = load(BAL)
+    old = Kinematics(c.robot.urdf, c.robot.joints, c.robot.tip)
+    text = mechanism.edit_springs(c.robot.urdf.read_text(encoding="utf8"), [{"name": "shoulder", "k": 1500, "s0": 0.01, "pa": [-0.03, 0.05, 0.13], "pb": [-0.14, 0.01, 0.02]}])
+    meshes = (BAL.parents[1] / "rebot_b601_rs/model/meshes").as_posix()
+    c.robot.urdf = tmp_path / "moved.urdf"
+    c.robot.urdf.write_text(text.replace("../../rebot_b601_rs/model/meshes", meshes), encoding="utf8")
+    kin = Kinematics(c.robot.urdf, c.robot.joints, c.robot.tip)
+    for q in BAL_POSES:
+        r = robot(c, q)
+        r.mj.mj_forward(r.m, r.d)
+        assert np.allclose(r.d.qfrc_spring[r.da], kin.spring_torque(q), atol=1e-6)
+        assert np.max(np.abs(kin.spring_torque(q) - old.spring_torque(q))) > 0.1
+
+
 def test_balancer_only_pulls():
     """Shorter than its free length: no force, in the model and in the simulator."""
     c = load(BAL)
@@ -207,6 +223,13 @@ def test_springs_edited_in_the_file():
     assert (m.balancers[0]["k"], m.balancers[0]["s0"]) == (1200, 0.02)
     diff = [(x, y) for x, y in zip(bal.splitlines(), new.splitlines()) if x != y]
     assert len(diff) == 1 and "<spring_link" in diff[0][0] and len(bal.splitlines()) == len(new.splitlines())
+    moved = mechanism.edit_springs(bal, [{"name": "shoulder", "k": 1698.3, "s0": 0, "pa": [0.01, -0.02, 0.1], "pb": [-0.15, 0, 0.03]}])
+    b = mechanism.parse(ET.fromstring(moved)).balancers[0]
+    assert (b["pa"], b["pb"], b["a"], b["b"]) == ([0.01, -0.02, 0.1], [-0.15, 0, 0.03], "link1", "link2")
+    assert sum(x != y for x, y in zip(bal.splitlines(), moved.splitlines())) == 2 and len(bal.splitlines()) == len(moved.splitlines())
+    for p in ([0, 0], [0, 0, float("inf")]):
+        with pytest.raises(ValueError):
+            mechanism.edit_springs(bal, [{"name": "shoulder", "k": 1, "s0": 0, "pa": p}])
     said = bal.replace("<spring_link", '<!-- <spring_link name="shoulder" stiffness="1"/> -->\n  <spring_link', 1)
     assert '<!-- <spring_link name="shoulder" stiffness="1"/> -->' in mechanism.edit_springs(said, [{"name": "shoulder", "k": 1200, "s0": 0}])
     for bad in ({"name": "elbow", "k": 1, "s0": 0}, {"name": "shoulder", "k": 0, "s0": 0}, {"name": "shoulder", "k": 1, "s0": -1}, {"joint": "joint2", "k": 1, "q0": 0}):

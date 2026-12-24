@@ -179,6 +179,12 @@ class Tasks:
                     from robotnode.runner.base import disturb_gain
 
                     f = f * disturb_gain(p.get("profile") or "step", float(x["progress"]) * float(dur), float(dur), float(p.get("ramp") or 0.0), float(p.get("freq") or 1.0))
+                if p.get("rate"):   # a steered push (pushlive.py): the force now, a few newtons drawn large enough to see
+                    f = np.asarray((x.get("result") or {}).get("force") or [0, 0, 0], float)
+                    n = float(np.linalg.norm(f))
+                    self.scene.set_arrow(name, tid, pos, f, scale=float(np.clip(0.15 / max(n, 1e-6), 0.02, 0.08)), label=f"{n:.2f} N" if n > 0.005 else "")
+                    shown.add(tid)
+                    continue
                 self.scene.set_arrow(name, tid, pos, f, scale=self.teleop.arrow_scale)
                 shown.add(tid)
 
@@ -226,7 +232,7 @@ class Tasks:
             still = bool(dq is not None and np.max(np.abs(dq)) < 0.02)
             lp = self.last_push.get(name)
             same = lp is not None and lp.get("q0") == g["q0"].tolist()
-            if still or not (same and lp.get("settled")):
+            if not (params or {}).get("rate") and (still or not (same and lp.get("settled"))):   # (a steered push is not one the balance predicts)
                 # a compliance mode running (impedance, force): it, not the drives' springs, holds the arm against the push
                 mode = None if ctl is None else {"mode": (ctl.get("params") or {}).get("mode"), "params": dict(ctl.get("params") or {}),
                                                  "error": (ctl.get("result") or {}).get("error"), "force": (ctl.get("result") or {}).get("force")}

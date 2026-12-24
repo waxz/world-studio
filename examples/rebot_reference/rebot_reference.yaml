@@ -38,7 +38,7 @@ controller:
   rate: 250
   # the position mode's drive gains (N m/rad, N m s/rad); an MIT drive takes them with every command
   kp: [300, 450, 300, 60, 60, 30]
-  kd: [15, 22, 15, 3, 3, 1.5]
+  kd: [15, 22, 15, 3, 1.5, 0.6]    # joints 5 and 6: at 3 and 1.5 they could shake without end after a push or a move (small inertia); calm up to 2.5 and 1.0
   feedforward: true              # the model's inverse dynamics as the command's tau_ff
   max_speed: 1.0
   max_acc: 3.0

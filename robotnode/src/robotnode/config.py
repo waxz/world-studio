@@ -93,7 +93,7 @@ The actuator (the runner's; a simulator's model of the drives, the hardware's ow
 robotnode.actuator's ActuatorSpec (copied from dryrun), Isaac Lab's models: kind implicit (the simulator's joint drive, PD inside the solver) or pd_dc_motor
 (explicit PD, DC motor torque-speed line, torque delay); kp, kd (the gains when a command has none), effort_limit,
 rated_torque (the continuous torque: only the checks and plots read it), saturation, velocity_limit, delay_steps, armature, damping,
-friction, encoder_bias, from_file (a PACE model). Per-joint
+friction, friction_static, encoder_bias, from_file (a PACE model). Per-joint
 values: a number, a list in joint order, or {joint name or pattern: value, "*": default}. Read by the runner only
 (pydantic there), so the controller's process does not need them.
 """

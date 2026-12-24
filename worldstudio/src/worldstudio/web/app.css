@@ -465,7 +465,8 @@ a.link:hover, .tree-tools a:hover { text-decoration: underline; }
 /* the plan editor (plan.js): the Layout tab's 2D view over the 3D view; the box by the pointer (dynamic input) */
 .plan { position: absolute; inset: 0; z-index: 5; background: #fbfbfc; }
 .plan canvas { display: block; cursor: none; outline: none; }
-.plan-switch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center;
+.plan-switch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center;
+  width: max-content; max-width: calc(100% - 16px); box-sizing: border-box;   /* a narrow view: two rows, never over the panel */
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; box-shadow: var(--shadow-xs, 0 1px 2px rgba(0,0,0,.06)); }
 .plan-switch .seg button.active { font-weight: 650; }
 #plan-xy { min-width: 120px; font-size: 12px; }
@@ -773,6 +774,9 @@ details.how > div { margin-top: 3px; line-height: 1.45; }
 .dock-main { flex: 1 1 300px; min-width: 0; position: relative; } .dock-side { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow-x: auto; }
 .dock-side:empty { display: none; }
 .dock-side table.t { width: 100%; } .dock-side td, .dock-side td.mono { font-family: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#jm-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); }   /* separate: the header's lines stay with it as it sticks */
+#jm-table th, #jm-table td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-left: 6px; padding-right: 6px; }
+#jm-table tr > :last-child { border-right: 0; } #jm-table tbody tr:last-child td { border-bottom: 0; } #jm-table .gend { border-right: 1px solid var(--line-hover); }
 .dock-side th.bot { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 .dock-side td small { color: inherit; opacity: .85; margin-left: 4px; } .dock-side .err-xyz { display: block; margin: 0; color: var(--muted); font-size: 11px; }
 @media (max-width: 760px) {   /* a phone: the 3D view, the controls, then the charts, one under the other */

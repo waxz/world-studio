@@ -18,7 +18,12 @@ the request topic and serves the kinds it knows; each node publishes its task ta
                                      or link, the link's own axes, turning with it), at the link's centre of mass,
                                      duration (s; none: until stopped), ramp (s);
                                      contact {k, m, loss, press, speed, gap}: not a planned push but a soft body touching the arm, its force from the
-                                     depth at every step; force is then only its direction (robotnode/contact.py)
+                                     depth at every step; force is then only its direction (robotnode/contact.py);
+                                     rate (N/s): a push steered while it runs: the force goes to `force` at this rate, and to the force of each
+                                     later request {update: its id, force, rate}; release (rad): it ends when a joint turned this far (moved: this far
+                                     counts as let go, 0.001); float: the drives off meanwhile, the arm's weight carried; known: the controller carries
+                                     the push, as a load it was told of, within the drives' torque (both MuJoCo); friction
+                                     (N m per joint, MuJoCo): the drives' dry friction while it runs, for a design that states none
 
 Exclusive tasks drive the arm: one at a time; a new one stops the one running (preempted). The others run beside
 them. Stopping an exclusive task brings the arm to rest as quickly as its limits allow, and holds it there.

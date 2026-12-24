@@ -115,6 +115,98 @@ def test_a_pd_drive_takes_position_modes_only_and_an_mit_drive_all():
     assert command_support({"kind": "implicit", "command": "mit"})["command"] == "mit"  # said so: the real drive takes torque
 
 
+@pytest.mark.parametrize("name", ["rebot_balancer_mit", "rebot_rs_mit", "rebot_dm_mit"])
+def test_the_rebot_mit_project_runs_every_mode(name):
+    """examples/rebot_mit: gains the command can carry and the step allows, still in position, joint MIT and impedance, sinking under a force."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    from robotnode.actuator import command_support
+
+    cfg = load(EXAMPLES / "rebot_mit" / f"{name}.yaml")
+    assert all(m["ok"] for m in command_support(cfg.runner.actuator)["modes"].values())
+    runner, node, _ = _node(cfg)
+    a = cfg.runner.actuator
+    assert all(np.all(np.asarray(a[k]) <= np.asarray(a["mit_ranges"][k])) for k in ("kp", "kd"))
+    runner.run(duration=0.5, poll=node.poll)
+    node.ctrl.start_task("teleop")
+    runner.run(duration=0.2, poll=node.poll)
+    kin = node.ctrl.kin(node.ctrl.tip)
+    p0 = kin.tip_pose(runner.robot.state()[1])[0]
+    for mode, kw in (("joint", {}), ("cartesian_impedance", {}), ("force", {"axes": ["z"], "wrench": [0, 0, -4.0, 0, 0, 0]})):
+        node.ctrl.start_task("compliance", mode=mode, **kw)
+        runner.run(duration=0.8, poll=node.poll)
+        _, q, dq, *_ = runner.robot.state()
+        move = kin.tip_pose(q)[0] - p0
+        assert node.ctrl.comp.active and node.ctrl.comp.mode == mode
+        if mode == "force":
+            assert move[2] < -0.005
+        else:
+            assert np.max(np.abs(dq)) < 0.02 and np.linalg.norm(move) < 0.002
+
+
+def _peak(runner, node, s):
+    """The largest torque of each joint over s seconds (node None: no controller), as a share of the most the drive gives."""
+    peak = 0.0
+    for _ in range(int(s / 0.004)):
+        runner.run(duration=0.004, poll=None if node is None else node.poll)
+        peak = np.maximum(peak, np.abs(runner.robot.state()[3]))
+    return peak / np.asarray(runner.robot.effort)
+
+
+def test_the_arm_does_not_sag_while_no_controller_commands_it():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    cfg = load(EXAMPLES / "rebot_mit" / "rebot_dm_mit.yaml")
+    runner, node, _ = _node(cfg)
+    peak = _peak(runner, None, 0.5)   # it swung to 1.4 times the holding torque (2.1 on the shoulder), 0.05 rad low
+    _, q, _, tau = runner.robot.state()
+    assert np.max(np.abs(q - cfg.robot.initial)) < 0.003
+    assert np.all(peak <= 1.05 * np.abs(tau) / runner.robot.effort + 0.01)
+
+
+@pytest.mark.parametrize("then", ["position", "joint", "home"])
+def test_leaving_a_force_with_the_tool_moved_does_not_kick(then):
+    """The arm sank under a force; position control, another mode or a move home starts from where it is, not from the old reference."""
+    pytest.importorskip("mujoco")
+    pytest.importorskip("pinocchio")
+    runner, node, _ = _node(load(EXAMPLES / "rebot_mit" / "rebot_rs_mit.yaml"))
+    runner.run(duration=0.1, poll=node.poll)
+    tid = node.ctrl.start_task("compliance", mode="force", axes=["z"], wrench=[0, 0, -8.0, 0, 0, 0])
+    runner.run(duration=1.0, poll=node.poll)
+    q = runner.robot.state()[1]
+    assert np.max(np.abs(q - node.ctrl.q)) > 0.15   # well off the reference
+    if then == "position":
+        node.ctrl.stop_task(tid)
+    else:
+        node.ctrl.start_task(*(("compliance",) if then == "joint" else ("home",)), **({"mode": "joint"} if then == "joint" else {}))
+    assert np.max(_peak(runner, node, 0.3)) < 0.6   # it was 1: all the drive gives
+    if then != "home":
+        assert np.max(np.abs(runner.robot.state()[1] - q)) < 0.1   # and stays about there
+
+
+def test_two_programs_start_with_the_same_robot(tmp_path, monkeypatch):
+    """The stripped URDF in the cache is written whole or not at all: another program reading it meanwhile never finds it empty."""
+    pytest.importorskip("mujoco")
+    import xml.etree.ElementTree as ET
+
+    from robotnode.urdf import mujoco as mj
+
+    monkeypatch.setattr(mj, "CACHE", tmp_path)
+    urdf = load(EXAMPLES / "rebot_mit" / "rebot_rs_mit.yaml").robot.urdf
+    mj.load_urdf(urdf)
+    kept = next(tmp_path.glob("*/robot.urdf"))
+    whole, seen, write = kept.read_bytes(), [], ET.ElementTree.write
+
+    def slow_write(tree, file, *a, **k):
+        open(file, "w").close()   # what a write begins with: the file is there, and empty
+        seen.append(kept.read_bytes())
+        write(tree, file, *a, **k)
+
+    monkeypatch.setattr(ET.ElementTree, "write", slow_write)
+    mj.load_urdf(urdf)
+    assert seen == [whole] and kept.read_bytes() == whole and not list(tmp_path.glob("*/*.tmp"))
+
+
 def test_the_controller_refuses_a_mode_the_drive_cannot_take():
     pytest.importorskip("mujoco")
     pytest.importorskip("pinocchio")

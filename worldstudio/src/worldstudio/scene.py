@@ -122,7 +122,8 @@ class Scene:
         s.add_light_hemisphere("/lights/fill", sky_color=(238, 244, 255), ground_color=(120, 126, 138), intensity=0.55)
         s.add_light_directional("/lights/key", color=(255, 250, 240), intensity=1.1, cast_shadow=True,
                                 position=(4.0, -3.0, 6.0))
-        self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True, "torque": True}
+        self.display = {"visual": True, "collision": False, "world": True, "points": True, "plan": True, "tip": True, "torque": True,
+                        "names": True, "budget": True}   # the joints' names; the numbers: each joint's share of its rated torque, a spring's pull
         self.ground = s.add_grid("/ground", width=6.0, height=6.0, cell_size=0.1, section_size=1.0,
                                  visible=world.ground, **FLOOR)
         self.robots: dict[str, dict] = {}  # name -> {"cfg", "kin", "urdf", "index", "q", "tip", "points", "plan"}
@@ -130,6 +131,9 @@ class Scene:
         self.gizmo = None  # (name, handle) on the selected world object
         self.target = None  # the IK target's handle
         self.target_robot = None  # whose
+        self.base_handle = None  # (robot, handle) at the chosen robot's base (Edit)
+        self.base_at = None  # where its base was when the handle last had it
+        self.on_base = None  # f(robot, pos) when it is dragged
         self.on_gizmo = None  # f(name, pos, rpy) when the selected object is dragged
         self.on_target = None  # f(robot name, pos, wxyz) when the IK target is dragged
         self.on_teleop = None  # f(robot name, pos, wxyz) when a teleop target is dragged
@@ -370,20 +374,26 @@ class Scene:
         if self.gizmo is not None:  # the same object: moved to where it now is
             self.gizmo[1].position, self.gizmo[1].wxyz = tuple(np.asarray(o.pos, float)), tuple(rpy_quat(o.rpy))
             return
-        h = self.server.scene.add_transform_controls("/gizmo", scale=0.25, position=tuple(np.asarray(o.pos, float)),
-                                                     wxyz=tuple(rpy_quat(o.rpy)))
+        size = float(np.max(o.size)) if hasattr(o, "size") else 1.0   # (equipment: metres)
+        h = self.server.scene.add_transform_controls("/gizmo", scale=min(max(0.4 * size, 0.25), 0.6), line_width=3.0, depth_test=False, position=tuple(np.asarray(o.pos, float)),
+                                                     wxyz=tuple(rpy_quat(o.rpy)))   # over all: its middle is inside the object
         self.gizmo = (name, h)
 
         @h.on_update
         def _(_):
+            at = self.on_gizmo(name, np.asarray(h.position, float), quat_rpy(h.wxyz)) if self.on_gizmo else None
+            at = h.position if at is None else tuple(at)   # by the grid's steps
             obj = self.objects.get(name)
             if obj is not None:
-                obj.position, obj.wxyz = h.position, h.wxyz
+                obj.position, obj.wxyz = at, h.wxyz
             node = getattr(self, "asset_nodes", {}).get(name)
             if node:  # an asset: its frame (the parts with it)
-                node[0].position, node[0].wxyz = h.position, h.wxyz
-            if self.on_gizmo:
-                self.on_gizmo(name, np.asarray(h.position, float), quat_rpy(h.wxyz))
+                node[0].position, node[0].wxyz = at, h.wxyz
+
+        @h.on_drag_end
+        def _(_):   # the arrows onto it
+            if self.gizmo is not None and self.gizmo[1] is h:
+                self.select_object(name)
 
     # ---- the robots ----
     def root(self, name: str) -> str:
@@ -423,7 +433,7 @@ class Scene:
                     f"{self.root(name)}/balancer/{b['name']}", np.zeros((COIL, 2, 3), np.float32), colors=PULL_COLORS[0], line_width=3.0))
                 self.robots[name].setdefault("pulls", []).append([s.add_label(
                     f"{self.root(name)}/balancer/{b['name']}/pull", "", anchor="bottom-center", font_screen_scale=0.9, depth_test=False,
-                    visible=self.display["torque"]), None])
+                    visible=self.display["budget"]), None])
             self._add_rings(name, kin)
         self.set_points(name)
         self.show_robot(name, cfg.robot.initial)
@@ -442,14 +452,15 @@ class Scene:
             turn = pin.Quaternion.FromTwoVectors(np.array([0.0, 0.0, 1.0]), axis / np.linalg.norm(axis)).toRotationMatrix()
             path = f"{self.root(name)}/torque/{k + 1}"
             P, C = ring(None, radius)
-            h = s.add_line_segments(path, P, colors=C, thickness=0.13 * radius, visible=self.display["torque"])
+            frame = s.add_frame(path, show_axes=False)   # carries both: the label may show without its ring
+            h = s.add_line_segments(f"{path}/ring", P, colors=C, thickness=0.13 * radius, visible=self.display["torque"])
             label = s.add_label(f"{path}/label", f"J{k + 1}", position=(0.0, 0.0, 0.0), anchor="center-center", font_screen_scale=0.8,
-                                depth_test=False, visible=self.display["torque"])
-            r["rings"].append({"h": h, "label": label, "joint": i, "turn": turn, "radius": radius, "shown": None})
+                                depth_test=False, visible=self.display["names"])
+            r["rings"].append({"frame": frame, "h": h, "label": label, "joint": i, "turn": turn, "radius": radius, "shown": None})
 
     def set_loads(self, name: str, loads) -> None:
         """Each joint's torque as a share of its motor's rated torque (None: not known). Sent only where the shown percent changed."""
-        if not self.display["torque"]:
+        if not (self.display["torque"] or self.display["budget"]):
             return
         for k, g in enumerate(self.robots[name].get("rings", [])):
             x = None if loads is None else loads[k]
@@ -459,19 +470,51 @@ class Scene:
             g["shown"] = (pct,)
             _, C = ring(None if pct is None else pct / 100, g["radius"])
             g["h"].colors = C
-            g["label"].text = f"J{k + 1}" if pct is None else f"J{k + 1} {pct}%"
-            g["label"].visible = pct is None or pct >= 5   # a joint that gives next to nothing: its ring alone
+            self._ring_label(k, g)
 
-    def set_kin(self, name: str, kin) -> None:
-        """The robot's model read again (a spring changed): its springs drawn by it."""
+    def _ring_label(self, k: int, g: dict) -> None:
+        """A joint's label: its name, its percent, both or none (display names, budget)."""
+        pct = g["shown"][0] if g["shown"] and self.display["budget"] else None
+        parts = ([f"J{k + 1}"] if self.display["names"] else []) + ([] if pct is None else [f"{pct}%"])
+        if parts and g["label"].text != " ".join(parts):
+            g["label"].text = " ".join(parts)
+        g["label"].visible = bool(parts) and (pct is None or pct >= 5)   # a joint that gives next to nothing: its ring alone
+
+    def set_kin(self, name: str, kin, draft: bool = False) -> None:
+        """The robot's model read again (a spring changed): its springs drawn by it. draft: a spring tried on the Springs card, not in the file."""
         r = self.robots[name]
         if r["kin"] is None or kin is None:
             return
-        r["kin"], r["pull_max"] = kin, kin.pull_max()
+        r["kin"], r["pull_max"], r["draft"] = kin, kin.pull_max(), draft
         self.show_robot(name, r["q"][r["index"]])
 
     def set_base(self, name: str, pos) -> None:
         self.robots[name]["base"].position = tuple(float(v) for v in pos)
+
+    def show_base_handle(self, name: str | None) -> None:
+        """Arrows at this robot's base to move where it stands (None: off): on_base(name, pos). A base has no turn: no rings."""
+        if self.base_handle is not None and self.base_handle[0] != name:
+            self.base_handle[1].remove()
+            self.base_handle = None
+        if name is None:
+            return
+        at = tuple(float(v) for v in self.robots[name]["base"].position)
+        if self.base_handle is not None:
+            if at != self.base_at:   # moved by its numbers. (By a drag: the arrows are there already, perhaps further on by now)
+                self.base_handle[1].position = self.base_at = at
+            return
+        h = self.server.scene.add_transform_controls("/robot_base", scale=0.3, line_width=4.0, disable_rotations=True, depth_test=False, position=at)
+        self.base_handle, self.base_at = (name, h), at
+
+        @h.on_update
+        def _(_):
+            if self.on_base:
+                self.on_base(name, np.asarray(h.position, float))
+
+        @h.on_drag_end
+        def _(_):   # the robot went by grid steps: the arrows onto it
+            if self.base_handle is not None and self.base_handle[1] is h:
+                h.position = self.base_at = tuple(float(v) for v in self.robots[name]["base"].position)
 
     def show_robot(self, name: str, q) -> None:
         """A robot at q (its config's joint order), its tool frame with it."""
@@ -490,19 +533,19 @@ class Scene:
                 h.colors = np.broadcast_to(c, (COIL, 2, 3))
                 if self.display["torque"]:
                     r["arrows"][i].points, r["arrows"][i].colors = pull_arrows(a, b, pull), np.broadcast_to(c, (6, 2, 3))
-            if self.display["torque"]:   # the spring's pull, and the most it gives one joint
+            if self.display["budget"]:   # the spring's pull, and the most it gives one joint
                 for g, x in zip(r.get("pulls", []), r["kin"].spring_loads(q)):
-                    text = f"spring {x['pull']:.0f} N, {x['tau']:+.1f} N m on J{x['joint'] + 1}"
+                    text = f"{'new ' if r.get('draft') else ''}spring {x['pull']:.0f} N, {x['tau']:+.1f} N m on J{x['joint'] + 1}"
                     if g[1] != text:
                         g[0].text = g[1] = text
                     g[0].position = tuple((x["a"] + x["b"]) / 2 + [0.0, 0.0, 0.07])   # above the coil
-            if r.get("rings") and self.display["torque"]:
+            if r.get("rings") and any(self.display[k] for k in ("torque", "names", "budget")):
                 kin, data = r["kin"], r["ring_data"]
                 pin.forwardKinematics(kin.model, data, kin._q(q))
                 for g in r["rings"]:
                     M = data.oMi[g["joint"]]
                     w = pin.Quaternion(M.rotation @ g["turn"])
-                    g["h"].position, g["h"].wxyz = tuple(M.translation), (w.w, w.x, w.y, w.z)
+                    g["frame"].position, g["frame"].wxyz = tuple(M.translation), (w.w, w.x, w.y, w.z)
             p, R = r["kin"].tip_pose(q)
             quat = pin.Quaternion(R)
             r["tip"].position = tuple(p)
@@ -542,7 +585,7 @@ class Scene:
         if not on:
             return
         if self.target is None:
-            self.target = self.server.scene.add_transform_controls(f"{self.root(name)}/target", scale=0.15)
+            self.target = self.server.scene.add_transform_controls(f"{self.root(name)}/target", scale=0.15, depth_test=False)
             self.target_robot = name
             h = self.target
 
@@ -566,7 +609,7 @@ class Scene:
             return
         if h is None:
             h = self.server.scene.add_transform_controls(f"{self.root(name)}/teleop_target", scale=0.18,
-                                                         line_width=3.0)
+                                                         line_width=3.0, depth_test=False)
             self.teleop_targets[name] = h
 
             @h.on_update
@@ -590,8 +633,8 @@ class Scene:
         self.trails[name] = self.server.scene.add_line_segments(f"{self.root(name)}/trail", seg, colors=(37, 125, 224),
                                                                 thickness=0.006)
 
-    def set_arrow(self, name: str, key, pos, force, color=(220, 38, 38), scale: float = 0.01) -> None:
-        """A force as an arrow ending at pos (a robot's base frame): `scale` m a newton (1 cm), at most 40 cm; None: removed."""
+    def set_arrow(self, name: str, key, pos, force, color=(220, 38, 38), scale: float = 0.01, label: str = "") -> None:
+        """A force as an arrow ending at pos (a robot's base frame): `scale` m a newton (1 cm), at most 40 cm, `label` at its tail; None: removed."""
         if not hasattr(self, "_arrows"):
             self._arrows = {}
         k = (name, key)
@@ -612,6 +655,8 @@ class Scene:
         root = self.root(name)
         self._arrows[k] = [self.server.scene.add_line_segments(f"{root}/disturb_{key}", seg, colors=tuple(color),
                                                                thickness=0.006)]
+        if label:
+            self._arrows[k].append(self.server.scene.add_label(f"{root}/disturb_{key}_label", label, position=tuple(tail)))
 
     def set_mark(self, name: str, at) -> None:
         """The point a push acts on: (link origin, point, link rotation), a robot's base frame: a small axis frame there
@@ -645,7 +690,7 @@ class Scene:
                                                        colors=np.asarray(colors, np.uint8), point_size=size, point_shape="circle")
 
     GHOST_COLORS = {"ghost": (0.35, 0.6, 1.0, 0.35), "preview": (1.0, 0.62, 0.2, 0.4), "loadtest": (0.2, 0.8, 0.4, 0.45),
-                    "shadow": (0.75, 0.35, 0.95, 0.32), "push": (0.55, 0.6, 0.7, 0.35), "pushtest": (0.95, 0.45, 0.1, 0.45)}
+                    "shadow": (0.75, 0.35, 0.95, 0.32), "push": (0.55, 0.6, 0.7, 0.35), "pushtest": (0.95, 0.45, 0.1, 0.45), "bench": (0.1, 0.55, 0.85, 0.5)}
 
     def ghost(self, name: str, cfg, q, key: str = "ghost") -> None:
         """A see-through copy of a robot at q; None: hidden. key "ghost": a designed pose (a replay's initial state, a
@@ -660,12 +705,15 @@ class Scene:
             if g is not None:
                 g["urdf"].show_visual = False
             return
+        if g is not None and g["path"] != str(cfg.robot.urdf):   # another design under the same key (the benchmark's)
+            g["urdf"].remove()
+            g = None
         if g is None:
             urdf = ViserUrdf(self.server, Path(cfg.robot.urdf), root_node_name=f"{self.root(name)}/{key}",
                              mesh_color_override=self.GHOST_COLORS.get(key, (0.6, 0.6, 0.6, 0.35)),
                              load_collision_meshes=False)
             names = list(urdf.get_actuated_joint_names())
-            g = self._ghosts[gk] = {"urdf": urdf, "index": [names.index(j) for j in cfg.robot.joints],
+            g = self._ghosts[gk] = {"urdf": urdf, "path": str(cfg.robot.urdf), "index": [names.index(j) for j in cfg.robot.joints],
                                       "q": np.zeros(len(names))}
         g["urdf"].show_visual = True
         q = np.asarray(q, float)
@@ -701,14 +749,14 @@ class Scene:
             if r["plan"] is not None:
                 r["plan"].visible = d["plan"]
             r["tip"].visible = d["tip"] and r["kin"] is not None
-            for g in r.get("rings", []):
+            for k, g in enumerate(r.get("rings", [])):
                 g["h"].visible = d["torque"]
-                g["label"].visible = d["torque"] and (g["shown"] in (None, (None,)) or g["shown"][0] >= 5)
+                self._ring_label(k, g)
             for g in r.get("pulls", []):
-                g[0].visible = d["torque"]
+                g[0].visible = d["budget"]
             for h in r.get("arrows", []):
                 h.visible = d["torque"]
-            if "torque" in kw and d["torque"]:   # they stood still while hidden
+            if any(kw.get(k) for k in ("torque", "names", "budget")):   # they stood still while hidden
                 self.show_robot(r["cfg"].robot.name, r["q"][r["index"]])
         for h in self.objects.values():
             h.visible = d["world"]

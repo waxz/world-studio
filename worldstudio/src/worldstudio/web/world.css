@@ -897,8 +897,6 @@ table.t.hs-meth td, table.t.hs-meth th { white-space: normal !important; }
   border: 1px solid var(--line, #d1d5db); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.14); padding: 6px 8px; font-size: 11px; min-width: 150px; }
 .cmp-tip.hidden { display: none; }
 .cmp-tip-title { font-weight: 600; margin: 2px 0; }
-.cmp-tip-group + .cmp-tip-group { margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--line, #e5e7eb); }
-.cmp-tip-group .cmp-tip-title { font-weight: 500; color: var(--muted, #6b7280); }
 .cmp-tip-row { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cmp-tip-row b { margin-left: auto; padding-left: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cm-jump { color: var(--brand); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
@@ -972,12 +970,24 @@ ul.todo li.done .todo-what { color: var(--muted); text-decoration: line-through;
 .bm-cond-grid input { width: 70px; }
 /* the co-design metrics (codesign.js) */
 .cd { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.cd-mod { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; } .cd-mhead { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.cd-mhead > .hint { margin-left: auto; } .cd-fold { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.cd-mbody { padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+.cd-set { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; } .cd-set label { display: flex; align-items: center; gap: 5px; font-size: 12px; } .cd-set select { font-size: 12px; }
+.cd-sim { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+.cd-movie { margin: 6px 0; } .cd-movie input[type=range] { flex: 1; min-width: 80px; }
+.cd-cmp td, .cd-cmp th { white-space: normal; min-width: 0; padding-left: 4px; padding-right: 4px; } .cd-cmp { font-size: 12px; min-width: 0; }
 .cd-check { display: flex; align-items: center; gap: 4px; font-size: 12px; margin: 4px 0; }
 .cd-t td { vertical-align: top; } .cd-goal td { font-weight: 600; } .cd-goal td .hint { font-weight: 400; }
 .cd-ok { color: var(--ok, #15803d); font-size: 11px; } .cd-no { color: var(--err, #b91c1c); font-size: 11px; } .cd-d { font-size: 11px; }
 .cd-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; } .cd-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; border: 1px solid var(--line); }
-.cd-figs { display: flex; flex-wrap: wrap; gap: 8px 16px; } .cd-figs figure { margin: 4px 0; max-width: 100%; } .cd-figs figcaption { font-size: 12px; font-weight: 600; } .cd-figs svg { max-width: 100%; height: auto; }
-.cd-figs text { font-size: 11px; fill: var(--muted); } .cd-axis { fill: none; stroke: var(--muted); } .cd-zone { stroke: var(--text, #333); stroke-dasharray: 4 3; }
+.cd-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 10px; margin: 4px 0; } .cd-figs.wide { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); } .cd-figs.one { grid-template-columns: minmax(0, 420px); } .cd-figs > * { min-width: 0; }
+.cd-try2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 8px 14px; margin: 4px 0; } .cd-try { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .cd-say { font-size: 13px; }
+.cd-slide { display: flex; align-items: center; gap: 8px; font-size: 12px; } .cd-slide input { flex: 1; min-width: 60px; } .cd-meter { position: relative; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.cd-meter i { display: block; height: 100%; width: 0; background: #2577b8; } .cd-meter i.gone { background: #e8130a; } .cd-meter u { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--text); } .cd-livesay { min-height: 2.6em; font-size: 13px; } .cd-livesay.gone, .cd-livesay.bad { font-weight: 600; }
+.cd-plot { width: 100%; min-height: 200px; min-width: 0; overflow: hidden; } .cd-who { font-size: 12px; font-weight: 600; } .cd-maps { margin: 10px 0; } .cd-loads { width: auto; margin: 4px 0; font-size: 12px; } .cd-loads td, .cd-loads th { padding: 2px 10px 2px 4px; }
+.cd-range { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px 6px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; } .cd-range legend { padding: 0 4px; } .cd-range > div { display: flex; align-items: center; gap: 4px; } .cd-range input { width: 58px; font-size: 12px; }
+.cd-answer { display: flex; gap: 6px; margin: 6px 0; padding: 6px 9px; border-radius: 6px; background: var(--accent-soft, rgba(37,119,184,.10)); font-size: 13px; } .cd-answer.good { background: rgba(26,152,80,.13); } .cd-answer.bad { background: rgba(232,99,10,.15); } .cd-lab { font-size: 12px; }
 .cd-notes { margin: 6px 0; } .cd-how { font-size: 12px; margin: 6px 0; } .cd-how summary { cursor: pointer; } .cd-eq { margin: 6px 0; overflow-wrap: anywhere; }
 
 /* a study card that does not hold for the robot shown: its title and the reason only (drivearch.js studyGate) */
@@ -993,8 +1003,13 @@ ul.todo li.done .todo-what { color: var(--muted); text-decoration: line-through;
 
 #cr-spring-t th { white-space: normal; } #cr-spring-t td { white-space: nowrap; padding-inline: 4px; }
 .spr-new { color: var(--info); }
+#cr-spring-t td:nth-child(7) { white-space: normal; }
+#cr-spring-t tr.spr-at td { border-top: 0; padding-top: 0; white-space: normal; } .spr-at label { display: inline-flex; align-items: center; gap: 3px; margin: 2px 14px 2px 0; } #cr-spring-t .spr-at input { width: 5.6em; }
 
 /* the mirror (mirror.js): one robot's commands to others too, and what differs */
+.v3-bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 6px; }
+.stale-bar { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: 13px; background: var(--warn-soft, #fef3c7); color: var(--warn, #92400e); border-bottom: 1px solid var(--warn-line, #fcd34d); }
+.stale-bar.hidden { display: none; } .stale-bar span { flex: 1; }
 .mr-bar { display: flex; gap: 10px; align-items: center; margin-top: 6px; } .mr-bar .btn { flex: none; }
 #mr-notes { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #mr-notes.mr-bad { color: var(--err); font-weight: 600; }
 /* the robot card: a row per robot, fixed columns; many robots scroll */

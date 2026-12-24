@@ -8,8 +8,12 @@
   push_sine       the push test with a 1 Hz sine: the swing under impedance against F / K (the damping's share shows as less swing)
   design          the arm and its drives alone, no controller (robotnode/design_tests.py): the torque budget (rated, peak), the payload over the
                   reach, the push that back-drives it, the time and path to stop
-  codesign        the body and its position gains together at a job (robotnode/codesign.py): load and stop with the load over a work zone,
-                  press force, smallest force felt, first peak of a hit, the motors' price
+  cd_load, cd_stop, cd_speed, cd_touch, cd_price
+                  the co-design metrics, a bench a module: the body and its position gains together at a job (robotnode/codesign.py): load and
+                  press force over a work zone; the stop with the load; the highest speed that still stops; smallest force felt and first peak of
+                  a hit; the motors' price. codesign: all in one run
+  sim_load, sim_stop, sim_speed, sim_touch
+                  the same questions put to a simulated arm, and how well the equations agree with it, pose by pose (robotnode/codesign_sim.py)
   ik              closed-form against numeric inverse kinematics over poses sampled in the joint ranges: the same joints, and the time
 
 Each runs in a fresh simulator (MuJoCo) of the robot's config, fixed seeds and fixed parameters: the same config gives the same numbers,
@@ -23,13 +27,16 @@ import time
 
 import numpy as np
 
+from robotnode.codesign import PARTS
+
 BENCHES = {
     "repeatability": "Repeatability (ISO 9283): back to one pose, 12 times",
     "tracking": "Path tracking: 6 moves, joint and straight-line paths",
     "push_step": "Push test, step: give, overshoot, settling",
     "push_sine": "Push test, 1 Hz sine: swing against prediction",
     "ik": "Inverse kinematics: closed form against numeric",
-    "codesign": "Co-design metrics at a job: load, stop with a load, touch, price",
+    **{f"cd_{k}": f"{p['title']}: {p['asks'][0].lower()}{p['asks'][1:]}" for k, p in PARTS.items()},
+    **{f"sim_{k}": f"{PARTS[k]['title']}, simulated, against the equations" for k in ("load", "stop", "speed", "touch")},
     "design": "Design tests: torque budget, payload over the reach, back-drive, safe stop",
 }
 
@@ -328,68 +335,141 @@ def bench_design(cfg, cond=None) -> dict:
     return {"metrics": m, "params": {"poses": 300, "accel": 2.0, "tool_speed": 1.0, "reach_m": round(d["reach_m"], 3)}}
 
 
-def bench_codesign(cfg, cond=None, job: dict | None = None) -> dict:
-    """The co-design metrics (robotnode/codesign.py) of cfg's URDF, drives and position gains at the job."""
-    from robotnode import actuator_library as lib
-    from robotnode import codesign as cd
-    from robotnode.actuator import command_kind
-    from robotnode.control.kinematics import Kinematics
-    from robotnode.drive_arch import backdrive_torque
+def _drives(cfg, j: dict):
+    """cfg's drives in the simulator (runner.mujoco.actuator), at the motors' full peak when the job says so, and cfg."""
     from robotnode.runner.mujoco import actuator
 
-    j = cd.job(job)
     if j["full_peak"]:
         cfg = copy.deepcopy(cfg)
         cfg.runner.actuator = {**(cfg.runner.actuator or {}), "current": 1.0}
-    a, n = actuator(cfg), len(cfg.robot.joints)
-    fill = lambda k, v: np.where(np.isfinite(a[k]), a[k], v) if a.get(k) is not None else np.full(n, float(v))  # noqa: E731
-    peak = np.asarray(a["effort_limit"], float)
+    return cfg, actuator(cfg)
+
+
+def _fill(a: dict, k: str, v: float, n: int) -> np.ndarray:
+    return np.where(np.isfinite(a[k]), a[k], v) if a.get(k) is not None else np.full(n, float(v))
+
+
+def design_of(cfg, j: dict) -> tuple:
+    """What the co-design metrics measure of cfg at the job: (kin, urdf, joints, rotor inertia, peak torque, kp, kd, back-drive torque;
+    0: its drives have no friction)."""
+    from robotnode.actuator import command_kind
+    from robotnode.control.kinematics import Kinematics
+    from robotnode.drive_arch import backdrive_torque
+
+    cfg, a = _drives(cfg, j)
+    n = len(cfg.robot.joints)
 
     def gain(k):   # an MIT drive takes the controller's with every command; a joint without one there (NaN) keeps the drive's
         sent = getattr(cfg.controller, k, None) if command_kind(cfg.runner.actuator or {}) == "mit" else None
         sent = np.full(n, np.nan) if sent is None else np.broadcast_to(np.asarray(sent, float), n)
         return np.where(np.isfinite(sent), sent, np.asarray(a[k], float))
 
-    r = cd.codesign_metrics(Kinematics(cfg.robot.urdf, list(cfg.robot.joints), cfg.robot.tip), a["armature"], peak, fill("rated_torque", np.inf),
-                            backdrive_torque(a["friction"], fill("ratio", 1), fill("efficiency", 1), 0.02), gain("kp"), gain("kd"), j)
-    ids, notes, price = (cfg.runner.actuator or {}).get("motors"), [], None
-    if ids:
-        ms = lib.motors()
-        miss = [i for i in ids if not ms.get(i, {}).get("price_usd")]
-        if miss or len(ids) != n:
-            notes.append(f"no price: {', '.join(miss) or 'one motor a joint is needed'}")
+    every = lambda x: np.broadcast_to(np.asarray(x, float), n).copy()  # noqa: E731
+    return (Kinematics(cfg.robot.urdf, list(cfg.robot.joints), cfg.robot.tip), cfg.robot.urdf, list(cfg.robot.joints), every(a["armature"]), every(a["effort_limit"]),
+            every(gain("kp")), every(gain("kd")), np.where(np.isfinite(every(a["friction_stated"])), every(a["friction_stated"]),   # (stated at the joint, from rest: that is the back-drive torque)
+                                                    every(backdrive_torque(a["friction"], _fill(a, "ratio", 1, n), _fill(a, "efficiency", 1, n), 0.02) if np.any(a["friction"]) else 0.0)))
+
+
+def bench_sim(cfg, part: str, job: dict | None = None, sampling: dict | None = None) -> dict:
+    """A module of the co-design metrics by simulation (robotnode/codesign_sim.py), against the equations at the same poses."""
+    from robotnode import codesign as cd
+    from robotnode import codesign_sim as cs
+
+    j, s = cd.job(job), cd.sampling(sampling)
+    kin, _, _, _, peak, kp, kd, B = design_of(cfg, j)
+    if not np.all(np.isfinite(peak) & (peak > 0)):
+        raise ValueError("co-design metrics: the drives need a torque limit on every joint (Drives card)")
+    if part in ("stop", "speed") and not (np.all(np.isfinite(kp)) and np.all(np.isfinite(kd))):
+        raise ValueError("co-design metrics: the design has no position gains (kp, kd)")
+    r = cs.simulate(cfg, part, j, s["sim_poses"], cd.box_of(s))
+    say = {"load_kg": ("kg", "higher", "load it moves"), "press_n": ("N", "higher", "force it can press with"), "reach_m": ("m", "higher", "reach, stretched out level"),
+           "stop_load_mm": ("mm", "lower", f"stop with {j['load']:g} kg from {j['speed']:g} m/s"), "stop_empty_mm": ("mm", "lower", f"stop, empty hand, from {j['speed']:g} m/s"),
+           "top_speed": ("m/s", "higher", f"highest speed that stops within {1e3 * j['stop_within']:g} mm, {j['load']:g} kg"),
+           "push_n": ("N", "lower", "smallest force it feels, one direction a pose"), "hit_n": ("N", "lower", "first peak of a hit, one direction a pose")}
+    notes = []
+    if part == "touch" and not np.any(B > 0):
+        notes.append("no smallest force: the drives' friction is 0 in this design, no real drive's is")
+    if r["left_out"]:
+        notes.append(f"{r['left_out']} of the poses left out: the arm cannot make the test's move there (near a singular pose)")
+    if r["how"]["asked"] > len(r["poses"]) + r["left_out"]:
+        notes.append(f"{len(r['poses']) + r['left_out']} poses, not {r['how']['asked']}: " + (f"no graphics card ({r['how']['why']}), and the processor tests them one by one" if "why" in r["how"] else "the work zone has no more"))
+    uses = cd.PARTS[part]["job"]
+    zone = {k: j[k] for k in ("zone_min", "zone_max")} if part == "touch" else {}   # (the simulated poses of touch are the zone's too)
+    return {"metrics": {k: _m(r["check"][k]["simulation"], u, better, f"{label}, simulated") for k, (u, better, label) in say.items() if k in r["check"]},
+            "check": r["check"], "poses": r["poses"], "job": {**{k: j[k] for k in uses}, **zone}, "notes": notes, "how": r["how"], "params": {"sim_poses": s["sim_poses"]}, "range": cd.tool_range(s),
+            **({"feel": r["feel"]} if "feel" in r else {})}
+
+
+def bench_codesign(cfg, cond=None, job: dict | None = None, parts=None, sampling: dict | None = None) -> dict:
+    """The co-design metrics (robotnode/codesign.py) of cfg's URDF, drives and position gains at the job. parts: the modules (codesign.PARTS; none: all)."""
+    from robotnode import actuator_library as lib
+    from robotnode import codesign as cd
+
+    j, parts, s = cd.job(job), tuple(cd.PARTS) if parts is None else tuple(parts), cd.sampling(sampling)
+    kin, _, _, jref, peak, kp, kd, backdrive = design_of(cfg, j)
+    cfg, a = _drives(cfg, j)
+    n = len(cfg.robot.joints)
+    fill = lambda k, v: _fill(a, k, v, n)  # noqa: E731
+    r = cd.codesign_metrics(kin, jref, peak, fill("rated_torque", np.inf), backdrive, kp, kd, j, n=s["poses"], parts=parts, grid=s["grid"], box=cd.box_of(s))
+    v, notes, price = r["values"], [], None
+    if "price" in parts:
+        ids = (cfg.runner.actuator or {}).get("motors")
+        if ids:
+            ms = lib.motors()
+            miss = [i for i in ids if not ms.get(i, {}).get("price_usd")]
+            if miss or len(ids) != n:
+                notes.append(f"no price: {', '.join(miss) or 'one motor a joint is needed'}")
+            else:
+                price = sum(ms[i]["price_usd"] for i in ids)
         else:
-            price = sum(ms[i]["price_usd"] for i in ids)
-    else:
-        notes.append("no price: the actuator names no motors (motors: [ids of the actuator library])")
-    v = r["values"]
-    if not np.any(a["friction"]):
+            notes.append("no price: the actuator names no motors (motors: [ids of the actuator library])")
+    extra = {k: r[k] for k in ("stops", "curve") if k in r}
+    if "touch" in parts:
+        rubs, guess = backdrive, not np.any(backdrive > 0)
+        if guess:                                                         # (no friction given: a usual one, and the page says so)
+            from robotnode.codesign_sim import usual_friction
+
+            rubs = usual_friction(cfg)
+        extra["feel"] = {**cd.feel(kin, rubs, cd.box_of(s)), "estimate": bool(guess and np.any(rubs > 0))}
+        if np.any(rubs > 0):
+            p = cd.push_maps(kin, rubs, s["poses"], grid=s["grid"], box=cd.box_of(s))
+            m = p.pop("maps")
+            for k, x in m.items():
+                r["maps"][k] = {**r["maps"].get(k, {}), **x} if isinstance(x, dict) else r["maps"].get(k, x) if k in ("rmax", "zmax") else x
+            extra["push"] = {**p, "estimate": bool(guess)}
+    if "touch" in parts and not np.any(backdrive > 0):
         v["push_easy_n"] = v["push_hard_n"] = (None, None)
         notes.append("no smallest force: the drives' friction is 0 in this design, no real drive's is")
-    if not np.any(a["armature"]):
-        notes.append("the drives' rotor inertia is 0 in this design: its stop and load look better than a real arm's")
-    share = fill("current", 1)
-    if not j["full_peak"] and np.any(share < 1):
-        notes.append(f"torque limit: {100 * share.min():.0f} % of the motors' peak (the driver's current)")
-    if j["full_peak"] and not any((cfg.runner.actuator or {}).get(k) is not None for k in ("motor_peak", "motor_torque")):
-        notes.append("the full peak torque changes nothing here: this design gives its joints' torque limits, not its motors'")
-    say = lambda k, unit, better, label: _m(v[k][0], unit, better, label, v[k][1])  # noqa: E731
+    if set(parts) != {"price"} and not np.any(a["armature"]):
+        notes.append("the drives' rotor inertia is 0 in this design: its load, stop and hit look better than a real arm's")
+    if {"load", "stop", "speed"} & set(parts):
+        share = fill("current", 1)
+        if not j["full_peak"] and np.any(share < 1):
+            notes.append(f"torque limit: {100 * share.min():.0f} % of the motors' peak (the driver's current)")
+        if j["full_peak"] and not any((cfg.runner.actuator or {}).get(k) is not None for k in ("motor_peak", "motor_torque")):
+            notes.append("the full peak torque changes nothing here: this design gives its joints' torque limits, not its motors'")
+    v["price_usd"] = (price, None)
     kg, sp = f"{j['load']:g} kg", f"{j['speed']:g} m/s"
-    out = {"load_kg": say("load_kg", "kg", "higher", "goal: load it moves in the work zone (90 % of poses)"),
-           "stop_load_mm": say("stop_load_mm", "mm", "lower", f"goal: stop with {kg} from {sp} (90 % of poses)"),
-           "price_usd": _m(price, "$", "lower", "goal: price of the motors"),
-           "stop_empty_mm": say("stop_empty_mm", "mm", "lower", f"stop, empty hand, from {sp} (90 % of poses)"),
-           "stop_typical_mm": say("stop_typical_mm", "mm", None, f"stop with {kg}, typical pose"),
-           "top_speed": say("top_speed", "m/s", "higher", f"highest speed that stops within {1e3 * j['stop_within']:g} mm, {kg}"),
-           "press_n": say("press_n", "N", "higher", "force it can press with (90 % of poses)"),
-           "push_easy_n": say("push_easy_n", "N", "lower", "smallest force it feels, easiest direction"),
-           "push_hard_n": say("push_hard_n", "N", "lower", "smallest force it feels, hardest direction"),
-           "hit_n": say("hit_n", "N", "lower", "first peak of a hit, 0.25 m/s on a hand"),
-           "reach_m": say("reach_m", "m", "higher", "reach, stretched out level")}
-    return {"metrics": out, "job": r["job"], "checks": r["checks"], "maps": r["maps"], "notes": notes, "params": {"poses": r["poses"], "zone_poses": r["zone_poses"]}}
+    say = {"load_kg": ("kg", "higher", "goal: load it moves in the work zone (90 % of poses)"),
+           "stop_load_mm": ("mm", "lower", f"goal: stop with {kg} from {sp} (90 % of poses)"),
+           "price_usd": ("$", "lower", "goal: price of the motors"),
+           "stop_empty_mm": ("mm", "lower", f"stop, empty hand, from {sp} (90 % of poses)"),
+           "stop_typical_mm": ("mm", None, f"stop with {kg}, typical pose"),
+           "top_speed": ("m/s", "higher", f"highest speed that stops within {1e3 * j['stop_within']:g} mm, {kg}"),
+           "press_n": ("N", "higher", "force it can press with (90 % of poses)"),
+           "push_easy_n": ("N", "lower", "smallest force it feels, easiest direction"),
+           "push_hard_n": ("N", "lower", "smallest force it feels, hardest direction"),
+           "hit_n": ("N", "lower", "first peak of a hit, 0.25 m/s on a hand"),
+           "reach_m": ("m", "higher", "reach, stretched out level")}
+    out = {k: _m(v[k][0], *say[k], v[k][1]) for k in say if any(k in cd.PARTS[p]["metrics"] for p in parts)}
+    uses = {k for p in parts for k in cd.PARTS[p]["job"]}
+    return {"metrics": out, "job": {k: x for k, x in r["job"].items() if k in uses}, "checks": r["checks"], "maps": r["maps"], "notes": notes, "range": cd.tool_range(s) if set(parts) != {"price"} else {}, **extra,
+            "params": {**({"poses": s["poses"]} if "push" in extra else {}), **{k: r[k] for k in ("poses", "zone_poses") if k in r}, "grid": s["grid"]}}
 
 
-FREE = ("ik", "design", "codesign")   # benches that run under no CONDITIONS
+MODULES = {f"cd_{p}": p for p in PARTS}   # a bench for each module of the co-design metrics; "codesign": all of them in one run
+SIMS = {f"sim_{p}": p for p in ("load", "stop", "speed", "touch")}   # the same by simulation, against the equations
+FREE = ("ik", "design", "codesign", *MODULES, *SIMS)   # benches that run under no CONDITIONS
 FUNCS = {"codesign": bench_codesign, "design": bench_design, "repeatability": bench_repeatability, "tracking": bench_tracking, "push_step": bench_push_step, "push_sine": bench_push_sine, "ik": bench_ik}
 
 
@@ -408,7 +488,7 @@ def fingerprint(cfg) -> dict:
     from pathlib import Path
 
     out = {"robot.urdf": Path(str(cfg.robot.urdf)).name, "robot.tip": cfg.robot.tip}
-    out.update({f"actuator.{k}": keep(a[k]) for k in ("kind", "kp", "kd", "friction", "damping", "armature", "effort_limit") if k in a})
+    out.update({f"actuator.{k}": keep(a[k]) for k in ("kind", "kp", "kd", "friction", "friction_static", "damping", "armature", "effort_limit") if k in a})
     c = cfg.controller
     for k in ("friction_comp", "ik", "feedforward", "rate", "max_speed", "max_accel", "max_jerk"):
         if hasattr(c, k):
@@ -430,14 +510,16 @@ def model_warnings(cfg) -> list[str]:
     return []
 
 
-def run(cfg, bench: str, cond: dict | None = None, job: dict | None = None) -> dict:
-    """One bench on cfg under the conditions (CONDITIONS, with cond's values); job: the co-design metrics' (codesign.JOB, with its values)."""
-    if bench not in FUNCS:
-        raise ValueError(f"bench {bench}: one of {', '.join(FUNCS)}")
+def run(cfg, bench: str, cond: dict | None = None, job: dict | None = None, sampling: dict | None = None) -> dict:
+    """One bench on cfg under the conditions (CONDITIONS, with cond's values); job: the co-design metrics' (codesign.JOB, with its values); sampling: their poses and grid (codesign.SAMPLING)."""
+    if bench not in FUNCS and bench not in MODULES and bench not in SIMS:
+        raise ValueError(f"bench {bench}: one of {', '.join((*FUNCS, *MODULES, *SIMS))}")
     cond = conditions(cond)
     t0 = time.perf_counter()
-    out = bench_codesign(cfg, cond, job) if bench == "codesign" else FUNCS[bench](cfg, cond)
-    out.update(bench=bench, title=BENCHES[bench], seconds=round(time.perf_counter() - t0, 2), fingerprint=fingerprint(cfg), warnings=model_warnings(cfg),
+    out = (bench_sim(cfg, SIMS[bench], job, sampling) if bench in SIMS
+           else bench_codesign(cfg, cond, job, [MODULES[bench]] if bench in MODULES else None, sampling) if bench == "codesign" or bench in MODULES
+           else FUNCS[bench](cfg, cond))
+    out.update(bench=bench, title=BENCHES.get(bench, "Co-design metrics"), seconds=round(time.perf_counter() - t0, 2), fingerprint=fingerprint(cfg), warnings=model_warnings(cfg),
                conditions={} if bench in FREE else cond, geometry="" if bench in FREE else _geometry(cfg))
     return out
 
@@ -463,7 +545,14 @@ def main() -> None:
     from robotnode.config import load
 
     req = json.load(sys.stdin)
-    out = run(load(req["config"]), req["bench"], req.get("conditions"), req.get("job"))
+    if req.get("movie"):   # a simulated pose as frames for the 3D view
+        from robotnode.codesign import job
+        from robotnode.codesign_sim import movie
+
+        p = req["movie"]
+        out = movie(load(req["config"]), SIMS[req["bench"]], job(req.get("job")), int(p.get("k") or 0), p["q"], p.get("value"), str(p.get("metric") or ""))
+    else:
+        out = run(load(req["config"]), req["bench"], req.get("conditions"), req.get("job"), req.get("sampling"))
     sys.stdout.write("\n" + MARK + json.dumps(out, default=float) + "\n")
 
 

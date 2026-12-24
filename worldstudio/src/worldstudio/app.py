@@ -154,6 +154,7 @@ class RobotView:
         self.name = cfg.robot.name
         self.model = RobotModel.load(cfg.robot.urdf, "all")
         self.kin = None
+        self.spring_kin = None   # the kinematics with the Springs card's numbers not saved yet (spring_try)
         if cfg.robot.tip:
             from robotnode.control.kinematics import Kinematics
 
@@ -365,7 +366,7 @@ class RobotView:
                 "limit": lim, "explicit": a["kind"] != "implicit",
                 "controller_gains": cfg.controller.kp is not None and bool(np.any(np.isfinite(cfg.controller.kp))),
                 "joints": [{"name": n, **{k: num(a[k][i]) for k in ("kp", "kd", "effort_limit", "rated_torque", "motor_torque", "motor_peak", "motor_rated", "current", "hold", "ratio", "efficiency", "velocity_limit", "saturation",
-                                                                     "armature", "damping", "friction", "encoder_bias")},
+                                                                     "armature", "damping", "friction", "encoder_bias")}, "friction_static": num(a["friction_stated"][i]), "stick": num(a["friction_static"][i]),
                            "j_link": None if jl is None else num(jl[i]), "stab": num(ratio[i])}   # (not "ratio": that is the gearing)
                            for i, n in enumerate(cfg.robot.joints)]}
 
@@ -413,6 +414,7 @@ class RobotView:
         self.model = RobotModel.load(self.cfg.robot.urdf, "all")
         if self.cfg.robot.tip:
             self.kin = Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), self.cfg.robot.tip)
+        self.spring_kin = None
         self.tree = urdf_tree(self.model.urdf)
         self._jlink = None
         self._wkin = {}
@@ -587,7 +589,7 @@ class RobotView:
             raise ValueError("this robot's actuator is written in its config, not in a file of its own: edit the config (Config tab)")
         n = len(self.cfg.robot.joints)
         vals = {}
-        for k in ("kp", "kd", "armature", "damping", "friction", "drive_mass", "urdf_drive_mass"):
+        for k in ("kp", "kd", "armature", "damping", "friction", "friction_static", "drive_mass", "urdf_drive_mass"):
             if data.get(k) is not None:
                 v = [float(x) for x in data[k]]
                 if len(v) != n or not all(np.isfinite(v)) or min(v) < 0 or (k in ("kp", "kd") and min(v) <= 0):
@@ -696,10 +698,15 @@ class RobotView:
             return None
         q, z = np.asarray(self.q_pose, float), np.zeros(len(self.q_pose))
         names, out = list(self.cfg.robot.joints), []
-        for spec, x in zip(self.kin.mech.balancers, self.kin.spring_loads(q)):
+        new = self.spring_kin
+        tried = [None] * len(self.kin.mech.balancers) if new is None else list(zip(new.mech.balancers, new.spring_loads(q)))
+        for spec, x, t in zip(self.kin.mech.balancers, self.kin.spring_loads(q), tried):
             i = x["joint"]
             lever = None if x["length"] < 1e-9 else self.kin.spring_lever(q, spec["name"], i)
-            out.append({"name": spec["name"], "a": spec["a"], "b": spec["b"], "k": spec["k"], "s0": spec["s0"], "length": x["length"], "pull": x["pull"],
+            if t is not None:   # the card's numbers not saved yet: at this pose, on the same joint
+                t = {"k": t[0]["k"], "s0": t[0]["s0"], "pa": t[0]["pa"], "pb": t[0]["pb"], "length": t[1]["length"],
+                     "lever": None if t[1]["length"] < 1e-9 else new.spring_lever(q, spec["name"], i)}
+            out.append({"name": spec["name"], "a": spec["a"], "b": spec["b"], "pa": spec["pa"], "pb": spec["pb"], "try": t, "k": spec["k"], "s0": spec["s0"], "length": x["length"], "pull": x["pull"],
                         "joint": i, "tau": x["tau"], "lever": lever})
         for j, (k, q0) in self.kin.mech.springs.items():
             if j in names:
@@ -709,6 +716,28 @@ class RobotView:
         src = self.cfg.robot.source_urdf or self.cfg.robot.urdf
         return {"rows": out, "hold": [round(float(x), 4) for x in hold], "rated": [None if not np.isfinite(x) else float(x) for x in self.budget()],
                 "file": Path(src).name}
+
+    def spring_try(self, rows: list[dict]) -> None:
+        """Balancer springs with other numbers or mount points, tried without writing them: the card and the 3D view show them; [] drops them."""
+        import copy
+
+        if self.kin is None or not rows:
+            self.spring_kin = None
+            return
+        new = {b["name"]: dict(b) for b in self.kin.mech.balancers}
+        for r in rows:
+            b = new.get(r.get("name"))
+            if b is None:
+                raise ValueError(f"no spring {r.get('name')} between two links")
+            for key in ("k", "s0", "pa", "pb"):
+                if r.get(key) is not None:
+                    b[key] = [float(v) for v in r[key]] if key in ("pa", "pb") else float(r[key])
+            if not np.all(np.isfinite([b["k"], b["s0"], *b["pa"], *b["pb"]])) or b["k"] <= 0 or b["s0"] < 0 or len(b["pa"]) != 3 or len(b["pb"]) != 3:
+                raise ValueError(f"spring {b['name']}: a stiffness above 0, a free length of 0 or more, three numbers a mount point")
+        kin = copy.copy(self.kin)   # the same model, its springs others
+        kin.mech, kin._bal_data = copy.copy(self.kin.mech), None
+        kin.mech.balancers = list(new.values())
+        self.spring_kin = kin
 
     def spring_edit(self, rows: list[dict]) -> Path:
         """The springs' numbers into the model's own URDF (mechanism.edit_springs); the file goes back if the model does not read."""
@@ -764,6 +793,7 @@ class WorldApp:
             c.world = self.project.world  # one world, shared
         self.bus, self.log = bus, log
         self.lock = threading.RLock()
+        self._handle_lock = threading.Lock()  # the arrows at a base (innermost: nothing else is locked inside)
         self.robots: dict[str, RobotView] = {c.robot.name: RobotView(c, lv) for c, lv in pairs}
         self.selected = names[0] if names else None  # None: no robots (the robot tabs say so)
         self.scene = Scene(self.project.world, host="127.0.0.1", port=viser_port, log=log,
@@ -772,6 +802,7 @@ class WorldApp:
             self.scene.add_robot(rv.cfg, rv.kin)
         self.viser_port = self.scene.port
         self.scene.on_gizmo = self._dragged_object
+        self.scene.on_base = self._dragged_base
         self.scene.on_pick = self._picked
         self.scene.on_pick_robot = self._picked_robot
         self.scene.on_press = self._pressed
@@ -787,9 +818,11 @@ class WorldApp:
         self.tasks = Tasks({c.robot.name: TaskRobot(c, lv, bus) for c, lv in pairs}, self.teleop, self.scene)
         from worldstudio.loadtest import LoadTest
         from worldstudio.mirror import Mirror
+        from worldstudio.pushlive import PushLive
 
         self.mirror = Mirror(self)
         self.loadtest = LoadTest(self)
+        self.pushlive = PushLive(self)
         self.monitor = Monitor(dict(self.teleop.robots), {c.robot.name: Recordings(c, bus) for c, _ in pairs})
         self.line = None  # robotnode line (the conveyors moving parcels): its topics, when the project has a line
         if self.project.line and (bus is not None or any(lv is not None for _, lv in pairs) or not pairs):
@@ -798,6 +831,7 @@ class WorldApp:
             self.line = LineClient(self.project.line, bus)
         self._line_sig = None
         self._loads_at = 0.0
+        self._last_drag = (None, 0.0)  # what was last dragged in the 3D view, and when
         self._undo: list = []  # the world and the layout before each edit (undo, redo)
         self._redo: list = []
         from worldstudio.fieldbus import Fieldbus
@@ -885,7 +919,43 @@ class WorldApp:
                 pass
 
     def changed(self) -> None:
+        self._sync_base_handle()
         self.emit({"type": "state"})
+
+    def _sync_base_handle(self) -> None:
+        """Edit: arrows at the chosen robot's base, to drag it to its place; not with a device chosen (it has its own) nor a layout tool on."""
+        with self._handle_lock:
+            L, sel = getattr(self, "layout", None), self.selection or {}
+            on = self.ui_mode == "edit" and self.selected in self.robots and sel.get("kind") not in ("object", "asset") and (L is None or L.tool is None)
+            self.scene.show_base_handle(self.selected if on else None)
+
+    def _drag_on_grid(self, at: list, was: list) -> list:
+        """A place dragged to in the 3D view: with GRID on (F9), x and y by its steps (an axis not dragged stays)."""
+        L = getattr(self, "layout", None)
+        if L is None or "grid" not in L.snaps:
+            return at
+        return [was[i] if abs(at[i] - was[i]) < 1e-4 else round(round(at[i] / L.grid) * L.grid, 6) for i in (0, 1)] + at[2:]
+
+    def _drag_step(self, key: tuple) -> None:
+        """A drag in the 3D view sends many places: one undo step for all of them."""
+        now = time.monotonic()
+        if self._last_drag[0] != key or now - self._last_drag[1] > 1.0:
+            self._snapshot()
+        self._last_drag = (key, now)
+
+    def _dragged_base(self, name: str, pos) -> None:
+        with self.lock:
+            if name not in self.robots:
+                return
+            rv = self.robots[name]
+            was = [float(v) for v in rv.cfg.robot.base_pos]
+            at = [round(float(v), 4) for v in pos]
+            at = self._drag_on_grid(at, was)
+            self._drag_step(("robot", name))
+            with self._handle_lock:
+                self.scene.base_at = tuple(at)
+                self._move_base(rv, at)
+        self.changed()
 
     # ---- the state --------------------------------------------------------------------------------------------------
     def project_state(self) -> dict:
@@ -947,7 +1017,7 @@ class WorldApp:
         short of its target (friction / kp, with a quarter to spare). A replay that waited for less would wait for ever."""
         try:
             rows = self.robots[robot].actuator_state().get("joints") or []
-            band = max((float(r.get("friction") or 0.0) / float(r["kp"]) for r in rows if r.get("kp")), default=0.0)
+            band = max((float(r.get("stick") or 0.0) / float(r["kp"]) for r in rows if r.get("kp")), default=0.0)
         except Exception:  # noqa: BLE001
             band = 0.0
         return max(0.002, 1.25 * band)
@@ -980,7 +1050,7 @@ class WorldApp:
             try:
                 rows = self.robots[name].actuator_state().get("joints") or []
                 if len(rows) == n:
-                    fr = [float(r.get("friction") or 0.0) for r in rows]
+                    fr = [float(r.get("stick") or 0.0) for r in rows]   # (standing, the static friction)
             except Exception:  # noqa: BLE001
                 pass
             return {"robot": name, "tau": np.round(model, 4).tolist(), "measured": np.round(tau, 4).tolist(), "friction": fr,
@@ -1026,7 +1096,7 @@ class WorldApp:
                     self.emit({"type": "live", "estop": self.estop, "problems": DEBUG.count, **self.live_state(), "teleop": self.teleop.event(), "view": self.view_perf,
                                "nodes": None if self.studio is None else self.studio.nodes.state(),
                                "line": None if self.line is None else self.line.snapshot(),
-                               "tasks": self.tasks.state(), "mirror": self.mirror.event(), "monitor": self.monitor.event(self.mirror.group), "model": self._model_tau(),
+                               "tasks": self.tasks.state(), "push_live": self.pushlive.state(), "mirror": self.mirror.event(), "monitor": self.monitor.event(self.mirror.group), "model": self._model_tau(),
                                "recordings": self.monitor.state()["robots"]})
             except Exception as e:  # noqa: BLE001  (the page stays up: said once a kind)
                 if repr(e) != failed:
@@ -1058,7 +1128,7 @@ class WorldApp:
                         rv.clearance_q = q
                         # fine meshes take 0.2 s a pose: at most a fifth of the time goes here, or the page waits for its answers
                         rv.clearance_every = max(0.2, 5.0 * len(self.robots) * (time.perf_counter() - t))
-            if self.scene.display["torque"] and now - self._loads_at > 0.2:
+            if (self.scene.display["torque"] or self.scene.display["budget"]) and now - self._loads_at > 0.2:
                 self._loads_at = now
                 for rv in self.robots.values():
                     rv.update_load(now)
@@ -1093,6 +1163,7 @@ class WorldApp:
                 self.scene.set_beam_states(self.sensor_values(), stale)
             self.teleop.step()
             self.tasks.poll()
+            self.pushlive.step()
             self.monitor.poll()
 
     def _show(self, rv: RobotView, q) -> None:
@@ -1212,7 +1283,8 @@ class WorldApp:
 
     def _bench(self, op: str, data: dict) -> dict:
         """list: the benches, the designs (with how many runs each report holds) and the one the studio shows; load {config}: a design's
-        report; run {bench, config, batch, label, conditions, job}: one bench on a design in a process of its own, added to its report; delete {config, batch}:
+        report; run {bench, config, batch, label, conditions, job}: one bench on a design in a process of its own, added to its report; movie, ghost: a simulated pose in the
+        3D view; delete {config, batch}:
         a batch out of the report; label {config, batch, label}: a batch's name."""
         import datetime
         import json
@@ -1221,8 +1293,48 @@ class WorldApp:
         import sys
 
         from robotnode.benchmark import BENCHES, CONDITIONS, LIMITS, MARK, conditions
-        from robotnode.codesign import JOB, JOB_LIMITS, job
+        from robotnode.benchmark import SIMS
+        from robotnode.codesign import JOB, JOB_LIMITS, PARTS, SAMPLING, SAMPLING_LIMITS, job, sampling
 
+        def process(req: dict) -> dict:
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+            run = subprocess.run([sys.executable, "-m", "robotnode.benchmark"], input=json.dumps(req), capture_output=True, text=True, timeout=900, env=env)
+            if run.returncode != 0:
+                raise ValueError(f"{Path(req['config']).stem}: " + (run.stderr.strip().splitlines() or ["the bench failed"])[-1])
+            return json.loads(run.stdout.rsplit(MARK, 1)[-1])
+
+        if op == "movie":   # one simulated pose of a co-design module as frames (robotnode/codesign_sim.py), for op ghost
+            f, bench, q = self._bench_design(data), str(data.get("bench") or ""), [float(x) for x in data.get("q") or []]
+            if bench not in SIMS:
+                raise ValueError(f"no simulation {bench}")
+            if len(q) != len(load(f).robot.joints):
+                raise ValueError("movie: q needs a value for every joint")
+            return {"movie": process({"config": str(f), "bench": bench, "job": job(data.get("job")), "movie": {"q": q, "k": int(data.get("k") or 0), "value": data.get("value"), "metric": str(data.get("metric") or "")}})}
+        if op == "pose":   # what a push on the tool does at one pose, by the equations: codesign.feel_at in a push map's direction
+            f, q = self._bench_design(data), np.asarray(data.get("q") or [], float)
+            kin = self.pushlive._design(f)[0]
+            if q.shape != kin.lower.shape or not np.all(np.isfinite(q)):
+                raise ValueError("pose: q needs a value for every joint")
+            return {"feel": self.pushlive._load(kin, f, q) if data.get("kind") == "load" else self.pushlive.feel(f, q, str(data.get("which") or ""))}
+        if op == "ghost":   # a moment of it in the 3D view: the design's arm see-through where the robot shown stands, the force on its tool; no q: hidden
+            q, pos, force = data.get("q"), data.get("tool"), data.get("force")
+            cfg = None
+            if q is not None:
+                f = self._bench_design(data)
+                if getattr(self, "_bench_ghost", (None,))[0] != f:
+                    self._bench_ghost = (f, load(f))
+                cfg = self._bench_ghost[1]
+            here = next((n for n, rv in self.robots.items() if cfg is not None and rv.cfg.path is not None and Path(rv.cfg.path).resolve() == self._bench_ghost[0]), self.cur.name)
+            was = getattr(self, "_bench_ghost_at", None)
+            if was is not None and was in self.robots and (q is None or was != here):
+                self.scene.ghost(was, None, None, key="bench")
+                self.scene.set_arrow(was, "bench", None, None)
+            self._bench_ghost_at = None if q is None else here
+            if q is not None:
+                self.scene.ghost(here, cfg, np.asarray(q, float), key="bench")
+                self.scene.set_arrow(here, "bench", None if pos is None else np.asarray(pos, float), None if force is None else np.asarray(force, float),
+                                     color=(234, 88, 12), scale=float(np.clip(float(data.get("scale") or 0.01), 0.001, 0.2)), label=str(data.get("label") or "")[:80])
+            return {}
         if op == "list":
             root = self._sketch_lib_dir().parent
             cur = Path(self.cur.cfg.path).resolve() if self.cur.cfg.path is not None else None
@@ -1235,7 +1347,8 @@ class WorldApp:
                     rel = str(f)
                 designs.append({"config": str(f), "name": f.stem, "rel": rel, "runs": len(runs), "last": max((r.get("time", "") for r in runs), default=None),
                                 "current": f == cur})
-            return {"benches": BENCHES, "designs": designs, "folder": str(self._bench_dir()), "conditions": CONDITIONS, "limits": LIMITS, "job": JOB, "job_limits": JOB_LIMITS}
+            return {"benches": BENCHES, "designs": designs, "folder": str(self._bench_dir()), "conditions": CONDITIONS, "limits": LIMITS, "job": JOB, "job_limits": JOB_LIMITS,
+                    "modules": {f"cd_{k}": p for k, p in PARTS.items()}, "sims": list(SIMS), "sampling": SAMPLING, "sampling_limits": SAMPLING_LIMITS}
         if op == "load":
             f = self._bench_design(data)
             return {"config": str(f), "name": f.stem, "runs": self._bench_read(f)}
@@ -1245,15 +1358,10 @@ class WorldApp:
                 raise ValueError(f"no bench {bench}")
             f = self._bench_design(data)
             cond = conditions(data.get("conditions"))   # (checked here: a wrong value is said at once, not by the process)
-            work = job(data.get("job"))
+            work, dense = job(data.get("job")), sampling(data.get("sampling"))
             c = load(f)
             per_joint_only(c.robot.urdf, c.robot.joints)
-            env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
-            run = subprocess.run([sys.executable, "-m", "robotnode.benchmark"], input=json.dumps({"config": str(f), "bench": bench, "conditions": cond, "job": work}),
-                                 capture_output=True, text=True, timeout=900, env=env)
-            if run.returncode != 0:
-                raise ValueError(f"{f.stem}: " + (run.stderr.strip().splitlines() or ["the bench failed"])[-1])
-            res = json.loads(run.stdout.rsplit(MARK, 1)[-1])
+            res = process({"config": str(f), "bench": bench, "conditions": cond, "job": work, "sampling": dense})
             res.update(design=f.stem, config=str(f), batch=str(data.get("batch") or datetime.datetime.now().strftime("%Y%m%d-%H%M%S")),
                        label=str(data.get("label") or ""), time=datetime.datetime.now().isoformat(timespec="seconds"), **self._bench_commit(f, str(data.get("batch") or "")))
             runs = self._bench_read(f)
@@ -1299,6 +1407,7 @@ class WorldApp:
             if mode not in ("edit", "play"):
                 raise ValueError("mode: edit or play")
             self.ui_mode = mode
+            self.teleop.pause(mode == "edit")
             self.changed()
             return {"mode": mode}
         if self.estop and self._moves(name, data):
@@ -1338,7 +1447,7 @@ class WorldApp:
             out = deflection(v.kin, ref, kp, data.get("force") or [0, 0, 0], data.get("torque"), data.get("link") or None, data.get("point"), ff=data.get("ff"),
                              frame=data.get("frame") or "world")
             out["change"] = (np.asarray(out["x"]) - np.asarray(data["q"], float)).tolist()   # from the pose the arm stood in
-            fr = [float(r.get("friction") or 0.0) for r in rows]
+            fr = [float(r.get("stick") or 0.0) for r in rows]
             out["band"] = [f / k if k > 0 else 0.0 for f, k in zip(fr, kp)]   # rad: dry friction stops a joint up to f/kp short of the balance
             return out
         if name == "agreement":   # the Agreement card: every analysis that shares a number with another, at the arm's pose now (agree.py)
@@ -1404,6 +1513,11 @@ class WorldApp:
             return self.cur.drive_ratio_sweep(data, poses["q"])
         if name.startswith("study_"):  # saved runs of the drive study: <workspace>/reports/drive_study/<name>.json (+ .md)
             return self._study(name, data)
+        if name == "spring_try":   # the Springs card's numbers before they are saved: drawn in the 3D view
+            me = self._rv(data.get("robot"))
+            me.spring_try([dict(x) for x in data.get("springs") or []])
+            self.scene.set_kin(me.name, me.spring_kin or me.kin, draft=me.spring_kin is not None)
+            return {"tried": me.spring_kin is not None}
         if name == "spring_save":   # the Drives card's springs, into the URDF; every robot on that file follows
             from robotnode.mechanism import read
 
@@ -1462,6 +1576,8 @@ class WorldApp:
         if name == "robot_select":
             with self.lock:
                 self._select_robot(str(data["robot"]))
+                if self.ui_mode == "edit" and (self.selection or {}).get("kind") in ("object", "asset"):
+                    self._a_select()   # one thing to move at a time: the robot now
             self.changed()
             return {}
         if name == "line_steps":  # the physics steps a simulated second: the line's timestep, written into the project; the line reads it at its start
@@ -1509,6 +1625,9 @@ class WorldApp:
             return out
         if name.startswith("replay_"):  # the replay editor's helpers
             return self._replay_action(name[len("replay_"):], data)
+        if name.startswith("push_live_"):   # a push on the robot itself, at a pose of the Touch module's maps (pushlive.py)
+            with self.lock:
+                return self.pushlive.action(name[len("push_live_"):], data)
         if name.startswith("loadtest_"):
             out = self.loadtest.action(name[len("loadtest_"):], data)
             self.changed()
@@ -1566,7 +1685,7 @@ class WorldApp:
     @staticmethod
     def _moves(name: str, data: dict) -> bool:
         """Does this action command a robot (or the line)? An e-stop refuses those."""
-        return (name in ("preview_go", "line_command", "mirror_match") or (name == "drive" and bool(data.get("on")))
+        return (name in ("preview_go", "line_command", "mirror_match", "push_live_go") or (name == "drive" and bool(data.get("on")))
                 or (name == "tasks_start") or name in TELEOP_COMMANDS)
 
     def _estop(self, on: bool) -> dict:
@@ -1608,8 +1727,12 @@ class WorldApp:
 
     # Explore
     def _a_select(self, kind: str | None = None, name: str | None = None, robot: str | None = None) -> dict:
-        """(kind: link, joint, object, asset)"""
-        if kind in ("link", "joint"):
+        """(kind: robot, link, joint, object, asset)"""
+        if kind == "robot":
+            rv = self._rv(name)
+            self._select_robot(rv.name)
+            self.selection = {"kind": kind, "name": rv.name, "robot": rv.name}
+        elif kind in ("link", "joint"):
             rv = self._rv(robot)
             self._select_robot(rv.name)
             self.selection = {"kind": kind, "name": name, "robot": rv.name}
@@ -1745,6 +1868,8 @@ class WorldApp:
         p = self.project
         if p.path:
             save_project(p, world_yaml(self.world))
+            for rv in self.robots.values():
+                rv.moved = False   # (nodes that run with the old file: "restart needed")
             self.message = f"saved {Path(p.path).name}: the robots' places and the world"
         else:
             first = next(iter(self.robots.values()))
@@ -1762,6 +1887,11 @@ class WorldApp:
         pos = [float(x) for x in pos]
         if len(pos) != 3 or not np.all(np.isfinite(pos)):
             raise ValueError("pos: x, y, z in m")
+        self._snapshot()
+        self._move_base(rv, pos)
+        return {}
+
+    def _move_base(self, rv: RobotView, pos: list) -> None:
         rv.cfg.robot.base_pos = pos
         e = self.project.entry(rv.cfg)
         if e is not None:
@@ -1771,7 +1901,6 @@ class WorldApp:
         rv.clearance_at = 0.0
         self.scene.set_base(rv.name, pos)
         self.dirty = True
-        return {}
 
     # Design
     def _objects(self) -> list[dict]:
@@ -1851,7 +1980,8 @@ class WorldApp:
 
     def _capture(self) -> dict:
         return copy.deepcopy({"objects": self._objects(), "assets": self._assets(), "ground": self.world.ground,
-                              "layout": self.project.layout})
+                              "layout": self.project.layout,
+                              "bases": {n: [float(v) for v in rv.cfg.robot.base_pos] for n, rv in self.robots.items()}})
 
     def _restore(self, snap: dict) -> None:
         self._set_world(world_from_dict({"ground": snap["ground"], "objects": snap["objects"], "assets": snap["assets"]},
@@ -1861,6 +1991,9 @@ class WorldApp:
         self.layout.data = self.project.layout
         self.layout.read_drawings()
         self.layout.draw()
+        for n, pos in snap["bases"].items():
+            if n in self.robots and pos != [float(v) for v in self.robots[n].cfg.robot.base_pos]:
+                self._move_base(self.robots[n], list(pos))
         self.dirty = True
 
     def _a_undo(self) -> dict:
@@ -2093,7 +2226,8 @@ class WorldApp:
         if name == "plan":  # the plan editor's geometry (web/plan.js): {parts: [drawings, sketches, assets]}
             return L.plan(parts=data.get("parts"))
         if name == "sketches":  # the plan editor's sketches, all at once (edited in the browser)
-            return L.set_sketches(list(data.get("sketches") or []), int(data.get("active", 0)), data.get("base"))
+            return L.set_sketches(list(data.get("sketches") or []), int(data.get("active", 0)), data.get("base"),
+                                  str(data.get("id") or ""), data.get("after") or [])
         if name == "point":  # a point from the plan editor, snapped there
             return {"tool": L.point_at(float(data["x"]), float(data["y"]), str(data.get("snap", "plan")),
                                        float(data.get("radius", 0.05)))}
@@ -2167,8 +2301,15 @@ class WorldApp:
             self._picked("asset", asset)
 
     def _picked_robot(self, robot: str, path: str) -> None:
-        """A robot clicked in the 3D view: the link under the click (the scene node's path names it), else the robot."""
-        if self.ui_mode == "play" or (getattr(self, "layout", None) is not None and self.layout.tool is not None):
+        """A robot clicked in the 3D view. Edit: the link under the click (the scene node's path names it), else the robot. Play: the robot
+        the tabs and the teleop frame are for, nothing else."""
+        if getattr(self, "layout", None) is not None and self.layout.tool is not None:
+            return
+        if self.ui_mode == "play":
+            if robot in self.robots and robot != self.selected:
+                with self.lock:
+                    self._select_robot(robot)
+                self.changed()
             return
         rv = self.robots.get(robot)
         if rv is None:
@@ -2179,8 +2320,7 @@ class WorldApp:
             if links:
                 self._a_select("link", links[0], robot)
             else:
-                self._select_robot(robot)
-                self.selection = None
+                self._a_select("robot", robot)
         self.changed()
 
     def _a_asset_duplicate(self, name: str) -> dict:
@@ -2263,14 +2403,15 @@ class WorldApp:
         self._set_objects(self._objects(), assets=assets)
         return {}
 
-    def _dragged_object(self, name: str, pos, rpy) -> None:
-        """The selected object's (or asset's) gizmo moved (the 3D view): its pose in the world."""
+    def _dragged_object(self, name: str, pos, rpy) -> list | None:
+        """The selected object's (or asset's) gizmo moved (the 3D view): its pose in the world; where it now is (by the grid)."""
         with self.lock:
             objs, assets = self._objects(), self._assets()
             o = next((o for o in [*objs, *assets] if o["name"] == name), None)
             if o is None:
-                return
-            o["pos"], o["rpy"] = _v(pos), _v(rpy)
+                return None
+            self._drag_step(("object", name))
+            o["pos"], o["rpy"] = self._drag_on_grid(_v(pos), o["pos"]), _v(rpy)
             w = world_from_dict({"ground": self.world.ground, "objects": objs, "assets": assets}, self._world_base())
             self.project.world = w
             for rv in self.robots.values():  # the shapes only: the scene's object already moved with the gizmo
@@ -2282,6 +2423,7 @@ class WorldApp:
                 self.scene.rebuild_assets()
             self.dirty = True
         self.changed()
+        return o["pos"]
 
     # Kinematics
     def _a_ik(self, rv: RobotView, pos, rpy=None) -> dict:

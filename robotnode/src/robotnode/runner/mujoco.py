@@ -251,7 +251,8 @@ class MujocoRobot:
         m = self.m
         m.dof_armature[self.da] = a["armature"]
         m.dof_damping[self.da] = a["damping"]
-        m.dof_frictionloss[self.da] = a["friction"]
+        m.dof_frictionloss[self.da] = a["friction_static"]   # (at rest; a turning joint: _stribeck)
+        self._rub, self._rub0 = None, None
         # Coulomb's dry friction: MuJoCo's default soft constraint (solref 0.02 s) makes a joint's friction grow with its speed like a heavy
         # damper below a speed set by its inertia, so an arm crept for seconds toward its rest and a light wrist turning slowly felt a fraction
         # of its friction. A stiff constraint (2 steps) makes it stick below the friction and slip at full friction above, as the analyses take
@@ -262,7 +263,7 @@ class MujocoRobot:
             for k, j in enumerate(cfg.robot.joints):
                 if j in self.mech.couplings:
                     t = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_TENDON, f"{self.ns}/{j}")
-                    m.tendon_armature[t], m.tendon_damping[t], m.tendon_frictionloss[t] = a["armature"][k], a["damping"][k], a["friction"][k]
+                    m.tendon_armature[t], m.tendon_damping[t], m.tendon_frictionloss[t] = a["armature"][k], a["damping"][k], a["friction_static"][k]
                     m.tendon_solref_fri[t], m.tendon_solimp_fri[t] = [2.0 * float(m.opt.timestep), 1.0], [0.9999, 0.9999, 0.001, 0.5, 2.0]
                     m.dof_armature[self.da[k]] = m.dof_damping[self.da[k]] = m.dof_frictionloss[self.da[k]] = 0.0
         self._followers = []   # (qpos, leader's qpos, multiplier, offset): put where the leader says at a start or a reset
@@ -392,6 +393,7 @@ class MujocoRobot:
     def apply(self, q, dq, tau_ff, kp, kd) -> None:
         """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""
         m, d = self.m, self.d
+        self._stribeck()
         if self.stepper:   # open loop: the steps to the commanded angle, held by the detent; the command's gains and torque unused
             q = self.stepper(q)
             kp, kd, tau_ff = self.stepper.kp, self.stepper.kd, np.zeros_like(tau_ff)
@@ -479,6 +481,48 @@ class MujocoRobot:
         self.mj.mj_solveM(m, d, w, a[None])
         aw = float(a @ w[0])
         return float(a @ d.qvel), 1.0 / aw if aw > 1e-9 else None
+
+    V_STICK = 0.01   # rad/s: about this fast a joint has left its static friction and drags with the dynamic one
+
+    def _stribeck(self) -> None:
+        """MuJoCo has one dry friction a joint. Where the static and the dynamic one differ, it is set each step from the joint's speed v:
+        dynamic + (static - dynamic) exp(-(v / V_STICK)^2), the Stribeck curve."""
+        if self._rub0 is None:   # the actuator's, once
+            a = self.act_cfg
+            self._rub0 = self._rub = (np.asarray(a["friction_static"], float), np.asarray(a["friction"], float))
+        s, k = self._rub
+        if np.array_equal(s, k):
+            return
+        v = self.d.qvel[self.da] if self.G is None else self.G @ self.d.qvel[self.da]
+        self._set_loss(k + (s - k) * np.exp(-((v / self.V_STICK) ** 2)))
+
+    def _set_loss(self, f) -> None:
+        m = self.m
+        for k, j in enumerate(self.names):
+            if self.G is not None and j in self.mech.couplings:   # a coupled motor's: on its tendon
+                m.tendon_frictionloss[self.mj.mj_name2id(m, self.mj.mjtObj.mjOBJ_TENDON, f"{self.ns}/{j}")] = f[k]
+            else:
+                m.dof_frictionloss[self.da[k]] = f[k]
+
+    def set_friction(self, static, dynamic=None) -> None:
+        """The drives' dry friction (N m per joint) instead of the actuator's: static, and dynamic (none: the same); static None: the actuator's again."""
+        self._stribeck()
+        self._rub = self._rub0 if static is None else (np.asarray(static, float), np.asarray(static if dynamic is None else dynamic, float))
+        self._set_loss(self._rub[0])
+
+    def carry(self) -> None:
+        """This step without the drives: only the arm's own weight (and its springs' pull) is carried, so its joints' friction alone holds it."""
+        m, d = self.m, self.d
+        for a in (self.act if self.implicit else ()):
+            m.actuator_gainprm[a, 0], m.actuator_biasprm[a, :3], d.ctrl[a] = 0.0, 0.0, 0.0
+        self.tau = np.zeros(len(self.names))
+        d.qfrc_applied[self.da] = (d.qfrc_bias - d.qfrc_spring - d.qfrc_gravcomp)[self.da]
+
+    def push_torque(self, link: str, point, force) -> np.ndarray:
+        """The torque (N m per joint) a force (N, world) at a point of a link (world, m) puts on the joints."""
+        b, out = self.mj.mj_name2id(self.m, self.mj.mjtObj.mjOBJ_BODY, f"{self.ns}/{link}"), np.zeros(self.m.nv)
+        self.mj.mj_applyFT(self.m, self.d, np.asarray(force, float), np.zeros(3), np.asarray(point, float), b, out)
+        return out[self.da]
 
     def set_wrenches(self, wrenches: dict) -> None:
         """External force and torque on links ({link: (force (3,), torque (3,))}, the world frame, at each body's
