@@ -1,0 +1,409 @@
+{
+ "name": "irb1200_gen2_5_09",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "links": [
+  {
+   "name": "base_link",
+   "parts": [
+    0
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 12.5874,
+   "parent": null,
+   "joint": null,
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_1",
+   "parts": [
+    1
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 8.3609,
+   "parent": "base_link",
+   "joint": {
+    "name": "joint_1",
+    "type": "revolute",
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin_mm": [
+     0.0,
+     0.0,
+     395.0
+    ],
+    "lower": -220.0,
+    "upper": 220.0,
+    "effort": 150.0,
+    "velocity": 6.283185
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_2",
+   "parts": [
+    2
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 13.6393,
+   "parent": "link_1",
+   "joint": {
+    "name": "joint_2",
+    "type": "revolute",
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "origin_mm": [
+     20.0,
+     0.0,
+     395.0
+    ],
+    "lower": -100.0,
+    "upper": 140.0,
+    "effort": 350.0,
+    "velocity": 5.235988
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_3",
+   "parts": [
+    3
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 3.7543,
+   "parent": "link_2",
+   "joint": {
+    "name": "joint_3",
+    "type": "revolute",
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "origin_mm": [
+     20.0,
+     0.0,
+     840.0
+    ],
+    "lower": -200.0,
+    "upper": 70.0,
+    "effort": 120.0,
+    "velocity": 6.283185
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_4",
+   "parts": [
+    4
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 4.7847,
+   "parent": "link_3",
+   "joint": {
+    "name": "joint_4",
+    "type": "revolute",
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "origin_mm": [
+     0.0,
+     0.0,
+     865.0
+    ],
+    "lower": -230.0,
+    "upper": 230.0,
+    "effort": 40.0,
+    "velocity": 8.726646
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_5",
+   "parts": [
+    5
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 0.867,
+   "parent": "link_4",
+   "joint": {
+    "name": "joint_5",
+    "type": "revolute",
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "origin_mm": [
+     465.0,
+     0.0,
+     865.0
+    ],
+    "lower": -130.0,
+    "upper": 130.0,
+    "effort": 40.0,
+    "velocity": 8.203047
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  },
+  {
+   "name": "link_6",
+   "parts": [
+    6
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": 0.0064,
+   "parent": "link_5",
+   "joint": {
+    "name": "joint_6",
+    "type": "revolute",
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "origin_mm": [
+     545.0,
+     0.0,
+     865.0
+    ],
+    "lower": -400.0,
+    "upper": 400.0,
+    "effort": 20.0,
+    "velocity": 14.660766
+   },
+   "color": null,
+   "frame": {
+    "z": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "x": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "inertial": null,
+   "correction": null
+  }
+ ],
+ "colors": {},
+ "part_mass": {},
+ "build": {
+  "engine": "own",
+  "detail": "normal",
+  "collision": "hull",
+  "runner": "mujoco",
+  "actuator": "position",
+  "control": "position",
+  "colors": true
+ },
+ "reference": null,
+ "tip": {
+  "link": "link_6",
+  "point_mm": [
+   545.0,
+   0.0,
+   865.0
+  ],
+  "frame": {
+   "z": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "x": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  }
+ },
+ "source": {
+  "file": "IRB1200GEN2_5kg-910_STD_OC_00_ASM.STEP",
+  "stamp": "IRB1200GEN2_5kg-910_STD_OC_00_ASM-1798112640"
+ },
+ "refs": {
+  "0": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_BASE_CAD",
+   "vol_cm3": 8105.258,
+   "bbox_mm": [
+    -162.5,
+    -110.5,
+    -0.0,
+    110.5,
+    110.5,
+    217.5
+   ]
+  },
+  "1": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link01_CAD",
+   "vol_cm3": 5383.69,
+   "bbox_mm": [
+    -95.0,
+    -145.4,
+    151.1,
+    117.2,
+    145.4,
+    473.4
+   ]
+  },
+  "2": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link02L_CAD",
+   "vol_cm3": 8782.552,
+   "bbox_mm": [
+    -72.5,
+    -120.5,
+    316.9,
+    98.1,
+    120.5,
+    902.9
+   ]
+  },
+  "3": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link03L_CAD",
+   "vol_cm3": 2417.466,
+   "bbox_mm": [
+    -167.3,
+    -131.0,
+    743.1,
+    207.3,
+    131.0,
+    924.5
+   ]
+  },
+  "4": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link04L_CAD",
+   "vol_cm3": 3080.919,
+   "bbox_mm": [
+    132.5,
+    -73.6,
+    809.8,
+    519.6,
+    73.6,
+    940.4
+   ]
+  },
+  "5": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link05L_CAD",
+   "vol_cm3": 558.283,
+   "bbox_mm": [
+    401.3,
+    -34.8,
+    809.8,
+    540.0,
+    34.8,
+    920.2
+   ]
+  },
+  "6": {
+   "name": "IRB1200GEN2_5kg-910_STD_OC_00_Link06L_CAD",
+   "vol_cm3": 4.153,
+   "bbox_mm": [
+    540.0,
+    -20.0,
+    845.0,
+    545.0,
+    20.0,
+    885.0
+   ]
+  }
+ }
+}

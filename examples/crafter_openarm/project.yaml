@@ -1,0 +1,17 @@
+# openarm_v2_left: made from its STEP by model-crafter. cad_robot.json (cad.spec) is everything it was made from: the links, joints,
+# masses, frames, the reference URDF and the builder's options (engine, detail, collision, simulator, drives); robot/: the URDF and its
+# robotnode config. Made again, the same way, without the page:
+#   python -m model_crafter build ../../research/papers/cad_files/openarm_v2/openarm-hardware-2.0.0/OpenArm 2.0/OpenArm_2.0.STEP --spec cad_robot.json --out <a folder>
+# Written again by model-crafter's Export to Studio: edit the robot there, not here.
+# runner.kind in robot/openarm_v2_left.yaml: none (no simulator) | mujoco | steel | isaac.
+project:
+  name: openarm_v2_left (model-crafter)
+  description: the robot made from its STEP by model-crafter
+
+cad:                        # its CAD model, and the robot made from it (spec: model-crafter's robot.json)
+  file: ../../research/papers/cad_files/openarm_v2/openarm-hardware-2.0.0/OpenArm 2.0/OpenArm_2.0.STEP
+  robot: robot/openarm_v2_left.yaml
+  spec: cad_robot.json
+
+robots:                     # robotnode configs, relative to this file
+  - robot/openarm_v2_left.yaml

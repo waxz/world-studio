@@ -1,0 +1,17 @@
+# irb1200_gen2_5_09: made from its STEP by model-crafter. cad_robot.json (cad.spec) is everything it was made from: the links, joints,
+# masses, frames, the reference URDF and the builder's options (engine, detail, collision, simulator, drives); robot/: the URDF and its
+# robotnode config. Made again, the same way, without the page:
+#   python -m model_crafter build ../../research/papers/cad_files/abb/irb1200gen2_5_09/IRB1200GEN2_5kg-910_STD_OC_00_STEP_J/IRB1200GEN2_5kg-910_STD_OC_00_ASM.STEP --spec cad_robot.json --out <a folder>
+# Written again by model-crafter's Export to Studio: edit the robot there, not here.
+# runner.kind in robot/irb1200_gen2_5_09.yaml: none (no simulator) | mujoco | steel | isaac.
+project:
+  name: irb1200_gen2_5_09 (model-crafter)
+  description: the robot made from its STEP by model-crafter
+
+cad:                        # its CAD model, and the robot made from it (spec: model-crafter's robot.json)
+  file: ../../research/papers/cad_files/abb/irb1200gen2_5_09/IRB1200GEN2_5kg-910_STD_OC_00_STEP_J/IRB1200GEN2_5kg-910_STD_OC_00_ASM.STEP
+  robot: robot/irb1200_gen2_5_09.yaml
+  spec: cad_robot.json
+
+robots:                     # robotnode configs, relative to this file
+  - robot/irb1200_gen2_5_09.yaml

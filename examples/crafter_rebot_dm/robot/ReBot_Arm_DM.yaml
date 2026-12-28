@@ -1,0 +1,35 @@
+# ReBot_Arm_DM: made from a STEP by model-crafter
+# simulator (runner.kind): mujoco (none | mujoco | steel | isaac); drives: implicit; control: position: the task controller sends a position setpoint and its gains (the drive's PD).
+# Collisions between links are off (the parts touch as built at the joints).
+robot:
+  name: ReBot_Arm_DM
+  urdf: ReBot_Arm_DM.urdf
+  joints: [joint1, joint2, joint3, joint4, joint5, joint6]
+  tip: end_link
+  initial: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+link: {state: ReBot_Arm_DM_state, command: ReBot_Arm_DM_command, status: ReBot_Arm_DM_status, target: ReBot_Arm_DM_target,
+  joint_target: ReBot_Arm_DM_joint_target}
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2
+  actuator: ReBot_Arm_DM_actuator.yaml
+  command_timeout: 0.2
+  collision: {simulator: false, check: none, margin: 0.001, on_hit: hold}
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [257.831, 257.831, 257.831, 66.8451, 66.8451, 66.8451]
+  kd: [15.46986, 15.46986, 15.46986, 4.0107, 4.0107, 4.0107]
+  feedforward: true
+  max_speed: 1.0
+  max_acc: 3.0
+  max_jerk: 30.0
+  max_lin_speed: 0.15
+  max_lin_acc: 0.6
+  max_lin_jerk: 3.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0

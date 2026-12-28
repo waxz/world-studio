@@ -17,6 +17,9 @@ examples/                    this workspace
   recordings/                what replay and record tasks keep (npz; not in git)
   (and the other projects of this workspace: rebot_b601_dm, rebot_b601_rs, rebot_b601_rs_mit, rebot_mit, parol6, parol6_pd, parol6_mit, fanuc_crx, ...,
    each with its README; their robots' models beside them in model/)
+  crafter_rebot_dm/          robots made from their STEP by model-crafter (each with its README): the reBot B601-DM,
+  crafter_openarm/           OpenArm 2.0's left arm (both the same as their makers' URDFs),
+  crafter_irb1200/           the ABB IRB 1200 Gen2 (link masses and torques estimated; its meshes not in git)
   two_arm_cell/              a project: two robots, a line, a cell, a fieldbus
     project.yaml             its robots (../robots/...), where they stand, the world, the line, the cell, its nodes
     cell_plc.py              the line's PLC program (in the simulator: line.controllers)

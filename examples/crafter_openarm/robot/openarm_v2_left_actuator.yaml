@@ -1,0 +1,19 @@
+# openarm_v2_left's drives, made by model-crafter: the simulator's own joint drive (PD inside the solver).
+# effort_limit: the URDF's <limit effort>; kp gives the full effort at about 6 degrees off, kd = 0.06 kp.
+# armature, damping, friction: from each joint's motor (robotnode's actuator library):
+#   joint1: DAMIAO DM-J8009P-2EC (armature 0.009056 kg m² = rotor 0.0001118 x 9²; armature, damping, friction estimated)
+#   joint2: DAMIAO DM-J8009P-2EC (armature 0.009056 kg m² = rotor 0.0001118 x 9²; armature, damping, friction estimated)
+#   joint3: DAMIAO DM-J4340P-2EC (24 V) (armature 0.032 kg m² = rotor 2e-05 x 40²; damping, friction estimated)
+#   joint4: DAMIAO DM-J4340-2EC V1.0 (armature 0.032 kg m² = rotor 2e-05 x 40²; damping, friction estimated)
+#   joint5: DAMIAO DM-J4310-2EC V1.1 (armature 0.0018 kg m² = rotor 1.8e-05 x 10²; damping, friction estimated)
+#   joint6: DAMIAO DM-J4310-2EC V1.1 (armature 0.0018 kg m² = rotor 1.8e-05 x 10²; damping, friction estimated)
+#   joint7: DAMIAO DM-J4310-2EC V1.1 (armature 0.0018 kg m² = rotor 1.8e-05 x 10²; damping, friction estimated)
+name: openarm_v2_left (implicit, made by model-crafter)
+kind: implicit
+command: pd
+kp: [381.9719, 381.9719, 257.831, 257.831, 66.8451, 66.8451, 66.8451]
+kd: [22.91831, 22.91831, 15.46986, 15.46986, 4.0107, 4.0107, 4.0107]
+effort_limit: [40.0, 40.0, 27.0, 27.0, 7.0, 7.0, 7.0]
+armature: [0.009056, 0.009056, 0.032, 0.032, 0.0018, 0.0018, 0.0018]
+damping: [0.09549, 0.09549, 0.1194, 0.1194, 0.01194, 0.01194, 0.01194]
+friction: [1.0, 1.0, 0.45, 0.45, 0.15, 0.15, 0.15]

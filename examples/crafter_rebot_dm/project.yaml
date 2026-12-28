@@ -1,0 +1,17 @@
+# ReBot_Arm_DM: made from its STEP by model-crafter. cad_robot.json (cad.spec) is everything it was made from: the links, joints,
+# masses, frames, the reference URDF and the builder's options (engine, detail, collision, simulator, drives); robot/: the URDF and its
+# robotnode config. Made again, the same way, without the page:
+#   python -m model_crafter build ../../research/papers/cad_files/rebot/hardware/reBot_B601_DM/reBot_B601_DM_v1.1_20260625.step --spec cad_robot.json --out <a folder>
+# Written again by model-crafter's Export to Studio: edit the robot there, not here.
+# runner.kind in robot/ReBot_Arm_DM.yaml: none (no simulator) | mujoco | steel | isaac.
+project:
+  name: ReBot_Arm_DM (model-crafter)
+  description: the robot made from its STEP by model-crafter
+
+cad:                        # its CAD model, and the robot made from it (spec: model-crafter's robot.json)
+  file: ../../research/papers/cad_files/rebot/hardware/reBot_B601_DM/reBot_B601_DM_v1.1_20260625.step
+  robot: robot/ReBot_Arm_DM.yaml
+  spec: cad_robot.json
+
+robots:                     # robotnode configs, relative to this file
+  - robot/ReBot_Arm_DM.yaml
