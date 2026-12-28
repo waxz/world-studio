@@ -18,6 +18,9 @@ worldstudio/run.sh project            # the studio on the examples workspace, th
 worldstudio/run.sh project examples/long_line_plc   # the long line (no robots: parcels and belts)
 ```
 
+In WSL, `run.sh` puts Windows' NVIDIA driver (`/usr/lib/wsl/lib`) first for all it starts, so Steel and MuJoCo's GPU mode find the card:
+[Running across Windows and WSL](../docs/project-workflow.md#5-running-across-windows-and-wsl).
+
 **Which project or workspace opens.** `run.sh project [PATH] [studio options]`: PATH is a project folder (one with a
 `project.yaml`; its parent is the workspace, so its neighbours open from the project name in the top bar), a
 workspace folder (a folder of projects: the one opened last there, else the first, opens), or a `project.yaml` file.
@@ -405,7 +408,7 @@ sees the same topics a real line would give.
 
 Not here yet (the main studio has them): polygon belts and closed shapes, paste at a click, pallets and depalletizing, control panels in 3D, grasping a parcel (a suction tool; robotnode cell has the robots and the parcels in one simulator, so they
 already push and block each other), and a project browser. The fieldbus (framed TCP to a PLC, its channel editor, the
-I/O map, SIMATIC AX structured text) is here.
+I/O map, SIMATIC AX structured text, Siemens TIA Portal sources) is here.
 
 ## The plan editor (the Layout tab), next to AutoCAD
 
@@ -465,8 +468,15 @@ joint's torque against its motor and gearing, and the payload the motors carry, 
 (`design_web.py`, `step_parts.py`, `fea_part.py`, `web/design.js`, `web/study.js`) is a finite-element workbench for
 one part, or a few parts bonded together, of a model.
 
+**Bill of materials.** `python -m worldstudio bom-check ASSEMBLY.step README.md [--rules R.yaml]` (`worldstudio/bom_check.py`)
+compares an assembly STEP's parts with its BOM (Markdown tables or CSV): counts, made parts by file name, bought parts by their
+specification, what is in one and not the other; `--html` adds the exploded assembly as one page, each part clicked for its BOM row. In the Design tab, the **CAD model** card (its BOM check tab)
+runs it (`bom_web.py`, `web/bom.js`) and opens the exploded page over the studio window; there joints can be defined (axes from a
+part's cylinders), moved, checked for collisions and swept for their stops (`bom_motion.py`, Coal). The workflow: [docs/bom-check-workflow.md](../docs/bom-check-workflow.md);
+a case study on both reBot B601 arms, with the gripper's rack-and-pinion check that followed: [docs/bom-check-rebot/](../docs/bom-check-rebot/README.md).
+
 **The model.** Choose a *STEP* file (an assembly of solids), a *URDF* (its meshes and its joints) or a *folder of STL
-files* from the list (the repository's `examples/`, the workspace's `cad/` folder, the folders of `WORLDSTUDIO_CAD`
+files* from the list (the repository's `examples/`, the workspace's `cad/` folder, the CAD folders added in the CAD model card (or `WORLDSTUDIO_CAD`)
 separated by `:`), or *Load a model file…*. *Scan* reads the parts; the meshes are made once and kept. The part list is at
 the top: filter it, tick parts, *Check all listed*, *Invert*; in the 3D view a click chooses a part, **Shift + drag** a
 box chooses the parts inside it (Ctrl + Shift adds). *Isolate* hides the others. A URDF's **joints** are sliders under

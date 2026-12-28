@@ -1,32 +1,19 @@
+# Converted from the main studio's project (studio/, schema_version 1) on 2026-12-25; the original: git history,
+# or backup_examples_classic_20261225 beside the repository.
+#   worldstudio/run.sh project examples/anymal_dryrun
 # Dry-runs shown live on the studio's robots: ANYmal on a fixed base 1 m up, and a UR5e arm beside it.
-#   ~/.venv-studio/bin/studio serve examples --project anymal_dryrun     then Play (MuJoCo)
 # Then either Start the external controller studio:dryrun in the Project tab (it runs dryrun_link.yaml's runs), or
 # run one from a terminal:
-#   ~/.venv-studio/bin/studio dryrun examples/dryrun/anymal_d_pace_real.yaml --studio-topic studio_anymal_dryrun --live
 # The inner controller studio:dryrun_link.py reads each robot's topic, renames its joints and moves it (control:
 # external); its log and each robot's Live panel follow the run: the command, where it runs, its phase, a trip.
-schema_version: 1
-name: ANYmal D dry-run view
-description: >-
-  Dry-runs shown on the studio's robots through the dryrun link (dryrun_link.yaml): the inner controller
-  studio:dryrun_link.py moves the robots, the external controller studio:dryrun runs the dry-runs (Start/Stop).
-simulator: mujoco
-elements:
-  - {id: ground, type: ground}
-  - id: anymal
-    type: robot
-    note: moved by dryrun through the link (dryrun_link.yaml); holds its last pose between runs
-    asset: lib://anymal_d
-    base: fixed
-    pose: {pos: [0, 0, 1.0]}
-    control: external
-  - id: arm
-    type: robot
-    note: moved by dryrun through the link (dryrun_link.yaml)
-    asset: lib://ur5e
-    base: fixed
-    pose: {pos: [1.5, 0, 0]}
-    control: external
-controllers:
-  - {use: studio:dryrun_link.py, config: dryrun_link.yaml}
-  - {use: studio:dryrun, type: external, config: dryrun_link.yaml, autostart: false}
+project:
+  name: ANYmal D dry-run view
+  description: |-
+    Dry-runs shown on the studio's robots through the dryrun link (dryrun_link.yaml): the inner controller studio:dryrun_link.py moves the robots, the external controller studio:dryrun runs the dry-runs (Start/Stop).
+
+    Converted from the main studio: in the main studio an outside program moved anymal (moved by dryrun through the link (dryrun_link.yaml); holds its last pose between runs); here its task controller moves it (the Teleop and Tasks tabs); in the main studio an outside program moved arm (moved by dryrun through the link (dryrun_link.yaml)); here its task controller moves it (the Teleop and Tasks tabs); left out (no counterpart in worldstudio): studio:dryrun_link.py, studio:dryrun.
+robots:
+  - {config: ../robots/anymal_d_fixed.yaml, base_pos: [0.0, 0.0, 1.0]}
+  - {config: ../robots/ur5e_teleop.yaml, base_pos: [1.5, 0.0, 0.0]}
+world:
+  ground: true

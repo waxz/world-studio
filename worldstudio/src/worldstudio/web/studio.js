@@ -145,7 +145,8 @@ function tkNodes(N) {
   nodesFill(N, box, "#tk-nodes-log");
 }
 function nodesFill(N, box, logSel) {
-  const sig = N.nodes.map((n) => `${n.name}:${n.running}:${n.code}:${n.error}:${n.auto}`).join("|");
+  const sig = N.nodes.map((n) => `${n.name}:${n.running}:${n.code}:${n.error}:${n.auto}:${n.backend || ""}`).join("|")
+    + "|" + (N.backends || []).map((b) => `${b.name}${b.ok}`).join(",");
   if (box.dataset.sig === sig) {  // the same nodes, the same states: only their last lines (the buttons stay clickable)
     N.nodes.forEach((n, k) => { const m = box.children[k] && box.children[k].querySelector(".mono"); if (m) m.textContent = n.last || n.command; });
     return;
@@ -153,6 +154,7 @@ function nodesFill(N, box, logSel) {
   box.dataset.sig = sig;
   box.replaceChildren(...(N.nodes.length ? N.nodes.map((n) => h("div", { class: "node-row" },
     h("b", { title: n.task ? "a task of the project's own (its nodes:)" : "a node the project plans" }, n.name, n.task ? h("span", { class: "hint" }, " task") : null),
+    n.backend ? backendSelect(n, N.backends || []) : null,
     h("span", { class: "pill " + (n.running ? "good" : n.error || (n.code !== null && n.code !== 0) ? "bad" : "neutral") },
       n.running ? "running" : n.error ? "no python" : n.code !== null ? `ended ${n.code}` : n.auto ? "waiting" : "by hand"),
     h("label", { class: "chk hint", title: "starts with the project (and ▶ Run): kept in the project file's nodes:" },
@@ -160,6 +162,19 @@ function nodesFill(N, box, logSel) {
     h("span", { class: "mono hint", title: n.command }, n.last || n.command),
     nodeButton(n),
     h("button", { class: "btn small ghost", onclick: () => nodesLog(n.name, logSel) }, "log"))) : [h("div", { class: "hint" }, "No nodes: ▶ Run starts the project's.")]));
+}
+const SIM_LABEL = { mujoco: "MuJoCo", isaac: "Isaac", steel: "Steel", hardware: "real motors" };
+function backendSelect(n, backends) {   // a runner's simulator: MuJoCo, Isaac or Steel (kept in the project's nodes:; a running one restarts)
+  const opts = backends.map((b) => h("option", { value: b.name, disabled: !b.ok, title: b.ok ? "" : b.help, selected: b.name === n.backend },
+    SIM_LABEL[b.name] + (b.ok ? "" : " (not here)")));
+  if (!backends.some((b) => b.name === n.backend))   // (its config's real motors: shown, not chosen here)
+    opts.unshift(h("option", { value: n.backend, selected: true, disabled: true }, SIM_LABEL[n.backend] || n.backend));
+  return h("select", { class: "small", title: "the simulator this runner runs in (its config says runner.kind; this choice is kept in the project's nodes:)"
+      + (n.running ? "; changing it restarts the runner" : ""),
+    onchange: async (ev) => {
+      const r = await act("nodes_backend", { name: n.name, backend: ev.target.value });
+      if (r.ok) toast("info", `${n.name}: ${SIM_LABEL[r.backend] || r.backend}${r.restarted ? ", restarted" : ""}`);
+    } }, ...opts);
 }
 function nodeButton(n, label = false) {   // ▶ or ■ for one node
   if (n.error) return h("span", {});

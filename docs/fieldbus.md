@@ -3,7 +3,7 @@
 How a PLC (or a robot cell, an HMI, a test tool) exchanges I/O with the simulated line: the frames on the wire, how
 an I/O image is packed, and how to use the structured text the studio generates for one channel. The code:
 `robotnode/src/robotnode/fieldbus/tcp.py` (frames, layouts, configs; standard library only), `gateway.py` (the TCP
-gateway), `inner.py` (the line's side of it), `plc_mock.py`, `st_export.py`, `report.py`. Modules below are named as
+gateway), `inner.py` (the line's side of it), `plc_mock.py`, `st_export.py`, `tia_export.py`, `report.py`. Modules below are named as
 `robotnode.fieldbus.<module>`.
 
 Which nodes must run, which file configures what, and the edit-run cycle: [project-workflow.md](project-workflow.md).
@@ -86,7 +86,8 @@ arms it again; after a reconnect HOLD gives the stopped line, so your program st
 gateway itself ends, the simulator does the same for every device a PLC commanded. Send every cycle (4, below).
 
 **Who may write**: the gateway takes an output image only from a connection whose LAYOUT_CHECK matched (verdict 1),
-with the channel's `node:` in its frames, and from one client a channel: the first to write, until it disconnects.
+with the channel's `node:` in its frames, and from one client a channel: the first to write, until it disconnects or the watchdog trips on its silence.
+An image with a value that is no finite number, or too large for the line's type, is refused whole (it changes nothing, and does not hold the watchdog off).
 Any other is refused with a `TEXT` frame saying why (a second PLC, a stale program, a reader that writes by mistake).
 
 **Reconnect**: after a reconnect do 2 and 3 again. **The simulation restarted** (`clock/t_ns` went back, when the
@@ -424,7 +425,9 @@ The tables, addresses and bit map of every channel: the I/O map (`python -m robo
 examples/fieldbus_line`, or "Open I/O map" in the web UI's Fieldbus tab), drawn as an assignment list (a row per
 byte, bits 7..0, then B, W, DWORD, LWORD).
 
-## 3. The generated PLC code (SIMATIC AX)
+## 3. The generated PLC code
+
+### SIMATIC AX
 
 A PLC is a client of one channel, so the code is per channel: the Fieldbus tab's "PLC code" (Preview, Download, Save
 to project) or
@@ -454,7 +457,51 @@ IEC 61131-3 keyword or type (in any case) gets an `x`: a source's `on` is the me
 change of the channel (`--check` in CI exits 1 when the file is stale); the test vectors (`--vectors`, AxUnit) check
 the serializers against the gateway's own packer.
 
-### A cyclic program
+### Siemens TIA Portal (S7-1500)
+
+The same channel as external sources for TIA Portal: *PLC code* in the Fieldbus tab ("Siemens TIA Portal", one file each) or
+
+```
+python -m robotnode.fieldbus.tia_export examples/two_arm_cell/cell_fieldbus.yaml --channel plc -o plc_tia --tests
+```
+
+`--prefix` changes what every name starts with (default `Fieldbus_<channel>`), `--check` exits 1 when a file is out of date.
+
+| file | what |
+|---|---|
+| `plc.udt` | a data type per device type and direction, `..._Inputs` and `..._Outputs` (a member per device, each field's byte and bit as a comment), and `..._Buffer`, the bytes of a frame |
+| `plc.scl` | `..._ReadInputs`, `..._WriteOutputs`, `..._ReadOutputs`: the images from and to a frame's bytes; `..._GetDWord` and the like: the channel's byte order; the function block `..._Client`: the whole exchange |
+| `plc_test.scl` | the function block `..._Test`: the gateway's own bytes must read as sample values, sample outputs must write exactly its bytes. Call it once on PLCSIM or a CPU: `ok`, `failed`, `firstFailed` |
+
+1. *External source files > Add new external file*, then *Generate blocks from source*: `plc.udt` first, then `plc.scl`. The
+   generator only writes the files; importing, compiling and downloading them is yours to do.
+2. A global DB `MyData` with `inputs : "Fieldbus_plc_Inputs"` and `outputs : "Fieldbus_plc_Outputs"`, and in OB1:
+
+```
+"Fieldbus_plc_Client_DB"(enable := TRUE, ip1 := 192, ip2 := 168, ip3 := 0, ip4 := 10,
+                         inputs := "MyData".inputs, outputs := "MyData".outputs);
+IF "Fieldbus_plc_Client_DB".ready THEN
+   "MyData".outputs.infeed.run := NOT "MyData".inputs.eye_1.blocked;
+END_IF;
+```
+
+The client connects (again every 2 s after an error), sends LAYOUT_CHECK, asks HOLD and only then sets `ready`: the outputs hold
+what the line does at that moment, so connecting changes nothing. After that it sends the outputs on each new input image and at
+least every `sendInterval` (50 ms), at most one frame every second PLC cycle. `layoutMismatch` means the PLC and the gateway were
+made from different versions of the config. `inputsValid` goes off when no image came for `inputTimeout`. `clock/t_ns` is copied
+back to `clock/ack_ns` and `clock/scan` to `clock/scan` where the channel has them. When the simulation starts over, `ready`
+goes off until the outputs are taken over again. The gateway must listen on an address the PLC reaches: `host: 0.0.0.0` in the config.
+
+The images are not read with `Serialize`/`Deserialize`: those align values to even bytes and are big-endian, the channel's image
+is packed and little-endian by default. The 64-bit types (`LWORD`, `LREAL`, so also the clock) need an S7-1500.
+
+Checked: the files with plc-coding's offline SCL checker, and run in its software PLC (softplc) against this gateway, with a
+restart of the gateway and of the simulation, another layout, and a byte stream in pieces with rubbish and long texts in it.
+**Not yet compiled in TIA Portal nor run on PLCSIM or a CPU**: run `..._Test` there first. softplc converts `DWORD_TO_REAL` (and
+the reverse, and the LREAL pair) as a number; an S7 copies the bit pattern, which the code relies on, so the software PLC was
+given that behaviour for the check.
+
+### A cyclic program (SIMATIC AX)
 
 The TCP connection is your platform's (an AX `TcpClient` of the OUC library, as in plc_simulator's AX project). The
 framing is 14 bytes; plc_simulator's `MagicFrameCodec` frames the same way. Without one, a frame is written like

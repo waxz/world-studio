@@ -348,3 +348,102 @@ def test_debug_device_takes_any_field_and_type(tmp_path):
         assert ins0.read(img, "debug/pong") == 9 and ins0.read(img, "debug/gw_load") == 0 and ins0.read(img, "debug/slots[1]") == 0
     finally:
         g.close()
+
+
+def _two_channels(ports=(5901, 5902), speed="REAL"):
+    """A line of two devices, each written by its own channel: (the channels, the simulation's layout, its input image at a time)."""
+    from robotnode.fieldbus import tcp
+    from robotnode.fieldbus.tcp import Layout, Spec
+
+    sin = Layout([("clock", "Clock", [Spec("LWORD", "t_ns")])])
+    sout = Layout([("c1", "Conveyor", [Spec("BIT", "run"), Spec("REAL", "speed")]),
+                   ("lift", "Elevator", [Spec("BIT", "run"), Spec("WORD", "level")])])
+    specs = tcp.channels({"channels": {
+        "a": {"port": ports[0], "inputs": {"clock": ["LWORD t_ns"]}, "outputs": {"c1": ["BIT run", f"{speed} speed"]}},
+        "b": {"port": ports[1], "inputs": {"clock": ["LWORD t_ns"]}, "outputs": {"lift": ["BIT run", "REAL level"]}}}})
+    return specs, sin, sout, lambda t: sin.pack({"clock": {"t_ns": int(t * 1e9)}})
+
+
+def test_a_value_that_is_no_number_is_refused_whole_and_stops_no_other_channel():
+    """NaN from one PLC (or an LREAL past a REAL's range) used to stay in the shared image: every other channel's image failed after it,
+    a STOP too, and so did the watchdog's safe state."""
+    from robotnode.fieldbus.gateway import Router
+
+    for speed, bad in (("REAL", float("nan")), ("REAL", float("inf")), ("LREAL", 1e300)):
+        specs, sin, sout, img = _two_channels(speed=speed)
+        r = Router(specs)
+        r.set_layout({"inputs": sin.describe(), "outputs": sout.describe()})
+        r.inputs(img(1))
+        a, b = r.layouts[0][1], r.layouts[1][1]
+        assert sout.unpack(r.outputs(0, a.pack({"c1": {"run": 1, "speed": 0.5}})))["c1"] == {"run": True, "speed": 0.5}
+        assert r.outputs(0, a.pack({"c1": {"run": 0, "speed": bad}})) is None and r.why
+        assert r.outputs(1, b.pack({"lift": {"run": 1, "level": float("nan")}})) is None and "lift/level" in r.why
+        got = sout.unpack(r.outputs(1, b.pack({"lift": {"run": 1, "level": 2.0}})))   # the other channel goes on; nothing of the bad images
+        assert got == {"c1": {"run": True, "speed": 0.5}, "lift": {"run": True, "level": 2}}
+        assert sout.unpack(r.safe(0))["c1"]["run"] is False
+
+
+def test_the_safe_state_reaches_a_simulator_that_was_not_reading_and_a_silent_writer_frees_its_channel(monkeypatch):
+    import json
+
+    from robotnode.fieldbus import link, tcp
+    from robotnode.fieldbus.gateway import Gateway
+
+    monkeypatch.setenv("STUDIO_LINK_NS", f"fbsafe{os.getpid()}")
+    specs, sin, sout, img = _two_channels((_free_port(), _free_port()))
+    g = Gateway(specs, verbose=False, line="safe")
+    w, rd = link.Writer(link.topic("safe", "inputs")), link.Reader(link.topic("safe", "outputs"))
+    t = [1.0]
+
+    def scan(n=1):
+        for _ in range(n):
+            t[0] += 0.02
+            w.send_json(b"I" + img(t[0]))
+            g.poll(0.02)
+            time.sleep(0.005)
+
+    try:
+        time.sleep(0.3)
+        g.poll(0.05)
+        w.send_json(b"L" + json.dumps({"inputs": sin.describe(), "outputs": sout.describe()}).encode())
+        scan(10)
+        ins, outs = g.router.layouts[0]
+        run = outs.pack({"c1": {"run": 1, "speed": 0.5}})
+        frame = lambda conn, typ, p: g._from_client(0, tcp.Frame(specs[0].node, typ, p, conn))  # noqa: E731
+        frame(1, tcp.LAYOUT_CHECK, tcp.check_layouts(ins, outs))
+        rd.drain()
+        for _ in range(40):          # the simulator does not read: its queue fills
+            frame(1, tcp.IO, run)
+        g._trip(0, "silent")         # the PLC is gone: the safe state does not fit in the queue
+        assert g._writer[0] is None
+        waiting = [sout.unpack(x)["c1"]["run"] for x in rd.drain()]
+        scan(10)                     # the simulator is back
+        after = [sout.unpack(x)["c1"]["run"] for x in rd.drain()]
+        assert waiting[-1] is True and after and after[-1] is False
+        frame(2, tcp.LAYOUT_CHECK, tcp.check_layouts(ins, outs))   # the PLC again, on a new connection, the old one never closed
+        before = g.chan[0]["refused"]
+        frame(2, tcp.IO, run)
+        assert g.chan[0]["refused"] == before and g._writer[0] == 2
+    finally:
+        g.close()
+        import fastmq
+
+        for k in ("inputs", "outputs"):
+            fastmq.unlink(link.topic("safe", k))
+
+
+def test_the_packer_makes_the_same_image_as_the_layout():
+    """The inner controller's packer (only the devices that changed) against Layout.pack, over random changes, both byte orders."""
+    import random
+
+    from robotnode.fieldbus.tcp import Layout, Packer, Spec
+
+    rnd = random.Random(3)
+    for order in ("big", "little"):
+        lay = Layout([(f"d{k}", "X", [Spec("BIT", "a"), Spec("BIT", "b"), Spec("WORD", "w"), Spec("REAL", "r"), Spec("INT", "i"), Spec("LWORD", "l")])
+                      for k in range(6)], order)
+        p, vals = Packer(lay), {}
+        for _ in range(200):
+            d = vals.setdefault(f"d{rnd.randrange(6)}", {})
+            d.update(a=rnd.random() < 0.5, w=rnd.choice([0, 70000, -3, 12.6]), r=rnd.uniform(-1e3, 1e3), i=rnd.randrange(-40000, 40000), l=rnd.randrange(1 << 60))
+            assert bytes(p.pack(vals)) == bytes(lay.pack(vals))

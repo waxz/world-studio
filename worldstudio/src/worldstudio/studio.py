@@ -97,6 +97,40 @@ class Studio:
                 "current": str(self.app.project.path) if self.app and self.app.project.path else None,
                 "run_nodes": self.run_nodes, "nodes": self.nodes.state()}
 
+    def _cad(self, name: str, data: dict) -> dict:
+        """A project made from a CAD model (its cad: block): workspace_cad_setup {file, name} (the file as its CAD model, a placeholder
+        robot for it), workspace_cad_save {urdf} (the validated URDF over the placeholder), workspace_cad_bind {kind} (its simulator)."""
+        from robotnode.project import add_robot, set_cad
+
+        from worldstudio import cad_export as cx
+
+        proj = self.app.project
+        if not proj.path:
+            raise ValueError("no project file: start the studio on a project")
+        pdir = Path(proj.path).resolve().parent
+        cfg = Path(proj.cad["robot"]) if proj.cad.get("robot") else None
+        if name == "workspace_cad_setup":
+            f = Path(str(data.get("file") or "")).expanduser().resolve()
+            if not f.is_file() or f.suffix.lower() not in (".step", ".stp", ".stl"):
+                raise ValueError("choose a STEP or STL file")
+            if cfg is None or not cfg.is_file():
+                cfg = cx.placeholder(pdir, data.get("name") or f.stem)
+            set_cad(proj.path, {"file": str(f), "robot": str(cfg)})
+            add_robot(proj.path, cfg)
+            return self.open(str(proj.path))
+        if cfg is None or not cfg.is_file():
+            raise ValueError("the project has no CAD robot yet: set its CAD model first")
+        if name == "workspace_cad_save":
+            u = Path(str(data.get("urdf") or "")).resolve()
+            staging = (pdir / "robot" / ".staging").resolve()
+            if staging not in u.parents or not u.is_file():
+                raise ValueError("create and validate the URDF first")
+            for note in cx.install(cfg, u, data.get("runner") or None)["notes"]:
+                self.log(f"[cad] {cfg.name}: {note}")
+            return self.open(str(proj.path))
+        cx.bind(cfg, str(data.get("kind")))
+        return self.open(str(proj.path))
+
     def action(self, name: str, data: dict) -> dict:
         from worldstudio import workspace as ws
 
@@ -105,6 +139,8 @@ class Studio:
                     "current": str(self.app.project.path) if self.app.project.path else None}
         if name == "workspace_open":
             return self.open(str(data["path"]))
+        if name in ("workspace_cad_setup", "workspace_cad_save", "workspace_cad_bind"):   # the project's CAD robot: then it opens again
+            return self._cad(name, data)
         if name == "workspace_new":
             if not self.workspaces:
                 raise ValueError("no workspace: start the studio on a workspace folder to make projects")
@@ -132,6 +168,10 @@ class Studio:
         if name == "nodes_auto":
             self.nodes.set_auto(str(data["name"]), bool(data["on"]))
             return {}
+        if name == "nodes_backend":   # a runner in another simulator: MuJoCo, Isaac or Steel (kept in the project's nodes:)
+            if getattr(self.app, "estop", False):
+                raise RuntimeError("E-stop is latched: reset it before a runner starts again")
+            return self.nodes.set_backend(str(data["name"]), str(data["backend"]))
         if name == "nodes_stats":
             since = float(data.get("since") or 0)
             return {"history": [x for x in self.nodes.history(str(data["name"])) if x[0] > since]}

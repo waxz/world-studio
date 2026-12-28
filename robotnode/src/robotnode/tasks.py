@@ -80,7 +80,7 @@ class RequestInbox:
             meta = f.layout.meta or {}
             out.append({"id": int(np.asarray(f["task"]).ravel()[0]),
                         "action": "start" if int(np.asarray(f["action"]).ravel()[0]) == START else "stop",
-                        "kind": str(meta.get("kind") or ""), "params": dict(meta.get("params") or {}),
+                        "kind": str(meta.get("kind") or ""), "params": dict(p) if isinstance(p := meta.get("params"), dict) else {},
                         "wall": f.wall})
         return out
 

@@ -73,6 +73,9 @@ class TaskInbox:
                 continue  # sent again: already taken
             n = int(np.asarray(f["count"]).ravel()[0])
             k = int(np.asarray(f["index"]).ravel()[0])
+            if n < 2 or not 0 <= k < n:
+                self.note = f"task {tid}: waypoint {k} of {n}: not one"
+                continue
             o = self._order
             part = self.parts.setdefault(tid, {"meta": dict(f.layout.meta or {}), "count": n, "pts": {}, "wall": f.wall})
             part["pts"][k] = (float(f.t), o.take(f, "q"), o.take(f, "dq"), o.take(f, "tau_ff"))
@@ -104,10 +107,16 @@ def task_from(tid: int, meta: dict, pts: list, n: int) -> dict:
     ff = np.array([p[3] for p in pts], float)
     ff = ff if np.all(np.isfinite(ff)) else None
     initial = np.asarray(meta.get("initial", q[0]), float)
-    if initial.shape != (n,):
+    if initial.shape != (n,) or not np.all(np.isfinite(initial)):
         raise ValueError(f"task {tid}: initial needs {n} angles")
+    if not np.all(np.isfinite(t)):
+        raise ValueError(f"task {tid}: a time that is not a number")
     settle = {**SETTLE, **{k: float(v) for k, v in (meta.get("settle") or {}).items() if k in SETTLE}}
     vec = lambda x: None if x is None else np.broadcast_to(np.asarray(x, float), (n,)).copy()  # noqa: E731
+    for key in ("kp", "kd"):
+        g = vec(meta.get(key))
+        if g is not None and not (np.all(np.isfinite(g)) and np.all(g >= 0)):
+            raise ValueError(f"task {tid}: {key}: numbers of 0 or more")
     return {"id": tid, "t": t - t[0], "q": q, "dq": dq, "tau_ff": ff, "initial": initial, "settle": settle,
             "feedforward": bool(meta.get("feedforward", True)), "kp": vec(meta.get("kp")), "kd": vec(meta.get("kd")),
             "phase": "approach", "since": None, "steady": None, "t0": None, "samples": 0}
@@ -147,7 +156,8 @@ class Recorder:
         self.names = signal_names(cfg)
         self.w = self.sw = None  # made when the first recording starts (a controller made claims no topic)
         self._fast_until = 0.0
-        self.rows: dict[int, list] = {}
+        self.rows: dict[int, list] = {}   # kept for record_dir only (about 1.6 kB a step)
+        self.counts: dict[int, int] = {}
         self.meta: dict[int, dict] = {}  # by task: channels, a replay's design
 
     def open(self) -> None:
@@ -217,17 +227,21 @@ class Recorder:
                 if extra.get("wrench") is not None:
                     sig[g + 2 * n:g + 2 * n + 6] = extra["wrench"]
             self.sw.write(t=t, task=int(tid), values=sig)
+        self.counts[int(tid)] = self.counts.get(int(tid), 0) + 1
+        if not self.cfg.controller.record_dir:   # nothing will be saved: a recording "until stopped" must not fill the memory
+            return
         self.rows.setdefault(int(tid), []).append((t, tr, TASK_PHASES.index(phase), np.array(v["q"]), np.array(v["dq"]),
                                                    np.array(v["tau"]), np.array(v["q_cmd"]), np.array(v["dq_cmd"]),
                                                    np.array(v["tau_ff"]), sig))
 
     def count(self, tid: int) -> int:
-        return len(self.rows.get(int(tid), []))
+        return self.counts.get(int(tid), 0)
 
     def save(self, tid: int, folder: str, base: Path | None, log=print) -> Path | None:
         import json
 
         rows = self.rows.pop(int(tid), [])
+        self.counts.pop(int(tid), None)
         meta = self.meta.pop(int(tid), {})
         if not folder or not rows:
             return None

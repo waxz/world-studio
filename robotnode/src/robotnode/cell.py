@@ -50,8 +50,8 @@ def plan(project, robots: list[str] | None = None, line: bool | None = None) -> 
     for n, cfg in cfgs.items():
         if n not in names:
             kind = str((c.get("standalone") or {}).get(n, cfg.runner.kind))
-            if kind not in ("mujoco", "isaac", "hardware"):
-                raise ValueError(f"cell.standalone.{n}: mujoco, isaac or hardware")
+            if kind not in ("mujoco", "isaac", "steel", "hardware"):
+                raise ValueError(f"cell.standalone.{n}: mujoco, isaac, steel or hardware")
             alone[n] = kind
     fb = (project.line or {}).get("fieldbus") if has_line else None
     fb = fb if isinstance(fb, dict) else ({} if fb else None)
@@ -102,9 +102,10 @@ class Cell:
                                     project.name, log)
         self.d = mujoco.MjData(self.m)
         self.robots, self.runners = {}, {}
+        cast: dict = {}   # the world's beams, cast once a step for all the robots
         for cfg in mine:
             n = cfg.robot.name
-            r = MujocoRobot(cfg, log, shared={"m": self.m, "d": self.d, "ns": n, "built": built[n], "implicit": implicit[n]})
+            r = MujocoRobot(cfg, log, shared={"m": self.m, "d": self.d, "ns": n, "built": built[n], "implicit": implicit[n], "cast": cast})
             r.dt = self.dt
             self.robots[n] = r
             self.runners[n] = Runner(cfg, r, bus=bus, log=log)

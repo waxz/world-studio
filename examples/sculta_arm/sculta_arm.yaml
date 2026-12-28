@@ -1,0 +1,55 @@
+# A 4-joint arm designed in Sculta (cad/arm.sculta), exported as STEP (cad/arm.step), turned into this URDF by the studio's own
+# pipeline (worldstudio.step_parts, worldstudio.urdf_builder; cad/spec.json: its links and joints), simulated in Steel
+# (Skild AI's GPU solver in NVIDIA's Newton: robotnode/runner/steel.py). 9.69 kg of aluminium 6061-T6 (the STEP's exact volumes: 9.71).
+#   python -m robotnode runner examples/sculta_arm/sculta_arm.yaml          the robot in Steel
+#   python -m robotnode controller examples/sculta_arm/sculta_arm.yaml      its task controller
+#   worldstudio/run.sh project examples/sculta_arm                           both, and the studio
+robot:
+  name: sculta_arm
+  urdf: model/sculta_arm.urdf
+  joints: [j1, j2, j3, j4]
+  tip: wrist                # the wrist's frame: on the wrist joint's axis (280, 0, 450) mm at rest
+  initial: [0.0, 0.3, -0.4, 0.3]
+link:
+  state: sculta_arm_state
+  command: sculta_arm_command
+  status: sculta_arm_status
+  target: sculta_arm_target
+  joint_target: sculta_arm_joint_target
+runner:
+  kind: steel
+  dt: 0.004                 # a Steel step takes about 2.4 ms of an RTX 3070 for this arm (its collision pieces included):
+  speed: 1.0                #   4 ms steps run in real time (its implicit drives are stable there)
+  publish_every: 1          # 250 Hz
+  steel: {substeps: 1}
+  actuator:                 # the drives: Steel's joint drive (implicit), the URDF's effort limits
+    kind: implicit
+    kp: [400, 600, 300, 30]
+    kd: [20, 30, 15, 1.5]
+    effort_limit: null
+    armature: [0.02, 0.02, 0.02, 0.005]
+    damping: 0.05
+  command_timeout: 0.2
+  collision:
+    simulator: false        # the forks hold their hubs 2.5 to 5 mm apart: Sculta's contracts check them (cad/arm.sculta)
+    check: coal
+    margin: 0.002
+    on_hit: hold
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [400, 600, 300, 30]
+  kd: [20, 30, 15, 1.5]
+  feedforward: true
+  max_speed: 0.8
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.2
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

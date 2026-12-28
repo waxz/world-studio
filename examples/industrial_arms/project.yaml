@@ -1,49 +1,21 @@
+# Converted from the main studio's project (studio/, schema_version 1) on 2026-12-25; the original: git history,
+# or backup_examples_classic_20261225 beside the repository.
+#   worldstudio/run.sh project examples/industrial_arms
 # Six robot arms in one world, to compare how their joint axes shape the inverse kinematics.
-#   ~/.venv-studio/bin/studio serve examples --project industrial_arms         (Kinematics tab: Arm design, Compare arms)
 # FANUC CRX-10iA: FANUC's official description (offset wrist, 1-D search IK). The models are in the shared robot
 # library examples/robots (asset: lib://NAME), vendored with tools/vendor_model.py (see each SOURCE.md).
 # Every arm starts in the same task pose: its tool 0.45 m in front of its base, 0.45 m up, pointing down
 # (the analytical IK solution nearest the zero pose).
-schema_version: 1
-name: Industrial arms
-simulator: builtin
-elements:
-  - {id: ground, type: ground}
-  - id: fanuc_crx10ia
-    type: robot
-    asset: lib://fanuc_crx10ia
-    base: fixed
-    pose: {pos: [0, -3.3, 0]}
-    initial_joints: {J1: 0.3398, J2: 1.2961, J3: -0.4525, J5: 0.1778, J6: -0.3398}
-  - id: fanuc_lrmate200id
-    type: robot
-    asset: lib://fanuc_lrmate200id
-    base: fixed
-    pose: {pos: [0, -2.2, 0]}
-    initial_joints: {joint_2: 0.2601, joint_3: -0.2048, joint_5: -1.1059}
-  - id: abb_irb1200
-    type: robot
-    asset: lib://abb_irb1200
-    base: fixed
-    pose: {pos: [0, -1.1, 0]}
-    initial_joints: {joint_2: 0.2516, joint_3: 0.5681, joint_5: 0.7511}
-  - id: kuka_kr6r900
-    type: robot
-    asset: lib://kuka_kr6r900
-    base: fixed
-    pose: {pos: [0, 0, 0]}
-    initial_joints: {joint_a2: -1.2719, joint_a3: 2.1636, joint_a5: 0.6791}
-  - id: ur5e
-    type: robot
-    asset: lib://ur5e
-    base: fixed
-    pose: {pos: [0, 1.1, 0]}
-    initial_joints: {shoulder_pan_joint: -0.3007, shoulder_lift_joint: -0.0154, elbow_joint: -1.7997,
-                     wrist_1_joint: 0.2443, wrist_2_joint: -1.5708, wrist_3_joint: 1.2701}
-  - id: franka_fr3
-    type: robot
-    asset: lib://franka_fr3
-    base: fixed
-    pose: {pos: [0, 2.2, 0]}
-    initial_joints: {fr3_joint1: -0.4811, fr3_joint2: -0.3853, fr3_joint3: 0.4046, fr3_joint4: -2.1236,
-                     fr3_joint5: 0.1513, fr3_joint6: 1.7646, fr3_joint7: -0.1326}
+project:
+  name: Industrial arms
+  description: |-
+    Converted from the main studio: fanuc_crx10ia starts at its config's pose (robot.initial), not at the main studio's initial_joints; ur5e starts at its config's pose (robot.initial), not at the main studio's initial_joints.
+robots:
+  - {config: ../robots/crx10ia_teleop.yaml, base_pos: [0.0, -3.3, -0.75]}
+  - {config: ../robots/lrmate200id.yaml, base_pos: [0.0, -2.2, 0.0]}
+  - {config: ../robots/abb_irb1200.yaml, base_pos: [0.0, -1.1, 0.0]}
+  - {config: ../robots/kr6r900.yaml, base_pos: [0.0, 0.0, 0.0]}
+  - {config: ../robots/ur5e_teleop.yaml, base_pos: [0.0, 1.1, 0.0]}
+  - {config: ../robots/fr3.yaml, base_pos: [0.0, 2.2, 0.0]}
+world:
+  ground: true

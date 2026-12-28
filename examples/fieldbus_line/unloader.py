@@ -1,4 +1,4 @@
-"""The fieldbus line's second TCP client, run by studio:plc_mock on the channel "unloader" (fieldbus.yaml, port 5002):
+"""The fieldbus line's second TCP client, run by robotnode's PLC stand-in (robotnode/fieldbus/plc_mock.py) on the channel "unloader" (fieldbus.yaml, port 5002):
 whoever empties chute_out, with names of its own (CHUTE/full, CHUTE/parcels, CHUTE/empty: the simulation's
 chute_out/full, chute_out/count, chute_out/empty). It empties the chute once it has been full for 5 s; the line's
 PLC (plc.py) stops the source while it is full.

@@ -1,0 +1,555 @@
+"""One fieldbus channel as Siemens TIA Portal external sources (S7-1500: data types .udt, blocks .scl), beside the SIMATIC
+AX exporter (st_export.py): what the PLC on that channel needs to exchange its images with the gateway, generated from
+the same config (robotnode/fieldbus/tcp.py), so the two can not drift apart. A set of files per channel.
+
+    python -m robotnode.fieldbus.tia_export examples/two_arm_cell/cell_fieldbus.yaml --channel plc -o plc_tia
+    ... --tests       (also plc_tia/<channel>_test.scl: golden bytes to run on PLCSIM or a CPU)
+    ... --check       (CI: 1 if a file is missing or out of date)
+
+In TIA Portal: External source files > Add new external file, then "Generate blocks from source", the .udt first. This
+program only writes files: importing, compiling and downloading them is a person's step.
+
+Every name starts with a prefix (Fieldbus_<channel>, or --prefix), so several channels fit in one PLC:
+  <channel>.udt   <prefix>_<Type>In / _<Type>Out: a data type per device type and direction (as st_export names them),
+                  each member's byte and bit as a comment; <prefix>_Inputs, <prefix>_Outputs: the images, a member per
+                  device; <prefix>_Buffer: the bytes of a frame.
+  <channel>.scl   FC <prefix>_ReadInputs   an IO frame's payload -> Inputs
+                  FC <prefix>_WriteOutputs Outputs -> an IO frame's payload
+                  FC <prefix>_ReadOutputs  the gateway's HOLD answer -> Outputs
+                  FC <prefix>_Get/PutWord, DWord, LWord   the channel's byte order (only those needed)
+                  FB <prefix>_Client       the connection: TCON, layout check, HOLD, then the images, with TSEND and TRCV
+  <channel>_test.scl   FB <prefix>_Test: the gateway's own bytes read as sample values, sample outputs written to exactly
+                  its bytes; ok and failed say the result.
+The images are read and written byte by byte, not with Serialize: Serialize aligns values to even bytes and is always
+big-endian, the channel's image is packed and little-endian unless its config says otherwise.
+Types: BIT Bool, BYTE Byte, WORD UInt, INT Int, DWORD UDInt, DINT DInt, REAL Real, LWORD ULInt, LREAL LReal. The 64-bit
+types need an S7-1500 (an S7-1200 has no LWord).
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):  # run as a file beside tcp.py
+    import st_export as st  # type: ignore
+    import tcp  # type: ignore
+else:
+    from robotnode.fieldbus import st_export as st
+    from robotnode.fieldbus import tcp
+
+TIA_TYPES = {"BOOL": "Bool", "BYTE": "Byte", "UINT": "UInt", "INT": "Int", "UDINT": "UDInt", "DINT": "DInt",
+             "REAL": "Real", "ULINT": "ULInt", "LREAL": "LReal"}
+_WIDTH = {"UINT": "Word", "INT": "Word", "UDINT": "DWord", "DINT": "DWord", "REAL": "DWord", "ULINT": "LWord",
+          "LREAL": "LWord"}  # the bit string a value goes through
+_BYTES = {"Word": 2, "DWord": 4, "LWord": 8}
+MAX_PAYLOAD = 4096
+FRAME = tcp.HEADER + tcp.TRAILER
+# SCL words st_export's list does not have: a member of that name is written in quotes (which TIA always accepts)
+_QUOTED = {"BEGIN", "BLOCK_DB", "BLOCK_FB", "BLOCK_FC", "CONST", "DATA_BLOCK", "DB_ANY", "DB_SPECIFIC", "DTL",
+           "END_CONST", "END_DATA_BLOCK", "END_LABEL", "END_ORGANIZATION_BLOCK", "END_REGION", "GOTO", "IN", "LABEL",
+           "LTIME_OF_DAY", "ORGANIZATION_BLOCK", "OUT", "POINTER", "REGION", "S5TIME", "TITLE", "UDT", "VARIANT",
+           "VERSION", "VOID", "AUTHOR", "FAMILY", "NAME", "KNOW_HOW_PROTECT", "TIMER", "COUNTER"}
+
+
+def default_prefix(chan: tcp.ChannelSpec) -> str:
+    return st.st_name(f"Fieldbus_{chan.name}")
+
+
+def _prefix(chan, prefix: str | None) -> str:
+    return st.st_name(prefix) if prefix else default_prefix(chan)
+
+
+def _member(name: str) -> str:
+    return f'"{name}"' if name.upper() in _QUOTED else name
+
+
+def _path(expr: str) -> str:
+    """eye_1.blocked, laser.beams[3] as a TIA member path."""
+    out = []
+    for part in expr.split("."):
+        name, _, idx = part.partition("[")
+        out.append(_member(name) + (f"[{idx}" if idx else ""))
+    return ".".join(out)
+
+
+def _comment(text: str) -> str:
+    return re.sub(r"[^\x20-\x7e]", "?", str(text))
+
+
+def _images(chan, max_payload: int) -> dict:
+    found = {im.direction: im for im in st.images(chan, max_payload)}
+    if not found:
+        raise st.ExportError(f"channel {chan.name}: no fields")
+    return found
+
+
+def _sizes(images: dict) -> tuple[int, int, int]:
+    """The largest frame kept, TRCV's chunk, and the buffer (a kept part of a frame and a chunk after it)."""
+    frame = FRAME + max([17] + [im.layout.size for im in images.values()])
+    chunk = max(1024, 2 * frame)
+    return frame, chunk, frame + chunk
+
+
+def _header(source: str, chan, prefix: str) -> list[str]:
+    def side(lay):
+        return f"{lay.size} bytes, layout {lay.fingerprint:08X}" if lay is not None and lay.fields else "none"
+
+    return [f"// Generated by robotnode.fieldbus.tia_export from {_comment(source)}, channel {_comment(chan.name)}. "
+            "Do not edit: change the config and generate again.",
+            f"// Port {chan.port}, node {chan.node}, {'little' if chan.endian == 'LE' else 'big'}-endian. "
+            f"Inputs (simulation -> PLC): {side(chan.inputs)}. Outputs (PLC -> simulation): {side(chan.outputs)}.",
+            f"// For S7-1500. Every name starts with {prefix}."]
+
+
+def generate_udt(chan, source: str = "a fieldbus config", prefix: str | None = None,
+                 max_payload: int = MAX_PAYLOAD) -> str:
+    p, images = _prefix(chan, prefix), _images(chan, max_payload)
+    out = []
+
+    def udt(name: str, comments: list[str], members: list[tuple[str, str]]) -> None:
+        width = max(len(d) for d, _ in members) + 2
+        out.extend([f'TYPE "{p}_{name}"', "VERSION : 0.1", *(f"// {_comment(c)}" for c in comments), "   STRUCT"])
+        out.extend(f"      {d:<{width}}// {_comment(c)}" if c else f"      {d}" for d, c in members)
+        out.extend(["   END_STRUCT;", "", "END_TYPE", ""])
+
+    for im in images.values():
+        done = set()
+        for _m, sname, members in im.devices:
+            if sname in done:
+                continue
+            done.add(sname)
+            shared = sname in im.shared  # several devices: their places are in the image's data type
+            udt(sname, [", ".join(d for d, s, _ in im.devices if s == sname)],
+                [(f"{_member(n)} : {TIA_TYPES[t] if c is None else f'Array[0..{c - 1}] of {TIA_TYPES[t]}'};",
+                  "" if shared else w) for n, t, c, w in members])
+        lay = im.layout
+        udt(im.name, [("simulation -> PLC" if im.direction == "inputs" else "PLC -> simulation")
+                      + f", {lay.size} bytes in the frame, layout {lay.fingerprint:08X}"],
+            [(f'{_member(m)} : "{p}_{sname}";',
+              "; ".join(f"{n}: {w}" if ": " not in w else w for n, _t, _c, w in members) if sname in im.shared else "")
+             for m, sname, members in im.devices])
+    _frame, _chunk, size = _sizes(images)
+    udt("Buffer", ["The bytes of frames, received or to send."], [(f"data : Array[0..{size - 1}] of Byte;", "")])
+    return "\n".join([*_header(source, chan, p), "", *out])
+
+
+def _fc(name: str, comments: list[str], inputs: list[str], in_out: list[str], temp: list[str], body: list[str],
+        returns: str = "Void") -> list[str]:
+    out = [f'FUNCTION "{name}" : {returns}', "{ S7_Optimized_Access := 'TRUE' }", "VERSION : 0.1",
+           *(f"// {c}" for c in comments)]
+    for section, lines in (("VAR_INPUT", inputs), ("VAR_IN_OUT", in_out), ("VAR_TEMP", temp)):
+        if lines:
+            out += [f"   {section}", *(f"      {x}" for x in lines), "   END_VAR", ""]
+    return [*out, "BEGIN", *(f"   {x}" for x in body), "END_FUNCTION", ""]
+
+
+def _access(p: str, kind: str, endian: str) -> list[str]:
+    """<prefix>_Get<kind> and _Put<kind>."""
+    n = _BYTES[kind]
+    up = kind.upper()
+    shifts = [8 * (i if endian == "LE" else n - 1 - i) for i in range(n)]
+    order = "low byte first" if endian == "LE" else "high byte first"
+
+    # each byte goes through a variable of the full width, so the shift is as wide whatever the compiler takes an
+    # expression's type to be
+    get = []
+    for i, s in enumerate(shifts):
+        get.append(f"#part := BYTE_TO_{up}(#buffer.data[#pos{f' + {i}' if i else ''}]);")
+        one = f"SHL(IN := #part, N := {s})" if s else "#part"
+        get.append(f"#bits := {one};" if i == 0 else f"#bits := #bits OR {one};")
+    get.append(f"#{p}_Get{kind} := #bits;")
+    put = [f"#buffer.data[#pos{f' + {i}' if i else ''}] := {up}_TO_BYTE("
+           + (f"SHR(IN := #value, N := {s})" if s else "#value") + ");" for i, s in enumerate(shifts)]
+    buffer = [f'buffer : "{p}_Buffer";']
+    return [*_fc(f"{p}_Get{kind}", [f"{n} bytes from pos as a {kind}, {order}."], ["pos : DInt;"], buffer,
+                 [f"part : {kind};", f"bits : {kind};"], get, kind),
+            *_fc(f"{p}_Put{kind}", [f"A {kind} into {n} bytes from pos, {order}."],
+                 ["pos : DInt;", f"value : {kind};"], buffer, [], put)]
+
+
+def _at(byte: int) -> str:
+    return f"#start + {byte}" if byte else "#start"
+
+
+def _read(im, p: str) -> list[str]:
+    body = []
+    for f, expr, t in im.fields:
+        to = f"#value.{_path(expr)}"
+        if t == "BOOL":
+            body.append(f"{to} := (#buffer.data[{_at(f.byte)}] AND 16#{1 << f.bit:02X}) <> 16#00;")
+        elif t == "BYTE":
+            body.append(f"{to} := #buffer.data[{_at(f.byte)}];")
+        else:
+            w = _WIDTH[t]
+            body.append(f'{to} := {w.upper()}_TO_{t}("{p}_Get{w}"(pos := {_at(f.byte)}, buffer := #buffer));')
+    what = "The inputs from an IO frame's payload" if im.direction == "inputs" else \
+        "The outputs from the gateway's HOLD answer: what the line does now"
+    return _fc(f"{p}_Read{im.name}", [f"{what} ({im.layout.size} bytes from start)."], ["start : DInt;"],
+               [f'buffer : "{p}_Buffer";', f'value : "{p}_{im.name}";'], [], body)
+
+
+def _write_fc(im, p: str) -> list[str]:
+    body, bits = [], {}
+    for f, expr, t in im.fields:
+        if t == "BOOL":
+            bits.setdefault(f.byte, []).append((f.bit, expr))
+    for byte, members in bits.items():
+        body.append("#bits := 16#00;")
+        for bit, expr in members:
+            body += [f"IF #value.{_path(expr)} THEN", f"   #bits := #bits OR 16#{1 << bit:02X};", "END_IF;"]
+        body.append(f"#buffer.data[{_at(byte)}] := #bits;")
+    for f, expr, t in im.fields:
+        of = f"#value.{_path(expr)}"
+        if t == "BYTE":
+            body.append(f"#buffer.data[{_at(f.byte)}] := {of};")
+        elif t != "BOOL":
+            w = _WIDTH[t]
+            body.append(f'"{p}_Put{w}"(pos := {_at(f.byte)}, value := {t}_TO_{w.upper()}({of}), buffer := #buffer);')
+    return _fc(f"{p}_Write{im.name}", [f"The outputs into an IO frame's payload ({im.layout.size} bytes from start)."],
+               ["start : DInt;"], [f'buffer : "{p}_Buffer";', f'value : "{p}_{im.name}";'],
+               ["bits : Byte;"] if bits else [], body)
+
+
+def _clock(images: dict) -> tuple[str, list[str]]:
+    """The inputs' clock/t_ns member (""), and the statements that copy the clock back (the round trip measured)."""
+    ins = {f.path: (e, t) for f, e, t in images["inputs"].fields} if "inputs" in images else {}
+    outs = {f.path: (e, t) for f, e, t in images["outputs"].fields} if "outputs" in images else {}
+    t_ns = ins.get("clock/t_ns")
+    copies = []
+    for src, dst in (("clock/t_ns", "clock/ack_ns"), ("clock/scan", "clock/scan")):
+        if src in ins and dst in outs and ins[src][1] == outs[dst][1]:
+            copies.append(f"#outputs.{_path(outs[dst][0])} := #inputs.{_path(ins[src][0])};")
+    return (_path(t_ns[0]) if t_ns and t_ns[1] == "ULINT" else ""), copies
+
+
+def _client(chan, images: dict, p: str) -> list[str]:
+    has_in, has_out = "inputs" in images, "outputs" in images
+    frame, chunk, size = _sizes(images)
+    t_ns, copies = _clock(images)
+    if not has_out:
+        t_ns = ""  # nothing to take over again
+    magic = " AND ".join(f"#rx.data[#head{f' + {i}' if i else ''}] = 16#{b:02X}" for i, b in enumerate(tcp.MAGIC))
+    trailer = " AND ".join(f"#rx.data[#head + #len + {tcp.HEADER + i}] = 16#{b:02X}" for i, b in enumerate(tcp.MAGIC))
+
+    def lay(side):
+        x = getattr(chan, side)
+        return (x.fingerprint, x.size) if x is not None else (tcp.Layout([], chan.endian).fingerprint, 0)
+
+    (fi, si), (fo, so) = lay("inputs"), lay("outputs")
+    in_out = [f'inputs : "{p}_Inputs";          // written here: the newest image'] if has_in else []
+    in_out += [f'outputs : "{p}_Outputs";        // written by your program while ready'] if has_out else []
+    o = [f'FUNCTION_BLOCK "{p}_Client"', "{ S7_Optimized_Access := 'TRUE' }", "VERSION : 0.1",
+         f"// The PLC as a TCP client of channel {_comment(chan.name)}. Call it in every cycle, before the program that uses the images:",
+         "//",
+         f'//    "{p}_Client_DB"(enable := TRUE, ip1 := 192, ip2 := 168, ip3 := 0, ip4 := 10,',
+         "//       " + ", ".join(f'{n} := "MyData".{n}' for n, h in (("inputs", has_in), ("outputs", has_out)) if h) + ");",
+         *([f'//    IF "{p}_Client_DB".ready THEN ... write "MyData".outputs ... END_IF;'] if has_out else []),
+         "//",
+         "// After connecting it sends LAYOUT_CHECK. The gateway takes outputs only when both layouts match: layoutMismatch",
+         "// means this code and the gateway's config are of different versions (generate again).",
+         *(["// Then it asks HOLD: the outputs are filled with what the line does now, so connecting changes nothing. From",
+            "// that call on ready is TRUE and the outputs go out on each new input image, and at least every sendInterval",
+            f"// (the gateway stops the line when none comes for {chan.watchdog:g} s)." if chan.watchdog > 0 else
+            "// (this channel has no watchdog).",
+            "// While ready is FALSE keep your program's sequences in their initial state."] if has_out else []),
+         "// The gateway's address: its config's host must be reachable from the PLC (host: 0.0.0.0, not 127.0.0.1).",
+         "   VAR_INPUT",
+         "      enable : Bool;",
+         *(f"      ip{i} : Byte;" for i in (1, 2, 3, 4)),
+         f"      port : UInt := {chan.port};",
+         "      interfaceId : HW_ANY := 64;     // the PROFINET interface's hardware identifier (64: X1 by default)",
+         "      connectionId : CONN_OUC := 1;   // unique among the CPU's connections",
+         *(["      sendInterval : Time := T#50MS;"] if has_out else []),
+         *(["      inputTimeout : Time := T#500MS;   // inputsValid goes FALSE when no image came for this long"] if has_in else []),
+         "   END_VAR", "",
+         "   VAR_OUTPUT",
+         "      connected : Bool;",
+         "      layoutOk : Bool;          // the gateway compared the layouts: the same",
+         "      layoutMismatch : Bool;    // ... they differ",
+         *(["      ready : Bool;             // the outputs are taken over: your program writes them"] if has_out else []),
+         *(["      newInputs : Bool;         // for one call: a new image arrived",
+            "      inputsValid : Bool;       // images are arriving"] if has_in else []),
+         *(["      imagesIn : UDInt;"] if has_in else []),
+         *(["      imagesOut : UDInt;"] if has_out else []),
+         "      droppedBytes : UDInt;     // received outside any frame",
+         "      attempts : UDInt;         // to connect",
+         "      lastError : Word;         // STATUS of the last instruction that failed",
+         "   END_VAR", "",
+         "   VAR_IN_OUT", *(f"      {x}" for x in in_out), "   END_VAR", "",
+         "   VAR",
+         "      statConnected : Bool;",
+         "      statVerdict : Byte := 16#FF;      // LAYOUT_CHECK's answer: 1 same, 0 different, 2 not known yet",
+         *(["      statReady : Bool;", "      statImagesOut : UDInt;", "      wantHold : Bool;", "      sendDue : Bool;",
+            "      sendTimer : TON_TIME;", "      sendPulse : Bool;", "      sendingImage : Bool;"] if has_out else []),
+         *(["      statImagesIn : UDInt;", "      gotInputs : Bool;", "      silence : TON_TIME;"] if has_in else []),
+         *(["      lastTime : ULInt;"] if t_ns else []),
+         "      statDropped : UDInt;", "      statAttempts : UDInt;", "      statLastError : Word;",
+         "      parameters : TCON_IP_v4;", "      connect : TCON;", "      disconnect : TDISCON;",
+         "      sender : TSEND;", "      receive : TRCV;",
+         "      retry : TON_TIME;", "      retryPulse : Bool;", "      askTimer : TON_TIME;", "      askPulse : Bool;",
+         "      wantCheck : Bool;", "      sendReq : Bool;", "      sendLen : UDInt;", "      drop : Bool;",
+         "      fill : DInt;                      // bytes kept in rx",
+         "      skip : DInt;                      // bytes still to come of a frame too long to keep (a text)",
+         f'      rx : "{p}_Buffer";', f'      tx : "{p}_Buffer";',
+         f"      rxChunk : Array[0..{chunk - 1}] of Byte;",
+         "   END_VAR", "",
+         "   VAR_TEMP",
+         "      i : DInt;", "      n : DInt;", "      head : DInt;", "      len : DInt;", "      length : UDInt;",
+         *(["      inputsAt : DInt;"] if has_in else []), *(["      holdAt : DInt;"] if has_out else []),
+         "      frameType : Byte;", "      searching : Bool;",
+         "   END_VAR", "",
+         "   VAR CONSTANT",
+         f"      NODE : Byte := 16#{chan.node:02X};",
+         f"      INPUTS_SIZE : DInt := {si};", f"      INPUTS_FINGERPRINT : DWord := 16#{fi:08X};",
+         f"      OUTPUTS_SIZE : DInt := {so};", f"      OUTPUTS_FINGERPRINT : DWord := 16#{fo:08X};",
+         f"      FRAME_IO : Byte := 16#{tcp.IO:02X};", f"      FRAME_LAYOUT_CHECK : Byte := 16#{tcp.LAYOUT_CHECK:02X};",
+         *([f"      FRAME_HOLD : Byte := 16#{tcp.HOLD:02X};"] if has_out else []),
+         f"      CHUNK_SIZE : DInt := {chunk};",
+         f"      LARGEST : DInt := {frame - FRAME};           // the largest payload kept",
+         f"      MAX_PAYLOAD : UDInt := {tcp.MAX_PAYLOAD};    // the protocol's",
+         "   END_VAR", "", "BEGIN"]
+
+    def b(*lines):
+        o.extend(("   " + x) if x else "" for x in lines)
+
+    if has_in:
+        b("#newInputs := FALSE;")
+    b("IF NOT #statConnected THEN",
+      "   #parameters.InterfaceId := #interfaceId;",
+      "   #parameters.ID := #connectionId;",
+      "   #parameters.ConnectionType := 16#0B;       // TCP",
+      "   #parameters.ActiveEstablished := TRUE;     // the PLC opens the connection",
+      *(f"   #parameters.RemoteAddress.ADDR[{i}] := #ip{i};" for i in (1, 2, 3, 4)),
+      "   #parameters.RemotePort := #port;",
+      "   #parameters.LocalPort := 0;",
+      "END_IF;", "",
+      "// 1. connect: a pulse every 2 s while not connected (kept in a variable: reading a timer's Q updates it)",
+      "#retry(IN := #enable AND NOT #statConnected AND NOT #drop AND NOT #retryPulse AND NOT #connect.BUSY, PT := T#2S);",
+      "#retryPulse := #retry.Q;",
+      "#connect(REQ := #retryPulse, ID := #connectionId, CONNECT := #parameters);",
+      "IF #retryPulse THEN", "   #statAttempts += 1;", "END_IF;",
+      "IF #connect.DONE THEN",
+      "   #statConnected := TRUE;             // everything starts again on a new connection",
+      "   #statVerdict := 16#FF;",
+      "   #wantCheck := TRUE;",
+      *(["   #statReady := FALSE;", "   #wantHold := FALSE;", "   #sendDue := FALSE;"] if has_out else []),
+      *(["   #gotInputs := FALSE;"] if has_in else []), *(["   #lastTime := 0;"] if t_ns else []),
+      "   #fill := 0;", "   #skip := 0;",
+      "ELSIF #connect.ERROR THEN", "   #statLastError := #connect.STATUS;", "   #drop := TRUE;", "END_IF;", "",
+      "// 2. receive: what has arrived goes behind the bytes kept",
+      "#receive(EN_R := #statConnected, ID := #connectionId, LEN := 0, ADHOC := TRUE, DATA := #rxChunk);",
+      "IF #receive.ERROR THEN", "   #statLastError := #receive.STATUS;", "   #drop := TRUE;",
+      "ELSIF #receive.NDR THEN",
+      "   #n := UDINT_TO_DINT(#receive.RCVD_LEN);",
+      "   IF #n > #CHUNK_SIZE THEN", "      #n := #CHUNK_SIZE;", "   END_IF;",
+      "   FOR #i := 0 TO #n - 1 DO", "      #rx.data[#fill + #i] := #rxChunk[#i];", "   END_FOR;",
+      "   #fill += #n;", "END_IF;", "",
+      "// 3. every whole frame: 12 34 56 78 | node | type | length (4 bytes) | payload | 12 34 56 78",
+      "#head := 0;", *(["#inputsAt := -1;"] if has_in else []), *(["#holdAt := -1;"] if has_out else []),
+      "#searching := TRUE;",
+      "WHILE #searching DO",
+      "   IF #skip > 0 THEN",
+      "      #n := MIN(IN1 := #skip, IN2 := #fill - #head);",
+      "      #head += #n;", "      #skip -= #n;",
+      "      #searching := #skip = 0;",
+      f"   ELSIF #fill - #head < {tcp.HEADER} THEN",
+      "      #searching := FALSE;",
+      f"   ELSIF NOT ({magic}) THEN",
+      "      #head += 1;", "      #statDropped += 1;",
+      "   ELSE",
+      "      #frameType := #rx.data[#head + 5];",
+      f'      #length := DWORD_TO_UDINT("{p}_GetDWord"(pos := #head + 6, buffer := #rx));',
+      "      IF #length > #MAX_PAYLOAD THEN",
+      "         #head += 1;", "         #statDropped += 1;",
+      "      ELSIF UDINT_TO_DINT(#length) > #LARGEST THEN",
+      f"         #skip := UDINT_TO_DINT(#length) + {FRAME};",
+      "      ELSE",
+      "         #len := UDINT_TO_DINT(#length);",
+      f"         IF #fill - #head < #len + {FRAME} THEN",
+      "            #searching := FALSE;            // the rest is on its way",
+      f"         ELSIF NOT ({trailer}) THEN",
+      "            #head += 1;", "            #statDropped += 1;",
+      "         ELSE",
+      "            IF #frameType = #FRAME_LAYOUT_CHECK AND #len = 17 THEN",
+      f"               #statVerdict := #rx.data[#head + {tcp.HEADER + 16}];",
+      *(["               #wantHold := #statVerdict = 16#01 AND NOT #statReady;"] if has_out else []),
+      *(["            ELSIF #frameType = #FRAME_HOLD AND #len = #OUTPUTS_SIZE AND NOT #statReady THEN",
+         f"               #holdAt := #head + {tcp.HEADER};"] if has_out else []),
+      *(["            ELSIF #frameType = #FRAME_IO AND #len = #INPUTS_SIZE AND #statVerdict = 16#01 THEN",
+         f"               #inputsAt := #head + {tcp.HEADER};         // the newest image counts",
+         "               #statImagesIn += 1;"] if has_in else []),
+      "            END_IF;",
+      f"            #head += #len + {FRAME};",
+      "         END_IF;", "      END_IF;", "   END_IF;", "END_WHILE;")
+    if has_in:
+        b("IF #inputsAt >= 0 THEN",
+          f'   "{p}_ReadInputs"(start := #inputsAt, buffer := #rx, value := #inputs);',
+          "   #newInputs := TRUE;", "   #gotInputs := TRUE;", *(["   #sendDue := TRUE;"] if has_out else []))
+        if t_ns:
+            b(f"   IF #inputs.{t_ns} < #lastTime THEN      // the simulation started over: take the outputs over again",
+              "      #statReady := FALSE;", "      #holdAt := -1;", "      #wantHold := TRUE;", "   END_IF;",
+              f"   #lastTime := #inputs.{t_ns};")
+        b("END_IF;")
+    if has_out:
+        b("IF #holdAt >= 0 THEN",
+          f'   "{p}_ReadOutputs"(start := #holdAt, buffer := #rx, value := #outputs);',
+          "   #statReady := TRUE;", "   #wantHold := FALSE;", "   #sendDue := FALSE;     // your program sees these outputs first", "END_IF;")
+    b("IF #head > 0 THEN",
+      "   FOR #i := #head TO #fill - 1 DO", "      #rx.data[#i - #head] := #rx.data[#i];", "   END_FOR;",
+      "   #fill -= #head;", "END_IF;", "",
+      "// 4. send: one frame at a time, a request again every second until it is answered")
+    waiting = "#statVerdict = 16#FF OR #statVerdict = 16#02"
+    if has_out:
+        waiting = f"{waiting} OR (#statVerdict = 16#01 AND NOT #statReady)"
+    b(f"#askTimer(IN := #statConnected AND NOT #askPulse AND ({waiting}), PT := T#1S);",
+      "#askPulse := #askTimer.Q;",
+      "IF #askPulse THEN",
+      *(["   IF #statVerdict = 16#01 THEN", "      #wantHold := TRUE;", "   ELSE", "      #wantCheck := TRUE;", "   END_IF;"]
+        if has_out else ["   #wantCheck := TRUE;"]),
+      "END_IF;")
+    if has_out:
+        b("#sendTimer(IN := #statReady AND NOT #sendPulse, PT := #sendInterval);",
+          "#sendPulse := #sendTimer.Q;", "IF #sendPulse THEN", "   #sendDue := TRUE;", "END_IF;")
+    b("IF #sendReq OR #sender.BUSY OR NOT #statConnected THEN",
+      "   #sendReq := FALSE;                  // REQ needs a rising edge, and tx must not change while it is sent",
+      "ELSE",
+      "   #len := -1;",
+      "   IF #wantCheck THEN", "      #wantCheck := FALSE;", "      #frameType := #FRAME_LAYOUT_CHECK;", "      #len := 16;",
+      f'      "{p}_PutDWord"(pos := {tcp.HEADER}, value := #INPUTS_FINGERPRINT, buffer := #tx);',
+      f'      "{p}_PutDWord"(pos := {tcp.HEADER + 4}, value := DINT_TO_DWORD(#INPUTS_SIZE), buffer := #tx);',
+      f'      "{p}_PutDWord"(pos := {tcp.HEADER + 8}, value := #OUTPUTS_FINGERPRINT, buffer := #tx);',
+      f'      "{p}_PutDWord"(pos := {tcp.HEADER + 12}, value := DINT_TO_DWORD(#OUTPUTS_SIZE), buffer := #tx);')
+    if has_out:
+        b("   ELSIF #wantHold THEN", "      #wantHold := FALSE;", "      #frameType := #FRAME_HOLD;", "      #len := 0;",
+          "   ELSIF #statReady AND #sendDue THEN", "      #sendDue := FALSE;", "      #sendingImage := TRUE;",
+          "      #frameType := #FRAME_IO;", "      #len := #OUTPUTS_SIZE;",
+          *(f"      {c}" + ("   // copied back: the gateway measures the round trip" if i == 0 else "")
+            for i, c in enumerate(copies)),
+          f'      "{p}_WriteOutputs"(start := {tcp.HEADER}, buffer := #tx, value := #outputs);')
+    b("   END_IF;",
+      "   IF #len >= 0 THEN",
+      *(f"      #tx.data[{i}] := 16#{x:02X};" for i, x in enumerate(tcp.MAGIC)),
+      "      #tx.data[4] := #NODE;", "      #tx.data[5] := #frameType;",
+      f'      "{p}_PutDWord"(pos := 6, value := DINT_TO_DWORD(#len), buffer := #tx);',
+      *(f"      #tx.data[#len + {tcp.HEADER + i}] := 16#{x:02X};" for i, x in enumerate(tcp.MAGIC)),
+      f"      #sendLen := DINT_TO_UDINT(#len + {FRAME});", "      #sendReq := TRUE;", "   END_IF;", "END_IF;",
+      "#sender(REQ := #sendReq, ID := #connectionId, LEN := #sendLen, DATA := #tx.data);",
+      "IF #sender.DONE THEN",
+      *(["   IF #sendingImage THEN", "      #statImagesOut += 1;", "   END_IF;", "   #sendingImage := FALSE;"] if has_out else ["   ;"]),
+      "ELSIF #sender.ERROR THEN",
+      *(["   #sendingImage := FALSE;"] if has_out else []),
+      "   #statLastError := #sender.STATUS;", "   #drop := TRUE;", "END_IF;", "",
+      "// 5. a broken connection is closed, so the next pulse can open it again",
+      "#disconnect(REQ := #drop OR (#statConnected AND NOT #enable), ID := #connectionId);",
+      "IF #drop OR NOT #enable THEN", "   #statConnected := FALSE;", "   #statVerdict := 16#FF;",
+      *(["   #statReady := FALSE;"] if has_out else []), "END_IF;",
+      "IF #disconnect.DONE OR #disconnect.ERROR THEN", "   #drop := FALSE;", "END_IF;", "")
+    if has_in:
+        b("#silence(IN := NOT #newInputs, PT := #inputTimeout);",
+          "#inputsValid := #statConnected AND #gotInputs AND NOT #silence.Q;", "#imagesIn := #statImagesIn;")
+    if has_out:
+        b("#ready := #statReady;", "#imagesOut := #statImagesOut;")
+    b("#connected := #statConnected;", "#layoutOk := #statVerdict = 16#01;", "#layoutMismatch := #statVerdict = 16#00;",
+      "#droppedBytes := #statDropped;", "#attempts := #statAttempts;", "#lastError := #statLastError;")
+    return [*o, "END_FUNCTION_BLOCK", ""]
+
+
+def generate_scl(chan, source: str = "a fieldbus config", prefix: str | None = None,
+                 max_payload: int = MAX_PAYLOAD) -> str:
+    p, images = _prefix(chan, prefix), _images(chan, max_payload)
+    kinds = {"DWord"} | {_WIDTH[t] for im in images.values() for _f, _e, t in im.fields if t in _WIDTH}
+    out = [*_header(source, chan, p), f"// Needs the data types of {_comment(chan.name)}.udt: generate those first.", ""]
+    for kind in ("Word", "DWord", "LWord"):  # called blocks before their callers
+        if kind in kinds:
+            out += _access(p, kind, chan.endian)
+    for im in images.values():
+        out += _read(im, p)
+    if "outputs" in images:
+        out += _write_fc(images["outputs"], p)
+    return "\n".join([*out, *_client(chan, images, p)])
+
+
+def _literal(v, t: str) -> str:
+    if t == "BOOL":
+        return "TRUE" if v else "FALSE"
+    if t == "BYTE":
+        return f"16#{int(v):02X}"
+    return f"{TIA_TYPES[t]}#{v!r}"
+
+
+def _samples(layout) -> list:
+    """st_export's sample values, the 64-bit integers filling all their bytes."""
+    return [v + ((v % 0x7FFFFFFF) << 32) if f.type == "LWORD" else v for f, v in zip(layout.fields, st.sample_values(layout))]
+
+
+def generate_tests(chan, source: str = "a fieldbus config", prefix: str | None = None,
+                   max_payload: int = MAX_PAYLOAD) -> str:
+    """An FB that checks the read and write FCs against the gateway's own bytes, on PLCSIM or a CPU."""
+    p, images = _prefix(chan, prefix), _images(chan, max_payload)
+    name = f"{p}_Test"
+    out = [*_header(source, chan, p), f"// Needs the blocks of {_comment(chan.name)}.scl.", "",
+           f'FUNCTION_BLOCK "{name}"', "{ S7_Optimized_Access := 'TRUE' }", "VERSION : 0.1",
+           "// The gateway's own bytes must read as the sample values, and the sample outputs write exactly those bytes.",
+           "// Call it with an instance DB: ok is TRUE when nothing failed; firstFailed is the number of the first check that did.",
+           "   VAR_OUTPUT", "      ok : Bool;", "      checks : Int;", "      failed : Int;", "      firstFailed : Int;",
+           "   END_VAR", "", "   VAR", f'      expected : "{p}_Buffer";', f'      buffer : "{p}_Buffer";',
+           *(f'      {im.direction} : "{p}_{im.name}";' for im in images.values()), "   END_VAR", "",
+           "   VAR_TEMP", "      i : DInt;", "   END_VAR", "", "BEGIN",
+           "   #checks := 0;", "   #failed := 0;", "   #firstFailed := 0;"]
+
+    def check(cond: str, indent: str = "   ") -> list[str]:
+        return [indent + x for x in ("#checks += 1;", f"IF NOT ({cond}) THEN", "   #failed += 1;",
+                                     "   IF #firstFailed = 0 THEN", "      #firstFailed := #checks;", "   END_IF;", "END_IF;")]
+
+    for im in images.values():
+        vals = _samples(im.layout)
+        data = im.layout.pack_flat(vals)
+        var = im.direction
+        out.append(f"   // {var}: {len(data)} bytes, starting at byte {tcp.HEADER} as in a frame")
+        out += [f"   #expected.data[{tcp.HEADER + i}] := 16#{x:02X};" for i, x in enumerate(data)]
+        if var == "outputs":
+            out += [f"   #{var}.{_path(e)} := {_literal(v, t)};" for (_f, e, t), v in zip(im.fields, vals)]
+            out += [f'   "{p}_WriteOutputs"(start := {tcp.HEADER}, buffer := #buffer, value := #{var});',
+                    f"   FOR #i := {tcp.HEADER} TO {tcp.HEADER + len(data) - 1} DO",
+                    *check("#buffer.data[#i] = #expected.data[#i]", "      "), "   END_FOR;"]
+            # cleared, so what is read back is not what was written above
+            out += [f"   #{var}.{_path(e)} := {_literal(0.0 if t in ('REAL', 'LREAL') else 0, t)};" for _f, e, t in im.fields]
+        out.append(f'   "{p}_Read{im.name}"(start := {tcp.HEADER}, buffer := #expected, value := #{var});')
+        for (_f, e, t), v in zip(im.fields, vals):
+            out += check(f"#{var}.{_path(e)} = {_literal(v, t)}")
+    return "\n".join([*out, "   #ok := #failed = 0;", "END_FUNCTION_BLOCK", ""])
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("config", help="the channels' config (a project folder: its fieldbus.yaml)")
+    ap.add_argument("--channel", help="the PLC's channel (its name; may be left out when the config has one)")
+    ap.add_argument("-o", "--out", help="the folder for <channel>.udt and <channel>.scl (default: beside the config)")
+    ap.add_argument("--prefix", help="what every name starts with (default Fieldbus_<channel>)")
+    ap.add_argument("--tests", action="store_true", help="also write <channel>_test.scl, golden bytes to run on PLCSIM or a CPU")
+    ap.add_argument("--max-payload", type=int, default=MAX_PAYLOAD, help="refuse an image larger (0: no limit)")
+    ap.add_argument("--check", action="store_true", help="write nothing; exit 1 if a file is missing or out of date")
+    a = ap.parse_args(argv)
+    cfg = Path(a.config).expanduser()
+    cfg = cfg / "fieldbus.yaml" if cfg.is_dir() else cfg
+    try:
+        chan = tcp.channel(cfg, a.channel)
+        out = Path(a.out).expanduser() if a.out else cfg.parent
+        args = (chan, cfg.name, a.prefix, a.max_payload)
+        files = {out / f"{chan.name}.udt": generate_udt(*args), out / f"{chan.name}.scl": generate_scl(*args)}
+        if a.tests:
+            files[out / f"{chan.name}_test.scl"] = generate_tests(*args)
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    stale = [p for p, t in files.items() if st._write(p, t, a.check)]
+    for p in files:
+        print(("OUT OF DATE " if a.check else "wrote ") + str(p) if p in stale else f"up to date {p}")
+    return 1 if a.check and stale else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -445,10 +445,22 @@ def _equipment(kind: str, p: dict) -> list[dict]:
             plen = float(np.hypot(run, rise)) + 0.04
             cz = (top + bottom) / 2 - 0.015 / np.cos(np.radians(ang))
             q = rpy_quat([0, ang, 0])  # falls along +x
-            parts.append(_box([plen, width, 0.015], [-run / 2, 0, cz], LEG, q=q, name="slide", friction=0.15))
-            for y in (-width / 2, width / 2):  # low side rails
-                parts.append(_box([plen, t, 0.12], [-run / 2, y, cz + 0.06], color, q=q, name="rail"))
-            parts += [_box([0.04, 0.04, top - 0.02], [-run + 0.03, y, (top - 0.02) / 2], LEG, name="leg")
+            # its top face ends level with the bin's floor (cz is the rails'): 1 cm under it, the floor's edge was a step at the foot, and
+            # a parcel sliding down corner first stopped on it and blocked the chute (Steel)
+            parts.append(_box([plen, width, 0.015], [-run / 2, 0, cz + 0.0075 / np.cos(np.radians(ang))], LEG, q=q, name="slide", friction=0.15))
+            # low side rails, 1 cm inside the bin's walls: a parcel sliding along one comes off it clear of the wall's end (in line,
+            # it ran into that end face and stayed: Steel's stiff contacts). They start where the slide has fallen 13 cm, their tops
+            # under the conveyor's deck: from the top, their ends stood 8 cm over it, and a parcel crossing onto the slide aslant (from a
+            # wheel sorter) caught a corner on one and hung there
+            a = np.radians(ang)
+            skip = min(0.13 / max(np.sin(a), 1e-3), plen / 2)
+            for y in (-width / 2 + 0.01, width / 2 - 0.01):
+                parts.append(_box([plen - skip, t, 0.12], [-run / 2 + skip / 2 * np.cos(a), y, cz + 0.06 - skip / 2 * np.sin(a)], color,
+                                  q=q, name="rail"))
+            # the entry legs, under the slide: their tops below its underside where they stand (the slide falls 5 cm in their 5 cm;
+            # legs to top - 0.02 poked 2 to 4 cm up through it, and a parcel sliding in caught on them)
+            leg_top = max(top - 0.05 * rise / run - 0.03 / np.cos(np.radians(ang)), 0.05)
+            parts += [_box([0.04, 0.04, leg_top], [-run + 0.03, y, leg_top / 2], LEG, name="leg")
                       for y in (-width / 2 + 0.03, width / 2 - 0.03)]
         if h > 0.01:  # stands under a raised bin
             parts += [_box([0.05, 0.05, h], [x, y, h / 2], LEG, name="leg") for x in (0.05, length - 0.05)

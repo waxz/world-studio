@@ -25,7 +25,8 @@ and the simulation's time (a paused simulation never trips it). It is armed agai
 that connects again asks HOLD and gets the stopped line.
 
 An output image is taken only from a client whose LAYOUT_CHECK on that connection matched, with the channel's node
-(a channel of a config), and from one client a channel: the first that writes, until it disconnects.
+(a channel of a config), and from one client a channel: the first that writes, until it disconnects or the watchdog
+trips on its silence. An image with a value that is no finite number, or too large for the line's type, is refused whole.
 
 Its performance, every second (Gateway.report): per channel the clients, the input images sent to them and the output
 images taken a second, the round trip (rtt_ms: every input image sent -> the first output image that answers it or a
@@ -43,6 +44,7 @@ import argparse
 import collections
 import csv
 import json
+import math
 import os
 import sys
 import threading
@@ -78,6 +80,8 @@ class Router:
                                                               for s in specs]
         self._ins: list[list[tuple[int, int]]] = [[] for _ in specs]   # (channel field, the simulation's field)
         self._outs: list[list[tuple[int, int]]] = [[] for _ in specs]
+        self._take: list[list[int]] = [[] for _ in specs]   # per channel input field: the simulation's field (-1: none, 0)
+        self.why = ""   # why outputs() did not take the last image
         self.out: list | None = None   # the simulation's output values: hold, then what the channels set
         self._t = None
         self._t_at: int | None = None
@@ -114,6 +118,9 @@ class Router:
                                      f"{src.get(f.path, f.path)}, which it does not have (left 0)")
                     else:
                         pairs[c].append((i, j))
+        for c, lay in enumerate(self.layouts):
+            at = dict(self._ins[c])
+            self._take[c] = [at.get(i, -1) for i in range(len(lay[0].fields))] if lay is not None else []
         self.out, self._t = None, None
         return notes
 
@@ -125,30 +132,42 @@ class Router:
         if self.out is None or (t is not None and self._t is not None and t < self._t):
             self.out = self._hold(image)  # the first image, or the simulation started over
         self._t = t
+        vals.append(0)   # (what a field the simulation does not have takes: _take's -1)
         out = []
         for c, lay in enumerate(self.layouts):
             if lay is None:
                 out.append(None)
                 continue
-            v = [0] * len(lay[0].fields)
-            for i, j in self._ins[c]:
-                v[i] = vals[j]
+            v = [vals[j] for j in self._take[c]]
             for path, val in ((extra or {}).get(c) or {}).items():
-                for i, f in enumerate(lay[0].fields):
-                    if f.path == path:
-                        v[i] = val
+                if path in lay[0]._by_path:
+                    v[lay[0].index(path)] = val
             out.append(lay[0].pack_flat(v))
         return out
 
     def outputs(self, c: int, image: bytes) -> bytes | None:
-        """Channel c's output image -> the simulation's whole output image (None: not yet, or not its size)."""
-        lay = self.layouts[c]
-        if lay is None or self.out is None or len(image) != lay[1].size:
+        """Channel c's output image -> the simulation's whole output image (None: not taken, self.why says why: not yet, not its
+        size, a value that is no number or does not fit). A refused image changes nothing: the values are every channel's."""
+        lay, self.why = self.layouts[c], ""
+        if lay is None or self.out is None:
+            self.why = "no image from the simulation yet"
             return None
-        vals = lay[1].flat(image)
+        if len(image) != lay[1].size:
+            self.why = f"an output image of {len(image)} bytes, the channel's has {lay[1].size}"
+            return None
+        vals, new = lay[1].flat(image), list(self.out)
         for i, j in self._outs[c]:
-            self.out[j] = vals[i]
-        return self.sim_out.pack_flat(self.out)
+            v = new[j] = vals[i]
+            if v.__class__ is float and not math.isfinite(v):
+                self.why = f"{lay[1].fields[i].path} is {v}: not a number the line can take"
+                return None
+        try:
+            img = self.sim_out.pack_flat(new)
+        except (ValueError, OverflowError) as e:   # an LREAL past a REAL's range
+            self.why = f"a value that does not fit the simulation's type: {e}"
+            return None
+        self.out = new
+        return img
 
     def safe(self, c: int) -> bytes | None:
         """Channel c's outputs to the safe state (devices.safe): the simulation's whole output image (None: not yet)."""
@@ -231,6 +250,8 @@ class Gateway:
         self._win = {"t": time.monotonic(), "sim": 0, "chan": [dict(x) for x in self.chan]}
         self._started = time.time()
         self.last_report: dict | None = None
+        self._unsent: bytes | None = None      # the newest output image the simulator's full queue did not take (it is not reading)
+        self._sent_lock = threading.Lock()     # _sent_t: filled by the poll thread, emptied by the clients'
         self._sim_r = rl.Reader(rl.topic(line, "inputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY, raw=True)
         self._sim_w = rl.Writer(rl.topic(line, "outputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY)
         self.servers: list[tcp.TcpServer] = []
@@ -288,15 +309,21 @@ class Gateway:
             if not self._armed[c]:
                 return
             self._armed[c] = False
+            self._writer[c] = None   # the channel is free: the PLC may be back on a new connection while its old one is half open
             img = self.router.safe(c)
             if img is not None:
-                self._sim_w.send_json(img)
+                self._to_sim(img)
         self.stats["watchdog"] += 1
         self.chan[c]["left" if left else "watchdog"] += 1
         msg = f"watchdog: {why}: the channel's outputs to the safe state (stopped, pushers home, sources off)"
         self._say(f"{'' if left else 'WARNING '}{spec.name}: {msg}")
         if self.servers[c].clients:
             self.servers[c].send(msg.encode(), tcp.TEXT, 0)
+
+    def _to_sim(self, img: bytes) -> None:
+        """The whole output image to the simulator (the lock held). Its queue is full while it does not read (stalled, or starting
+        again): the newest image is kept and poll() sends it as soon as there is room, or a safe state would be lost."""
+        self._unsent = None if self._sim_w.send_json(img) else img
 
     def _refuse(self, c: int, f: tcp.Frame) -> str:
         """Why a client's output image is not taken ("": it is): its layout not checked, another node, or the channel
@@ -325,9 +352,7 @@ class Gateway:
         if lay is None or img is None or p is None or not srv.clients or "debug/pong" not in lay[0]._by_path:
             return
         v = lay[0].flat(img)
-        for i, f in enumerate(lay[0].fields):
-            if f.path == "debug/pong":
-                v[i] = p
+        v[lay[0].index("debug/pong")] = p
         srv.send(lay[0].pack_flat(v), tcp.IO, 0)   # not counted as an image sent, and not in _sent_t (it has the old clock)
         self.echoes += 1
 
@@ -355,19 +380,17 @@ class Gateway:
                 return
             with self._lock:
                 img = self.router.outputs(c, f.payload)
-                lay, ready = self.router.layouts[c], self.router.out is not None
+                lay, why = self.router.layouts[c], self.router.why
                 if img is not None:  # sent under the lock: two clients' images reach the simulation in order
-                    self._sim_w.send_json(img)
+                    self._to_sim(img)
                     self._armed[c], self._writer[c] = True, f.conn
                     self._io_at[c] = (time.monotonic(), self.router._t)
             if img is None:
                 self.stats["rejected"] += 1
                 self.chan[c]["rejected"] += 1
                 if self.stats["rejected"] in (1, 10, 100) or self.stats["rejected"] % 1000 == 0:
-                    msg = ("no image from the simulation yet" if lay is None or not ready else
-                           f"an output image of {len(f.payload)} bytes, the channel's has {lay[1].size}")
-                    self._say(f"{spec.name}: client {f.conn} (node {f.node}): {msg}")
-                    srv.send_to(f.conn, msg.encode(), tcp.TEXT, latest=False)
+                    self._say(f"{spec.name}: client {f.conn} (node {f.node}): {why}")
+                    srv.send_to(f.conn, why.encode(), tcp.TEXT, latest=False)
                 return
             self.stats["images_out"] += 1
             self.chan[c]["out"] += 1
@@ -394,8 +417,11 @@ class Gateway:
             self._out_wall[c] = now
             if lay is not None and "clock/ack_ns" in lay[1]._by_path:  # the round trip: the image it answers
                 ack = lay[1].read(f.payload, "clock/ack_ns")
-                q = self._sent_t[c]
-                sent = q.pop(ack, None)
+                q, took = self._sent_t[c], []
+                with self._sent_lock:
+                    sent = q.pop(ack, None)
+                    while q and next(iter(q)) <= ack:   # the older ones: below
+                        took.append(q.popitem(last=False)[1])
                 if sent is not None:
                     self._rtt_ack[c].append((now - sent) * 1e3)
                     self._rtt[c].append((now - sent) * 1e3)
@@ -403,11 +429,7 @@ class Gateway:
                 # older image too (the ones it skipped): each of them waited from its sending until now. Counting
                 # every image, not only the named ones, is what an event in the simulation (at any moment) waits for;
                 # the named ones alone are always the freshest and read low.
-                while q:
-                    k = next(iter(q))
-                    if k > ack:
-                        break
-                    self._rtt[c].append((now - q.popitem(last=False)[1]) * 1e3)
+                self._rtt[c].extend((now - at) * 1e3 for at in took)
         elif f.type == tcp.LAYOUT_CHECK:
             (fi, si, fo, so), _ = tcp.read_check(f.payload, spec.endian)
             lay = self.router.layouts[c]
@@ -440,6 +462,11 @@ class Gateway:
             return
         with self._lock:
             notes = self.router.set_layout(desc)
+            self._unsent = None   # (an image of the old layout)
+            for c, s in enumerate(self.router.specs):
+                if s.inputs is None:   # the whole line's channel has the simulation's layout: its clients check theirs again
+                    self._checked[c].clear()
+                    self._armed[c], self._writer[c] = False, None
         r = self.router
         self._say(f"layout from the simulation: inputs {r.sim_in.size} B ({r.sim_in.fingerprint:08X}), "
                   f"outputs {r.sim_out.size} B ({r.sim_out.fingerprint:08X}), {len(desc['inputs']['devices']) - 1} devices")
@@ -448,6 +475,10 @@ class Gateway:
 
     def poll(self, timeout: float = 0.1) -> int:
         """Moves what the simulation sent: the newest image to each channel's clients. How many messages."""
+        if self._unsent is not None:
+            with self._lock:
+                if self._unsent is not None:
+                    self._to_sim(self._unsent)
         msgs = self._sim_r.drain()
         if not msgs:
             m = self._sim_r.receive(timeout)
@@ -471,11 +502,12 @@ class Gateway:
                     self.chan[c]["in"] += 1
                     if t is not None:
                         q = self._sent_t[c]
-                        if q and t < next(reversed(q)):   # the simulation's clock went back (a restart): the old ones never come
-                            q.clear()
-                        q[t] = now
-                        while len(q) > 4096:
-                            q.popitem(last=False)
+                        with self._sent_lock:
+                            if q and t < next(reversed(q)):   # the simulation's clock went back (a restart): the old ones never come
+                                q.clear()
+                            q[t] = now
+                            while len(q) > 4096:
+                                q.popitem(last=False)
             self.stats["images_in"] += 1
             self._busy += time.perf_counter() - t0
         self._watch()

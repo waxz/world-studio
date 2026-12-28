@@ -119,6 +119,19 @@ PLC (PLCSIM) and the browser are on Windows. Two legs cross the boundary:
   `tools/wsl_forward.ps1` (administrator PowerShell) makes `http://127.0.0.1:18092/`; the studio must then listen on
   all addresses (`HOST=0.0.0.0`), and the forward is set again after a reboot (WSL's address changes).
 - **The PLC.** `netsh interface portproxy` from the PLCSIM network address to the gateway's port (5101).
+- **The graphics card.** WSL uses Windows' NVIDIA driver, which Windows puts in `/usr/lib/wsl/lib`. Update that driver in
+  Windows; do not install a Linux NVIDIA driver inside WSL. If one is there (a `libcuda.so` in `/lib/x86_64-linux-gnu`), it
+  sees no card, and Warp opens it first: Steel and MuJoCo's GPU mode then say *no CUDA-capable device*, while torch and
+  `nvidia-smi` still work. `worldstudio/run.sh` puts Windows' driver first for all it starts (the studio, its nodes, Isaac,
+  the tests), and so do Steel's own commands (`robotnode runner`, `selftest`, `line`; `robotnode/gpu.py`). For a Python of
+  your own:
+
+  ```bash
+  export LD_LIBRARY_PATH=/usr/lib/wsl/lib
+  ~/.venv/bin/python -c "import warp as wp; wp.init()"    # lists "cuda:0" when the card is found
+  ```
+
+  CUDA itself comes with the Python packages (torch's and Warp's own), so no CUDA Toolkit is needed.
 
 On this machine the virtual switch for WSL had Npcap and the Siemens PROFINET drivers bound to it, which held packets
 for 1 to 2 s about every 4 s (pings from Windows to WSL showed it): the 3D view froze at that rhythm. Unbinding those
@@ -136,4 +149,5 @@ and the frames the page draws; its tooltip says whether a stall looks like the n
 | the studio's *Explore* says the line does not have the asset | the cell started before the asset was added | *↻ Restart line* or *Restart all* |
 | a button or lamp is missing from the Fieldbus tab's list | the device is not in the running line, or not ticked into the channel | restart, then tick it in the channel |
 | the page opens from WSL but not from Windows, or hangs | the Windows port forwarder (section 5) | use the loopback forward on another port; see the *link* pill |
+| Steel or Warp: *no CUDA-capable device*, but `nvidia-smi` shows the card | in WSL, a Linux NVIDIA driver hides Windows' own (section 5) | start through `run.sh`, or set `LD_LIBRARY_PATH=/usr/lib/wsl/lib` |
 | *nodes.X: not a node of this project* | a typo in the `nodes:` block (a planned name that is not planned now is ignored) | fix the name, or give the task a `run:` |

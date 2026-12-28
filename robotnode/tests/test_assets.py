@@ -19,11 +19,18 @@ def test_library_built_and_read_back(tmp_path):
     """Every library asset written (a URDF and an asset.yaml each): the URDF loads in MuJoCo, and read back it is the
     generator's shapes (pose within 1e-5); the committed library is what build writes."""
     mujoco = pytest.importorskip("mujoco")
-    from robotnode.assets.library import CATALOG, LIBRARY, build, generate, load_urdf_asset
+    import yaml
+
+    from robotnode.assets.library import CATALOG, LIBRARY, build, generate, has_urdf, load_urdf_asset
 
     files = build(tmp_path)
-    assert len(files) == 2 * len(CATALOG) + 1
-    for name in CATALOG:
+    written = [n for n in CATALOG if has_urdf(generate(n))]   # (a polygon belt's slab has no URDF form: listed only)
+    assert "polygon_belt" not in written and len(written) == len(CATALOG) - 1
+    assert len(files) == 2 * len(written) + 1
+    index = {e["name"]: e for e in yaml.safe_load((tmp_path / "index.yaml").read_text())["assets"]}
+    assert set(index) == set(CATALOG) and index["polygon_belt"]["urdf"] is None
+    assert (tmp_path / "index.yaml").read_text() == (LIBRARY / "index.yaml").read_text()
+    for name in written:
         f = tmp_path / name / f"{name}.urdf"
         mujoco.MjModel.from_xml_path(str(f))
         a, b = generate(name), load_urdf_asset(f)

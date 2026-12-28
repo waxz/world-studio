@@ -115,7 +115,6 @@
       <button data-tab="explore" class="tab" title="the robot's links and joints, the world's objects; pose the joints">Explore</button>
       <button data-tab="project" class="tab" title="the config: robot, runner, controller, link; the file">Project <span id="tab-dirty" class="count"></span></button>
       <button data-tab="layout" class="tab" title="the floor plan: drawings (DXF), a sketch drawn like CAD, the asset library placed by clicks in the 3D view">Layout <span id="tab-ly" class="count"></span></button>
-      <button data-tab="model" class="tab" title="3D modelling: SolidCraft's editor (parametric CAD) over the page; the designs are kept in the project's models folder">Model</button>
       <button data-tab="design" class="tab" title="check a robot design: the mass and torque budget, the strength of each link (finite elements), what a lighter link costs; settings, run, report">Design</button>
       <button data-tab="diag" class="tab" title="the robot's health: checks (verify the model), the data link, kinematics (tool frame, Jacobian, inverse kinematics)">Diagnose <span id="tab-issues" class="count"></span> <span id="tab-link" class="count"></span></button>
       <button data-tab="tasks" class="tab" title="the project's nodes (start, stop) and the tasks they run, as each node says they go; the robot's controls are in Control">Tasks <span id="tab-tk" class="count"></span></button>
@@ -212,10 +211,11 @@
         </details>
       </div>
       <details class="card ly-fold">
-        <summary class="card-title">Drawings <span class="hint">DXF floor plans</span></summary>
-        <div class="row-actions"><label class="btn small primary" for="ly-file">Import DXF…</label><input type="file" id="ly-file" accept=".dxf" class="hidden">
+        <summary class="card-title">Drawings <span class="hint">DXF / DWG floor plans</span></summary>
+        <div class="row-actions"><label class="btn small primary" for="ly-file" title="a DXF, or a DWG (converted by the ODA File Converter, else LibreDWG, when installed)">Import DXF / DWG…</label><input type="file" id="ly-file" accept=".dxf,.dwg" class="hidden">
           <select id="ly-units" title="the drawing's units (auto: its header; none: mm)"><option>auto</option><option>m</option><option>cm</option><option>mm</option><option>inch</option><option>ft</option></select>
           <span class="hint">then crop it and place it</span></div>
+        <div id="ly-file-status" class="hidden"></div>
         <div id="ly-drawings"></div>
       </details>
       <details class="card ly-keys ly-fold hint"><summary><b>Keys</b> <span class="hint">in the panel or the 3D view</span></summary>
@@ -344,6 +344,7 @@
           <div id="cm-panel" class="cm-panel"></div>
           <div class="row-actions tp-moves">
             <span class="seg small" id="tp-move" aria-label="what to move"><button data-mv="tool" title="send the tool to a pose, in the robot's base frame">Move the tool</button><button data-mv="joints" title="move one joint at a time">Move joints</button></span>
+            <label class="tp-ee" title="the frame the targets are for, drawn as the tool frame in the 3D view: the config's tip, a link a joint moves, or a frame fixed on one">end-effector <select id="tp-frame"></select></label>
           </div>
           <div id="tp-mv-tool">
           <div class="ik-grid">
@@ -374,9 +375,8 @@
           <div id="tp-joints" class="tp-joints"></div>
           </div>
           <details class="how tp-more" id="tp-numbers"><summary>Pose and joint angles: now, target, error</summary><div id="tp-now"></div></details>
-          <details class="how tp-more" id="tp-more"><summary>More: end-effector, planner, 3D view</summary><div>
+          <details class="how tp-more" id="tp-more"><summary>More: planner, 3D view</summary><div>
           <div class="ik-grid">
-            <span class="k">end-effector</span><select id="tp-frame" title="any frame that moves; the targets are for this frame"></select>
             <span class="k">planner</span>
             <span><span class="seg small" id="tp-path" title="how the controller gets to a target"></span> <span id="tp-path-hint" class="hint"></span></span>
           </div>
@@ -585,25 +585,6 @@
       <div class="card"><div class="card-title">The line's side <span class="hint">the inner controller (robotnode line): the gateway, the PLC's outputs, the round trip</span></div><div id="fb-log"></div></div>
     </section>
 
-    <section id="tab-model" class="tabpane">
-      <div class="card no-collapse">
-        <div class="card-title ctl-title">Model <span class="hint">3D parts: sketches, extrude, revolve, fillet, assemblies, STEP / STL / glTF / URDF / MJCF out</span>
-          <span class="quick">
-            <button id="md-new" class="btn small" title="an empty design in the editor">New</button>
-            <button id="md-open" class="btn small primary" title="the editor over the page: SolidCraft, parametric CAD">Open editor</button>
-          </span></div>
-        <div id="md-status" class="hint"></div>
-        <div id="md-say" class="hint"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Designs <span class="hint">this project's models folder: click to open in the editor</span></div>
-        <div id="md-list"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">Export <span class="hint">to a file</span></div>
-        <div class="hint">In the editor: File, Export (STEP, STL, 3MF, glTF, OBJ, URDF, MJCF), then the browser's download. A design's own file (Save here) keeps its timeline and parameters.</div>
-      </div>
-    </section>
     <section id="tab-design" class="tabpane">
       <!-- the URDF design check (Design check, 1-4, Run, Report) is hidden for now: it is not part of the CAD strength study; remove the hidden attribute and style to bring it back -->
       <div class="card no-collapse" hidden style="display:none">
@@ -622,13 +603,24 @@
       <div class="card" hidden style="display:none"><div class="card-title">3 · Load test <span class="hint">how hard the arm is driven, how finely the links are meshed, the lighter-link sweep</span></div><div id="ds-load"></div></div>
       <div class="card" hidden style="display:none"><div class="card-title">4 · Motors <span class="hint">the drives at each joint: their torque, speed and mass</span></div><div id="ds-motors"></div></div>
       <div class="card" id="ds-parts-card">
-        <div class="card-title ctl-title"><button id="ds-src" class="btn small hidden" style="order:2;margin-left:auto"></button>CAD parts <span class="hint">a STEP or STL file: its parts, shown in the 3D view, chosen there by a click or here; the part's strength check comes next</span></div>
-        <div id="ds-cad"></div>
+        <div class="card-title ctl-title"><button id="ds-src" class="btn small hidden" style="order:2;margin-left:auto"></button>CAD model <span class="hint">a STEP, URDF or STL assembly: its parts, exploded, made into a robot (URDF) and moved in a simulator, its bill of materials</span></div>
+        <div id="cad-head"><div id="cad-head-mode"></div><div id="cad-file-row" class="ds-row"></div><div id="cad-head-folders"></div></div>
+        <div id="cad-viewbar" class="cad-viewbar" title="what the 3D view shows: one place for every tab"></div>
+        <div id="cad-tabs" class="cad-tabs" role="tablist">
+          <button data-cadtab="parts" class="cad-tab" role="tab" title="the assembly tree: select, isolate, hide, zoom; the same selection as the 3D view">1 · Parts</button>
+          <button data-cadtab="explode" class="cad-tab" role="tab" title="the parts pulled apart in the 3D view: by sub-assembly, or along the robot's links">2 · Explode</button>
+          <button data-cadtab="robot" class="cad-tab" role="tab" title="links (the parts of each), joints, masses and inertia; the URDF and its meshes exported as a robot project">3 · Robot</button>
+          <button data-cadtab="bom" class="cad-tab" role="tab" title="the assembly against its bill of materials">4 · BOM check</button>
+        </div>
+        <div class="cad-panel" data-cadpanel="parts"><div id="ds-cad"></div></div>
+        <div class="cad-panel" data-cadpanel="explode"><div id="cad-explode"></div></div>
+        <div class="cad-panel" data-cadpanel="robot"><div id="ds-rb"></div></div>
+        <div class="cad-panel" data-cadpanel="bom"><div id="bomc-body"></div></div>
       </div>
-      <!-- the robot builder (a URDF from the parts) is off for now: remove hidden and style to bring it back -->
-      <div class="card" id="ds-rb-card" hidden style="display:none">
-        <div class="card-title">Robot model (URDF) from the parts <span class="hint">no URDF, only a STEP or STL: links, joints, mass and inertia from the CAD</span></div>
-        <div id="ds-rb"></div>
+      <div class="card" id="ds-fea-card">
+        <div class="card-title">Strength (FEA) <span class="hint">one part, or several bonded as an assembly: select them in the CAD model's tree or the 3D view; supports, loads, mesh, solve, results</span></div>
+        <div id="ds-cad-model"></div>
+        <div id="ds-cad-fea"></div>
       </div>
       <div class="card no-collapse" hidden style="display:none">
         <div class="card-title ctl-title">Run <span class="hint">saves the settings, then checks in a process of its own: minutes for the strength, seconds without it</span>
@@ -686,17 +678,7 @@
     </section>
   </aside>
 </div>
-<div id="md-editor" class="hidden">
-  <div class="md-head">
-    <b>Model</b> <span class="hint">SolidCraft</span>
-    <input id="md-name" class="text" type="text" placeholder="design name" style="width:220px" title="the design's file in the project's models folder">
-    <button id="md-save" class="btn small primary" title="keep the design in the project's models folder (Ctrl+S)">Save</button>
-    <button id="md-robot" class="btn small" title="the design as a robot: URDF and meshes into the workspace, a project of its own that opens in the studio (the design needs components and joints)">Robot to the studio</button>
-    <span id="md-say2" class="hint"></span>
-    <button id="md-close" class="btn small ghost" style="margin-left:auto" title="back to the studio: the design stays open in the editor">✕ Back to the studio</button>
-  </div>
-  <iframe id="md-frame" title="SolidCraft" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
-</div>
+
 <div id="zoom" class="zmodal hidden">
   <div class="zmodal-box">
     <div class="float-head"><b id="zoom-title"></b> <span class="hint">drag to zoom in, double-click to see it all; the slice shaded</span>
@@ -717,8 +699,10 @@
 <script src="/static/monitor.js"></script>
 <script src="/static/safety.js"></script>
 <script src="/static/loadtest.js"></script>
-<script src="/static/model.js"></script>
 <script src="/static/design.js"></script>
+<script src="/static/parts_tree.js"></script>
+<script src="/static/bom.js"></script>
+<script src="/static/cadcard.js"></script>
   <script src="/static/study.js"></script>
   <script src="/static/pose.js"></script>
   <script src="/static/robot_builder.js"></script>

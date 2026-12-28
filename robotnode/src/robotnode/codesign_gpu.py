@@ -14,7 +14,6 @@ import pickle
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 
@@ -40,9 +39,9 @@ def run(cfg, part: str, j: dict, Q) -> tuple[list, dict]:
 
     if iu.find_spec("mujoco_warp") is None:
         raise NoGpu("MuJoCo Warp is not installed (the mujoco-warp package of MuJoCo's version)")
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
-    if Path("/usr/lib/wsl/lib/libcuda.so.1").exists():   # WSL: Windows' driver, not one of Linux
-        env["LD_LIBRARY_PATH"] = os.pathsep.join(x for x in ("/usr/lib/wsl/lib", env.get("LD_LIBRARY_PATH", "")) if x)
+    from robotnode.gpu import driver_env
+
+    env = dict(driver_env(), PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
     try:
         p = subprocess.run([sys.executable, "-m", "robotnode.codesign_gpu"], input=pickle.dumps((str(cfg.path), part, j, np.asarray(Q))), capture_output=True, env=env, timeout=600)
     except subprocess.TimeoutExpired:

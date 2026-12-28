@@ -89,7 +89,15 @@ class Layout:
         self.id = zlib.crc32(body.encode())
         doc["id"] = self.id
         self.doc = doc
-        self.json = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+        self._body = body
+
+    @property
+    def json(self) -> bytes:
+        """The layout message's text: the document with its id, the keys sorted. The id goes in after "format" (the text without it
+        is there already; a state's scene is long, and a reader never asks for this)."""
+        at = f'"format":{json.dumps(FORMAT)},'
+        head, _, tail = self._body.partition(at)
+        return f'{head}{at}"id":{self.id},{tail}'.encode()
 
     @classmethod
     def from_doc(cls, doc: dict, types: dict[int, MessageType]) -> "Layout":
@@ -126,6 +134,8 @@ class Encoder:
             return False
         self.layout = lay
         self._rec = np.zeros(1, lay.dtype)
+        self._parts = [(f.name, f.per_name, self._rec[f.name][0] if f.per_name else self._rec[f.name],
+                        _fill(lay.dtype[f.name].base)) for f in self.type.fields]   # views of the record
         return True
 
     def _header(self, magic: bytes) -> bytes:
@@ -138,18 +148,18 @@ class Encoder:
 
     def frame(self, **values) -> bytes:
         rec, n = self._rec, len(self.layout.names)
-        for f in self.type.fields:
-            v = values.pop(f.name, None)
+        for name, per_name, view, fill in self._parts:
+            v = values.pop(name, None)
             if v is None:
-                rec[f.name] = _fill(rec.dtype[f.name].base)
-            elif f.per_name:
-                a = np.asarray(v, dtype=rec.dtype[f.name].base)
+                view[...] = fill
+            elif per_name:
+                a = np.asarray(v, dtype=view.dtype)
                 if a.shape != (n,):
-                    raise ValueError(f"{self.type.name}.{f.name}: {a.shape[0] if a.ndim == 1 else a.shape} values, "
+                    raise ValueError(f"{self.type.name}.{name}: {a.shape[0] if a.ndim == 1 else a.shape} values, "
                                      f"{n} names")
-                rec[f.name][0] = a
+                view[...] = a
             else:
-                rec[f.name] = v
+                view[...] = v
         if values:
             raise KeyError(f"{self.type.name} has no field {', '.join(values)}")
         return self._header(FRAME) + rec.tobytes()

@@ -1,4 +1,4 @@
-"""The fieldbus line's PLC program, run by studio:plc_mock (a TCP client of the simulation's fieldbus gateway, the
+"""The fieldbus line's PLC program, run by robotnode's PLC stand-in (robotnode/fieldbus/plc_mock.py) (a TCP client of the simulation's fieldbus gateway, the
 channel "plc" of fieldbus.yaml: port 5001, the signals it lists) on each input image. It sees only what a PLC would: plc.inputs[device][field] (the feedback image: bits, levels, sizes) and
 writes plc.outputs[device][field] (the command image, kept from cycle to cycle). No parcel positions, no notes: the
 same line logic as examples/conveyor_line/controller.py, written as a PLC writes it, with edge counters and timers.

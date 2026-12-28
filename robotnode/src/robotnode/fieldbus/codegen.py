@@ -31,6 +31,17 @@ def _ax_tests(spec, source: str, options: dict) -> str:
     return st_export.generate_vectors(spec, source, options.get("namespace") or None)
 
 
+def _tia(which: str) -> Callable[..., str]:
+    def generate(spec, source: str, options: dict) -> str:
+        from robotnode.fieldbus import tia_export
+
+        return getattr(tia_export, which)(spec, source, options.get("namespace") or None,
+                                          int(options.get("max_payload") or tia_export.MAX_PAYLOAD))
+    return generate
+
+
+_TIA_OPTIONS = {"namespace": ("name prefix", ""), "max_payload": ("max payload (bytes)", 4096)}
+
 GENERATORS: dict[str, Generator] = {g.id: g for g in [
     Generator("ax", "SIMATIC AX (structured text)", ".st", _ax,
               {"namespace": ("namespace", ""), "max_payload": ("max payload (bytes)", 4096)},
@@ -38,6 +49,15 @@ GENERATORS: dict[str, Generator] = {g.id: g for g in [
               "namespace default Fieldbus.<channel>"),
     Generator("ax_tests", "SIMATIC AX: AxUnit golden vectors", "_test.st", _ax_tests, {"namespace": ("namespace", "")},
               "tests: the gateway's bytes read as sample values; sample outputs serialize to the gateway's bytes"),
+    Generator("tia_udt", "Siemens TIA Portal: data types (.udt)", ".udt", _tia("generate_udt"), _TIA_OPTIONS,
+              "the channel's Inputs and Outputs data types, an external source for an S7-1500: generate blocks from it "
+              "first, then from the .scl; name prefix default Fieldbus_<channel>, the same for all three files"),
+    Generator("tia_scl", "Siemens TIA Portal: blocks (SCL)", ".scl", _tia("generate_scl"), _TIA_OPTIONS,
+              "reads and writes the images in the frame, and the client FB: TCON, layout check, HOLD, then the images; "
+              "needs the .udt's data types"),
+    Generator("tia_tests", "Siemens TIA Portal: test block (SCL)", "_test.scl", _tia("generate_tests"), _TIA_OPTIONS,
+              "an FB for PLCSIM or a CPU: the gateway's bytes read as sample values, sample outputs written to the "
+              "gateway's bytes; needs the .scl's blocks"),
 ]}
 
 

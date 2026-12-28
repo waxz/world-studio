@@ -20,10 +20,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.62.0"
+VERSION = "0.73.0"
 BASE = f"https://github.com/tangency-labs/solidcraft/releases/download/v{VERSION}/"
 ZIP = f"solidcraft-web-{VERSION}.zip"
-SHA256 = "7b001200cafa7a9c2b7227c6cbebaf0ca48876e858c1766d51d06ec6e7cdeb8e"
+SHA256 = "0d9853467c3f16f20612f08e1ddc1b755e3f093844bbf1ca2070758c068dede4"
 
 
 def sha256(p: Path) -> str:

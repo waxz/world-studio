@@ -7,7 +7,7 @@ controller's log (the gateway there, a PLC's outputs arriving, the round trip), 
                                                         as a model (robotnode/fieldbus/editor.py), generators
     fieldbus_preview {model, file}                   -> the model checked: sizes, fingerprints, issues, the file's text
     fieldbus_save {model, file}                      the config written beside the project, line: fieldbus: to match
-    fieldbus_generate {channel, generator: ax | ax_tests, namespace?, model?}   -> {name, text}: SIMATIC AX structured
+    fieldbus_generate {channel, generator: ax | ax_tests | tia_udt | tia_scl | tia_tests, namespace?, model?}   -> {name, text}: SIMATIC AX structured
                                                         text (of the model given, else the saved config)
     fieldbus_report {model?}                         -> {html}: the I/O map
     fieldbus_write_config {name}                                        a config of the whole line, beside the project
@@ -21,6 +21,7 @@ from pathlib import Path
 class Fieldbus:
     def __init__(self, app):
         self.app = app
+        self._state: tuple | None = None   # (what it was made from, state()'s answer)
 
     def _project(self):
         from robotnode.fieldbus import LineProject
@@ -28,6 +29,16 @@ class Fieldbus:
         if not self.app.project.path:
             raise RuntimeError("the fieldbus needs a project file (robotnode/project.py)")
         return LineProject(self.app.project.path)
+
+    def _sources(self) -> tuple:
+        """What state() is made from: the project's line: block, and the project's and the config's files (path, time, size)."""
+        def stamp(p):
+            try:
+                st = Path(p).stat()
+                return str(p), st.st_mtime_ns, st.st_size
+            except OSError:
+                return str(p), None, None
+        return repr(self.app.project.line), *(stamp(p) for p in (self.app.project.path, self._config()) if p)
 
     def _config(self) -> Path | None:
         fb = (self.app.project.line or {}).get("fieldbus")
@@ -44,6 +55,16 @@ class Fieldbus:
         return (cfg, tcp.channels(cfg)) if cfg is not None and cfg.exists() else (cfg, [])
 
     def state(self) -> dict:
+        """The tab's state: worked out again only when the line, the project file or the config changed (reading and checking them
+        takes tens of ms, and every page asks after every change of anything)."""
+        import copy
+
+        key = self._sources()
+        if self._state is None or self._state[0] != key:
+            self._state = key, self._read()
+        return copy.copy(self._state[1])
+
+    def _read(self) -> dict:
         from robotnode.fieldbus.report import address
 
         line = self.app.project.line or {}

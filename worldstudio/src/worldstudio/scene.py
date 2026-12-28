@@ -201,7 +201,7 @@ class Scene:
         self.objects = {}
         for o in self.world.objects:
             name, kw = f"/world/{o.name}", dict(color=rgb(o.color), position=tuple(np.asarray(o.pos, float)),
-                                                 wxyz=tuple(rpy_quat(o.rpy)), visible=self.display["world"])
+                                                 wxyz=tuple(rpy_quat(o.rpy)), visible=self.display["world"] and not getattr(self, "hidden", False))
             if o.shape == "box":
                 h = s.add_box(name, dimensions=tuple(np.asarray(o.size, float)), **kw)
             elif o.shape == "cylinder":
@@ -211,7 +211,7 @@ class Scene:
             self.objects[o.name] = h
             if self.on_pick is not None:
                 h.on_click(lambda _e, _n=o.name: self.on_pick("object", _n))
-        self.ground.visible = self.display["world"] and self.world.ground
+        self.ground.visible = self.display["world"] and self.world.ground and not getattr(self, "hidden", False)
         self.rebuild_assets()
         if self.gizmo is not None:  # the gizmo follows the object (moved, renamed away: off)
             name = self.gizmo[0]
@@ -234,7 +234,7 @@ class Scene:
         for a, wa in zip(placed(self.world), self.world.assets):
             # the parts under a frame at the asset's pose: a gizmo moves the frame (the parts with it)
             root = s.add_frame(f"/assets/{a['name']}", show_axes=False, position=tuple(map(float, wa.pos)),
-                               wxyz=tuple(float(v) for v in rpy_quat(wa.rpy)), visible=self.display["world"])
+                               wxyz=tuple(float(v) for v in rpy_quat(wa.rpy)), visible=self.display["world"] and not getattr(self, "hidden", False))
             from robotnode.assets import resolve
 
             hs = [root]
@@ -248,6 +248,11 @@ class Scene:
                     hs.append(s.add_box(path, dimensions=tuple(p["size"][:3]), **kw))
                 elif p["type"] == "cylinder":
                     hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
+                elif p["type"] == "prism":  # a polygon slab (a polygon belt's surface)
+                    from robotnode.assets.shapes import prism_mesh
+
+                    pts, faces = prism_mesh(p["verts"], float(p["size"][0]))
+                    hs.append(s.add_mesh_simple(path, pts.astype(np.float32), faces.astype(np.uint32), **kw))
                 else:
                     hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
                 pname = p["name"][:-len(str(k))] if p["name"].endswith(str(k)) else p["name"]  # the generator adds the part's index
@@ -275,6 +280,7 @@ class Scene:
             h.remove()
         if getattr(self, "parcel_batch", None) is not None:
             self.parcel_batch.remove()
+        self._line_shown = {}   # part -> what set_line_bodies last showed of it
         self.line_nodes = {}
         s = self.server.scene
         # the parcels: one batched box mesh (a unit cube scaled to each), its poses sent as two arrays a frame (a node
@@ -309,7 +315,7 @@ class Scene:
 
     def set_line_bodies(self, bodies: dict) -> None:
         idx, batch = getattr(self, "parcel_index", {}), getattr(self, "parcel_batch", None)
-        moved = False
+        moved, hidden, shown = False, getattr(self, "hidden", False), getattr(self, "_line_shown", {})
         for name, (on, pos, wxyz) in bodies.items():
             k = idx.get(name)
             if k is not None:  # a parcel: into the batch's arrays (parked out of sight when it is not on the line)
@@ -320,10 +326,14 @@ class Scene:
             h = getattr(self, "line_nodes", {}).get(name)
             if h is None:
                 continue
+            now = (h, on, pos, wxyz, hidden)
+            if shown.get(name) == now:   # as it is shown already (most parts stand still): viser's own comparison is slow
+                continue
             if on:
                 h.position, h.wxyz = tuple(map(float, pos)), tuple(map(float, wxyz))
-            if h.visible != bool(on):
-                h.visible = bool(on)
+            if h.visible != (bool(on) and not hidden):
+                h.visible = bool(on) and not hidden
+            shown[name] = now
         if moved and batch is not None:
             batch.batched_positions = self._parcel_pos.copy()
             batch.batched_wxyzs = self._parcel_wxyz.copy()
@@ -408,7 +418,8 @@ class Scene:
         if name in self.robots:
             raise ValueError(f"two robots named {name}")
         s = self.server.scene
-        base = s.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)))
+        base = s.add_frame(self.root(name), show_axes=False, position=tuple(np.asarray(cfg.robot.base_pos, float)),
+                           visible=not getattr(self, "hidden", False))
         urdf = ViserUrdf(self.server, _urdf_source(Path(cfg.robot.urdf)), root_node_name=f"{self.root(name)}/model",
                          load_collision_meshes=True)
         urdf.show_visual = self.display["visual"]
@@ -447,7 +458,7 @@ class Scene:
         radius = float(np.clip(0.11 * (kin.reach or 0.6), 0.03, 0.12))
         r["rings"], r["ring_data"] = [], data
         for k, i in enumerate(kin.order):
-            J = pin.computeJointJacobian(kin.model, data, pin.neutral(kin.model), i)[:, kin.model.joints[i].idx_v]   # in the joint's own frame
+            J = np.asarray(pin.computeJointJacobian(kin.model, data, pin.neutral(kin.model), i)).reshape(6, -1)[:, kin.model.joints[i].idx_v]   # in the joint's own frame (6 x nv: a one-joint robot's comes back flat)
             axis = J[3:] if np.linalg.norm(J[3:]) > 0.5 else J[:3]
             turn = pin.Quaternion.FromTwoVectors(np.array([0.0, 0.0, 1.0]), axis / np.linalg.norm(axis)).toRotationMatrix()
             path = f"{self.root(name)}/torque/{k + 1}"
@@ -546,10 +557,18 @@ class Scene:
                     M = data.oMi[g["joint"]]
                     w = pin.Quaternion(M.rotation @ g["turn"])
                     g["frame"].position, g["frame"].wxyz = tuple(M.translation), (w.w, w.x, w.y, w.z)
-            p, R = r["kin"].tip_pose(q)
+            p, R = (r.get("tip_kin") or r["kin"]).tip_pose(q)
             quat = pin.Quaternion(R)
             r["tip"].position = tuple(p)
             r["tip"].wxyz = (quat.w, quat.x, quat.y, quat.z)
+
+    def set_tip_kin(self, name: str, kin, frame: str | None = None) -> None:
+        """The tool frame drawn at another end-effector (kin: its Kinematics; None: the config's tip again)."""
+        r = self.robots.get(name)
+        if r is None:
+            return
+        r["tip_kin"] = kin
+        self.show_robot(name, r["q"][r["index"]].copy())   # (redrawn where it is)
 
     # ---- a robot's controller points and plan ----
     def set_points(self, name: str) -> None:
@@ -725,8 +744,13 @@ class Scene:
         """The robots, the world and the floor out of the view (or back) with a switch each: their frames' visibility, so
         nothing is rebuilt or re-sent mesh by mesh (the CAD parts are looked at, then the simulator again, quickly)."""
         on = bool(on)
+        self.hidden = on   # (the redraws that follow keep it: the world rebuilt, the display changed, the line's moving parts)
         for r in self.robots.values():
             r["base"].visible = not on
+        for h in getattr(self, "line_nodes", {}).values():
+            h.visible = False if on else h.visible
+        if getattr(self, "parcel_batch", None) is not None:
+            self.parcel_batch.visible = not on
         for h in self.objects.values():
             h.visible = not on and self.display["world"]
         for hs in getattr(self, "asset_nodes", {}).values():
@@ -758,13 +782,14 @@ class Scene:
                 h.visible = d["torque"]
             if any(kw.get(k) for k in ("torque", "names", "budget")):   # they stood still while hidden
                 self.show_robot(r["cfg"].robot.name, r["q"][r["index"]])
+        w = d["world"] and not getattr(self, "hidden", False)   # (out of the view while the CAD parts are looked at)
         for h in self.objects.values():
-            h.visible = d["world"]
+            h.visible = w
         for hs in getattr(self, "asset_nodes", {}).values():
-            hs[0].visible = d["world"]
+            hs[0].visible = w
         for h in getattr(self, "beam_nodes", {}).values():
-            h.visible = d["world"]
-        self.ground.visible = d["world"] and self.world.ground
+            h.visible = w
+        self.ground.visible = w and self.world.ground
         return dict(d)
 
     def set_view(self, view: str, name: str | None = None, extent=None) -> None:
@@ -822,6 +847,10 @@ class Scene:
             got = (c.request.headers.get("X-Studio-Proxy") if getattr(c, "request", None) is not None else None) or ""
             if not hmac.compare_digest(got.encode(), secret.encode()):
                 await c.close(1008, "the 3D view opens through the worldstudio page")
+                # viser goes on to read the messages that came before the close: an exception here ends its handler first
+                getattr(infra, "_client_state_from_id", {}).pop(client.client_id, None)
+                conns.pop(client.client_id, None)
+                raise ConnectionRefusedError("the 3D view's port was opened without the page's proxy: refused")
 
         cbs.insert(0, check)
         return True

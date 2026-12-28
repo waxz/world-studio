@@ -186,7 +186,7 @@ class Runner:
             names = p.get("joints")
             pick = list(range(len(joints))) if not names else [joints.index(str(n)) for n in names]
             q[pick] = to[pick]
-        except (ValueError, KeyError) as e:
+        except (ValueError, KeyError, TypeError) as e:
             self.board.refuse(req, t, f"refused: {e}")
             self.log(f"[task] {req['id']} reset refused: {e}")
             return
@@ -231,9 +231,12 @@ class Runner:
                 self._reset(req, t, p)
                 continue
             if p.get("update") is not None:   # a running push with a rate: a new force to go to
-                d, f = self.disturb.get(int(p["update"])), np.asarray(p.get("force", [0, 0, 0]), float)
-                if d is not None and d.get("rate") and f.shape == (3,) and np.all(np.isfinite(f)):
-                    d["f"], d["rate"] = f, max(float(p.get("rate") or d["rate"]), 1e-3)
+                try:
+                    d, f = self.disturb.get(int(p["update"])), np.asarray(p.get("force", [0, 0, 0]), float)
+                    if d is not None and d.get("rate") and f.shape == (3,) and np.all(np.isfinite(f)):
+                        d["f"], d["rate"] = f, max(float(p.get("rate") or d["rate"]), 1e-3)
+                except (ValueError, TypeError) as e:   # (a bad request never ends the runner: on motors the arm would drop)
+                    self.log(f"[task] {req['id']} disturb update refused: {e}")
                 continue
             try:
                 if not hasattr(self.robot, "set_wrenches"):
@@ -284,13 +287,14 @@ class Runner:
                     except TypeError as e:
                         raise ValueError(f"contact: k, m, loss, press, speed, gap ({e})") from None
                     f = f / np.linalg.norm(f)
+                ramp = max(float(p.get("ramp", 0.05) or 0.0), 0.0)
                 self.robot.set_wrenches({link: (np.zeros(3), np.zeros(3))})  # the link is there
-            except (ValueError, KeyError) as e:
+            except (ValueError, KeyError, TypeError, IndexError, ArithmeticError) as e:
                 self.board.refuse(req, t, f"refused: {e}")
                 self.log(f"[task] {req['id']} disturb refused: {e}")
                 continue
             self.disturb[req["id"]] = {"link": link, "f": f, "tau": tau, "point": point if at_point else None, "t0": t, "duration": dur, "frame": frame,
-                                       "ramp": max(float(p.get("ramp", 0.05) or 0.0), 0.0), "profile": profile, "freq": freq, "contact": body, **(live or {})}
+                                       "ramp": ramp, "profile": profile, "freq": freq, "contact": body, **(live or {})}
             if body is not None:
                 self.board.add(req, t, "running", f"a soft body ({body.k / 1000:g} N/mm, {'trapped' if body.m is None else f'{body.m:g} kg'}) on {link}, pushing along {np.round(f, 2).tolist()}")
                 self.log(f"[task] {req['id']} contact: {link}, {p['contact']}")

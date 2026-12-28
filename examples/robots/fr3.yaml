@@ -1,0 +1,51 @@
+# Franka Research 3 with its hand (18.6 kg in the URDF): a robot for worldstudio projects (converted from the main studio's library entry lib://franka_fr3).
+# The task controller (hold, home, teleop, replay): worldstudio's Teleop and Tasks tabs move it.
+# The hand's two finger joints are not driven (not in joints:).
+#   python -m robotnode runner examples/robots/fr3.yaml
+#   python -m robotnode controller examples/robots/fr3.yaml
+robot:
+  name: fr3
+  urdf: franka_fr3/fr3.urdf
+  joints: [fr3_joint1, fr3_joint2, fr3_joint3, fr3_joint4, fr3_joint5, fr3_joint6, fr3_joint7]
+  tip: fr3_hand_tcp
+  initial: [-0.4811, -0.3853, 0.4046, -2.1236, 0.1513, 1.7646, -0.1326]
+link:
+  state: fr3_state
+  command: fr3_command
+  status: fr3_status
+  target: fr3_target
+  joint_target: fr3_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator:                 # the drives (runner/mujoco.py): the simulator's joint PD
+    kind: implicit
+    kp: [600, 600, 600, 600, 250, 150, 50]
+    kd: [30, 30, 30, 30, 10, 10, 5]
+    effort_limit: null            # N m; null: the URDF's
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record
+  path: line
+  rate: 250
+  kp: [600, 600, 600, 600, 250, 150, 50]
+  kd: [30, 30, 30, 30, 10, 10, 5]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

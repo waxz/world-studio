@@ -24,6 +24,13 @@ assets:
   description: 'a 90 degree curved roller conveyor, radius 1 m (origin: the circle''s centre)'
   urdf: curved_roller_90/curved_roller_90.urdf
   sensors: 0
+- name: polygon_belt
+  kind: polygon_belt
+  category: conveyor
+  description: 'a belt of any outline (a merge wedge, a triangle), travel along travel_deg; outline: x,y corners
+    in m'
+  urdf: null
+  sensors: 0
 - name: pusher_diverter
   kind: diverter
   category: conveyor

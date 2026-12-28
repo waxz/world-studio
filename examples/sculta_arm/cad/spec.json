@@ -1,0 +1,10 @@
+{"name": "sculta_arm", "links": [
+  {"name": "base", "parts": [0], "material": "aluminium 6061-T6"},
+  {"name": "turret", "parts": [2], "material": "aluminium 6061-T6", "parent": "base",
+   "joint": {"name": "j1", "type": "revolute", "axis": [0, 0, 1], "origin_mm": [0, 0, 79], "lower_deg": -170, "upper_deg": 170, "effort": 60, "velocity": 2}},
+  {"name": "upper_arm", "parts": [3], "material": "aluminium 6061-T6", "parent": "turret",
+   "joint": {"name": "j2", "type": "revolute", "axis": [0, 1, 0], "origin_mm": [0, 0, 150], "lower_deg": -60, "upper_deg": 60, "effort": 80, "velocity": 2}},
+  {"name": "forearm", "parts": [1], "material": "aluminium 6061-T6", "parent": "upper_arm",
+   "joint": {"name": "j3", "type": "revolute", "axis": [0, 1, 0], "origin_mm": [0, 0, 450], "lower_deg": -120, "upper_deg": 90, "effort": 50, "velocity": 2}},
+  {"name": "wrist", "parts": [4], "material": "aluminium 6061-T6", "parent": "forearm",
+   "joint": {"name": "j4", "type": "revolute", "axis": [0, 1, 0], "origin_mm": [280, 0, 450], "lower_deg": -90, "upper_deg": 90, "effort": 10, "velocity": 3}}]}

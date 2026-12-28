@@ -1,0 +1,53 @@
+# FANUC LR Mate 200iD: a robot for worldstudio projects (converted from the main studio's library entry lib://fanuc_lrmate200id).
+# The task controller (hold, home, teleop, replay): worldstudio's Teleop and Tasks tabs move it.
+# Its URDF has no masses: lrmate200id_sim.urdf is a copy that lets MuJoCo estimate them from the meshes (density of water);
+# the controller's model (Pinocchio) still sees it massless: no gravity feed-forward, the gains hold it. Torque limits: an estimate
+# (the URDF gives 0).
+#   python -m robotnode runner examples/robots/lrmate200id.yaml
+#   python -m robotnode controller examples/robots/lrmate200id.yaml
+robot:
+  name: lrmate200id
+  urdf: fanuc_lrmate200id/lrmate200id_sim.urdf
+  joints: [joint_1, joint_2, joint_3, joint_4, joint_5, joint_6]
+  tip: tool0
+  initial: [0, 0.2601, -0.2048, 0, -1.1059, 0]
+link:
+  state: lrmate200id_state
+  command: lrmate200id_command
+  status: lrmate200id_status
+  target: lrmate200id_target
+  joint_target: lrmate200id_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator:                 # the drives (runner/mujoco.py): the simulator's joint PD
+    kind: implicit
+    kp: [2000, 2000, 1000, 150, 150, 80]
+    kd: [100, 100, 50, 8, 8, 4]
+    effort_limit: [150, 150, 80, 20, 20, 10]
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record
+  path: line
+  rate: 250
+  kp: [2000, 2000, 1000, 150, 150, 80]
+  kd: [100, 100, 50, 8, 8, 4]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

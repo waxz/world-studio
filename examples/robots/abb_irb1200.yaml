@@ -1,0 +1,51 @@
+# ABB IRB 1200-5/0.9 (54 kg in the URDF): a robot for worldstudio projects (converted from the main studio's library entry lib://abb_irb1200).
+# The task controller (hold, home, teleop, replay): worldstudio's Teleop and Tasks tabs move it.
+# Torque limits: the URDF says 1000 N m on every joint; here about three times the largest gravity torque (113 N m on joint_2).
+#   python -m robotnode runner examples/robots/abb_irb1200.yaml
+#   python -m robotnode controller examples/robots/abb_irb1200.yaml
+robot:
+  name: abb_irb1200
+  urdf: abb_irb1200/irb1200_5_90.urdf
+  joints: [joint_1, joint_2, joint_3, joint_4, joint_5, joint_6]
+  tip: tool0
+  initial: [0, 0.2516, 0.5681, 0, 0.7511, 0]
+link:
+  state: abb_irb1200_state
+  command: abb_irb1200_command
+  status: abb_irb1200_status
+  target: abb_irb1200_target
+  joint_target: abb_irb1200_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator:                 # the drives (runner/mujoco.py): the simulator's joint PD
+    kind: implicit
+    kp: [3000, 3000, 1500, 200, 200, 100]
+    kd: [150, 150, 75, 10, 10, 5]
+    effort_limit: [150, 350, 120, 40, 40, 20]
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record
+  path: line
+  rate: 250
+  kp: [3000, 3000, 1500, 200, 200, 100]
+  kd: [150, 150, 75, 10, 10, 5]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

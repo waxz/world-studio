@@ -38,6 +38,27 @@ examples/                    this workspace
 
 The URDFs are the repository's: a config in `robots/` names its URDF beside it (`ur5e/ur5e.urdf`); a project or design in another folder, `../robots/...`.
 
+## Converted from the main studio (2026-12-25)
+
+Nine projects were the main studio's (`studio/`, retired) and are now worldstudio projects. Their equipment became library assets
+(`polygon_belt` added for merge_demo's merge pieces), their PLC programs import `robotnode.flow.controls` (the same blocks), their
+fieldbus configs and PLC stand-in programs are unchanged. Checked: each opens in the studio, and robotnode line runs each line for
+60 s with the main studio's results (every sensor edge, chute count and parcel count the same after 60 s; merge_demo within what
+MuJoCo 3.11 against 4.1 already changes: the main studio itself on MuJoCo 4.1 sends 10 parcels down the branch, the conversion 9).
+
+| Project | Kept | Left out or changed |
+|---|---|---|
+| conveyor_line, long_line, merge_demo | the line, its PLC program (controller.py) | long_line: its lights, the Euler integrator |
+| fieldbus_line | the line, fieldbus.yaml, plc.py and unloader.py (nodes: gateway, plc plc, plc unloader) | the Euler integrator |
+| factory_layout | plan.dxf, the equipment, both arms | the drawing's walls are 20 boxes in world.objects; the two arms face the default way (robotnode has no base rotation; they stood turned by -90 and 90 degrees) |
+| industrial_arms | all six arms where they stood; the new configs' start poses are the old ones | the CRX-10iA and the UR5e start at their configs' poses |
+| pallet_line | the belt, the pallet, the stacking chute, the CRX-10iA | the automatic unloading (the main studio's robot program and IO bridge; plc.py is kept but not run): move the arm from the Teleop tab |
+| anymal_d, anymal_dryrun | ANYmal (and the UR5e) | ANYmal's base is fixed (it hangs at its pose: no standing or walking); the dryrun link (dryrun_link.yaml is kept, unused) |
+
+New robot configs for them in `robots/`: `abb_irb1200.yaml`, `lrmate200id.yaml`, `kr6r900.yaml`, `fr3.yaml`, `anymal_d_fixed.yaml`
+(torque limits about three times each joint's largest gravity torque where the URDF gives none or 1000 N m). The LR Mate's and the
+KUKA's URDFs have no masses: `lrmate200id_sim.urdf` and `kr6r900sixx_sim.urdf` are copies that let MuJoCo estimate them from the meshes.
+
 ## The simulator a project needs
 
 The project switcher (the project's name in the top bar) lists the simulators each project runs in, read from its robots' `runner.kind`,
@@ -63,6 +84,7 @@ runs the CRX's feed conveyor over the fieldbus) from the nodes' list or the Fiel
 python -m robotnode cell examples/two_arm_cell                # the robots and the line in one MuJoCo
 python -m robotnode controller examples/robots/ur5e_teleop.yaml --project examples/two_arm_cell
 python -m robotnode line examples/long_line_plc --bench           # the line alone, its pace printed
+~/.venv/bin/python tools/bench_line.py        # the long line timed in MuJoCo and in Steel (examples/bench_long_line)
 python -m robotnode selftest examples/robots/ur5e_reach.yaml  # a robot alone, a check (no project)
 ```
 

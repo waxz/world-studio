@@ -1,6 +1,7 @@
 """worldstudio: verify on the UR5e example, the link (Live, Driver) on robotnode's in-process bus, and the page (viser)
 built and stepped without a browser."""
 
+import os
 import re
 import sys
 import time
@@ -992,6 +993,9 @@ def test_fieldbus_tab(tmp_path):
         st = app.action("fieldbus_generate", {"channel": "plc", "generator": "ax", "namespace": "Cell.Io"})
         assert st["name"] == "plc.st" and "NAMESPACE Cell.Io" in st["text"]
         assert app.action("fieldbus_generate", {"channel": "plc", "generator": "ax_tests"})["name"] == "plc_test.st"
+        tia = {g: app.action("fieldbus_generate", {"channel": "plc", "generator": g}) for g in ("tia_udt", "tia_scl", "tia_tests")}
+        assert [t["name"] for t in tia.values()] == ["plc.udt", "plc.scl", "plc_test.scl"]
+        assert 'TYPE "Fieldbus_plc_Inputs"' in tia["tia_udt"]["text"] and 'FUNCTION_BLOCK "Fieldbus_plc_Client"' in tia["tia_scl"]["text"]
         assert "%IX0.0" in app.action("fieldbus_report", {})["html"]
         app.action("fieldbus_write_config", {"name": "all.yaml"})
         assert "channels:" in (tmp_path / "all.yaml").read_text()
@@ -1277,6 +1281,112 @@ def test_dxf_fast_paths_and_cache(tmp_path):
     assert seg[:, [0, 2]].max() <= 57 + 1.0 + 1e-6
 
 
+def test_dxf_entities_it_cannot_draw_are_left_out(tmp_path):
+    """XLINEs (029WH20260514.dwg had proxy entities, 20230718.dwg XLINEs: ezdxf has no extrusion for them, and the whole read
+    failed) and 3D meshes in a POLYLINE: left out and said, the rest drawn."""
+    ezdxf = pytest.importorskip("ezdxf")
+    from worldstudio.cad import dxf
+
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    m.add_line((0, 0), (10, 0))
+    m.add_circle((5, 5), 1)
+    m.add_xline((0, 0), (1, 1))
+    mesh = m.add_polyface()
+    mesh.append_face([(0, 0, 0), (1, 0, 0), (1, 1, 1)])
+    blk = doc.blocks.new("B")
+    blk.add_xline((0, 0), (0, 1))
+    blk.add_line((0, 0), (1, 0))
+    m.add_blockref("B", (20, 0))
+    f = tmp_path / "t.dxf"
+    doc.saveas(f)
+    d = dxf.read(f, units="m", origin="drawing")
+    seg = np.asarray(d.segments).reshape(-1, 4)
+    assert len(seg) > 10 and seg[:, [0, 2]].max() == pytest.approx(21.0)   # the line, the circle, the block's line
+    said = " | ".join(d.warnings)
+    assert "XLINE" in said and "POLYFACE" in said
+
+
+def test_dxf_import_cancelled(tmp_path):
+    """The page's Cancel: dxf.cancel(id) from another request; the import with that id stops (here: cancelled before it began,
+    as when the cancel comes first), another id's read is not touched, and the id is forgotten after."""
+    ezdxf = pytest.importorskip("ezdxf")
+    from worldstudio.cad import dxf
+
+    doc = ezdxf.new()
+    doc.modelspace().add_line((0, 0), (1, 0))
+    f = tmp_path / "c.dxf"
+    doc.saveas(f)
+    dxf._CACHE.clear()
+    dxf.cancel("u1")
+    with pytest.raises(dxf.Cancelled), dxf.importing("u1"):
+        dxf.read(f, units="m")
+    assert "u1" not in dxf._CANCELLED
+    with dxf.importing("u2"):
+        assert len(np.asarray(dxf.read(f, units="m").segments)) == 1
+
+
+def test_upload_that_fails_says_so_and_leaves_nothing(tmp_path):
+    pytest.importorskip("ezdxf")
+    from types import SimpleNamespace
+
+    from worldstudio.layout import Layout
+
+    L = Layout.__new__(Layout)   # (only what add_drawing uses)
+    L.base = lambda: tmp_path
+    L.data = {"drawings": []}
+    L.drawings = []
+    L.app = SimpleNamespace(_snapshot=lambda: None, dirty=False)
+    L.read_drawings = lambda: setattr(L, "drawings", [ValueError("x.dxf: not a drawing") for _ in L.data["drawings"]])
+    with pytest.raises(ValueError, match="x.dxf: not a drawing") as e:
+        L.add_drawing("x.dxf", b"0\nEOF\n")
+    assert str(e.value).count("x.dxf") == 1                           # the name said once
+    assert L.data["drawings"] == [] and not (tmp_path / "drawings" / "x.dxf").exists()   # not kept in the project's folder
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the stand-in converter is a shell script")
+def test_dwg_converters(tmp_path, monkeypatch):
+    """A DWG: its version from its first bytes; no converter: said so; LibreDWG's dwg2dxf when ODA is missing (a
+    stand-in script here), with a warning in the drawing; a converter that hangs: stopped after CONVERT_S."""
+    ezdxf = pytest.importorskip("ezdxf")
+    from ezdxf.addons import odafc
+
+    from worldstudio.cad import dxf
+
+    doc = ezdxf.new()
+    doc.modelspace().add_line((0, 0), (4, 0))
+    doc.modelspace().add_line((4, 0), (4, 3))
+    ref = tmp_path / "ref.dxf"
+    doc.saveas(ref)
+    dwg = tmp_path / "plan.dwg"
+    dwg.write_bytes(b"AC1018" + bytes(64))
+    assert dxf.dwg_version(dwg) == "2004"
+    with pytest.raises(ValueError, match="not a DWG"):
+        dxf.dwg_version(ref)
+
+    monkeypatch.setattr(odafc, "is_installed", lambda: False)
+    monkeypatch.setattr(dxf, "libredwg_path", lambda: None)
+    with pytest.raises(ValueError, match="none is installed"):
+        dxf.read(dwg)
+
+    fake = tmp_path / "dwg2dxf"   # dwg2dxf -y -o OUT IN: the reference DXF copied to OUT
+    fake.write_text(f'#!/bin/sh\ncp "{ref}" "$3"\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(dxf, "libredwg_path", lambda: str(fake))
+    d = dxf.read(dwg, units="m", origin="drawing")
+    assert len(d.segments) == 2 and d.size == pytest.approx((4.0, 3.0))
+    assert any("LibreDWG" in w for w in d.warnings)
+
+    slow = tmp_path / "slow"
+    slow.write_text("#!/bin/sh\nsleep 30\n")
+    slow.chmod(0o755)
+    monkeypatch.setattr(dxf, "libredwg_path", lambda: str(slow))
+    monkeypatch.setattr(dxf, "CONVERT_S", 0.5)
+    dwg.write_bytes(b"AC1032" + bytes(65))   # (another file version: not the cached one)
+    with pytest.raises(ValueError, match="took over"):
+        dxf.read(dwg)
+
+
 def test_nodes_autostart_tasks_and_stats(tmp_path):
     """A project's nodes: block: a task of its own (by hand or autostart), started and stopped one by one, its
     "[stats]" lines kept apart from its log, the autostart switch written back to the project file."""
@@ -1474,35 +1584,6 @@ def test_designed_robot_import(tmp_path):
     dflt = urdf.replace('effort="150" velocity="3.14"', 'effort="1000" velocity="10"').replace('effort="28" velocity="3.14"', 'effort="1000" velocity="10"')
     out2 = sc.import_robot(tmp_path, "Default Arm", [{"name": "arm.urdf", "data": base64.b64encode(dflt.encode()).decode()}] + files[1:])
     assert len(out2["warnings"]) == 2 and "joint.dynamics" in out2["warnings"][0]
-
-
-def test_solidcraft_crx10ia_project():
-    """examples/solidcraft: the recipe is the one the generator writes, the SolidCraft CRX-10iA agrees with the reference URDF
-    (kinematics, mass data), and the side-by-side project loads."""
-    import importlib.util
-    import json
-
-    root = Path(__file__).resolve().parents[2] / "examples" / "solidcraft"
-
-    def load(name):
-        spec = importlib.util.spec_from_file_location(name, root / "build" / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        sys.path.insert(0, str(root / "build"))
-        try:
-            spec.loader.exec_module(mod)
-        finally:
-            sys.path.remove(str(root / "build"))
-        return mod
-
-    build = load("crx10ia_build")
-    assert build.recipe() == json.loads((root / "build" / "crx10ia.build.json").read_text(encoding="utf-8"))  # committed = generated
-    assert load("compare_crx10ia").main() == 0  # also rewrites reports/crx10ia_compare.md: unchanged when it agrees
-
-    from robotnode.config import load as load_config
-    from robotnode.project import load_project
-
-    proj = load_project(root / "crx10ia_compare" / "project.yaml")
-    assert [load_config(r.config).robot.name for r in proj.robots] == ["crx10ia", "crx10ia_sc"]
 
 
 def test_design_check_solvers_agree_with_beam_theory(monkeypatch):
@@ -2459,3 +2540,157 @@ def test_the_maps_have_the_buttons_that_try_a_pose():
     js = (STATIC / "codesign.js").read_text(encoding="utf-8")
     assert all(x in js for x in ("Push until it moves", "Load it until it sinks", "Move the robot here", "push_live_stop", "function cdLive(")) and "cdLive(ev.push_live)" in (STATIC / "app.js").read_text(encoding="utf-8")
     assert "friction_static" in (STATIC / "tasks.js").read_text(encoding="utf-8")
+
+
+def test_runner_backend_chosen_in_the_nodes_list(tmp_path):
+    """A runner's simulator: its config's (sculta_arm: steel), switched by the project's nodes: backend (the nodes' list writes it),
+    never to the real motors from there; the plan's command and Python follow it."""
+    import shutil
+
+    from robotnode.project import load_project
+    from worldstudio import nodes as nd
+
+    src = Path(worldstudio.__file__).resolve().parents[3] / "examples" / "sculta_arm"
+    shutil.copytree(src, tmp_path / "sculta_arm", ignore=shutil.ignore_patterns("cad"))
+    pf = tmp_path / "sculta_arm" / "project.yaml"
+    run = next(x for x in nd.plan(load_project(pf)) if x["name"] == "runner sculta_arm")
+    assert run["backend"] == "steel" and "--backend" not in run["argv"] and run["python"] == "sim"
+    n = nd.Nodes(log=lambda *a: None)
+    n.load(load_project(pf))
+    with pytest.raises(ValueError, match="mujoco, isaac, steel"):
+        n.set_backend("runner sculta_arm", "hardware")
+    with pytest.raises(ValueError, match="not a runner"):
+        n.set_backend("controller sculta_arm", "mujoco")
+    assert n.set_backend("runner sculta_arm", "mujoco") == {"name": "runner sculta_arm", "backend": "mujoco", "restarted": False}
+    p2 = load_project(pf)                                    # kept in the file
+    assert p2.nodes["runner sculta_arm"]["backend"] == "mujoco"
+    run = next(x for x in nd.plan(p2) if x["name"] == "runner sculta_arm")
+    assert run["backend"] == "mujoco" and run["argv"][run["argv"].index("--backend") + 1] == "mujoco"
+    st = n.state()
+    assert next(x for x in st["nodes"] if x["name"] == "runner sculta_arm")["backend"] == "mujoco"
+    assert [b["name"] for b in st["backends"]] == ["mujoco", "isaac", "steel"]
+    pf.write_text(pf.read_text().replace("backend: mujoco", "backend: bullet"))
+    with pytest.raises(ValueError, match="backend: mujoco, isaac or steel"):
+        load_project(pf)
+
+
+def test_stop_all_cancels_the_controller_waiting_for_a_switched_runner(tmp_path, monkeypatch):
+    """A runner switched to another simulator starts its controller again after a delay: "Stop all" in between cancels that start."""
+    import shutil
+
+    from robotnode.project import load_project
+    from worldstudio import nodes as nd
+
+    src = Path(worldstudio.__file__).resolve().parents[3] / "examples" / "sculta_arm"
+    shutil.copytree(src, tmp_path / "sculta_arm", ignore=shutil.ignore_patterns("cad"))
+    started = []
+
+    def start(self):
+        started.append(self.name)
+        self.up = True
+
+    monkeypatch.setattr(nd.Node, "start", start)
+    monkeypatch.setattr(nd.Node, "stop", lambda self: setattr(self, "up", False))
+    monkeypatch.setattr(nd.Node, "running", property(lambda self: getattr(self, "up", False)))
+    monkeypatch.setattr(nd, "CONTROLLER_DELAY", 0.4)
+    for stop in (False, True):
+        n = nd.Nodes(log=lambda *a: None)
+        n.load(load_project(tmp_path / "sculta_arm" / "project.yaml"))
+        for x in n.nodes:
+            x.up = True
+        started.clear()
+        assert n.set_backend("runner sculta_arm", "mujoco")["restarted"] and started == ["runner sculta_arm"]
+        if stop:
+            n.stop()
+        time.sleep(0.9)
+        assert ("controller sculta_arm" in started) is not stop
+        assert any(x.running for x in n.nodes) is not stop
+
+
+def test_the_estop_does_not_wait_and_nothing_gets_round_it(two_robots):
+    """The E-stop while a long action holds the app: latched at once (it waited for the action to end); then a drag of the teleop frame in
+    the 3D view, which comes past the page's actions, starts nothing."""
+    import threading
+
+    from worldstudio.web import UNLOCKED
+
+    app, *_ = two_robots
+    held, go = threading.Event(), threading.Event()
+
+    def busy():
+        with app.lock:
+            held.set()
+            go.wait(10)
+
+    threading.Thread(target=busy, daemon=True).start()
+    assert held.wait(5)
+    t0 = time.monotonic()
+    try:
+        app.action("estop", {})
+        took = time.monotonic() - t0
+    finally:
+        go.set()
+    assert app.estop and took < 1.0 and {"estop", "estop_reset"} <= UNLOCKED
+    name, seen = next(iter(app.robots)), []
+    app._teleop_dragged(lambda *a: seen.append(a), name, (0.4, 0.1, 0.5), (1.0, 0.0, 0.0, 0.0))
+    assert not seen and "E-stop" in app.message
+    with pytest.raises(RuntimeError, match="E-stop"):
+        app._tasks_action("start", {"robot": name, "kind": "teleop", "params": {}})
+    app.action("estop_reset", {})
+    app._tasks_action("start", {"robot": name, "kind": "teleop", "params": {}})
+
+
+def test_another_sites_page_and_a_proxys_requests_are_told_apart(world_app):
+    import urllib.error
+    import urllib.request
+
+    from worldstudio.web import FORWARDED, WorldWeb
+
+    app, _ = world_app
+    web = WorldWeb(app, port=0)
+    web.start()
+
+    def get(headers):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(web.url + "/api/state", headers=headers), timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert get({}) == 200 and get({"Sec-Fetch-Site": "same-origin"}) == 200
+        assert get({"Sec-Fetch-Site": "cross-site"}) == 403
+        assert get({"Via": "1.1 proxy"}) != 200   # through a proxy: not this machine's own browser
+        assert {"Via", "X-Forwarded-Host"} <= set(FORWARDED)
+    finally:
+        web.stop()
+
+
+def test_blocks_inside_blocks_have_an_end(tmp_path, monkeypatch):
+    """A small DXF whose blocks place blocks, ten at a time, ten deep: refused in words, not until the memory is full."""
+    ezdxf = pytest.importorskip("ezdxf")
+    from worldstudio.cad import dxf
+
+    monkeypatch.setattr(dxf, "MAX_PIECES", 20_000)
+    doc = ezdxf.new()
+    b = doc.blocks.new("B0")
+    b.add_line((0, 0), (1, 0))
+    for k in range(1, 9):
+        n = doc.blocks.new(f"B{k}")
+        for i in range(10):
+            n.add_blockref(f"B{k - 1}", (i, k))
+    doc.modelspace().add_blockref("B8", (0, 0))
+    f = tmp_path / "bomb.dxf"
+    doc.saveas(f)
+    dxf._CACHE.clear()
+    with pytest.raises(ValueError, match="million pieces"):
+        dxf.read(f, units="m")
+
+
+def test_a_name_from_a_urdf_cannot_write_settings_into_the_config():
+    import yaml
+
+    from worldstudio.solidcraft import _scalar
+
+    for name in ("joint_1", "a: b", "x\nrunner: {kind: hardware}", "yes", "1.5", "[a", "#c", "null", "關節"):
+        assert yaml.safe_load(f"joints: [{_scalar(name)}]\ntip: {_scalar(name)}") == {"joints": [name], "tip": name}

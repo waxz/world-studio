@@ -14,3 +14,6 @@ gateway_perf.csv
 
 # SolidCraft web build for the Model tab (tools/get_solidcraft.py fetches and checks it): 276 MB
 worldstudio/vendor/solidcraft/
+
+# worldstudio: the URDF made from a CAD model, built and checked before it is saved (cad_export.py)
+**/robot/.staging/

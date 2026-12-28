@@ -32,6 +32,8 @@ CATALOG = {
                        "description": "a 90 degree curved belt, radius 1 m (its origin: the circle's centre)"},
     "curved_roller_90": {"kind": "curved_roller", "category": "conveyor", "params": {},
                          "description": "a 90 degree curved roller conveyor, radius 1 m (origin: the circle's centre)"},
+    "polygon_belt": {"kind": "polygon_belt", "category": "conveyor", "params": {},
+                     "description": "a belt of any outline (a merge wedge, a triangle), travel along travel_deg; outline: x,y corners in m"},
     "pusher_diverter": {"kind": "diverter", "category": "conveyor", "params": {},
                         "description": "a belt section with a paddle pusher across it (pushes to +y)"},
     "wheel_sorter": {"kind": "wheel_sorter", "category": "conveyor", "params": {},
@@ -92,7 +94,8 @@ def generate(name: str, overrides: dict | None = None) -> dict:
     parts = [{"name": r["name"].split("/", 1)[1], "type": r["type"], "size": [float(v) for v in r["size"]],
               "pos": [float(v) for v in r["pos"]], "quat": [float(v) for v in r["quat"]], "rgba": list(r["rgba"]),
               "collide": bool(r.get("collide", True)), "draw": bool(r.get("draw", True)),
-              **({"group": r["group"]} if r.get("group") else {}), **({"role": r["role"]} if r.get("role") else {})}
+              **({"group": r["group"]} if r.get("group") else {}), **({"role": r["role"]} if r.get("role") else {}),
+              **({"verts": [[float(x), float(y)] for x, y in r["verts"]]} if "verts" in r else {})}   # a prism's outline (its part frame)
              for r in raw if r.get("collide", True) or r.get("draw", True)]
     sensors = [{"kind": kind, "beams": [([float(v) for v in a], [float(v) for v in b]) for a, b in sensor_beams(kind, p)]}] \
         if kind in SENSOR_KINDS else []
@@ -219,14 +222,23 @@ def asset_yaml(name: str, asset: dict) -> dict:
                         for s in asset["sensors"]]}
 
 
+def has_urdf(asset: dict) -> bool:
+    """Whether an asset's parts have a URDF form (boxes, cylinders, spheres; not a prism, a polygon slab)."""
+    return all(p["type"] in ("box", "cylinder", "sphere") for p in asset["parts"])
+
+
 def build(out: Path) -> list[Path]:
-    """Every library asset written into out; the files written."""
+    """Every library asset with a URDF form written into out (index.yaml lists them all); the files written."""
     import yaml
 
     out = Path(out)
     written, index = [], []
     for name, entry in CATALOG.items():
         a = generate(name)
+        if not has_urdf(a):  # (a polygon belt's slab is a mesh made in code: no URDF form; listed, not written)
+            index.append({"name": name, "kind": entry["kind"], "category": entry["category"],
+                          "description": entry["description"], "urdf": None, "sensors": len(a["sensors"])})
+            continue
         d = out / name
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{name}.urdf").write_text(to_urdf(name, a))

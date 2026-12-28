@@ -1,5 +1,5 @@
 """The merge line's logic (its PLC program), once per frame while it plays. What io offers, and the blocks:
-studio/workers/controls.py.
+robotnode/flow/controls.py.
 
 - each side induction stops while a parcel waits at its gate eye and the main belt is busy where the induction joins
   it (zipper merging: no collisions in the merge)
@@ -7,7 +7,7 @@ studio/workers/controls.py.
 - the light curtain after the first belt measures each parcel: its size goes to the log
 """
 
-from studio.workers.controls import MergeGate, SteerOnSensor
+from robotnode.flow.controls import MergeGate, SteerOnSensor
 
 LOGIC = [
     MergeGate("gate_left", ["ind_left"], "main", merge_at=1.5),

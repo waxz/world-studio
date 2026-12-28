@@ -2,7 +2,7 @@
 // fieldbus: its channels (a TCP port of the gateway each) edited here — a channel's port, node, watchdog and PLC
 // stand-in program, and the line's signals it reads (inputs) and writes (outputs), picked device by device — checked
 // as you go (the images' sizes, layouts and IEC addresses, the findings), saved as the config beside the project with
-// the project's line: fieldbus: to match; the PLC's side generated (SIMATIC AX structured text, AxUnit tests) from what
+// the project's line: fieldbus: to match; the PLC's side generated (SIMATIC AX structured text, Siemens TIA Portal .udt and .scl, their tests) from what
 // is here, saved or not; the inner controller's log from the line's state. (The editor is robot_studio's Fieldbus tab.)
 "use strict";
 
@@ -302,7 +302,7 @@ function renderFieldbusOut() {
     ch && g ? h("div", { class: "row-actions" },
       h("select", { title: "the generator", onchange: (e) => { FB.gen = e.target.value; FB.code = null; renderFieldbusOut(); } },
         ...gens.map((x) => h("option", { value: x.id, selected: x.id === g.id }, x.label))),
-      h("input", { class: "text", type: "text", value: FB.ns[ch.name] || "", placeholder: `namespace (Fieldbus.${ch.name})`, style: "width:170px",
+      h("input", { class: "text", type: "text", value: FB.ns[ch.name] || "", placeholder: g.id.startsWith("tia") ? `name prefix (Fieldbus_${ch.name})` : `namespace (Fieldbus.${ch.name})`, style: "width:170px",
         onchange: (e) => { FB.ns[ch.name] = e.target.value.trim(); } }),
       h("button", { class: "btn small", disabled: bad, title: "the code of what is here (saved or not), shown below", onclick: () => fbCodePreview(ch.name, g.id) }, FB.code && FB.code.key === ch.name + g.id ? "Refresh" : "Preview"),
       h("button", { class: "btn small", disabled: bad, title: "the code to the clipboard", onclick: () => fbCopy(ch.name, g.id) }, "Copy"),

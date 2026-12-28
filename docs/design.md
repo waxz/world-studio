@@ -707,9 +707,17 @@ pieces) reads in 1.5 s.
 - The drawing's block references (INSERT: name, position, rotation, layer) are placement points: "Place" moves a
   robot or a prop onto one, with the block's rotation, as one edit (`POST /api/place`). A robot base drawn as a
   block, rotated to face its conveyor, places the robot facing it.
-- DWG is a closed format: it is read only through the ODA File Converter (`ezdxf.addons.odafc`), when installed;
-  otherwise the message says to install it or to save the drawing as DXF. LibreDWG (GPL-3) is not packaged on
-  Ubuntu 26.04.
+- DWG is a closed format: a converter turns it into a DXF first (`cad/dxf.py`), in a process of its own with a time
+  limit (180 s, the whole process group stopped after it): the ODA File Converter (free, closed source; found by
+  `ezdxf.addons.odafc`: `ODAFileConverter` on the PATH, Xvfb hiding its window on Linux), else LibreDWG's `dwg2dxf`
+  (GPL-3, run as a program and never linked; `WORLDSTUDIO_DWG2DXF`, the PATH or `~/.local/opt/libredwg/bin`; also a
+  4 GB memory limit). Neither: the message says to install one or to save the drawing as DXF. Upload and file picker
+  take `.dxf` and `.dwg`.
+- Checked on a factory plan saved as DWG 2004 (3.3 MB) against the DXF of the same drawing: through ODA every piece,
+  layer and block reference the same (222,120 pieces, 62 layers, 145 references), about 3 s to convert; through
+  LibreDWG 0.15, 729 pieces too many (a block's arc and lines laid over one sheet, on two `Site Plan$0$...` layers and
+  `E-POWR-WALL`), none missing, 0.8 s. So a LibreDWG read carries a warning in the drawing's card. LibreDWG is not
+  packaged on Ubuntu 26.04: built from its source into `~/.local/opt/libredwg`.
 
 Equipment follows plc_simulator's numbers (`heights.py`, `equipment_geometry.py`): the origin at the start of the
 equipment on the floor, travel along +x, the belt or roller top at `height` (0.75 m). Each kind is built from boxes and
@@ -1007,6 +1015,9 @@ built-in backend and Isaac show all of it as static geometry; MuJoCo runs it.
   - unit.touch is built only when read (parcels_on, an elevator's deck), from the pairs the traction returns.
   - the bridge: every conveyor's parcels_on formatted in one C call from those pairs (fixed point by integers: printf's
     %f was 0.25 us a number), a unit's state JSON kept while the state is equal. 700 to about 130 us a scan.
+    December 2026, the same bytes again: only the devices that changed are packed, an image that did not change is not
+    unpacked, the bodies' poses in one array operation: the inner controller 211 to 141 us a scan (fieldbus_line, 178
+    fields), publishing 0.18 to 0.07 ms.
   - the fell-off-the-world check over the parcel pool as one array test.
   Long line at 1x: 25.4 to 13.6 ms of worker time a frame (MuJoCo 9.5 of it); 2x now holds 2.0x (was 1.37x); 4x
   reaches 2.84x, MuJoCo's contacts alone (0.93 ms a 4 ms step) allow about 3x. The round trip is 8.0 ms of simulated
@@ -1240,6 +1251,8 @@ grouped by origin (Add, Copy to project, New from template, Rescan), and a detai
     over the rows of its bytes; device colors, the address, type and source on hover), a table per direction with IEC addresses relative to the image, the source signal and a check
     (missing signal, BIT from a value, REAL rounded or an integer clipped into a smaller type, an output of two
     channels, no channel writing clock/ack_ns), and VAR_INPUT/VAR_OUTPUT declarations.
+  - TIA export (tia_export.py): the same channel for an S7-1500 as external sources (.udt, .scl): the images read and written
+    byte by byte (Serialize aligns and is big-endian), and a client FB with the gateway's rules (check, HOLD, then images).
   - ST export (st_export.py, after plc_simulator's ax_export.py): a file per channel (the PLC or device on it is a
     client of that channel alone), in NAMESPACE Fieldbus.<channel>: a STRUCT per device and direction
     (<device>_In/_Out, each member's byte and bit as a comment) and the images Inputs and Outputs;
@@ -1357,7 +1370,7 @@ Element types:
 | `robot` | URDF/MJCF/USD asset, pose, fixed or floating base, initial joint angles |
 | `prop` | primitive (box: full extents; sphere: radius; cylinder, capsule: radius and length along z); static or dynamic; mass; colour; friction. Meshes later |
 | `generator` | shape described by a few numbers. Terrain: stairs (steps, rise, run, width), ramp (length, width, angle_deg, thickness), wall (length, height, thickness), curved_wall (radius, start_deg, end_deg, height, thickness). Equipment (3.15, 3.16): belt, roller, curved_belt, curved_roller, polygon_belt (an outline, its travel, guide rails), diverter, wheel_sorter, elevator, source, chute, ir_sensor, laser_banner, control_panel. The numbers stay in the file; the parts are generated when the scene is built |
-| `layout` | a 2D drawing on the floor. Imported (DXF; DWG with the ODA File Converter): file, units (auto from `$INSUNITS`), origin (lower-left corner or the drawing's 0,0), crop (a rectangle of it, 3.17), pose, hidden layers, skipped entity types, walls (layer -> height) and their thickness (3.15). A sketch drawn in the studio: no file, `lines` and `arcs` (3.17) |
+| `layout` | a 2D drawing on the floor. Imported (DXF; DWG through the ODA File Converter, else LibreDWG): file, units (auto from `$INSUNITS`), origin (lower-left corner or the drawing's 0,0), crop (a rectangle of it, 3.17), pose, hidden layers, skipped entity types, walls (layer -> height) and their thickness (3.15). A sketch drawn in the studio: no file, `lines` and `arcs` (3.17) |
 | `ground` | plane (heightfield later) |
 
 Every element has a `note` and the project a `description` (free text, edited in the panel). YAML comments do not

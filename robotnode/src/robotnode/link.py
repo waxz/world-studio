@@ -161,6 +161,8 @@ class RobotSide:
         if f is None:
             return None
         o = self._order
+        if not any(n in f.layout.names for n in o.names):   # another robot's, or misnamed: no command (else: fresh, with no angle in it, and
+            return None                                     # the arm limp instead of held)
         return Command(t=f.t, q=o.take(f, "q"), dq=o.take(f, "dq"), tau_ff=o.take(f, "tau_ff"), kp=o.take(f, "kp"),
                        kd=o.take(f, "kd"), wall=f.wall)
 

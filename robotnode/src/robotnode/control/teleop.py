@@ -205,6 +205,22 @@ class Teleop:
         """The state the next step is for: its speed and torque too (a task settles on them and records them)."""
         self.meas = state
 
+    def restarted(self, state) -> None:
+        """The runner started again (its clock from 0): from where the arm is now, at rest; what ran is over (a teleop task goes on,
+        waiting for a new target)."""
+        why = "the robot's runner started again"
+        self.meas = state
+        self._end_compliance("stopped", why)
+        for tid in list(self.records):
+            self._end_record(tid, "stopped")
+        if self.control is not None and self.control["kind"] != "teleop":
+            self._end_control("stopped", why)
+        self.q = np.asarray(state.q, float).copy()
+        self.v, self.a, self._fi = np.zeros_like(self.q), np.zeros_like(self.q), np.zeros_like(self.q)
+        self.t = self.goal = self.target = self.cart = None
+        self._plugin_pending = False
+        self.message = why + ": held where it is"
+
     def kin(self, frame: str) -> Kinematics:
         if frame not in self._kins:
             self._kins[frame] = Kinematics(self.cfg.robot.urdf, list(self.cfg.robot.joints), frame)
@@ -225,7 +241,7 @@ class Teleop:
             self._request(req)
         try:
             got = self.tasks.poll()
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError) as e:   # a task that is not one: said, the controller goes on
             self.message = str(e)
             self.log(f"[task] {e}")
             got = None
@@ -437,6 +453,12 @@ class Teleop:
             return
         if self._compliant() and kind not in ("teleop", "hold"):   # a task of position control: from where the arm is
             self._from_here()
+        if kind == "replay":
+            try:
+                self._check_replay(self.loaded[req["id"]], kin)
+            except ValueError:
+                self.loaded.pop(req["id"])
+                raise
         self._end_control("stopped", f"preempted by task {req['id']} ({kind})")
         self.control = req
         self.board.add(req, t, "running")
@@ -483,6 +505,24 @@ class Teleop:
         if state != "done":
             self._hold_here()
         self.log(f"[task] {c['id']} {c['kind']}: {state} ({message})")
+
+    REPLAY_JUMP = 0.1   # rad (m): the farthest a replay's first waypoint may be from its initial state
+
+    def _check_replay(self, task: dict, kin: Kinematics) -> None:
+        """A replay's waypoints are commanded as they are: inside the joints' ranges, within the speed the URDF gives each joint, no jump
+        at the start. (max_speed is the planners' own; the page warns about it.)"""
+        q, t, names = task["q"], task["t"], self.cfg.robot.joints
+        lo, hi = q.min(axis=0), q.max(axis=0)
+        speed = np.max(np.abs(np.diff(q, axis=0) / np.diff(t)[:, None]), axis=0)
+        jump = np.abs(q[0] - task["initial"])
+        most = np.where(np.isfinite(kin.velocity) & (kin.velocity > 0), kin.velocity, np.inf)
+        for k, j in enumerate(names):
+            if lo[k] < kin.lower[k] - 0.01 or hi[k] > kin.upper[k] + 0.01:
+                raise ValueError(f"{j}: waypoints from {lo[k]:.3f} to {hi[k]:.3f}, its range is {kin.lower[k]:.3f} to {kin.upper[k]:.3f}")
+            if speed[k] > 1.05 * most[k]:
+                raise ValueError(f"{j}: {speed[k]:.2f} rad/s between two waypoints, its limit is {most[k]:.2f}")
+            if jump[k] > self.REPLAY_JUMP:
+                raise ValueError(f"{j}: the first waypoint is {jump[k]:.3f} rad from the initial state: a jump")
 
     def _start_replay(self, req: dict) -> None:
         task = self.loaded.pop(req["id"])

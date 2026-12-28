@@ -437,11 +437,8 @@ class Field:
         return f"{self.device}/{self.name}"
 
 
-def _clip(t: str, v) -> int:
-    code = TYPES[t][0]
-    lo, hi = {"B": (0, 255), "H": (0, 65535), "I": (0, 2**32 - 1), "Q": (0, 2**64 - 1), "h": (-2**15, 2**15 - 1),
-              "i": (-2**31, 2**31 - 1)}[code]
-    return min(hi, max(lo, int(round(v))))
+_RANGE = {"B": (0, 255), "H": (0, 65535), "I": (0, 2**32 - 1), "Q": (0, 2**64 - 1), "h": (-2**15, 2**15 - 1),
+          "i": (-2**31, 2**31 - 1)}   # an integer type's struct code -> its smallest and largest value
 
 
 CLOCK = "clock"   # the device that always comes last (its own bits, then its values, in its order)
@@ -495,8 +492,14 @@ class Layout:
         self._struct = struct.Struct("".join(fmt))
         assert self._struct.size == self.size
         self._keys, self._slots, self._nraw = keys, slots, k
+        # what pack_flat does with each value, worked out once: (its place in fields, its place in the struct's values, ...)
+        self._bits = [(n, i, 1 << b) for n, (i, b) in enumerate(slots) if b is not None]
+        self._ints = [(n, slots[n][0], *_RANGE[TYPES[f.type][0]]) for n, f in enumerate(fields) if f.type in _INTS]
+        self._reals = [(n, slots[n][0]) for n, f in enumerate(fields) if f.bit is None and f.type not in _INTS]
+        self._readers = {f.path: struct.Struct(fmt[0] + TYPES[f.type][0]) for f in fields if f.bit is None}
         self._counts = {(dev, s.name): s.count for dev, _k, specs in self.devices for s in specs if s.count is not None}
         self._by_path = {f.path: f for f in fields}
+        self._index = {f.path: n for n, f in enumerate(fields)}
         self.fingerprint = zlib.crc32(";".join(f"{f.byte}.{-1 if f.bit is None else f.bit}:{f.type}:{f.path}"
                                                for f in fields).encode())
 
@@ -534,25 +537,28 @@ class Layout:
 
     def pack_flat(self, values) -> bytes:
         args = [0] * self._nraw
-        for (i, b), f, v in zip(self._slots, self.fields, values):
-            if b is not None:
-                if v:
-                    args[i] |= 1 << b
-            elif f.type in _INTS:
-                args[i] = _clip(f.type, v or 0)
-            else:
-                args[i] = float(v or 0.0)
+        for n, i, mask in self._bits:
+            if values[n]:
+                args[i] |= mask
+        for n, i, lo, hi in self._ints:
+            args[i] = _whole(values[n], lo, hi)
+        for n, i in self._reals:
+            args[i] = float(values[n] or 0.0)
         return self._struct.pack(*args)
 
     # ---- one value, as a PLC reads it ---------------------------------------------------------------------------------
     def field(self, path: str) -> Field:
         return self._by_path[path]
 
+    def index(self, path: str) -> int:
+        """Its place in self.fields (flat's list)."""
+        return self._index[path]
+
     def read(self, buf, path: str):
         f = self._by_path[path]
         if f.bit is not None:
             return bool(buf[f.byte] >> f.bit & 1)
-        return struct.unpack_from(self._struct.format[0] + TYPES[f.type][0], buf, f.byte)[0]
+        return self._readers[path].unpack_from(buf, f.byte)[0]
 
     # ---- for the other side ------------------------------------------------------------------------------------------
     def describe(self) -> dict:
@@ -573,6 +579,47 @@ class Layout:
             at = f"{f.byte}.{f.bit}" if f.bit is not None else f"{f.byte}"
             lines.append(f"{at:>8}  {TYPES[f.type][2]:6}  {f.path}")
         return "\n".join(lines)
+
+
+def _whole(v, lo: int, hi: int) -> int:
+    """A value as an integer field takes it: rounded, held in the type's range; None is 0."""
+    if v.__class__ is not int:
+        v = int(round(v or 0))
+    return lo if v < lo else hi if v > hi else v
+
+
+class Packer:
+    """Layout.pack for one image packed again and again (the line's inputs, every scan): only the devices whose values
+    changed since the last pack are encoded again; the bytes are Layout.pack's. (A list among a device's values:
+    a new one when it changed, not the last one changed in place.)"""
+
+    def __init__(self, layout: Layout):
+        self._struct, self._args = layout._struct, [0] * layout._nraw
+        self._devices: dict[str, list[tuple]] = {}   # device -> [(field, index or None, slot, bit mask, lo, hi)]
+        for (dev, n, i), (slot, bit), f in zip(layout._keys, layout._slots, layout.fields):
+            lo, hi = _RANGE[TYPES[f.type][0]] if f.type in _INTS else (None, None)
+            self._devices.setdefault(dev, []).append((n, i, slot, None if bit is None else 1 << bit, lo, hi))
+        self._last: dict[str, dict] = {}
+
+    def pack(self, values: dict[str, dict]) -> bytes:
+        args, last = self._args, self._last
+        for dev, ops in self._devices.items():
+            vals = values.get(dev) or {}
+            if last.get(dev) == vals:
+                continue
+            last.pop(dev, None)   # (a value that does not encode: the device is done again next time)
+            for n, i, slot, mask, lo, hi in ops:
+                v = vals.get(n)
+                if i is not None:
+                    v = v[i] if v is not None and i < len(v) else None
+                if mask is not None:
+                    args[slot] = args[slot] | mask if v else args[slot] & ~mask
+                elif lo is None:
+                    args[slot] = float(v or 0.0)
+                else:
+                    args[slot] = _whole(v, lo, hi)
+            last[dev] = dict(vals)
+        return self._struct.pack(*args)
 
 
 def check_payload(channel, endian: str = "LE", verdict: int | None = None) -> bytes:

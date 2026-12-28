@@ -14,6 +14,11 @@ props) and the ground. No robots: each robot's runner simulates its own robot in
       scan: 0.004                # s between scans (sources, sensors, controllers)
       traction: kinematic        # kinematic | friction: how conveyors carry (flow.py)
       speed: 1.0                 # 1: real time; 0: as fast as it goes
+      simulator: mujoco          # mujoco | steel (robotnode/flow/steel_line.py: Steel on the GPU; belts, curves, sources,
+                                 #   chutes and sensors, no moving machines or PLC programs yet)
+      solver: newton             # MuJoCo's: newton | cg | pgs (pgs with a few iterations: a loop packed full stays cheap)
+      iterations: null           # MuJoCo's solver iterations at most (null: 100)
+      parcel_contacts: friction  # friction | frictionless (parcel to parcel and to frames: one constraint row a contact)
       controllers: [plc.py]      # the line's programs (relative to the project file)
       fieldbus:                  # a PLC of your own over TCP (robotnode/fieldbus): every scan the line's feedback as a
         config: fieldbus.yaml    #   raw input image to the gateway, its output image applied as commands; the
@@ -39,6 +44,7 @@ step's time and its parts (traction, physics, scan, publish), the real-time budg
 from __future__ import annotations
 
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -107,7 +113,31 @@ def elements(world) -> list[dict]:
         out.append({"id": o.name, "type": "prop", "shape": o.shape, "size": [float(v) for v in o.size],
                     "pose": {"pos": [float(v) for v in o.pos], "rpy_deg": [float(v) for v in np.degrees(o.rpy)]},
                     "color": list(o.color)[:3], "collide": o.collision})
+    frame_cuts(out)
     return out
+
+
+def frame_cuts(elements: list[dict]) -> None:
+    """Where conveyors meet, a side frame must not stand over the other conveyor's surface (as the main studio joins them,
+    studio/project.py): each conveyor gets the nearby surfaces of the others as `cuts`; shapes.expand trims its frames.
+    Without it a merge's frames stand across the belt they join and stop the parcels."""
+    from robotnode.assets.shapes import footprint
+
+    prints = {e["id"]: footprint(e) for e in elements}
+    boxes = {k: (np.min(np.vstack(v), 0), np.max(np.vstack(v), 0)) for k, v in prints.items() if v}
+    for e in elements:
+        if e["id"] not in boxes:
+            continue
+        lo, hi = boxes[e["id"]]
+        cuts = []
+        for k, v in prints.items():
+            if k == e["id"] or k not in boxes:
+                continue
+            olo, ohi = boxes[k]
+            if np.all(olo <= hi + 0.2) and np.all(ohi >= lo - 0.2):
+                cuts += [poly.tolist() for poly in v]
+        if cuts:
+            e["cuts"] = cuts
 
 
 def build(world, opts: dict | None = None, base: Path | None = None):
@@ -121,11 +151,32 @@ def build(world, opts: dict | None = None, base: Path | None = None):
     spec.compiler.fusestatic = False
     spec.option.timestep = float(opts.get("timestep", 0.002))
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    solver_options(spec.option, opts)
     made = add_line(spec, world, opts)
     m = spec.compile()
     d = mujoco.MjData(m)
     flow, scene = make_flow(m, d, made, opts, base)
     return m, d, flow, scene
+
+
+SOLVERS = {"newton": "mjSOL_NEWTON", "cg": "mjSOL_CG", "pgs": "mjSOL_PGS"}
+
+
+def solver_options(option, opts: dict) -> None:
+    """The line's solver (line: solver, iterations, tolerance) into MuJoCo's options. Newton (MuJoCo's default) converges in a step or
+    two while parcels only rest on belts, but a loop packed so full that the parcels push on each other couples them in long chains:
+    its cost a step grew 15-fold at 300 parcels (long_line without its chute, 2026-12-25). PGS with a few iterations costs in
+    proportion to the contacts and stays near a few ms there."""
+    import mujoco
+
+    name = str(opts.get("solver", "newton")).lower()
+    if name not in SOLVERS:
+        raise ValueError(f"line.solver: {', '.join(SOLVERS)}")
+    option.solver = getattr(mujoco.mjtSolver, SOLVERS[name])
+    if opts.get("iterations") is not None:
+        option.iterations = max(1, int(opts["iterations"]))
+    if opts.get("tolerance") is not None:
+        option.tolerance = float(opts["tolerance"])
 
 
 def add_line(spec, world, opts: dict | None = None) -> dict:
@@ -175,8 +226,18 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                     extra["condim"] = 1
             if not sh.get("draw", True):
                 extra["group"] = HIDDEN_GROUP
-            body.add_geom(type=kinds[sh["type"]], size=_mj_size(sh), rgba=sh["rgba"], density=0.0,
-                          **{"friction": [sh.get("friction", 0.8), 0.005, 0.0001], **extra})
+            if sh["type"] == "prism":  # a polygon slab (a polygon belt): a mesh; MuJoCo collides its hull (the pieces are convex)
+                from robotnode.assets.shapes import prism_mesh
+
+                pts, faces = prism_mesh(sh["verts"], sh["size"][0])
+                mesh = spec.add_mesh(name=f"{sh['name']}_mesh")
+                mesh.uservert = pts.ravel().tolist()
+                mesh.userface = faces.ravel().tolist()
+                body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name, rgba=sh["rgba"], density=0.0,
+                              **{"friction": [sh.get("friction", 0.8), 0.005, 0.0001], **extra})
+            else:
+                body.add_geom(type=kinds[sh["type"]], size=_mj_size(sh), rgba=sh["rgba"], density=0.0,
+                              **{"friction": [sh.get("friction", 0.8), 0.005, 0.0001], **extra})
             parts.setdefault(el["id"], []).append((sh["name"], sh))
             if mov and sh.get("draw", True):
                 moving.append({"name": sh["name"], "element": el["id"], "type": sh["type"], "size": sh["size"],
@@ -199,7 +260,9 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                 body.add_freejoint()
                 body.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[v / 2 for v in ps["size"]], mass=ps["mass"],
                               rgba=ps["rgba"], friction=[float(opts.get("parcel_friction", 0.5)), 0.005, 0.0001],
-                              group=fl.PARCEL_GROUP, contype=0, conaffinity=0)
+                              group=fl.PARCEL_GROUP, contype=0, conaffinity=0,
+                              # frictionless: a contact a row (not three to six): parcels that push on each other cost little
+                              **({"condim": 1} if str(opts.get("parcel_contacts", "friction")) == "frictionless" else {}))
                 slots.append({"name": name, **ps})
             pools[el["id"]] = slots
     return {"elements": els, "parts": parts, "pools": pools, "moving": moving, "drives": drives}
@@ -333,6 +396,7 @@ class LineNode:
         from robotnode.perf import Perf
 
         self.perf = Perf(self.dt, self.speed)  # the loop's pace (whoever runs it adds to it: run(), robotnode cell)
+        self._beam_m: dict[str, float] = {}  # a photo-eye's beam length, m
         self.on_speed = None  # a speed request: what else to tell (robotnode cell: its own loop's pace)
         self.parts = {"traction": 0.0, "physics": 0.0, "scan": 0.0, "publish": 0.0}  # s, since the loop took them
         log(f"[line] {project.name}: {len(self.flow.units)} units, {len(self.scene['parcels'])} parcels in the pools, "
@@ -411,19 +475,19 @@ class LineNode:
                 u = flow.units[w["name"]]
                 state = [bool(b) for b in u.beam_state]
                 if w["kind"] == "ir_sensor":
-                    L = float(np.linalg.norm(np.subtract(w["beams"][0][1], w["beams"][0][0])))
+                    L = self._beam_m.get(w["name"])
+                    if L is None:
+                        L = self._beam_m[w["name"]] = float(np.linalg.norm(np.subtract(w["beams"][0][1], w["beams"][0][0])))
                     vals += [1.0 if state[0] else 0.0, float("nan") if state[0] else L]
                 else:
                     vals += [float(sum(state)), *[1.0 if b else 0.0 for b in state]]
             self.sensor_w.write(t=t, values=vals)
         if t - self.t_bodies >= 1.0 / BODIES_HZ:
             self.t_bodies = t
-            out = []
-            for k, b in enumerate(self.parcel_ids):
-                out += [1.0 if flow.parcels[k]["active"] else 0.0, *d.xpos[b], *d.xquat[b]]
-            for b in self.moving_ids:
-                out += [*d.xpos[b], *d.xquat[b]]
-            self.bodies_w.write(t=t, values=out)
+            p, mv = np.asarray(self.parcel_ids, int), np.asarray(self.moving_ids, int)
+            on = np.array([bool(flow.parcels[k]["active"]) for k in range(len(p))], float)[:, None]
+            self.bodies_w.write(t=t, values=np.concatenate([np.hstack([on, d.xpos[p], d.xquat[p]]).ravel(),
+                                                            np.hstack([d.xpos[mv], d.xquat[mv]]).ravel()]))
         if t - self.t_state >= 1.0 / STATE_HZ:
             self.t_state = t
             st = flow.state()
@@ -481,14 +545,27 @@ def main(argv=None) -> int:
     ap.add_argument("--speed", type=float, help="1: real time; 0: as fast as it goes (default: the project's line:)")
     ap.add_argument("--duration", type=float, help="s of the line's time (default: until Ctrl-C)")
     ap.add_argument("--bench", action="store_true", help="print the loop's pace every second (robotnode/perf.py)")
+    ap.add_argument("--simulator", choices=("mujoco", "steel"), help="the line's simulator (default: the project's line: simulator, else mujoco)")
     a = ap.parse_args(argv)
     project = load_project(a.project)
-    node = LineNode(project, log=lambda *x: print(*x, flush=True))
+    if a.simulator:
+        project.line = {**(project.line or {}), "simulator": a.simulator}
+    if str((project.line or {}).get("simulator", "mujoco")) == "steel":
+        if sys.argv[1:2] == ["line"]:   # (the command itself, not a call from another program)
+            from robotnode.gpu import use_wsl_driver
+
+            use_wsl_driver()
+        from robotnode.flow.steel_line import SteelLineNode
+
+        node = SteelLineNode(project, log=lambda *x: print(*x, flush=True))
+    else:
+        node = LineNode(project, log=lambda *x: print(*x, flush=True))
     if a.speed is not None:
         node.speed = a.speed
     from robotnode.perf import line as perf_line
 
-    report = (lambda p: print(f"[bench] t {node.d.time:6.1f} s: {perf_line(p)}", flush=True)) if a.bench else None
+    now = (lambda: node.time) if hasattr(node, "time") else (lambda: float(node.d.time))
+    report = (lambda p: print(f"[bench] t {now():6.1f} s: {perf_line(p)}", flush=True)) if a.bench else None
     try:
         node.run(a.duration, report)
     finally:

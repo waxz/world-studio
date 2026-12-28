@@ -42,7 +42,7 @@ from pathlib import Path
 import numpy as np
 
 OLD_NAMES = {"sim": "runner", "control": "controller", "local": "selftest"}
-BACKENDS = ("mujoco", "isaac", "hardware")
+BACKENDS = ("mujoco", "isaac", "steel", "hardware")
 
 
 def _report(ctrl, tol: float, log=print) -> int:
@@ -167,6 +167,10 @@ def _main(argv, load) -> int:
         apply(cfg, project)
     if getattr(a, "backend", None):
         cfg.runner.kind = a.backend
+    if cfg.runner.kind == "steel" and sys.argv[1:2] in (["runner"], ["selftest"]):   # (the command itself, not a call from another program)
+        from robotnode.gpu import use_wsl_driver
+
+        use_wsl_driver()
     if getattr(a, "speed", None) is not None:
         cfg.runner.speed = a.speed
     log = lambda *x: print(*x, flush=True)  # noqa: E731

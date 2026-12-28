@@ -2,6 +2,7 @@
                        [--no-link] [--access-key KEY]
 python -m worldstudio CONFIG [CONFIG ...] [...]          robot configs alone (no workspace, no project switching)
 python -m worldstudio verify CONFIG [--project PROJECT]  the report only, in the terminal (exit 1 on an error)
+python -m worldstudio bom-check ASSEMBLY.step BOM.md [--rules R.yaml]  the assembly against its bill of materials (bom_check.py)
 
 WORKSPACE: a folder of projects (workspace.py: each a folder with a project.yaml); the studio opens the last project
 opened there (else the first) and switches between them in the page (the project's name in the top bar), makes new
@@ -29,6 +30,10 @@ import worldstudio  # noqa: F401  (the sibling packages on the path)
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "bom-check":
+        from worldstudio.bom_check import main as bom_main
+
+        return bom_main(argv[1:])
     if argv and argv[0] == "design-check":
         from worldstudio.design_check import main as design_main
 
@@ -97,15 +102,25 @@ def main(argv=None) -> int:
     if a.verify:
         for name in app.robots:
             app.action("verify", {"robot": name})
-    done = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: done.set())
+    done = _until_stopped()
     try:
         done.wait()
     finally:
         web.stop()
         app.stop()
     return 0
+
+
+def _until_stopped() -> threading.Event:
+    """Set by Ctrl-C, a stop (SIGTERM) or the terminal closing (SIGHUP): the nodes run in sessions of their own, so without it they
+    would go on alone, a real arm's runner too. Under nohup (SIGHUP ignored) the terminal may close."""
+    done = threading.Event()
+    sigs = [signal.SIGINT, signal.SIGTERM]
+    if hasattr(signal, "SIGHUP") and signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        sigs.append(signal.SIGHUP)
+    for sig in sigs:
+        signal.signal(sig, lambda *_: done.set())
+    return done
 
 
 def _workspace(a, target: Path) -> int:
@@ -133,9 +148,7 @@ def _workspace(a, target: Path) -> int:
           f"open: {app.project.name} ({path}): http://{a.host}:{web.port}", flush=True)
     if web.access_key:
         print(f"[worldstudio] sign-in key (another machine, a domain name): {web.access_key}", flush=True)
-    done = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: done.set())
+    done = _until_stopped()
     try:
         done.wait()
     finally:

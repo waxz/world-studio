@@ -69,12 +69,18 @@ def simulator_status(name: str) -> dict:
         if not _has_module(py, "isaacsim"):
             return {"name": name, "ok": False, "help": f"isaacsim is not installed in {py}: pip install isaacsim there."}
         return {"name": name, "ok": True, "help": ""}
+    if name == "steel":   # Newton's SolverSteel, in the same Python as MuJoCo (the runner's): newton and warp there
+        py = node_python("sim")
+        if _has_module(py, "newton") and _has_module(py, "warp"):
+            return {"name": name, "ok": True, "help": ""}
+        return {"name": name, "ok": False, "help": f"Newton (with Steel) is not installed in {py}: pip install \"newton>=1.9\" there "
+                                                    "(it needs warp-lang 1.19 or newer, an NVIDIA card for the full solver)."}
     return {"name": name, "ok": True, "help": ""}
 
 
 def simulators_of(path: Path, d: dict) -> list[str]:
     """The simulators a project needs, read from its YAML and its robots' configs (runner.kind): robots' kinds, the cell's, the
-    project's own `simulator:`, MuJoCo for a line (its flow is MuJoCo's). 'builtin' and 'hardware' are listed, not checked."""
+    project's own `simulator:`, a line's (line.simulator: mujoco by default, or steel). 'builtin' and 'hardware' are listed, not checked."""
     from robotnode.config import read
 
     sims: list[str] = []
@@ -89,7 +95,7 @@ def simulators_of(path: Path, d: dict) -> list[str]:
         except Exception:  # noqa: BLE001  (a missing config: opening the project says so)
             continue
     if d.get("line"):
-        add("mujoco")
+        add(str((d.get("line") or {}).get("simulator") or "mujoco"))   # robotnode line: mujoco, or steel (robotnode/flow/steel_line.py)
     return sims
 
 

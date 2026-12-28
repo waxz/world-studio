@@ -12,7 +12,7 @@ Actions (app.py routes every `design_*` here):
     design_cancel
     design_cad_list / design_cad_scan {path} / design_cad_status / design_cad_parts {path} / design_cad_show {path, ids,
     isolate} / design_cad_select {ids, mode} / design_cad_hide     the CAD parts (step_parts.py): STEP or STL files of the
-        workspace's cad/ folder, of the repository's examples/ or of WORLDSTUDIO_CAD (folders, ':' separated), scanned in a
+        workspace's cad/ folder, of the repository's examples/, the CAD folders added in the page (cad_folders) or of WORLDSTUDIO_CAD, scanned in a
         process of its own, listed, shown in the 3D view and chosen there
 
 A spec names its URDF; the page may only name one under the workspace (or the repository's examples/): the file is read
@@ -237,12 +237,81 @@ CAD_EXT = (".step", ".stp", ".stl", ".obj", ".ply", ".urdf")
 MESH_EXT = (".stl", ".obj", ".ply")
 
 
-def _cad_roots(workspace: Path) -> list[Path]:
+CAD_FOLDERS_FILE = "cad_folders.json"   # the workspace's design/ folder: the CAD folders added in the page
+SYSTEM_DIRS = ("/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/run", "/var", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
+               "/snap", "/srv", "/opt/containerd")
+
+
+def cad_folders(workspace: Path) -> list[str]:
+    """The CAD folders added in the page (Design tab, CAD model card): kept in the workspace's design/cad_folders.json."""
+    f = workspace.resolve() / "design" / CAD_FOLDERS_FILE
+    try:
+        return [str(x) for x in json.loads(f.read_text()).get("folders", []) if isinstance(x, str)]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def check_cad_folder(path: str) -> Path:
+    """A folder the page may add: an existing directory, not the file system's root nor a system folder (the studio may be reached from
+    another machine, behind its access key: its CAD folders are what the page can list and read)."""
+    p = Path(str(path or "").strip()).expanduser()
+    if not str(path or "").strip() or not p.is_absolute():
+        raise ValueError("a CAD folder: its full path on the studio's machine (starting with /)")
+    p = p.resolve()
+    if not p.is_dir():
+        raise ValueError(f"no folder {p} on the studio's machine")
+    if p == Path(p.anchor) or any(str(p) == d or str(p).startswith(d + "/") for d in SYSTEM_DIRS):
+        raise PermissionError(f"{p}: not a folder for CAD (the file system's root or a system folder)")
+    return p
+
+
+def save_cad_folders(workspace: Path, folders: list[str]) -> list[str]:
+    f = workspace.resolve() / "design" / CAD_FOLDERS_FILE
+    f.parent.mkdir(parents=True, exist_ok=True)
+    clean = list(dict.fromkeys(str(check_cad_folder(x)) for x in folders))[:40]
+    f.write_text(json.dumps({"folders": clean}, indent=1))
+    return clean
+
+
+def _cad_roots(workspace: Path, app=None) -> list[Path]:
+    """Where CAD files may come from: the workspace (and its cad/ folder), the repository's examples, the folders added in the page
+    (cad_folders), and WORLDSTUDIO_CAD (folders, ':' separated) for a studio started from a script."""
     roots = _roots(workspace) + [workspace.resolve() / "cad"]
+    for d in cad_folders(workspace):
+        if Path(d).is_dir():
+            roots.append(Path(d).resolve())
+    f = ((getattr(getattr(app, "project", None), "cad", None) or {}).get("file"))   # the project's CAD model (cad.file)
+    if f and Path(f).exists():
+        roots.append(Path(f).resolve().parent)
     for d in os.environ.get("WORLDSTUDIO_CAD", "").split(os.pathsep):
         if d.strip():
             roots.append(Path(d.strip()).expanduser().resolve())
-    return roots
+    return list(dict.fromkeys(roots))
+
+
+def _urdf_above(d: Path, root: Path) -> bool:
+    """A URDF up to three folders above (inside root) whose meshes are in the folder (its text names the folder's path, e.g.
+    meshes/arm/visual/): the URDF is the model, its mesh folder not one of its own."""
+    for up in (d.parent, d.parent.parent, d.parent.parent.parent):
+        try:
+            up.relative_to(root)
+        except ValueError:
+            return False
+        rel = d.relative_to(up).as_posix() + "/"
+        try:
+            for q in up.iterdir():
+                if q.suffix.lower() == ".urdf" and q.is_file() and q.stat().st_size < 8_000_000 and rel in q.read_text(errors="replace"):
+                    return True
+        except OSError:
+            return False
+    return False
+
+
+def cad_rank(f: dict) -> tuple:
+    """The CAD list's order: STEP assemblies (largest first), URDFs, single mesh files, folders of mesh files."""
+    ext = Path(f["path"]).suffix.lower()
+    k = 0 if ext in (".step", ".stp") else 1 if f["kind"] == "urdf" else 3 if f["kind"] == "folder" else 2
+    return (k, -float(f.get("mb") or 0))
 
 
 def _cad_files(roots: list[Path]) -> list[dict]:
@@ -250,11 +319,15 @@ def _cad_files(roots: list[Path]) -> list[dict]:
     for r in roots:
         if not r.is_dir():
             continue
+        start = len(found)
         for dp, dn, fn in os.walk(r):
-            dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "cache", "build", "__pycache__")
+            n_root = len(found) - start
+            dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "cache", "build", "__pycache__", "export")
                      and Path(dp, d).relative_to(r).parts.__len__() < 6]
             meshes = [f for f in fn if Path(f).suffix.lower() in MESH_EXT]
             urdfs_here = any(Path(f).suffix.lower() == ".urdf" for f in fn)
+            if meshes and not urdfs_here and _urdf_above(Path(dp), r):   # a URDF's meshes (model/meshes/shared): the URDF is the model
+                continue
             if len(meshes) >= 2 and not urdfs_here and Path(dp).resolve() != r.resolve() and Path(dp).resolve() not in seen:  # a folder of mesh files is a model of its own
                 seen.add(Path(dp).resolve())
                 found.append({"path": str(Path(dp).resolve()), "label": Path(dp).relative_to(r).as_posix() + "/", "root": r.name, "kind": "folder",
@@ -267,9 +340,201 @@ def _cad_files(roots: list[Path]) -> list[dict]:
                     seen.add(p.resolve())
                     found.append({"path": str(p.resolve()), "label": p.relative_to(r).as_posix(), "root": r.name,
                                   "mb": round(p.stat().st_size / 1e6, 1), "kind": "urdf" if p.suffix.lower() == ".urdf" else "file"})
-            if len(found) >= 300:
-                return found
-    return found
+            if n_root >= 300:   # (a cap a root: a big examples folder does not hide a CAD folder added after it)
+                break
+    return sorted(found, key=cad_rank)
+
+
+def cad_stl(out: Path, path: Path, dest: Path, ids=None, split: bool = False) -> dict:
+    """The CAD file's meshed parts (all, or ids) as STL in mm: one file of the whole, or a zip of one file a part. Written to dest
+    (the design folder's export/), served at /cad-export/NAME."""
+    import io
+    import zipfile
+
+    import trimesh
+
+    pj, mz = out / "parts.json", out / "meshes.npz"
+    if not pj.is_file() or not mz.is_file():
+        raise ValueError("load the parts first (Load all parts): the STL is made from their meshes")
+    info = json.loads(pj.read_text(encoding="utf-8"))
+    z = np.load(mz)
+    meshed = {int(k[1:]) for k in z.files if k[0] == "v"}
+    want = [int(i) for i in ids] if ids else [p["id"] for p in info["parts"]]
+    rows = [p for p in info["parts"] if p["id"] in want and p["id"] in meshed]
+    if not rows:
+        raise ValueError("none of those parts has a mesh yet: mesh them first")
+    dest.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^\w\-.]", "_", path.stem)[:60] + ("" if not ids else f"-{len(rows)}parts")
+    mesh = lambda p: trimesh.Trimesh(z[f"v{p['id']}"].astype(float) * 1e3, z[f"f{p['id']}"].astype(int), process=False)  # noqa: E731  (m -> mm)
+    if split:
+        name = stem + "-parts.zip"
+        used: dict = {}
+        with zipfile.ZipFile(dest / name, "w", zipfile.ZIP_DEFLATED) as zf:
+            for p in rows:
+                base = re.sub(r"[^\w\-.]", "_", p["name"] or f"part{p['id']}")[:60]
+                used[base] = used.get(base, 0) + 1
+                buf = io.BytesIO()
+                mesh(p).export(buf, file_type="stl")
+                zf.writestr(f"{base}{'' if used[base] == 1 else '_' + str(used[base])}.stl", buf.getvalue())
+    else:
+        name = stem + ".stl"
+        trimesh.util.concatenate([mesh(p) for p in rows]).export(dest / name, file_type="stl")
+    return {"name": name, "url": "/cad-export/" + name, "parts": len(rows), "left_out": len(want) - len(rows),
+            "mb": round((dest / name).stat().st_size / 1e6, 2), "units": "mm"}
+
+
+def export_file(app, name: str) -> Path | None:
+    """A file cad_stl wrote, for /cad-export/NAME, or None."""
+    d = (_spec_dir(app) / "export").resolve()
+    p = (d / re.sub(r"[^\w\-.]", "_", name)).resolve()
+    return p if p.parent == d and p.is_file() else None
+
+
+_xlock = threading.Lock()
+_xjob: dict = {"state": "idle", "t0": 0.0, "t1": 0.0, "result": None, "error": None}   # the robot export (one at a time)
+
+
+def _xjob_state() -> dict:
+    with _xlock:
+        x = dict(_xjob)
+    x["elapsed"] = round((x["t1"] or time.time()) - x["t0"], 1) if x["t0"] else 0.0
+    return x
+
+
+def _explode_args(v, data: dict, out: Path) -> tuple:
+    """(groups, amount, parts, parents, axes, own, by) for PartsView.explode from the page's request: by subs or links (the Robot
+    tab's links: {name, parts, parent, axis, origin_mm}), the parts' own directions as saved (explode.json)."""
+    by = str(data.get("by") or "subs")
+    parents = axes = None
+    if by == "links":
+        links = [L for L in (data.get("links") or []) if isinstance(L, dict)]
+        if not links:
+            raise ValueError("no links yet: make them in the Robot tab")
+        groups = {int(pid): str(L.get("name")) for L in links for pid in (L.get("parts") or [])}
+        parents = {str(L.get("name")): (str(L["parent"]) if L.get("parent") else None) for L in links}
+        axes = {str(L["name"]): (np.asarray(L["origin_mm"], float) * 1e-3, np.asarray(L["axis"], float)) for L in links
+                if L.get("parent") and L.get("axis") and L.get("origin_mm") and len(L["axis"]) == 3 and len(L["origin_mm"]) == 3}
+        for p in v.info["parts"]:   # the parts in no link: as built
+            groups.setdefault(p["id"], "(none)")
+    elif by == "subs":
+        from worldstudio.bom_motion import _sub
+
+        groups = {p["id"]: _sub(p.get("group", "")) for p in v.info["parts"]}
+    else:
+        raise ValueError("explode by: subs or links")
+    f = out / "explode.json"
+    own = {int(k): (x["dir"], x["mm"] * 1e-3) for k, x in (json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}).items()}
+    return (groups, _num(data.get("amount", 0), 0, 3, "explode amount"), _num(data.get("parts", 0), 0, 3, "parts amount"),
+            parents, axes, own, by)
+
+
+_glock = threading.Lock()
+_gjob: dict = {"state": "idle", "t0": 0.0, "t1": 0.0, "result": None, "error": None, "frame": 0, "frames": 0}
+
+
+def _gjob_state() -> dict:
+    with _glock:
+        x = dict(_gjob)
+    x["elapsed"] = round((x["t1"] or time.time()) - x["t0"], 1) if x["t0"] else 0.0
+    return x
+
+
+def _start_gif(v, clients: list, data: dict, out: Path, path: Path, dest: Path) -> dict:
+    """The explosion from as built to the page's amounts and back, a frame a step rendered by the browser (viser's get_render, its
+    camera as it is), written as an animated GIF to the design folder's export/ (served at /cad-export/NAME)."""
+    from PIL import Image
+
+    groups, amount, parts, parents, axes, own, by = _explode_args(v, data, out)
+    if amount <= 0 and parts <= 0:
+        raise ValueError("set the explosion first (the sliders): the GIF goes from as built to it")
+    n = int(_num(data.get("frames", 24), 4, 80, "frames"))
+    W = int(_num(data.get("width", 640), 160, 1600, "width"))
+    H = int(_num(data.get("height", 480), 120, 1200, "height"))
+    with _glock:
+        if _gjob["state"] == "running":
+            raise RuntimeError("a GIF is being made")
+        _gjob.update(state="running", t0=time.time(), t1=0.0, result=None, error=None, frame=0, frames=2 * n - 1)
+
+    def work():
+        try:
+            client = None
+            for c in clients:   # the one that answers (a tab closed or in the background does not)
+                try:
+                    c.get_render(H, W, transport_format="png", timeout=30.0)
+                    client = c
+                    break
+                except Exception:  # noqa: BLE001
+                    continue
+            if client is None:
+                raise RuntimeError(f"none of the {len(clients)} browsers showing the 3D view returned a frame: keep the studio's tab in front")
+            ts = [k / (n - 1) for k in range(n)]
+            ts = [t * t * (3 - 2 * t) for t in ts]   # (eased)
+            imgs = []
+            seq = ts + ts[::-1][1:]   # out and back, the peak once
+            with _glock:
+                _gjob["frames"] = len(seq)
+            for k, t in enumerate(seq):
+                v.explode(groups, amount * t, parts * t, parents, axes, own, by)
+                time.sleep(0.12)   # (the browser has the new positions before it renders)
+                fr = np.asarray(client.get_render(H, W, transport_format="png", timeout=60.0))
+                rgb = fr[..., :3].copy()
+                if fr.shape[-1] == 4:   # where nothing is drawn (see-through and black): white (the alpha over the parts is not reliable)
+                    rgb[(fr[..., 3] == 0) & (rgb.max(axis=-1) == 0)] = 255
+                imgs.append(Image.fromarray(rgb))
+                with _glock:
+                    _gjob["frame"] = k + 1
+            dest.mkdir(parents=True, exist_ok=True)
+            name = re.sub(r"[^\w\-.]", "_", path.stem)[:60] + "-explode.gif"
+            pal = [im.convert("P", palette=Image.ADAPTIVE, colors=128) for im in imgs]
+            dur = [70] * len(pal)
+            dur[0], dur[n - 1] = 600, 900   # a pause as built and at the peak
+            pal[0].save(dest / name, save_all=True, append_images=pal[1:], duration=dur, loop=0, optimize=True)
+            with _glock:
+                _gjob.update(state="done", t1=time.time(), result={"name": name, "url": "/cad-export/" + name,
+                                                                   "mb": round((dest / name).stat().st_size / 1e6, 2), "frames": len(imgs)})
+        except Exception as e:  # noqa: BLE001  (said in the page)
+            with _glock:
+                _gjob.update(state="failed", t1=time.time(), error=f"{type(e).__name__}: {e}")
+        finally:
+            v.explode(groups, amount, parts, parents, axes, own, by)   # left as the page had it
+
+    threading.Thread(target=work, daemon=True).start()
+    return _gjob_state()
+
+
+def _robot_spec_file(app, path: Path, out: Path) -> Path:
+    """Where a CAD file's links and joints (the robot builder's spec) are kept: the project's cad.spec (default cad_robot.json beside
+    project.yaml) when the file is the project's CAD model, else with the file's cache. (cad.spec)"""
+    proj = getattr(app, "project", None)
+    cad = getattr(proj, "cad", None) or {}
+    if cad.get("file") and Path(cad["file"]).resolve() == path.resolve() and getattr(proj, "path", None):
+        return Path(cad.get("spec") or Path(proj.path).resolve().parent / "cad_robot.json")
+    return out / "robot_builder.json"
+
+
+def _robot_validate(app, data: dict, path: Path, out: Path, specf: Path) -> dict:
+    """The links and joints built into the project's robot/.staging/<name>/ (URDF, meshes) and validated (cad_export.py)."""
+    from worldstudio import cad_export as cx
+    from worldstudio import design_check as dc
+
+    spec = data.get("spec")
+    if not isinstance(spec, dict) or len(json.dumps(spec)) > 2_000_000:
+        raise ValueError("the robot's definition is missing or too large")
+    if not (out / "meshes.npz").is_file():
+        raise ValueError("load all parts first")
+    proj = getattr(app, "project", None)
+    if not getattr(proj, "path", None):
+        raise ValueError("no project file: start the studio on a project")
+    specf.parent.mkdir(parents=True, exist_ok=True)
+    specf.write_text(json.dumps(spec), encoding="utf-8")
+    name = cx._name(spec.get("name"))
+    staging = Path(proj.path).resolve().parent / "robot" / ".staging" / name
+    info = json.loads((out / "parts.json").read_text(encoding="utf-8"))
+    res = cx.build(spec, np.load(out / "meshes.npz"), info["parts"], staging, {k: {"rho": v["rho"]} for k, v in dc.MATERIALS.items()},
+                   collision=str(data.get("collision") or "parts"))
+    res["validation"] = cx.validate(Path(res["urdf"]))
+    res["urdf_text"] = Path(res["urdf"]).read_text(encoding="utf-8")
+    return res
 
 
 def _cad_cache(folder: Path, path: Path, size=None) -> Path:
@@ -285,7 +550,7 @@ def _cad_file(data: dict, roots: list[Path]) -> Path:
     elif not p.is_file() or p.suffix.lower() not in CAD_EXT:
         raise ValueError("choose a STEP file, a URDF, a folder of STL files or an STL file")
     if not _within(p, roots):
-        raise PermissionError("the CAD file must be in the workspace's cad/ folder, the examples, or WORLDSTUDIO_CAD")
+        raise PermissionError("the CAD file must be in the workspace's cad/ folder, the examples, or a CAD folder added in the Design tab (CAD model card, CAD folders)")
     return p.resolve()
 
 
@@ -312,7 +577,7 @@ def _cad(app, name: str, data: dict, folder: Path) -> dict:
     from worldstudio import design_check as dc
     from worldstudio import step_parts as sp
 
-    roots = _cad_roots(folder.parent)
+    roots = _cad_roots(folder.parent, app)
     if name == "design_cad_list":
         files = _cad_files(roots)
         for f in files:
@@ -320,15 +585,75 @@ def _cad(app, name: str, data: dict, folder: Path) -> dict:
         mats = {k: {"E": v["E"], "nu": v["nu"], "rho": v["rho"], "yield": v["yield_"], "note": v.get("note", "")} for k, v in dc.MATERIALS.items()}
         return {"files": files, "scan": _scan_status(), "view": _view["v"].state() if _view["v"] else None, "materials": mats,
                 "urdfs": _urdfs(_roots(folder.parent))}
+    if name == "design_robot_export_status":
+        return {"xjob": _xjob_state()}
+    if name == "design_cad_gif_status":
+        return {"gjob": _gjob_state()}
+    if name == "design_cad_axes_show":   # the axis viewer's lines
+        v = _view["v"]
+        if v is not None and v.info is not None:
+            v.show_candidates([x for x in (data.get("axes") or []) if isinstance(x, dict)][:200])
+        return {"view": v.state() if v else None}
+    if name in ("design_cad_frame", "design_cad_tint", "design_cad_see_through", "design_robot_axes"):   # the 3D view only
+        v = _view["v"]
+        if v is None or v.info is None:
+            return {"view": None}
+        if name == "design_cad_frame":   # zoom to these parts (or the chosen ones, or the shown ones)
+            ids = [int(i) for i in data.get("ids") or v.selected or v.shown]
+            ids = [i for i in ids if any(p["id"] == i for p in v.info["parts"])]
+            if ids:
+                v.frame(ids)
+        elif name == "design_cad_tint":
+            v.set_tint(data.get("tint") or {})
+        elif name == "design_cad_see_through":
+            v.set_see_through(bool(data.get("on")))
+        else:
+            v.show_axes([x for x in (data.get("axes") or []) if isinstance(x, dict)][:64])
+        return {"view": v.state()}
     if name == "design_robot_jclear":
         v = _view["v"]
         if v is not None:
             v.clear_joint(data.get("key"))
         return {"view": v.state() if v else None}
-    if name in ("design_robot_build", "design_robot_spec_save", "design_robot_spec_load"):
+    if name in ("design_robot_build", "design_robot_spec_save", "design_robot_spec_load", "design_robot_export", "design_robot_inertia"):
         path = _cad_file(data, roots)
         out = _cad_cache(folder, path, None)
-        specf = out / "robot_builder.json"
+        specf = _robot_spec_file(app, path, out)
+        if name == "design_robot_inertia":   # each link's mass, centre of mass and inertia from its parts (nothing written)
+            from worldstudio import design_check as dc
+            from worldstudio import urdf_builder as ub
+
+            if not (out / "meshes.npz").is_file():
+                raise ValueError("load all parts first")
+            z = np.load(out / "meshes.npz")
+            rows = []
+            for L in (data.get("spec") or {}).get("links") or []:
+                ids = [int(i) for i in L.get("parts") or [] if f"v{int(i)}" in z.files]
+                if not ids:
+                    rows.append({"link": L.get("name"), "parts": 0})
+                    continue
+                rho = float((dc.MATERIALS.get(L.get("material") or "") or {}).get("rho") or 2700.0)
+                m, com, I, warn, _, _ = ub.inertial([(z[f"v{i}"].astype(float), z[f"f{i}"]) for i in ids], rho, L.get("mass_kg") or None)
+                rows.append({"link": L.get("name"), "parts": len(ids), "mass_kg": round(float(m), 4), "com_mm": [round(float(x) * 1e3, 1) for x in com],
+                             "inertia": [[float(f"{I[a, b]:.4g}") for b in range(3)] for a in range(3)], "warnings": warn})
+            return {"links": rows, "total_kg": round(sum(r.get("mass_kg") or 0 for r in rows), 4)}
+        if name == "design_robot_export":   # create and validate (a minute for a big arm: in a thread; the page polls design_robot_export_status)
+            with _xlock:
+                if _xjob["state"] == "running":
+                    raise RuntimeError("an export is running")
+                _xjob.update(state="running", t0=time.time(), result=None, error=None)
+
+            def work():
+                try:
+                    res = _robot_validate(app, data, path, out, specf)
+                    with _xlock:
+                        _xjob.update(state="done", result=res, t1=time.time())
+                except Exception as e:  # noqa: BLE001  (said in the page)
+                    with _xlock:
+                        _xjob.update(state="failed", error=f"{type(e).__name__}: {e}", t1=time.time())
+
+            threading.Thread(target=work, daemon=True).start()
+            return {"xjob": _xjob_state()}
         if name == "design_robot_spec_load":
             return {"spec": json.loads(specf.read_text(encoding="utf-8")) if specf.is_file() else None}
         spec = data.get("spec")
@@ -449,6 +774,8 @@ def _cad(app, name: str, data: dict, folder: Path) -> dict:
     size = data.get("size")
     size = float(size) if size not in (None, "") else None
     out = _cad_cache(folder, path, size)
+    if name == "design_cad_stl":
+        return cad_stl(out, path, folder / "export", ids=data.get("ids"), split=bool(data.get("split")))
     if name in ("design_cad_scan", "design_cad_mesh"):
         ids = [int(i) for i in data.get("ids") or []]
         if name == "design_cad_mesh" and data.get("all") and (out / "parts.json").is_file():
@@ -561,6 +888,41 @@ def _cad(app, name: str, data: dict, folder: Path) -> dict:
             raise ValueError("no CAD parts are shown: load a CAD file and show its parts first")
         v.set_source(str(data.get("mode") or "fea"))
         return {"view": v.state()}
+    if name == "design_cad_axes":   # the assembly's axes: its cylinder faces (kept with the meshes), grouped into lines
+        m = out / "meshes.npz"
+        if not m.is_file():
+            raise ValueError("mesh the parts first (Load all parts)")
+        cf = out / "cylinders.json"
+        if not cf.is_file() or cf.stat().st_mtime < m.stat().st_mtime:
+            info = json.loads((out / "parts.json").read_text(encoding="utf-8"))
+            cf.write_text(json.dumps(sp.cylinder_faces(info, np.load(m))), encoding="utf-8")
+        faces = json.loads(cf.read_text(encoding="utf-8"))
+        axes = sp.group_axes(faces, _num(data.get("min_d_mm", 4), 0, 1000, "min diameter"), bool(data.get("small")),
+                             _num(data.get("angle_deg", 2), 0.1, 20, "angle"), _num(data.get("tol_mm", 1), 0.05, 50, "tolerance"))
+        return {"axes": axes, "faces": len(faces)}
+    if name == "design_cad_explode_dirs":   # the parts' own explode directions, kept with the file's parts: {id: {dir, mm}}
+        f = out / "explode.json"
+        if "own" in data:
+            own = {}
+            for k, x in (data.get("own") or {}).items():
+                d = np.asarray([_num(v, -1e3, 1e3, "direction") for v in (x.get("dir") or [])][:3], float)
+                if len(d) == 3 and np.linalg.norm(d) > 1e-9:
+                    own[str(int(k))] = {"dir": [round(float(v), 6) for v in d / np.linalg.norm(d)], "mm": _num(x.get("mm", 50), 0, 5000, "distance mm")}
+            f.write_text(json.dumps(own), encoding="utf-8")
+        return {"own": json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}}
+    if name == "design_cad_explode":   # the shown parts pulled apart in the 3D view (step_parts.PartsView.explode)
+        v = _view["v"]
+        if v is None or v.info is None or v.info.get("source") != str(path):
+            raise ValueError("show the parts first (Load all parts)")
+        return {"explode": v.explode(*_explode_args(v, data, out)), "view": v.state()}
+    if name == "design_cad_gif":   # the explosion as an animated GIF: frames rendered by the browser that shows the 3D view
+        v = _view["v"]
+        if v is None or v.info is None or v.info.get("source") != str(path):
+            raise ValueError("show the parts first (Load all parts)")
+        clients = sorted(app.scene.server.get_clients().items(), key=lambda kv: -kv[0])   # the newest browser first
+        if not clients:
+            raise RuntimeError("no browser shows the 3D view: the frames are rendered by it")
+        return {"gjob": _start_gif(v, [c for _, c in clients], data, out, path, folder / "export")}
     if name == "design_cad_show":
         if not (out / "parts.json").is_file():
             raise ValueError("scan the file first")
@@ -572,7 +934,7 @@ def _cad(app, name: str, data: dict, folder: Path) -> dict:
         v.npz = np.load(out / "meshes.npz")  # (the meshes made since)
         ids = [int(i) for i in data.get("ids") or []]
         ids = [i for i in ids if f"v{i}" in v.npz.files]
-        if not ids:
+        if not ids and not data.get("allow_empty"):
             raise ValueError("the chosen parts have no meshes yet: Mesh them first")
         v.show(ids, isolate=bool(data.get("isolate", True)), frame=bool(data.get("frame", True)))
         if "selected" in data:

@@ -1,4 +1,4 @@
-"""2D CAD drawings (DXF; DWG through the ODA File Converter) as a layout on the floor: line segments in metres to place
+"""2D CAD drawings (DXF; DWG through the ODA File Converter, else LibreDWG) as a layout on the floor: line segments in metres to place
 robots and equipment by, the block references in it as placement points, and walls (boxes) for the layers given a
 height. Read with ezdxf; 2D only: Z and 3D solids are ignored.
 
@@ -13,6 +13,7 @@ drawings often sit far from their own 0,0); "drawing" keeps the drawing's own 0,
 from __future__ import annotations
 
 import math
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -54,17 +55,177 @@ class Drawing:
 
 _CACHE: dict[tuple, Drawing] = {}
 
+# ---- DWG: a closed format, turned into a DXF by a converter of its own process first ----------------------------------
+# 1. the ODA File Converter (free, closed source; ezdxf's odafc finds it: on the PATH as ODAFileConverter, or its
+#    unix_exec_path / win_exec_path option): the reliable one, every DWG version;
+# 2. LibreDWG's dwg2dxf (GPL-3, run as a program, never linked): WORLDSTUDIO_DWG2DXF, the PATH, ~/.local/opt/libredwg/bin.
+#    It reads every version, but a drawing can come out with errors (a factory plan's block drawn out of place), said
+#    in the drawing's warnings.
+# Each runs in a session of its own with a time limit (the whole group killed after it); LibreDWG also with a memory
+# limit: both parse an uploaded file in native code.
+DWG_VERSIONS = {"AC1012": "R13", "AC1014": "R14", "AC1015": "2000", "AC1018": "2004", "AC1021": "2007", "AC1024": "2010",
+                "AC1027": "2013", "AC1032": "2018"}
+CONVERT_S = 180.0          # s: a converter that takes longer is stopped
+LIBREDWG_MEMORY = 4 << 30  # bytes of address space for dwg2dxf
 
-def _open(path: Path):
+
+def dwg_version(path: Path) -> str:
+    """The DWG release a file was saved as (its first 6 bytes, e.g. AC1018: 2004); ValueError: not a DWG file."""
+    with open(path, "rb") as f:
+        head = f.read(6)
+    tag = head.decode("ascii", "replace")
+    if not (len(tag) == 6 and tag.startswith("AC") and tag[2:].isdigit()):
+        raise ValueError(f"{path.name}: not a DWG file (it starts with {head!r})")
+    return DWG_VERSIONS.get(tag, tag)
+
+
+def libredwg_path() -> str | None:
+    import os
+    import shutil
+
+    for p in (os.environ.get("WORLDSTUDIO_DWG2DXF"), shutil.which("dwg2dxf"), str(Path.home() / ".local/opt/libredwg/bin/dwg2dxf")):
+        if p and Path(p).is_file() and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def dwg_converter() -> str | None:
+    """Which converter a DWG goes through: "oda", "libredwg" or None (neither installed)."""
+    from ezdxf.addons import odafc
+
+    if odafc.is_installed():
+        return "oda"
+    return "libredwg" if libredwg_path() else None
+
+
+# ---- an import the page cancels: by its id (the page's), from another request while this one reads ----
+class Cancelled(Exception):
+    """The import was cancelled from the page."""
+
+
+_CANCELLED: set[str] = set()   # ids the page cancelled (kept until their import ends, or comes: a cancel can arrive first)
+_CURRENT = threading.local()   # the id of the import this thread reads, if any
+
+
+MAX_PIECES = 5_000_000   # pieces a drawing's blocks may expand to
+
+
+class TooBig(ValueError):
+    """A drawing whose blocks expand past MAX_PIECES."""
+
+
+def cancel(upload_id: str) -> None:
+    """Cancel the import with this id: its converter stopped now, its reading at the next check (between its stages, every
+    few thousand entities; ezdxf's parse of the converted file is one call: after it)."""
+    if upload_id:
+        if len(_CANCELLED) > 100:
+            _CANCELLED.clear()
+        _CANCELLED.add(str(upload_id))
+
+
+def importing(upload_id: str | None):
+    """`with importing(id):` the reads in it can be cancelled by cancel(id)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def ctx():
+        _CURRENT.id = upload_id
+        try:
+            yield
+        finally:
+            _CURRENT.id = None
+            _CANCELLED.discard(upload_id)
+    return ctx()
+
+
+def _cancelled() -> bool:
+    i = getattr(_CURRENT, "id", None)
+    return bool(i) and i in _CANCELLED
+
+
+def _check() -> None:
+    if _cancelled():
+        raise Cancelled("import cancelled")
+
+
+def _run(cmd: list[str], what: str, memory: int | None = None) -> None:
+    """A converter's run: its own session (on a time out the group goes, an ODA's Xvfb with it), at most CONVERT_S."""
+    import os
+    import signal
+    import subprocess
+
+    def limits():  # (in the child, before it starts)
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    posix = os.name == "posix"
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         start_new_session=posix, preexec_fn=limits if posix and memory else None)
+    import time
+
+    def stop():
+        if posix:
+            os.killpg(p.pid, signal.SIGKILL)
+        else:
+            p.kill()
+        p.communicate()
+
+    t_end = time.monotonic() + CONVERT_S
+    while True:   # (in steps: a cancel from the page stops the converter within half a second)
+        try:
+            out, _ = p.communicate(timeout=0.5)
+            break
+        except subprocess.TimeoutExpired:
+            if _cancelled():
+                stop()
+                raise Cancelled("import cancelled") from None
+            if time.monotonic() > t_end:
+                stop()
+                raise ValueError(f"{what} took over {CONVERT_S:g} s: stopped") from None
+    if p.returncode != 0:
+        last = (out or b"").decode(errors="replace").strip().splitlines()[-1:] or ["no message"]
+        raise ValueError(f"{what} failed (exit {p.returncode}): {last[0][:300]}")
+
+
+def _dwg_to_dxf(path: Path, out: Path, notes: list[str]) -> None:
+    """The DWG converted into the DXF file `out` by the first converter installed; what the reader should know in notes."""
+    import sys
+
+    version = dwg_version(path)
+    how = dwg_converter()
+    if how is None:
+        raise ValueError(f"{path.name} (DWG {version}): DWG needs a converter, and none is installed: the ODA File Converter "
+                         f"(free, from opendesign.com) or LibreDWG's dwg2dxf; or save the drawing as DXF in the CAD program")
+    if how == "oda":
+        code = "import sys; from ezdxf.addons import odafc; odafc.convert(sys.argv[1], sys.argv[2], version='R2018', audit=True)"
+        _run([sys.executable, "-c", code, str(path), str(out)], "the ODA File Converter")
+    else:
+        _run([libredwg_path(), "-y", "-o", str(out), str(path)], "LibreDWG's dwg2dxf", LIBREDWG_MEMORY)
+        notes.append(f"read through LibreDWG (DWG {version}; the ODA File Converter is not installed): its drawings can "
+                     f"come out with errors, such as a block drawn out of place; compare with the CAD program, or install "
+                     f"the ODA File Converter")
+    if not out.is_file():
+        raise ValueError(f"{path.name}: the converter wrote no DXF")
+
+
+def _open(path: Path, notes: list[str] | None = None):
+    """The drawing as an ezdxf document (a DWG converted first); what the reader should know goes into notes."""
     import ezdxf
 
+    notes = [] if notes is None else notes
     if path.suffix.lower() == ".dwg":
-        from ezdxf.addons import odafc
+        import tempfile
 
-        if not odafc.is_installed():
-            raise ValueError(f"{path.name}: DWG needs the ODA File Converter (free, from opendesign.com), which is not "
-                             f"installed; or save the drawing as DXF in the CAD program")
-        return odafc.readfile(str(path))
+        with tempfile.TemporaryDirectory(prefix="worldstudio-dwg-") as tmp:
+            out = Path(tmp) / (path.stem + ".dxf")
+            _dwg_to_dxf(path, out, notes)
+            _check()
+            try:
+                return _open(out, notes)
+            except (OSError, ezdxf.DXFError) as e:   # (the converter ran, but what it wrote is not a drawing)
+                raise ValueError(f"{path.name}: the DWG converter could not convert it (a damaged file, or not a DWG; "
+                                 f"its DWG version: {dwg_version(path)}). Open it in the CAD program and save it again, "
+                                 f"or save it as DXF") from e
     try:
         return ezdxf.readfile(str(path))
     except ezdxf.DXFStructureError:  # a damaged file: ezdxf's recover module reads what it can
@@ -115,7 +276,10 @@ def _curve(c, r: float, a0: float, a1: float, tol: float) -> np.ndarray:
 
 def _ocs(d) -> int:
     """An entity's plane (its extrusion): 1 the drawing's (+z), -1 mirrored (-z: x flipped), 0 another (tilted)."""
-    ex = d.get("extrusion", None)
+    try:
+        ex = d.get("extrusion", None)
+    except Exception:  # noqa: BLE001  (an entity without one: a proxy, an XLINE: ezdxf raises rather than give the default)
+        ex = None
     if ex is None or (abs(ex[0]) < 1e-6 and abs(ex[1]) < 1e-6 and ex[2] > 0):
         return 1
     return -1 if abs(ex[0]) < 1e-6 and abs(ex[1]) < 1e-6 else 0
@@ -127,6 +291,8 @@ def _fast_points(e, t: str, tol: float):
     if t == "LINE":  # (its points are the world's, whatever its extrusion)
         a, b = e.dxf.start, e.dxf.end
         return [np.array([[a[0], a[1]], [b[0], b[1]]], float)]
+    if t not in ("CIRCLE", "ARC", "LWPOLYLINE"):
+        return None
     o = _ocs(e.dxf)
     if o == 0:
         return None  # an entity in another plane: ezdxf's paths transform it
@@ -179,6 +345,8 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
         raise FileNotFoundError(f"no drawing {path}")
     st = path.stat()
     key = (str(path), st.st_mtime_ns, st.st_size, units, tuple(sorted(skip)), origin)
+    if path.suffix.lower() == ".dwg":  # (read again when another converter is installed: ODA's after LibreDWG's)
+        key += (dwg_converter(),)
     if key in _CACHE:
         return _CACHE[key]
     disk = _disk_path(path, key)
@@ -188,8 +356,10 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
         return d
     from ezdxf import path as ezpath
 
-    doc = _open(path)
     warnings: list[str] = []
+    _check()
+    doc = _open(path, warnings)
+    _check()
     scale, units_name = _scale(doc, units, warnings)
     tol = CHORD_M / scale  # drawing units
     skip = {s.upper() for s in skip} | SKIP_ALWAYS
@@ -198,11 +368,14 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
     seg_layer: list[np.ndarray] = []
     inserts: list[dict] = []
     counts: dict[str, int] = {}
+    left_out: dict[str, int] = {}   # entity type -> how many were not drawn (said in the warnings)
 
     def add(entity, layer: str) -> None:
         t = entity.dxftype()
         if t in skip:
             return
+        if t == "POLYLINE" and (entity.is_poly_face_mesh or entity.is_polygon_mesh):
+            t = "POLYFACE"   # a 3D mesh in a POLYLINE: no 2D lines from it, left out with the other 3D entities
         if t in SOLIDS_3D:
             counts[t] = counts.get(t, 0) + 1
             return
@@ -217,7 +390,8 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
             return
         try:
             p = ezpath.make_path(entity)
-        except (TypeError, ValueError):
+        except Exception:  # noqa: BLE001  (no path for it: an XLINE, a RAY, a proxy entity, text, a broken one)
+            left_out[t] = left_out.get(t, 0) + 1
             return
         counts[t] = counts.get(t, 0) + 1
         for sub in p.sub_paths():
@@ -238,11 +412,16 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
             return None
         out = []
         for e in doc.blocks[name]:
+            seen[0] += 1
+            if seen[0] % 4000 == 0:
+                _check()
             t = e.dxftype()
             lay = e.dxf.get("layer", "0")
             lay = None if lay == "0" else lay
             if t == "INSERT":
-                sub = _placed(e, block_geometry(e.dxf.name, depth + 1))
+                inner = block_geometry(e.dxf.name, depth + 1)
+                grown(len(inner or ()))   # (before they are made)
+                sub = _placed(e, inner)
                 if sub is None:
                     return None
                 out += [(lay if L is None else L, P) for L, P in sub]
@@ -253,21 +432,42 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
                     return None
                 out += [(lay if L is None else L, P) for L, P in sub]
                 continue
+            if t == "POLYLINE" and (e.is_poly_face_mesh or e.is_polygon_mesh):
+                counts["POLYFACE"] = counts.get("POLYFACE", 0) + 1   # a 3D mesh (as in add)
+                continue
             if t in skip or t in SOLIDS_3D or t == "DIMENSION":
                 continue
             pts = _fast_points(e, t, tol)
             if pts is None:
                 try:
                     pts = [np.array([(v.x, v.y) for v in sub.flattening(tol)], float) for sub in ezpath.make_path(e).sub_paths()]
-                except (TypeError, ValueError):
+                except Exception:  # noqa: BLE001  (as in add: left out, counted)
+                    left_out[t] = left_out.get(t, 0) + 1
                     continue
             counts[t] = counts.get(t, 0) + 1
             out += [(lay, P) for P in pts if len(P) >= 2]
         blocks[name] = out
         return out
 
+    seen, made = [0], [0]
+
+    def grown(n: int) -> None:
+        """n more pieces made: blocks of blocks multiply (a 20 kB file can ask for a hundred million lines), so there is an end."""
+        made[0] += n
+        if made[0] > MAX_PIECES:
+            raise TooBig(f"the drawing's blocks expand to more than {MAX_PIECES / 1e6:g} million pieces (blocks placed inside blocks): "
+                         "explode or simplify it first")
+        _check()
+
     def walk(entities, parent_layer: str | None, depth: int) -> None:
         for e in entities:
+            seen[0] += 1
+            if depth:   # (an array's or an extruded block's own expansion)
+                made[0] += 1
+                if made[0] > MAX_PIECES:
+                    grown(0)
+            if seen[0] % 4000 == 0:
+                _check()
             layer = e.dxf.get("layer", "0")
             if parent_layer is not None and layer == "0":
                 layer = parent_layer  # as in AutoCAD: a block's layer-0 entities take the reference's layer
@@ -281,12 +481,15 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
                     try:  # the block's pieces once, each reference placed by a matrix; else ezdxf's expansion
                         geo = _placed(e, block_geometry(e.dxf.name, depth + 1))
                         if geo is not None:
+                            grown(len(geo))
                             for L, P in geo:
                                 k = layer_ids.setdefault(L or layer, len(layer_ids))
                                 segs.append(np.stack([P[:-1], P[1:]], axis=1))
                                 seg_layer.append(np.full(len(P) - 1, k))
                         else:
                             walk(e.virtual_entities(), layer, depth + 1)
+                    except (Cancelled, TooBig):
+                        raise
                     except Exception as ex:  # a broken block definition: skip it, say so
                         warnings.append(f"block {e.dxf.name}: {ex}")
                 continue
@@ -300,9 +503,17 @@ def read(path: Path | str, units: str = "auto", skip=DEFAULT_SKIP, origin: str =
                 else:
                     walk(e.virtual_entities(), layer, depth + 1)
                 continue
-            add(e, layer)
+            try:
+                add(e, layer)
+            except (Cancelled, TooBig):
+                raise
+            except Exception:  # noqa: BLE001  (one entity ezdxf cannot read: left out, the rest of the drawing kept)
+                left_out[t] = left_out.get(t, 0) + 1
 
     walk(doc.modelspace(), None, 0)
+    if left_out:
+        warnings.append("left out (no lines to draw from them, or unreadable): "
+                        + ", ".join(f"{n} {t}" for t, n in sorted(left_out.items(), key=lambda x: -x[1])))
     segments = np.concatenate(segs) * scale if segs else np.zeros((0, 2, 2))
     layer_of = np.concatenate(seg_layer) if seg_layer else np.zeros(0, int)
     if len(segments):

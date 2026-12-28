@@ -187,11 +187,20 @@ def add_world(world, cfg: Config, assets: bool = True) -> None:
     for a in (placed(cfg.world) if assets else []):  # the asset library's equipment: its parts, fixed in the world
         for k, p in enumerate(a["parts"]):
             s = p["size"]
-            size = {"box": [s[0] / 2, s[1] / 2, s[2] / 2], "cylinder": [s[0], s[1] / 2, 0], "sphere": [s[0], 0, 0]}[p["type"]]
             rgba = (list(p["rgba"]) + [1.0])[:4] if p["draw"] else [0, 0, 0, 0]
+            hit = {"contype": 1 if p["collide"] else 0, "conaffinity": 1 if p["collide"] else 0}
+            if p["type"] == "prism":  # a polygon slab (a polygon belt): a mesh, collided as its hull (the pieces are convex)
+                from robotnode.assets.shapes import prism_mesh
+
+                pts, faces = prism_mesh(p["verts"], s[0])
+                mesh = world.add_mesh(name=f"asset/{a['name']}/{k}_mesh")
+                mesh.uservert, mesh.userface = pts.ravel().tolist(), faces.ravel().tolist()
+                world.worldbody.add_geom(name=f"asset/{a['name']}/{k}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name,
+                                         pos=p["pos"], quat=p["quat"], rgba=rgba, **hit)
+                continue
+            size = {"box": [s[0] / 2, s[1] / 2, s[2] / 2], "cylinder": [s[0], s[1] / 2, 0], "sphere": [s[0], 0, 0]}[p["type"]]
             world.worldbody.add_geom(name=f"asset/{a['name']}/{k}", type=kinds[p["type"]], size=size, pos=p["pos"],
-                                     quat=p["quat"], rgba=rgba, contype=1 if p["collide"] else 0,
-                                     conaffinity=1 if p["collide"] else 0)
+                                     quat=p["quat"], rgba=rgba, **hit)
 
 
 class MujocoRobot:
@@ -229,6 +238,7 @@ class MujocoRobot:
             self.ns, self.shared = shared["ns"], True
             r = shared["built"]
             self.m, self.d, self.qa, self.da, self.act, self.info = shared["m"], shared["d"], r["qa"], r["da"], r["act"], r["info"]
+        self._act = np.asarray(self.act if self.implicit else [], int)
         self._bodies = np.array([b for b in range(1, self.m.nbody) if self.m.body(b).name.startswith(f"{self.ns}/")], int)
         for w in self.info["warnings"]:
             log(f"[mujoco] {w}")
@@ -236,6 +246,9 @@ class MujocoRobot:
         from robotnode.assets import world_sensors
 
         self._beams = world_sensors(cfg.world)  # the world's IR sensors and laser banners
+        self._rays = [(w["kind"], w["beams"], [(np.asarray(a, float), np.subtract(b, a) / float(np.linalg.norm(np.subtract(b, a))))
+                                               for a, b in w["beams"]]) for w in self._beams]   # each beam's start and direction
+        self._cast = {} if shared is None else shared.setdefault("cast", {})   # the beams' values now (sensors): one for a cell's robots
         self._sensor_ids = [mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SENSOR, f"{self.ns}/sensor/{sd.name}/{p}")
                             for sd in cfg.sensors for p in ("a", "b")]
         self.kp, self.kd = a["kp"], a["kd"]  # the runner's gains when a command has none
@@ -253,6 +266,7 @@ class MujocoRobot:
         m.dof_damping[self.da] = a["damping"]
         m.dof_frictionloss[self.da] = a["friction_static"]   # (at rest; a turning joint: _stribeck)
         self._rub, self._rub0 = None, None
+        self._rub_at, self._rub_flat = None, False   # _stribeck: the pair last looked at, whether its two frictions are equal
         # Coulomb's dry friction: MuJoCo's default soft constraint (solref 0.02 s) makes a joint's friction grow with its speed like a heavy
         # damper below a speed set by its inertia, so an arm crept for seconds toward its rest and a light wrist turning slowly felt a fraction
         # of its friction. A stiff constraint (2 steps) makes it stick below the friction and slip at full friction above, as the analyses take
@@ -362,6 +376,7 @@ class MujocoRobot:
 
     def set_state(self, q: np.ndarray) -> None:
         """The joints put at q (the encoder's angles), at rest: a reset, not a motion."""
+        self._cast.clear()   # the arm stands elsewhere: the beams again
         self.d.qpos[self.qa] = np.asarray(q, float) + self.shift
         self.d.qvel[self.da] = 0.0
         self._place_followers()
@@ -377,18 +392,20 @@ class MujocoRobot:
             a = self.m.sensor_adr[name]
             out.append(self.d.sensordata[a:a + 3])
         if self._beams:
-            from robotnode.assets import beam_values
-
-            gid = np.zeros(1, np.int32)
-            for w in self._beams:
-                hits = []
-                for a, b in w["beams"]:
-                    v = np.subtract(b, a)
-                    L = float(np.linalg.norm(v))
-                    d = self.mj.mj_ray(self.m, self.d, np.asarray(a, float), v / L, None, 1, -1, gid)
-                    hits.append(float(d) if d >= 0 else np.nan)
-                out.append(np.asarray(beam_values(w["kind"], w["beams"], hits), float))
+            t = float(self.d.time)
+            if not self.shared or self._cast.get("t") != t or self._cast.get("beams") != self._beams:
+                self._cast.update(t=t, beams=self._beams, values=self._cast_beams())   # (a cell's robots: one world, cast once a step)
+            out.append(self._cast["values"])
         return np.concatenate(out) if out else np.zeros(0)
+
+    def _cast_beams(self) -> np.ndarray:
+        from robotnode.assets import beam_values
+
+        gid, out = np.zeros(1, np.int32), []
+        for kind, beams, rays in self._rays:
+            hits = [self.mj.mj_ray(self.m, self.d, a, u, None, 1, -1, gid) for a, u in rays]
+            out += beam_values(kind, beams, [float(h) if h >= 0 else np.nan for h in hits])
+        return np.asarray(out, float)
 
     def apply(self, q, dq, tau_ff, kp, kd) -> None:
         """q (the encoder's angle), dq, tau_ff, kp, kd per joint; q NaN or kp 0: no position term."""
@@ -401,16 +418,12 @@ class MujocoRobot:
             q, dq, tau_ff = self.G @ q, self.G @ dq, self.Gti @ tau_ff
         pos = np.isfinite(q) & (kp > 0)
         if self.implicit:
-            for k, a in enumerate(self.act):
-                if pos[k]:
-                    m.actuator_gainprm[a, 0] = kp[k]
-                    m.actuator_biasprm[a, :3] = [0.0, -kp[k], -kd[k]]
-                    d.ctrl[a] = q[k] - self.enc_offset[k] + (kd[k] * dq[k] + tau_ff[k]) / kp[k]
-                else:
-                    m.actuator_gainprm[a, 0] = 0.0
-                    m.actuator_biasprm[a, :3] = [0.0, 0.0, -kd[k]]
-                    d.ctrl[a] = 0.0
-            rest = np.where(pos, 0.0, kd * dq + tau_ff)
+            a, push = self._act, kd * dq + tau_ff
+            gain = np.where(pos, kp, 0.0)
+            m.actuator_gainprm[a, 0] = gain
+            m.actuator_biasprm[a, 0], m.actuator_biasprm[a, 1], m.actuator_biasprm[a, 2] = 0.0, -gain, -kd
+            d.ctrl[a] = np.where(pos, q - self.enc_offset + push / np.where(pos, kp, 1.0), 0.0)   # (no position term: 0, the torque below)
+            rest = np.where(pos, 0.0, push)
             d.qfrc_applied[self.da] = rest if self.G is None else self.G.T @ rest
             return
         qs, dqs = d.qpos[self.qa], d.qvel[self.da]
@@ -491,7 +504,9 @@ class MujocoRobot:
             a = self.act_cfg
             self._rub0 = self._rub = (np.asarray(a["friction_static"], float), np.asarray(a["friction"], float))
         s, k = self._rub
-        if np.array_equal(s, k):
+        if self._rub is not self._rub_at:   # set anew (a friction test): is there anything to do each step?
+            self._rub_at, self._rub_flat = self._rub, np.array_equal(s, k)
+        if self._rub_flat:
             return
         v = self.d.qvel[self.da] if self.G is None else self.G @ self.d.qvel[self.da]
         self._set_loss(k + (s - k) * np.exp(-((v / self.V_STICK) ** 2)))

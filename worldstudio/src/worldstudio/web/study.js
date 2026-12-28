@@ -166,6 +166,10 @@ function studyRender() {
   const el = $("#ds-cad-fea");
   if (!el) return;
   const sel = PRT.selected.map((i) => PRT.parts.find((p) => p.id === i)).filter(Boolean);
+  if (sel.length > 12) {
+    el.replaceChildren(h("div", { class: "hint" }, `${sel.length} parts selected: select one part to study it, or up to 12 to study them bonded together as an assembly.`));
+    return;
+  }
   if (sel.length > 1) {   // several parts chosen: one is studied, the others join it as an assembly (bonded where they touch)
     const ok = sel.filter((x) => PRT.meshed.includes(x.id)), un = sel.length - ok.length;
     if (ok.length < 2) {
@@ -189,7 +193,7 @@ function studyRender() {
     return;
   }
   if (sel.length !== 1 || !PRT.meshed.includes(sel[0].id)) {
-    el.replaceChildren(h("div", { class: "hint" }, "Choose one part to set up its strength study: click it in the list or in the 3D view, then Isolate it. Several parts chosen together are studied as an assembly."));
+    el.replaceChildren(h("div", { class: "hint" }, "Select one part to set up its strength study: in the CAD model card's tree (1 · Parts) or in the 3D view, then Isolate it. Several parts selected together are studied as an assembly."));
     return;
   }
   const p = sel[0];

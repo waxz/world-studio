@@ -394,6 +394,84 @@ def main(argv=None) -> int:
     return 0
 
 
+# ============================================================ the assembly's axes: bores and shafts
+def cylinder_faces(info: dict, npz) -> list[dict]:
+    """Every STEP face of the meshed parts that is a cylinder's side (a bore, a shaft, a motor's housing): its part, face, axis,
+    a point on it (m), radius (mm), area (mm²) and its extent along the axis (m). Faces with few triangles and small arcs (fillets:
+    their normals span under about 120 degrees) are left out."""
+    out = []
+    kinds = {p["id"]: p.get("kind", "part") for p in info["parts"]}
+    for key in npz.files:
+        if key[0] != "v":
+            continue
+        pid = int(key[1:])
+        if f"s{pid}" not in npz.files:
+            continue
+        v, f, sid = npz[key].astype(float), npz[f"f{pid}"], npz[f"s{pid}"]
+        order = np.argsort(sid, kind="stable")
+        sids, starts = np.unique(sid[order], return_index=True)
+        for face, idx in zip(sids, np.split(order, starts[1:])):
+            if len(idx) < 6:
+                continue
+            P = v[f[idx]]
+            n3 = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+            area = 0.5 * np.linalg.norm(n3, axis=1)
+            tot = float(area.sum())
+            if tot < 1e-9:
+                continue
+            c = (P.mean(1) * area[:, None]).sum(0) / tot
+            nrm = n3.sum(0) / max(float(np.linalg.norm(n3.sum(0))), 1e-12)
+            fit = PartsView._axis_of(P, n3, area, c, nrm)
+            if fit.get("kind") != "cylinder" or not (0.5 <= fit["radius_mm"] <= 400):
+                continue
+            a, cc = np.asarray(fit["axis"], float), np.asarray(fit["axis_centre"], float)
+            t = (P.reshape(-1, 3) - cc) @ a
+            out.append({"part": pid, "face": int(face), "axis": a.tolist(), "point": cc.tolist(), "r": fit["radius_mm"], "area": round(tot * 1e6, 2),
+                        "lo": float(t.min()), "hi": float(t.max()), "small": kinds.get(pid) == "small"})
+    return out
+
+
+AXIS_NAMES = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+y": (0, 1, 0), "-y": (0, -1, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
+
+
+def group_axes(faces: list[dict], min_d_mm: float = 0.0, small: bool = False, angle_deg: float = 2.0, tol_mm: float = 1.0, limit: int = 400) -> list[dict]:
+    """The cylinder faces on one line (within `angle_deg` and `tol_mm`) as one axis: coaxial bores, shafts and housings of several
+    parts together (a joint's axis is usually such a line: the motor, its bearing, the next link's bore). Largest area first."""
+    fs = [x for x in faces if 2 * x["r"] >= min_d_mm and (small or not x["small"])]
+    fs.sort(key=lambda x: -x["area"])
+    cos_t, tol = np.cos(np.radians(angle_deg)), tol_mm * 1e-3
+    groups = []
+    for x in fs:
+        a, c = np.asarray(x["axis"], float), np.asarray(x["point"], float)
+        a = a if a[np.argmax(np.abs(a))] > 0 else -a
+        for g in groups:
+            if abs(float(a @ g["a"])) >= cos_t:
+                d = c - g["c"]
+                if np.linalg.norm(d - (d @ g["a"]) * g["a"]) < tol:
+                    w = x["area"]
+                    g["sa"] += (a if a @ g["a"] > 0 else -a) * w
+                    g["a"] = g["sa"] / np.linalg.norm(g["sa"])
+                    t0 = (c - g["c"]) @ g["a"]
+                    g["lo"], g["hi"] = min(g["lo"], t0 + x["lo"]), max(g["hi"], t0 + x["hi"])
+                    g["area"] += w
+                    g["parts"].add(x["part"])
+                    g["faces"].append([x["part"], x["face"]])
+                    g["r"].add(round(x["r"], 1))
+                    break
+        else:
+            groups.append({"a": a, "sa": a * x["area"], "c": c, "lo": x["lo"], "hi": x["hi"], "area": x["area"], "parts": {x["part"]},
+                           "faces": [[x["part"], x["face"]]], "r": {round(x["r"], 1)}})
+    out = []
+    for g in groups[:limit]:
+        a = g["a"]
+        mid = g["c"] + a * (g["lo"] + g["hi"]) / 2
+        name = next((n for n, d in AXIS_NAMES.items() if float(a @ np.asarray(d, float)) > np.cos(np.radians(1.0))), "")
+        out.append({"axis": [round(float(t), 5) for t in a], "origin_mm": [round(float(t) * 1e3, 2) for t in mid], "length_mm": round((g["hi"] - g["lo"]) * 1e3, 1),
+                    "diameters_mm": sorted(round(2 * r, 1) for r in g["r"]), "parts": sorted(g["parts"]), "faces": g["faces"], "area_mm2": round(g["area"], 1),
+                    "along": name})
+    return out
+
+
 # ============================================================ in the studio: the parts in the 3D view
 class PartsView:
     """The scanned parts as meshes of the studio's viser scene (under /cadparts), clicks choosing them."""
@@ -435,6 +513,77 @@ class PartsView:
         self.legend = None
         self.probe = None
         self.probe_handles: list = []
+        self.offsets: dict[int, tuple] = {}   # the exploded view: each part's shift (m); empty: as built
+        self.explode_state = {"amount": 0.0, "parts": 0.0, "by": "subs"}
+        self.tint: dict[int, tuple] = {}   # a part's own colour (the robot builder colours each link's parts)
+        self.see_through = False   # the parts not chosen drawn faint (the chosen ones solid)
+        self.axis_handles: list = []   # the robot builder's joint axes (arrows)
+        self.cand_handles: list = []   # the detected axes (the axis viewer's lines)
+
+    def explode(self, groups: dict, amount: float, parts: float = 0.0, parents: dict | None = None, axes: dict | None = None,
+                own: dict | None = None, by: str = "subs") -> dict:
+        """The parts pulled apart in the one 3D view, at two levels (as the BOM check's exploded page had them):
+        groups {part id: its group}: a sub-assembly (by "subs"), or a robot link (by "links").
+          amount  the groups apart: sub-assemblies out from the assembly's middle (amount x their distance); links along the chain,
+                  each from its parent: along its joint's axis when axes gives it ({link: (point m, unit axis)}: out of its bearing,
+                  amount x 30 % of the assembly's size a joint) else from the parent's middle (amount x their distance)
+          parts   each part out from its group's middle (parts x its distance)
+          own     {part id: (unit direction, distance m)}: a part with a direction of its own moves along it, distance at amount 1
+                  (amount x distance), instead of out from its group's middle
+        0, 0: as built. Picking faces needs the parts as built (a pick mode sets it back)."""
+        amount, parts = float(max(0.0, min(amount, 3.0))), float(max(0.0, min(parts, 3.0)))
+        self.offsets = {}
+        self.explode_state = {"amount": amount, "parts": parts, "by": by, "own": len(own or {})}
+        if self.info is not None and (amount > 0 or parts > 0):
+            rows = {p["id"]: p for p in self.info["parts"]}
+            pc, w = {}, {}
+            for pid in groups:
+                p = rows.get(int(pid))
+                if p is not None and p.get("bbox_mm"):
+                    b = np.asarray(p["bbox_mm"], float) * 1e-3
+                    pc[int(pid)], w[int(pid)] = (b[:3] + b[3:]) / 2, max(float(p.get("vol_cm3") or 0.0), 1e-3)
+            mid, ws = {}, {}
+            for pid, g in groups.items():
+                if int(pid) in pc:
+                    mid[g] = mid.get(g, 0.0) + w[int(pid)] * pc[int(pid)]
+                    ws[g] = ws.get(g, 0.0) + w[int(pid)]
+            mid = {g: mid[g] / ws[g] for g in mid}
+            allp = np.array(list(pc.values())) if pc else np.zeros((1, 3))
+            size = float(np.linalg.norm(allp.max(0) - allp.min(0))) or 0.1
+            shift: dict = {}
+            if parents is not None:
+                def go(g, depth=0):
+                    if g in shift or depth > 50:
+                        return shift.get(g, np.zeros(3))
+                    par = parents.get(g)
+                    if par is None or par not in mid:
+                        shift[g] = np.zeros(3)
+                        return shift[g]
+                    ax = (axes or {}).get(g)
+                    if ax is not None:
+                        pt, d = np.asarray(ax[0], float), np.asarray(ax[1], float)
+                        d = d / (np.linalg.norm(d) or 1.0)
+                        sgn = np.sign(np.dot(mid[g] - pt, d)) or 1.0   # away from the parent, out of its bearing
+                        step = amount * 0.3 * size * sgn * d
+                    else:
+                        step = amount * (mid[g] - mid[par])
+                    shift[g] = go(par, depth + 1) + step
+                    return shift[g]
+                for g in mid:
+                    go(g)
+            elif mid:
+                c = sum(ws[g] * mid[g] for g in mid) / sum(ws.values())
+                shift = {g: amount * (mid[g] - c) for g in mid}
+            for pid, g in groups.items():
+                pid = int(pid)
+                if pid not in pc or g not in shift:
+                    continue
+                o = (own or {}).get(pid)
+                mine = amount * np.asarray(o[0], float) * float(o[1]) if o is not None else parts * (pc[pid] - mid[g])
+                self.offsets[pid] = tuple(float(x) for x in shift[g] + mine)
+        for pid, h in self.handles.items():
+            h.position = self.offsets.get(pid, (0.0, 0.0, 0.0))
+        return dict(self.explode_state)
 
     def load(self, folder: Path) -> None:
         self.clear()
@@ -500,6 +649,8 @@ class PartsView:
     def _color(self, pid: int):
         if pid in self.selected:
             return SELECTED
+        if pid in self.tint:
+            return self.tint[pid]
         return COLORS.get(self.info["parts"][self._row(pid)]["kind"], COLORS["part"])
 
     def _row(self, pid: int) -> int:
@@ -512,9 +663,74 @@ class PartsView:
         v, f = self.npz[f"v{pid}"], self.npz[f"f{pid}"]
         if getattr(self, "group", None) is None:
             self.group = self.server.scene.add_frame("/cadparts", show_axes=False, visible=not getattr(self, "sim_view", False))
-        h = self.server.scene.add_mesh_simple(f"/cadparts/p{pid}", v, f, color=self._color(pid), side="double", flat_shading=False)
+        h = self.server.scene.add_mesh_simple(f"/cadparts/p{pid}", v, f, color=self._color(pid), side="double", flat_shading=False,
+                                              position=self.offsets.get(pid, (0.0, 0.0, 0.0)), opacity=self._opacity(pid))
         h.on_click(lambda e, _p=pid: self._clicked(_p, e))
         self.handles[pid] = h
+
+    def _opacity(self, pid: int) -> float:
+        return 0.15 if self.see_through and self.selected and pid not in self.selected else 1.0
+
+    def set_tint(self, tint: dict | None) -> None:
+        """Each part's own colour ({id: (r, g, b)}); None or {}: the colours by kind again."""
+        before = set(self.tint)
+        self.tint = {int(k): tuple(int(c) for c in v[:3]) for k, v in (tint or {}).items()}
+        for pid in before | set(self.tint):
+            if pid in self.handles:
+                self.handles[pid].color = self._color(pid)
+
+    def set_see_through(self, on: bool) -> None:
+        self.see_through = bool(on)
+        for pid, h in self.handles.items():
+            h.opacity = self._opacity(pid)
+
+    def _size(self) -> float:
+        bb = np.array([p["bbox_mm"] for p in self.info["parts"]], float) * 1e-3
+        return max(float(np.linalg.norm(bb[:, 3:].max(0) - bb[:, :3].min(0))), 0.05)
+
+    def show_candidates(self, items: list[dict]) -> None:
+        """The axis viewer's axes as lines along their bores (a little longer): [{axis, origin_mm, length_mm, label, active}]."""
+        for h in getattr(self, "cand_handles", []):
+            h.remove()
+        self.cand_handles = []
+        if not items or not self.info:
+            return
+        size = self._size()
+        for k, it in enumerate(items):
+            a = np.asarray(it.get("axis") or [0, 0, 1], float)
+            if np.linalg.norm(a) < 1e-9:
+                continue
+            a = a / np.linalg.norm(a)
+            c = np.asarray(it.get("origin_mm") or [0, 0, 0], float) * 1e-3
+            half = max(float(it.get("length_mm") or 0) * 1e-3 / 2 + size * 0.04, size * 0.06)
+            col = (220, 30, 60) if it.get("active") else (20, 170, 200)
+            self.cand_handles.append(self.server.scene.add_line_segments(f"/cadparts/cax{k}", np.array([[c - a * half, c + a * half]]), colors=col,
+                                                                         line_width=5.0 if it.get("active") else 2.5))
+            if it.get("label"):
+                self.cand_handles.append(self.server.scene.add_label(f"/cadparts/cax{k}_l", str(it["label"]), position=tuple(c + a * half)))
+
+    def show_axes(self, items: list[dict]) -> None:
+        """The robot builder's joint axes as arrows: [{axis, origin_mm, label, active}]; [] removes them."""
+        for h in self.axis_handles:
+            h.remove()
+        self.axis_handles = []
+        if not items or not self.info:
+            return
+        size = self._size()
+        for k, it in enumerate(items):
+            a = np.asarray(it.get("axis") or [0, 0, 1], float)
+            if np.linalg.norm(a) < 1e-9:
+                continue
+            a = a / np.linalg.norm(a)
+            c = np.asarray(it.get("origin_mm") or [0, 0, 0], float) * 1e-3
+            col = (235, 90, 30) if it.get("active") else (60, 160, 230)
+            ln = size * (0.22 if it.get("active") else 0.14)
+            segs = [[c - a * ln * 0.5, c]] + self._arrow(c + a * ln, a, ln, ln * 2.2)   # (the head: 15 % of the arrow)
+            self.axis_handles.append(self.server.scene.add_line_segments(f"/cadparts/jaxis{k}", np.array(segs), colors=col,
+                                                                         line_width=5.0 if it.get("active") else 3.0))
+            self.axis_handles.append(self.server.scene.add_icosphere(f"/cadparts/jaxis{k}_o", radius=size * 0.008, position=tuple(c), color=col))
+            if it.get("label"):
+                self.axis_handles.append(self.server.scene.add_label(f"/cadparts/jaxis{k}_l", str(it["label"]), position=tuple(c + a * ln * 1.05)))
 
     def _clicked(self, pid: int, event) -> None:
         self.hits += 1
@@ -858,6 +1074,8 @@ class PartsView:
             self.bore = bool(bore)
         self.mode = mode or None
         self.point_face = bool(point_face)
+        if self.mode and self.offsets:   # faces are picked on the parts as built
+            self.explode({}, 0.0, by=self.explode_state.get("by", "subs"))
         if self.mode and self.mode != "probe" and self.result is not None:
             self.hide_result()  # the stress skin would take the clicks: picking is on the plain part
         if part is not None:
@@ -1242,11 +1460,18 @@ class PartsView:
         for pid in set(before) | set(self.selected):
             if pid in self.handles:
                 self.handles[pid].color = self._color(pid)
+        if self.see_through:
+            for pid, h in self.handles.items():
+                h.opacity = self._opacity(pid)
 
     def clear(self) -> None:
         for h in self.handles.values():
             h.remove()
         self.handles, self.shown, self.selected = {}, [], []
+        self.offsets, self.explode_state = {}, {"amount": 0.0, "parts": 0.0, "by": "subs"}
+        self.tint, self.see_through = {}, False
+        self.show_axes([])
+        self.show_candidates([])
         self.hide_result()
         self.clear_picks()
         self.clear_joint()
@@ -1261,7 +1486,7 @@ class PartsView:
                 "as": "sim" if getattr(self, "sim_view", False) else "fea",
                 "source": (self.info or {}).get("source"), "clicks": self.hits, "mode": self.mode,
                 "picks": {k: list(v) for k, v in self.picks.items()}, "pickinfo": self.pickinfo, "pick_part": self.pick_part, "key_part": dict(self.key_part),
-                "bore": self.bore, "points": self.points, "jpicks": self.jpicks, "jinfo": self.jinfo, "result": self.result is not None, "legend": self.legend, "probe": self.probe}
+                "bore": self.bore, "points": self.points, "jpicks": self.jpicks, "jinfo": self.jinfo, "explode": dict(self.explode_state), "see_through": self.see_through, "tinted": len(self.tint), "axes_drawn": len(self.axis_handles), "candidates_drawn": len(getattr(self, "cand_handles", [])), "result": self.result is not None, "legend": self.legend, "probe": self.probe}
 
 
 if __name__ == "__main__":

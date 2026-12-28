@@ -114,6 +114,17 @@ def add_world(stage, cfg: Config) -> None:
                 g.CreateHeightAttr(float(s[1]))
                 g.CreateAxisAttr("Z")
                 scale = None
+            elif prt["type"] == "prism":  # a polygon slab (a polygon belt): a mesh, collided as its convex hull (the pieces are convex)
+                from robotnode.assets.shapes import prism_mesh
+
+                pts, faces = prism_mesh(prt["verts"], s[0])
+                g = UsdGeom.Mesh.Define(stage, path)
+                g.CreatePointsAttr([Gf.Vec3f(*map(float, v)) for v in pts])
+                g.CreateFaceVertexCountsAttr([3] * len(faces))
+                g.CreateFaceVertexIndicesAttr([int(i) for f in faces for i in f])
+                if prt["collide"]:
+                    UsdPhysics.MeshCollisionAPI.Apply(g.GetPrim()).CreateApproximationAttr("convexHull")
+                scale = None
             else:
                 g = UsdGeom.Sphere.Define(stage, path)
                 g.CreateRadiusAttr(float(s[0]))

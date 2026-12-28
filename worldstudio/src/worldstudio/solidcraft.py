@@ -16,7 +16,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-VERSION = "0.62.0"
+VERSION = "0.73.0"
 MAX_DESIGN = 16 * 1024 * 1024  # the editor's own limit for a design's text
 
 
@@ -84,6 +84,17 @@ def analyse_urdf(text: str) -> dict:
     return {"name": root.get("name"), "links": links, "joints": joints, "driven": driven, "tip": tip, "mass": mass}
 
 
+def _scalar(text) -> str:
+    """A name as YAML reads it back: plain when that is what it means, else quoted. The names come from a URDF someone made: one with a
+    line break in it would otherwise write settings of its own into the config."""
+    import json
+
+    import yaml
+
+    t = str(text)
+    return t if re.fullmatch(r"[\w./-]+", t, re.ASCII) and yaml.safe_load(t) == t else json.dumps(t)
+
+
 def robot_config(name: str, urdf_rel: str, info: dict) -> tuple[str, list[str]]:
     """A robotnode config for the designed robot (the task controller, MuJoCo, implicit drives with gains from each
     joint's effort limit), and what the user should still set."""
@@ -109,9 +120,9 @@ def robot_config(name: str, urdf_rel: str, info: dict) -> tuple[str, list[str]]:
 # simulates it. Written by worldstudio from the URDF SolidCraft exported; edit it like any config (robotnode/README.md).
 robot:
   name: {name}
-  urdf: {urdf_rel}
-  joints: [{", ".join(names)}]
-  tip: {info["tip"]}
+  urdf: {_scalar(urdf_rel)}
+  joints: [{", ".join(map(_scalar, names))}]
+  tip: {_scalar(info["tip"])}
   initial: {lst(init)}
 link:
   state: {name}_state

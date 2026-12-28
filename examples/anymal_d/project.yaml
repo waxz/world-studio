@@ -1,16 +1,16 @@
+# Converted from the main studio's project (studio/, schema_version 1) on 2026-12-25; the original: git history,
+# or backup_examples_classic_20261225 beside the repository.
+#   worldstudio/run.sh project examples/anymal_d
 # ANYmal D + Boxi (GrandTour), 64.49 kg. The robot is in the shared library: examples/robots/anymal_d
 #   urdf/anymal_d_grandtour.urdf      PolicyIK's GrandTour URDF + Boxi's meshes as visuals
 #   anymal_d_simple_description/      ANYbotics' meshes (COLLADA + JPEG textures), BSD-3
 #   grand_tour_box/                   Boxi's meshes (COLLADA, coloured), MIT
 # Meshes are referenced as package:// URIs; the studio finds the packages in the library entry.
-#   ~/.venv-studio/bin/studio serve examples --project anymal_d
-schema_version: 1
-name: ANYmal D (GrandTour)
-simulator: mujoco
-elements:
-  - {id: ground, type: ground}
-  - id: anymal
-    type: robot
-    asset: lib://anymal_d
-    base: floating
-    pose: {pos: [0, 0, 0.69]}  # straight legs reach 0.6785 m below the base: feet 1.2 cm above the ground
+project:
+  name: ANYmal D (GrandTour)
+  description: |-
+    Converted from the main studio: anymal had a floating base (it stood and walked); robotnode holds a robot's base fixed: it hangs at its pose.
+robots:
+  - {config: ../robots/anymal_d_fixed.yaml, base_pos: [0.0, 0.0, 0.69]}
+world:
+  ground: true

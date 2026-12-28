@@ -672,6 +672,7 @@ class Flow:
         self.p_v = np.array([s_["v"] for s_ in self.parcels], np.int64)        # first index in qvel, active or not
         self.p_active = np.zeros(len(self.parcels), bool)
         self._free_at = None
+        self._boxes, self._near_of, self._near_now = None, None, []   # _near's
         self.p_qz = np.array([s_["q"] + 2 for s_ in self.parcels], np.int64)  # per parcel: its height in qpos
         self.geomgroup = np.zeros(6, np.uint8)
         self.geomgroup[PARCEL_GROUP] = 1
@@ -1246,13 +1247,19 @@ class Flow:
         """An active parcel's centre within the box round a sensor's beams, widened by a parcel's largest
         half-diagonal: a parcel farther out cannot cross a beam, so skipping the rays then changes nothing (most
         sensors, most of the time: a ray is about 7 us)."""
-        box = getattr(u, "sense_box", None)
-        if box is None:
-            pts = np.array([np.asarray(p, float) + k * np.asarray(v, float) for p, v in u.beams for k in (0.0, 1.0)])
+        if self._boxes is None:   # every sensor's box, once
             r = self._reach()
-            u.sense_box = box = (pts.min(axis=0) - r, pts.max(axis=0) + r)
+            units = [s for s in self.order if s.kind in ("ir_sensor", "laser_banner")]
+            pts = [np.array([np.asarray(p, float) + k * np.asarray(v, float) for p, v in s.beams for k in (0.0, 1.0)]) for s in units]
+            self._boxes = ({s.id: k for k, s in enumerate(units)}, np.array([p.min(axis=0) - r for p in pts])[:, None, :],
+                           np.array([p.max(axis=0) + r for p in pts])[:, None, :])
         X = self._free()[1]
-        return bool(len(X)) and bool(np.any(np.all((X >= box[0]) & (X <= box[1]), axis=1)))
+        at = self._free_at
+        if self._near_of is not at:   # the parcels were gathered anew: every sensor tested in one go
+            index, lo, hi = self._boxes
+            self._near_of = at
+            self._near_now = ((X >= lo) & (X <= hi)).all(axis=2).any(axis=1).tolist() if len(X) else [False] * len(index)
+        return self._near_now[self._boxes[0][u.id]]
 
     def _free(self) -> tuple[np.ndarray, np.ndarray]:
         """The free parcels (active, not held): their indices and centres, gathered once per simulated instant for
@@ -1317,6 +1324,9 @@ class Flow:
         """{"element": id, ...}: speed, run, stroke / push, level, steer (+ row), wheel_speed (+ row), on, interval,
         empty, refill (a pallet), reset_count, a control panel's press (+ seconds; 0 held until release) / release
         and led + lit (or leds: {name: lit}); with no element: {"clear": true} parks every parcel (pallets reload)."""
+        for k, v in msg.items():   # a speed that is not a number would spread through MuJoCo's state and reset the whole model
+            if isinstance(v, (float, np.floating)) and not np.isfinite(v):
+                raise ValueError(f"{k}: {v} is not a finite number")
         eid = msg.get("element")
         if not eid:
             if "clear_log" in msg:  # a controller's log emptied (its file; "*": every one)

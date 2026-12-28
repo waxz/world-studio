@@ -1,0 +1,31 @@
+# examples/long_line's loop as a benchmark, in Steel (the graphics card). bench_long_line is the same world and settings in the other simulator:
+# change both together (robotnode/tests/test_bench_line.py compares them).
+#   worldstudio/run.sh project examples/bench_long_line_steel         look at it
+#   ~/.venv/bin/python tools/bench_line.py           measure both: README.md in examples/bench_long_line
+#   (needs newton 1.9 in the simulation venv and an NVIDIA card)
+project:
+  name: Long line benchmark, Steel
+  description: "113 m of belts at 2 m/s, a parcel every 0.3 s, up to 300 on the loop: the pace and the time a step takes in Steel"
+robots: []
+world:
+  ground: true
+  assets:
+    - {asset: belt_conveyor, name: south, params: {length: 40.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 0.0, 0.0]}
+    - {asset: curved_belt_90, name: curve_se, params: {radius: 1.5, start_deg: -90.0, end_deg: 0.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [40.0, 1.5, 0.0]}
+    - {asset: belt_conveyor, name: east, params: {length: 12.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [41.5, 1.5, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_belt_90, name: curve_ne, params: {radius: 1.5, start_deg: 0.0, end_deg: 90.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [40.0, 13.5, 0.0]}
+    - {asset: belt_conveyor, name: north, params: {length: 39.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [39.0, 15.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: curved_belt_90, name: curve_nw, params: {radius: 1.5, start_deg: 90.0, end_deg: 180.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 13.5, 0.0]}
+    - {asset: belt_conveyor, name: west, params: {length: 12.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [-1.5, 13.5, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: curved_belt_90, name: curve_sw, params: {radius: 1.5, start_deg: 180.0, end_deg: 270.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 1.5, 0.0]}
+    - {asset: parcel_source, name: src_north, params: {length: 0.5, width: 0.5, interval: 0.3, jitter: 0.05, min_length: 0.2, max_length: 0.35, min_width: 0.15, max_width: 0.3, min_height: 0.1, max_height: 0.2, min_mass: 0.5, max_mass: 3.0, yaw_jitter_deg: 5.0, pool: 300.0, seed: 3.0}, pos: [39.0, 15.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: ir_sensor, name: eye_lap, pos: [20.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: chute, pos: [39.0, 14.9, 0.0]}
+line:
+  name: line
+  simulator: steel
+  timestep: 0.004
+  scan: 0.004
+  traction: kinematic
+  surface_friction: 0.001
+  parcel_friction: 0.5

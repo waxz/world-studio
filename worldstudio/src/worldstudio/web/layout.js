@@ -53,7 +53,7 @@ function renderLayout() {
   const sig = JSON.stringify(L.drawings);
   if ($("#ly-drawings").dataset.sig !== sig) {
     $("#ly-drawings").dataset.sig = sig;
-    $("#ly-drawings").replaceChildren(...(L.drawings.length ? L.drawings.map(lyDrawingCard) : [h("div", { class: "empty" }, "No drawing: Import DXF… above.")]));
+    $("#ly-drawings").replaceChildren(...(L.drawings.length ? L.drawings.map(lyDrawingCard) : [h("div", { class: "empty" }, "No drawing: Import DXF / DWG… above.")]));
   }
   $("#btn-undo").disabled = !s.undo && !SK.undo.length;
   $("#btn-redo").disabled = !s.redo && !SK.redo.length;
@@ -111,6 +111,8 @@ function renderLayoutTool() {   // the command bar: the browser's tool (a sketch
   if (s) { $("#btn-undo").disabled = !s.undo && !SK.undo.length; $("#btn-redo").disabled = !s.redo && !SK.redo.length; }
 }
 
+const LY_MAX_UPLOAD = 29 * 2 ** 20;   // bytes: a drawing comes base64 in one request (web.py MAX_JSON, 40 MB: 4/3 of this and a margin)
+
 function lyDrawingCard(d) {
   const set = (fields) => act("layout_drawing", { index: d.index, fields });
   return h("div", { class: "ly-dr" },
@@ -119,6 +121,7 @@ function lyDrawingCard(d) {
         `${d.size.map((v) => v.toFixed(1)).join(" × ")} m · ${d.segments} lines · ${d.units_found}${d.crop ? " · cropped" : ""}`),
       h("button", { class: "btn small danger", style: "margin-left:auto", onclick: () => { if (confirm(`Remove ${d.file.split("/").pop()}? Undo brings it back.`)) act("layout_drawing_remove", { index: d.index }); } }, "Remove")),
     d.error ? h("div", { class: "issue error" }, h("b", {}, "error"), d.error) : null,
+    ...(d.error ? [] : (d.warnings || []).map((w) => h("div", { class: "issue warning" }, w))),   // left out, units to check
     d.error ? null : h("div", { class: "row-actions" },
       h("button", { class: "btn small primary", title: "the whole drawing: drag a rectangle to keep part of it; units; where it goes and its turn", onclick: () => lyCropOpen(d.index, false) }, "✂ Crop & place…"),
       h("button", { class: "btn small", title: "click in the 3D view where its anchor goes (it snaps)", onclick: () => lyStart("drawing", { index: d.index }) }, "⌖ Pick position"),
@@ -467,12 +470,40 @@ function wireLayout() {
   $("#ly-file").addEventListener("change", async (ev) => {
     const f = ev.target.files[0];
     if (!f) return;
-    const buf = new Uint8Array(await f.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    const res = await act("layout_upload", { name: f.name, data: btoa(bin), units: $("#ly-units").value });
     ev.target.value = "";
-    if (res.ok) lyCropOpen(res.index, true);   // first: crop it and place it
+    // what happens shown in the panel while the studio reads it (a large DWG: converted, then read, a minute or two), and an error
+    // kept there (the toast goes after 7 s; an import that failed after two minutes must not pass unseen)
+    const box = $("#ly-file-status"), btn = $("label[for=ly-file]");
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;   // this upload, for its Cancel
+    let cancelled = false;
+    const cancelBtn = h("button", { class: "btn small danger", style: "margin-left:auto", title: "stop this import: the converter now, the reading at its next step",
+      onclick: () => { cancelled = true; cancelBtn.disabled = true; cancelBtn.textContent = "Cancelling…"; api("/api/layout_upload_cancel", { id }); } }, "Cancel");
+    const show = (kind, text, extra) => { box.className = kind ? `issue ${kind}` : "hidden"; box.replaceChildren(...(text ? [h("span", {}, text)] : []), ...(extra ? [extra] : [])); };
+    const MB = (f.size / 2 ** 20).toFixed(1);
+    if (f.size > LY_MAX_UPLOAD) return show("error", `${f.name} (${MB} MB) not imported: the studio takes drawings up to ${(LY_MAX_UPLOAD / 2 ** 20).toFixed(0)} MB. Save a smaller part of it, or as a DXF of its layout only.`);
+    const t0 = Date.now(), dwg = /\.dwg$/i.test(f.name);
+    const tick = () => show("info", cancelled ? `Cancelling ${f.name}… ${Math.round((Date.now() - t0) / 1000)} s (stops at the reading's next step)`
+      : `Reading ${f.name} (${MB} MB)${dwg ? ": converting the DWG, then reading it" : ""}… ${Math.round((Date.now() - t0) / 1000)} s (a large drawing takes a minute or two)`, cancelBtn);
+    tick();
+    const timer = setInterval(tick, 1000);
+    btn.classList.add("disabled"); btn.setAttribute("aria-disabled", "true");
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      if (cancelled) { clearInterval(timer); return show("info", `${f.name}: import cancelled`); }   // (before it was sent)
+      const res = await act("layout_upload", { name: f.name, data: btoa(bin), units: $("#ly-units").value, id }, true);   // (its refusal shown here, in the panel)
+      clearInterval(timer);
+      if (res.ok && cancelled) show("info", `${f.name}: done before the cancel reached it (imported; Remove takes it away)`);
+      if (res.ok) { if (!cancelled) show(null); lyCropOpen(res.index, true); }   // first: crop it and place it
+      else if (cancelled && /cancelled/.test(res.error || "")) show("info", `${f.name}: import cancelled`);
+      else show("error", `${f.name} not imported: ${res.error || "failed"}`);
+    } catch (e) {
+      clearInterval(timer);
+      show("error", `${f.name} not imported: ${e.message || e}`);
+    } finally {
+      btn.classList.remove("disabled"); btn.removeAttribute("aria-disabled");
+    }
   });
   $("#btn-undo").addEventListener("click", () => lyUndo());
   $("#btn-redo").addEventListener("click", () => lyUndo(true));

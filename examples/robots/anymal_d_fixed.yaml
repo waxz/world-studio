@@ -1,0 +1,53 @@
+# ANYmal D (GrandTour, with Boxi; 64.49 kg) on a FIXED base: a robot for worldstudio projects (converted from the main studio's library entry lib://anymal_d).
+# The task controller (hold, home, teleop, replay): worldstudio's Teleop and Tasks tabs move it.
+# robotnode holds a robot's base fixed: the body hangs at base_pos, its legs move (no standing, no walking, no contacts
+# carrying it). The main studio ran it with a floating base; robotnode has none yet. The legs' standing pose: initial.
+#   python -m robotnode runner examples/robots/anymal_d_fixed.yaml
+#   python -m robotnode controller examples/robots/anymal_d_fixed.yaml
+robot:
+  name: anymal
+  urdf: anymal_d/urdf/anymal_d_grandtour.urdf
+  joints: [LF_HAA, LF_HFE, LF_KFE, RF_HAA, RF_HFE, RF_KFE, LH_HAA, LH_HFE, LH_KFE, RH_HAA, RH_HFE, RH_KFE]
+  tip: LF_FOOT
+  initial: [0, 0.4, -0.8, 0, 0.4, -0.8, 0, -0.4, 0.8, 0, -0.4, 0.8]
+  base_pos: [0.0, 0.0, 0.7]  # the body in the air: its legs clear of the ground (a project sets its own)
+link:
+  state: anymal_d_fixed_state
+  command: anymal_d_fixed_command
+  status: anymal_d_fixed_status
+  target: anymal_d_fixed_target
+  joint_target: anymal_d_fixed_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator:                 # the drives (runner/mujoco.py): the simulator's joint PD
+    kind: implicit
+    kp: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+    kd: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+    effort_limit: null            # N m; null: the URDF's
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record
+  path: joint
+  rate: 250
+  kp: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+  kd: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

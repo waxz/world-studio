@@ -1,0 +1,14 @@
+# The reBot B601-DM arm made from its CAD in the Design tab (docs/cad-to-robot.md): its STEP is the project's CAD model, its robot
+# the URDF made from it (six links, five joints: axes from the bearings, masses from aluminium; Seeed's own is 4.93 kg, this 7.44 kg).
+# The STEP is not in the repository: Seeed's reBot-DevArm (CERN-OHL-W-2.0), downloaded to robot_world/data/cad/reBot-DevArm.
+# No simulator is bound (runner.kind: none): the Design tab's 3 · Robot binds MuJoCo, Steel or Isaac.
+project:
+  name: reBot DM (from CAD)
+  description: the reBot B601-DM's STEP as the project's CAD model; its robot made from it in the Design tab
+
+cad:                        # its CAD model (written by worldstudio)
+  file: ~/dev/robot_world/data/cad/reBot-DevArm/hardware/reBot_B601_DM/reBot_B601_DM_v1.1_20260625.step
+  robot: robot/rebot_dm.yaml
+
+robots:                     # robotnode configs, relative to this file (written by worldstudio)
+  - robot/rebot_dm.yaml

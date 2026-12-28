@@ -31,7 +31,7 @@ def reset(io):
     line = str(io.params.get("line", "line"))
     m["w"] = rl.Writer(rl.topic(line, "inputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY)
     m["r"] = rl.Reader(rl.topic(line, "outputs"), rl.BRIDGE_SIZE, rl.BRIDGE_CAPACITY, raw=True)
-    m.update(chan=None, last=None, scan=0, layout_at=None, gateway=None, plc=False, rt=[], rt_at=0.0)
+    m.update(chan=None, last=None, scan=0, layout_at=None, gateway=None, plc=False, rt=[], rt_at=0.0, cmd=None)
 
 
 def close(io):
@@ -45,10 +45,12 @@ def _channel(io, states):
     import json
 
     from robotnode.fieldbus.devices import channel_of_states
+    from robotnode.fieldbus.tcp import Packer
 
     m = io.memory
     chan = channel_of_states(states, "BE" if io.params.get("big_endian") else "LE")
-    m["chan"] = chan
+    m["chan"], m["packer"], m["cmd"] = chan, Packer(chan.inputs), None
+    m["cmd_size"] = min([f.byte for f in chan.outputs.fields if f.device == "clock"], default=chan.outputs.size)
     m["kinds"] = [(d, k) for d, k, _ in chan.devices]
     m["layout"] = b"L" + json.dumps({"inputs": chan.inputs.describe(), "outputs": chan.outputs.describe()}).encode()
     io.info(f"fieldbus channel: {len(chan.devices)} devices, inputs {chan.inputs.size} B "
@@ -69,7 +71,7 @@ def _safe(io):
                     io.command(d, **c)
                 except (KeyError, ValueError) as e:
                     io.error(f"fieldbus command {d} {c}: {e}")
-    m["last"], m["plc"] = new, False
+    m["last"], m["plc"], m["cmd"] = new, False, None
     io.warn("fieldbus: the gateway is gone: the PLC's outputs to the safe state (stopped, pushers home, sources off)")
 
 
@@ -102,7 +104,7 @@ def step(io):
     m["scan"] += 1
     vals = {d: feedback(k, states[d]) for d, k in m["kinds"]}
     vals["clock"] = {"t_ns": int(round(io.t * 1e9)), "scan": m["scan"]}
-    m["w"].send_json(b"I" + chan.inputs.pack(vals))
+    m["w"].send_json(b"I" + m["packer"].pack(vals))
 
     img = None
     for raw in m["r"].drain():
@@ -110,21 +112,22 @@ def step(io):
             img = raw
     if img is None:
         return
-    new = chan.outputs.unpack(img)
     if not m["plc"]:
         m["plc"] = True
         io.info("fieldbus: a PLC's outputs arrived")
-    last = m["last"] or {}
-    for d, k in m["kinds"]:
-        if d not in new:
-            continue
-        for c in commands(k, new[d], last.get(d)):
-            try:
-                io.command(d, **c)
-            except (KeyError, ValueError) as e:
-                io.error(f"fieldbus command {d} {c}: {e}")
-    m["last"] = new
-    ack = new["clock"]["ack_ns"]
+    cmd = bytes(img[:m["cmd_size"]])   # every device's outputs: the image without its clock (always last)
+    if cmd != m["cmd"]:   # (the same bytes as the last image's: nothing changed, so there is no command to give)
+        new, last = chan.outputs.unpack(img), m["last"] or {}
+        for d, k in m["kinds"]:
+            if d not in new:
+                continue
+            for c in commands(k, new[d], last.get(d)):
+                try:
+                    io.command(d, **c)
+                except (KeyError, ValueError) as e:
+                    io.error(f"fieldbus command {d} {c}: {e}")
+        m["last"], m["cmd"] = new, cmd
+    ack = chan.outputs.read(img, "clock/ack_ns")
     if ack:
         m["rt"].append(io.t - ack * 1e-9)
     if io.t - m["rt_at"] >= 10.0 and m["rt"]:

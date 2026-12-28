@@ -9,6 +9,7 @@ const ICONS = {
   roller_conveyor: `M2 9h20M2 15h20M5 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 1 0 0-3M9.700 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 1 0 0-3M14.300 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 1 0 0-3M19 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 1 0 0-3${IC_LEGS}`,
   curved_belt_90: "M3 5a16 16 0 0 1 16 16M3 13a8 8 0 0 1 8 8M3 5v8M11 21h8M7 9.200a12 12 0 0 1 7.500 7M14.800 13l-.300 3.200-3-.900",
   curved_roller_90: "M3 5a16 16 0 0 1 16 16M3 13a8 8 0 0 1 8 8M3 5v8M11 21h8M6 13.600L9 6.200M8.700 15.300l5.600-5.600M10.400 18l7.400-3",
+  polygon_belt: "M3 19h18L12 5zM8 16h7M13 14l2 2-2 2",
   pusher_diverter: "M2 5h20M2 12h20M9 12v5M15 12v5M7 17h10M12 17v4M12 10.500v-4M10 8l2-2 2 2",
   wheel_sorter: "M3 4h18v16H3zM8 7.500a2 2 0 1 0 0 4 2 2 0 1 0 0-4M16 7.500a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 13.500a2 2 0 1 0 0 4 2 2 0 1 0 0-4M16 13.500a2 2 0 1 0 0 4 2 2 0 1 0 0-4M7 10.500l2-2M15 10.500l2-2M7 16.500l2-2M15 16.500l2-2",
   elevator_2_levels: "M5 2v20M19 2v20M5 7h14M5 17h14M12 9v6M10 10.500L12 8.500l2 2M10 13.500l2 2 2-2",
@@ -29,7 +30,7 @@ const ICONS = {
   asset: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9",
 };
 const ICON_OF_KIND = { belt: "belt_conveyor", roller: "roller_conveyor", curved_belt: "curved_belt_90", curved_roller: "curved_roller_90", diverter: "pusher_diverter",
-  elevator: "elevator_2_levels", chute: "chute_bin", source: "parcel_source", pallet: "pallet_stack", cabinet: "electrical_cabinet" };
+  polygon_belt: "polygon_belt", elevator: "elevator_2_levels", chute: "chute_bin", source: "parcel_source", pallet: "pallet_stack", cabinet: "electrical_cabinet" };
 
 function partIcon(name, kind, cat) {
   const d = ICONS[name] || ICONS[ICON_OF_KIND[kind]] || ICONS[kind] || ICONS.asset;

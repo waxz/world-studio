@@ -1,0 +1,16 @@
+# bom-check rules: reBot B601-DM (reBot-DevArm d36bda5), hardware/reBot_B601_DM/readme.md against reBot_B601_DM_v1.1_20260625.step
+skip_sections: [consumables bom, printed parts bom, about fixing, camera mount]   # the power-supply box, clamps, the camera mount
+optional: [DM_Motor1_wiring_harness_clip]
+not_modelled: [cable, board, screwdriver, clamp, "xt30 2+2"]
+notes:
+  30x9x2mm: "the BOM probably counts one pack"
+  HM3-25mm screw: "the assembly has HM3-26 (6): length differs from the BOM"
+  HM3-26: "the BOM lists HM3-25 (14+)"
+  M4*8mm: "the assembly's pins: D4 x 7, 10, 14 and D3 x 8; none is the BOM's 4 x 8 or 4 x 12"
+  M4*12mm: "the assembly's pins: D4 x 7, 10, 14 and D3 x 8; none is the BOM's 4 x 8 or 4 x 12"
+  PIN-D4L7: "BOM lists dowel pins 4 x 8 and 4 x 12 only"
+  PIN-D4L10: "BOM lists dowel pins 4 x 8 and 4 x 12 only"
+  PIN-D4L14: "BOM lists dowel pins 4 x 8 and 4 x 12 only"
+  PIN-D3L8: "a 3 mm pin: not in the BOM"
+  S-M4-5-JIMI: "an M4 x 5 set screw ('jimi'): not in the BOM"
+  KM3*9mm screw: "34 in the assembly against 31+"

@@ -273,8 +273,16 @@ class WorldShapes:
                 if not p["collide"]:
                     continue
                 sz = p["size"]
-                shape = {"box": lambda: coal.Box(*sz[:3]), "cylinder": lambda: coal.Cylinder(sz[0], sz[1]),
-                         "sphere": lambda: coal.Sphere(sz[0])}[p["type"]]()
+                if p["type"] == "prism":  # a polygon slab (a polygon belt): its convex hull (the pieces are convex)
+                    from robotnode.assets.shapes import prism_mesh
+
+                    pts = coal.StdVec_Vec3s()
+                    for v in prism_mesh(p["verts"], sz[0])[0]:
+                        pts.append(np.asarray(v, float))
+                    shape = coal.Convex.convexHull(pts, False, "")
+                else:
+                    shape = {"box": lambda: coal.Box(*sz[:3]), "cylinder": lambda: coal.Cylinder(sz[0], sz[1]),
+                             "sphere": lambda: coal.Sphere(sz[0])}[p["type"]]()
                 w, x, y, z = p["quat"]
                 R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                               [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],

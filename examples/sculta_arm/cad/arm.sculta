@@ -1,0 +1,42 @@
+# A 4-joint arm (Z up, mm), every part a named solid. Rest pose: the upper arm up, the forearm along +x.
+#   J1 base -> turret       axis z through (0, 0, 0)
+#   J2 turret -> upper_arm  axis y through (0, 0, 150)   (a fork of two plates, the upper arm's hub between them)
+#   J3 upper_arm -> forearm axis y through (0, 0, 450)   (the forearm's fork around the upper arm's elbow hub)
+#   J4 forearm -> wrist     axis y through (280, 0, 450) (the forearm's end fork around the wrist's hub)
+units("mm")
+S = 64
+
+# base: a foot and a motor housing, J1's bore through its top
+base = cyl(80, 40, z0=0, segs=S) | add(cyl(50, 38, z0=40, segs=S)) | cut(cyl(12, 30, z0=60, segs=S))
+
+# turret: a disc on the base (1 mm above it) and the shoulder fork: two plates at y = +-45 (15 thick: inner faces at +-37.5)
+_disc = cyl(55, 30, z0=79, segs=S)
+_plate = box(60, 15, 100, at=(0, 0, 159))
+_fork2 = _plate | move(0, 45, 0) | add(_plate | move(0, -45, 0))
+turret = _disc | add(_fork2) | cut(cyl(10, 120, axis=y, at=(0, 0, 150), segs=S))
+
+# upper arm: the shoulder hub (70 wide: 2.5 mm each side in the fork), a 50 x 50 beam up to the elbow hub (60 wide)
+_hub2 = cyl(35, 70, axis=y, at=(0, 0, 150), segs=S)
+_beam = box(50, 50, 260, at=(0, 0, 300))
+_hub3 = cyl(30, 60, axis=y, at=(0, 0, 450), segs=S)
+upper_arm = _hub2 | add(_beam) | add(_hub3) | cut(cyl(10, 80, axis=y, at=(0, 0, 150), segs=S)) | cut(cyl(10, 80, axis=y, at=(0, 0, 450), segs=S))
+
+# forearm: the elbow fork (plates at y = +-40, 10 thick: 5 mm beside the hub), a beam along +x from x = 35 (clear of the elbow
+# hub, radius 30), the wrist fork (plates at y = +-30, 10 thick) at x = 280
+_ep = box(75, 10, 70, at=(2.5, 0, 450))
+_elbow_fork = _ep | move(0, 40, 0) | add(_ep | move(0, -40, 0))
+_fbeam = box(220, 90, 40, at=(145, 0, 450))
+_wp = box(60, 10, 50, at=(280, 0, 450))
+_wrist_fork = _wp | move(0, 30, 0) | add(_wp | move(0, -30, 0))
+forearm = _elbow_fork | add(_fbeam) | add(_wrist_fork) | cut(cyl(10, 100, axis=y, at=(0, 0, 450), segs=S)) | cut(cyl(8, 80, axis=y, at=(280, 0, 450), segs=S))
+
+# wrist: its hub (44 wide: 3 mm each side in the fork) and a tool flange along +x
+wrist = cyl(20, 44, axis=y, at=(280, 0, 450), segs=S) | add(cyl(18, 60, axis=x, at=(325, 0, 450), segs=S)) | cut(cyl(8, 50, axis=y, at=(280, 0, 450), segs=S))
+
+# contracts: the parts apart at rest, and each joint's swing clear of the part before it
+assert clearance(turret, base) > 0.5, "turret clear of the base"
+assert clearance(upper_arm, turret) > 1.0, "upper arm clear of the shoulder fork"
+assert clearance(forearm, upper_arm) > 1.0, "forearm clear of the upper arm"
+assert clearance(wrist, forearm) > 1.0, "wrist clear of the forearm"
+assert swing_clear(upper_arm, turret, origin=(0, 0, 150), axis=(0, 1, 0), deg=60, steps=24) > 0, "shoulder swings 60 deg"
+assert swing_clear(wrist, forearm, origin=(280, 0, 450), axis=(0, 1, 0), deg=90, steps=24) > 0, "wrist swings 90 deg"

@@ -73,7 +73,9 @@ python -m robotnode controller examples/robots/ur5e_reach.yaml    # the controll
 ```
 
 Two Python environments run everything: MuJoCo's (`~/.venv`, on w1 `~/.venv-mujoco4`: MuJoCo, Pinocchio, Coal, viser) and Isaac
-Sim's (`~/.venv-isaac`: the same packages beside isaacsim). `../worldstudio/run.sh setup` makes the first. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
+Sim's (`~/.venv-isaac`: the same packages beside isaacsim). `../worldstudio/run.sh setup` makes the first. Steel runs in the first
+too (`pip install newton==1.9.0`, which brings Warp; an NVIDIA card). In WSL its commands put Windows' driver first by themselves;
+for a script or a test of your own: `LD_LIBRARY_PATH=/usr/lib/wsl/lib`. Inside this repository `linkmsg/src` is put on the path when not installed. Topics are
 `{STUDIO_LINK_NS}_{name}` (default `studio_ur5e_state`, ...), so the studio can show the arm.
 
 `../worldstudio/run.sh` starts each of these with the right venv and paths (`setup`, `runner`, `controller`,
@@ -275,7 +277,8 @@ one message a waypoint, the header in the layout: the initial state, the settle 
 
 - **Recording:** every control step of a task goes out on `link.record` (`RecordSample`): the measured angle, speed
   and torque beside the command. Where the robot has no torque sensor its torque is NaN and stays NaN. With
-  `controller.record_dir` set, each recording is also saved as npz.
+  `controller.record_dir` set, each recording is also saved as npz. A replay is refused when a waypoint is outside a
+  joint's range, faster than the URDF's velocity limit, or starts more than 0.1 rad from its initial state.
 - **Stopping a task:** a pose or joint target that comes later stops it.
 - **Sending:** waypoints go in paced chunks; the topic keeps 1024. RunStatus says "task N: loaded", or "incomplete"
   if waypoints were lost; the senders resend until loaded.
@@ -518,6 +521,10 @@ clock last (t_ns, scan; the PLC copies t_ns back as ack_ns: the round trip is lo
 (`catalog`), a config as an editable model and back (`model_of_doc`, `text_of_model`), `save`: the config beside the
 project and its `line: fieldbus:` block rewritten to match (the rest of the file as it was).
 
+**Siemens TIA Portal** (fieldbus/tia_export.py): the same channel as external sources for an S7-1500: data types (.udt), the
+reads and writes of the images and a client function block (.scl: connection, layout check, HOLD, images), and a test block
+with the gateway's own bytes. docs/fieldbus.md has the steps and what was checked.
+
 **Structured text** (fieldbus/st_export.py): a channel as SIMATIC AX ST (IEC 61131-3): a STRUCT per device type and
 direction (each field's byte and bit as a comment), the Inputs and Outputs images, DeserializeFromBytes and
 SerializeToBytes (System.BitAccess, System.Serialization, the channel's byte order), the contract (port, node, sizes,
@@ -745,6 +752,7 @@ runner:
 - **Each step:** the runner's command (its angle, speed, feed-forward torque and gains, in the joint's frame) goes to
   each motor through its motorlab SafetyGuard. Past the range, speed or torque the guard brakes (a soft stop, logged).
   A hard stop disables every motor; the runner goes on publishing the motors' state until it is restarted.
+  A controller still running then goes on from where the arm is (what it was doing is over), not from the old pose.
 - **The end:** every motor is disabled at the runner's end, on an error, Ctrl-C, SIGTERM (`run.sh` stopping it), SIGHUP
   (the terminal closed), SIGQUIT and the interpreter's exit.
 - **SIGKILL, a crash, a frozen loop, a cable:** no process can catch SIGKILL, so the motors guard themselves: at the

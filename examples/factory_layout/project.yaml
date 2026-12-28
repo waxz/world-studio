@@ -1,37 +1,51 @@
+# Converted from the main studio's project (studio/, schema_version 1) on 2026-12-25; the original: git history,
+# or backup_examples_classic_20261225 beside the repository.
+#   worldstudio/run.sh project examples/factory_layout
 # A factory floor plan (plan.dxf, millimetres) as the layout, two robot arms placed on its ROBOT_BASE blocks.
-#   ~/.venv-studio/bin/studio serve examples --project factory_layout
 # The drawing: tools/make_example_layout.py. Walls (3 m) and the cell fence (1.8 m) are made from its WALL and FENCE
 # layers, so the collision check stops an arm at the fence. The conveyors are generated equipment (belt, roller,
 # diverter, wheel sorter, elevator: Project tab -> Add) laid on the drawing's conveyor lines.
 # Explore -> the layout -> "Place on a block" moves a robot onto a block reference (position and rotation).
-schema_version: 1
-name: Factory layout
-simulator: builtin
-elements:
-  - {id: ground, type: ground}
-  - id: plan
-    type: layout
-    file: plan.dxf
-    walls: {WALL: 3.0, FENCE: 1.8}
-    wall_thickness: 0.06
-    hidden_layers: [TEXT]
-  # conveyor 1 (y 3.5 m): a belt, a pusher diverter, a belt, an elevator to the second level
-  - {id: belt_1a, type: generator, kind: belt, params: {length: 15.5, width: 0.6}, pose: {pos: [1.5, 3.5, 0]}}
-  - {id: diverter_1, type: generator, kind: diverter, params: {length: 1.0, width: 0.6, stroke: 0.5}, pose: {pos: [17.0, 3.5, 0]}}
-  - {id: belt_1b, type: generator, kind: belt, params: {length: 4.0, width: 0.6}, pose: {pos: [18.0, 3.5, 0]}}
-  - {id: elevator_1, type: generator, kind: elevator, params: {length: 1.4, width: 0.8, platform: 0.6}, pose: {pos: [22.0, 3.5, 0]},
-     color: [0.03, 0.57, 0.70]}
-  # conveyor 2 (y 10.5 m): rollers, a wheel sorter, rollers
-  - {id: roller_2a, type: generator, kind: roller, params: {length: 6.5, width: 0.6}, pose: {pos: [1.5, 10.5, 0]}}
-  - {id: sorter_2, type: generator, kind: wheel_sorter, params: {length: 1.0, width: 0.6, steer_deg: 30}, pose: {pos: [8.0, 10.5, 0]}}
-  - {id: roller_2b, type: generator, kind: roller, params: {length: 13.0, width: 0.6, pitch: 0.12}, pose: {pos: [9.0, 10.5, 0]}}
-  - id: fanuc_crx10ia
-    type: robot
-    asset: lib://fanuc_crx10ia
-    base: fixed
-    pose: {pos: [10.0, 4.3, 0.0], rpy_deg: [0, 0, -90]}
-  - id: abb_irb1200
-    type: robot
-    asset: lib://abb_irb1200
-    base: fixed
-    pose: {pos: [14.0, 9.7, 0.0], rpy_deg: [0, 0, 90]}
+project:
+  name: Factory layout
+  description: |-
+    Converted from the main studio: the drawing's walls (WALL 3 m, FENCE 1.8 m) are 20 static boxes in world.objects (worldstudio's drawings draw lines only); fanuc_crx10ia stood turned -90 degrees; robotnode places a robot's base without a rotation (base_pos only); abb_irb1200 stood turned 90 degrees; robotnode places a robot's base without a rotation (base_pos only).
+robots:
+  - {config: ../robots/crx10ia_teleop.yaml, base_pos: [10.0, 4.3, -0.75]}
+  - {config: ../robots/abb_irb1200.yaml, base_pos: [14.0, 9.7, 0.0]}
+world:
+  ground: true
+  objects:
+    - {name: wall_0, shape: box, size: [10.0, 0.06, 3.0], pos: [5.0, 0.0, 1.5], rpy: [0.0, 0.0, 3.141593], color: [0.62, 0.64, 0.68]}
+    - {name: wall_1, shape: box, size: [14.0, 0.06, 3.0], pos: [0.0, 7.0, 1.5], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_2, shape: box, size: [24.0, 0.06, 3.0], pos: [12.0, 14.0, 1.5], rpy: [0.0, 0.0, 0.0], color: [0.62, 0.64, 0.68]}
+    - {name: wall_3, shape: box, size: [14.0, 0.06, 3.0], pos: [24.0, 7.0, 1.5], rpy: [0.0, 0.0, -1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_4, shape: box, size: [10.0, 0.06, 3.0], pos: [19.0, 0.0, 1.5], rpy: [0.0, 0.0, 3.141593], color: [0.62, 0.64, 0.68]}
+    - {name: wall_5, shape: box, size: [9.7, 0.06, 3.0], pos: [5.15, 0.3, 1.5], rpy: [0.0, 0.0, 3.141593], color: [0.62, 0.64, 0.68]}
+    - {name: wall_6, shape: box, size: [13.4, 0.06, 3.0], pos: [0.3, 7.0, 1.5], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_7, shape: box, size: [23.4, 0.06, 3.0], pos: [12.0, 13.7, 1.5], rpy: [0.0, 0.0, 0.0], color: [0.62, 0.64, 0.68]}
+    - {name: wall_8, shape: box, size: [13.4, 0.06, 3.0], pos: [23.7, 7.0, 1.5], rpy: [0.0, 0.0, -1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_9, shape: box, size: [9.7, 0.06, 3.0], pos: [18.85, 0.3, 1.5], rpy: [0.0, 0.0, 3.141593], color: [0.62, 0.64, 0.68]}
+    - {name: wall_10, shape: box, size: [0.3, 0.06, 3.0], pos: [10.0, 0.15, 1.5], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_11, shape: box, size: [0.3, 0.06, 3.0], pos: [14.0, 0.15, 1.5], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_12, shape: box, size: [0.5, 0.06, 1.8], pos: [8.0, 2.55, 0.9], rpy: [0.0, 0.0, -1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_13, shape: box, size: [8.0, 0.06, 1.8], pos: [12.0, 2.3, 0.9], rpy: [0.0, 0.0, 0.0], color: [0.62, 0.64, 0.68]}
+    - {name: wall_14, shape: box, size: [0.5, 0.06, 1.8], pos: [16.0, 2.55, 0.9], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_15, shape: box, size: [5.6, 0.06, 1.8], pos: [8.0, 7.0, 0.9], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_16, shape: box, size: [5.6, 0.06, 1.8], pos: [16.0, 7.0, 0.9], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_17, shape: box, size: [0.5, 0.06, 1.8], pos: [8.0, 11.45, 0.9], rpy: [0.0, 0.0, 1.570796], color: [0.62, 0.64, 0.68]}
+    - {name: wall_18, shape: box, size: [8.0, 0.06, 1.8], pos: [12.0, 11.7, 0.9], rpy: [0.0, 0.0, 0.0], color: [0.62, 0.64, 0.68]}
+    - {name: wall_19, shape: box, size: [0.5, 0.06, 1.8], pos: [16.0, 11.45, 0.9], rpy: [0.0, 0.0, -1.570796], color: [0.62, 0.64, 0.68]}
+  assets:
+    - {asset: belt_conveyor, name: belt_1a, params: {length: 15.5, width: 0.6}, pos: [1.5, 3.5, 0.0]}
+    - {asset: pusher_diverter, name: diverter_1, params: {length: 1.0, width: 0.6, stroke: 0.5}, pos: [17.0, 3.5, 0.0]}
+    - {asset: belt_conveyor, name: belt_1b, params: {length: 4.0, width: 0.6}, pos: [18.0, 3.5, 0.0]}
+    - {asset: elevator_2_levels, name: elevator_1, params: {length: 1.4, width: 0.8, platform: 0.6}, pos: [22.0, 3.5, 0.0]}
+    - {asset: roller_conveyor, name: roller_2a, params: {length: 6.5, width: 0.6}, pos: [1.5, 10.5, 0.0]}
+    - {asset: wheel_sorter, name: sorter_2, params: {length: 1.0, width: 0.6, steer_deg: 30}, pos: [8.0, 10.5, 0.0]}
+    - {asset: roller_conveyor, name: roller_2b, params: {length: 13.0, width: 0.6, pitch: 0.12}, pos: [9.0, 10.5, 0.0]}
+line:
+  name: line
+layout:
+  drawings:
+  - {file: plan.dxf, units: auto, origin: lower_left, pos: [0.0, 0.0], yaw_deg: 0.0, hidden_layers: [TEXT], crop: null}

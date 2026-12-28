@@ -10,6 +10,8 @@ from robotnode.config import from_dict, load
 from robotnode.control.planner import JointMove, duration, quintic
 from robotnode.link import Bus, ControllerSide, RobotSide
 
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "robots" / "ur5e_reach.yaml"
 
 
@@ -388,3 +390,126 @@ def test_isaac_disturbance():
     assert -0.016 < out["dz"] < -0.009, out
     assert -2.0 < out["turn"] < -1.4, out  # as MuJoCo: -1.72°
     assert out["back"] < 1e-4 and out["unknown"], out
+
+
+def test_a_restarted_runner_is_not_driven_back_to_the_old_pose():
+    """The runner stopped, the arm moved 1 rad, the runner started again (its clock from 0): the controller goes on from where the arm is,
+    at once. It used to wait until the new clock passed the old one, then command the old pose in one step."""
+    from robotnode.control import ControllerNode
+    from robotnode.link import Bus
+    from robotnode.runner import Runner
+
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    n = len(cfg.robot.joints)
+
+    class Drive:   # goes where it is told, at once
+        names, dt = cfg.robot.joints, 0.004
+
+        def __init__(self, q):
+            self.q, self.t, self.kp, self.kd, self.cmd = np.array(q, float), 0.0, np.full(n, 5.0), np.full(n, 0.3), None
+
+        def state(self):
+            return self.t, self.q.copy(), np.zeros(n), np.zeros(n)
+
+        def apply(self, q, *rest):
+            self.cmd = np.array(q, float)
+
+        def step(self):
+            self.t += self.dt
+
+    bus, quiet = Bus(), lambda *a: None
+    cfg.runner.command_timeout = 5.0
+    node = ControllerNode(cfg, bus=bus, log=quiet)
+    q0 = np.asarray(cfg.robot.initial, float)
+    robot = Drive(q0)
+    run = Runner(cfg, robot, bus=bus, log=quiet)
+    for _ in range(300):
+        run.tick()
+        node.poll()
+    q1 = q0.copy()
+    q1[1] += 1.0
+    robot = Drive(q1)
+    run, steps, far = Runner(cfg, robot, bus=bus, log=quiet), node.steps, 0.0
+    for _ in range(600):   # past the old clock
+        run.tick()
+        node.poll()
+        far = max(far, float(np.max(np.abs(robot.cmd - q1))))
+    assert far < 1e-6 and node.steps > steps + 250
+
+
+def test_a_malformed_request_ends_neither_the_controller_nor_the_runner():
+    from robotnode.control.task import task_from
+    from robotnode.control.teleop import Teleop
+    from robotnode.link import Bus
+    from robotnode.runner import Runner, make_robot
+    from robotnode.tasks import TaskClient
+
+    pytest.importorskip("mujoco")
+    cfg = load(EXAMPLES / "robots" / "ur5e_teleop.yaml")
+    cfg.runner.speed = 0.0
+    bus, said = Bus(), []
+    run = Runner(cfg, make_robot(cfg, said.append), bus=bus, log=said.append)
+    c = TaskClient(cfg, bus=bus)
+    c.start("disturb", force=[0, 0, 1], update="abc")
+    c.start("disturb", force=[0, 0, 1], duration=[1, 2])
+    c.start("disturb", force=[0, 0, 1], ramp="x")
+    c.start("reset", q={"a": 1})
+    for _ in range(5):
+        run.tick()
+    assert sum("refused" in str(x) for x in said) == 4 and not run.disturb
+    # a replay: its waypoints as numbers that make sense, inside the arm's ranges and speeds
+    n = len(cfg.robot.joints)
+    q0 = np.zeros(n)
+    pts = [(k * 0.1, q0 + 0.01 * k, np.full(n, np.nan), np.full(n, np.nan)) for k in range(5)]
+    for meta in ({"initial": [float("nan")] * n}, {"kd": -5}, {"kp": float("nan")}):
+        with pytest.raises(ValueError):
+            task_from(1, meta, pts, n)
+    ctrl = Teleop(cfg, bus=Bus(), log=lambda *a: None)
+    kin = ctrl.kin(ctrl.tip)
+    ctrl._check_replay(task_from(1, {}, pts, n), kin)
+    for bad, meta in (([(p[0], p[1] + 7.0, *p[2:]) for p in pts], {}), ([(p[0], p[1] * 100, *p[2:]) for p in pts], {}), (pts, {"initial": [0.5] * n})):
+        with pytest.raises(ValueError):
+            ctrl._check_replay(task_from(1, meta, bad, n), kin)
+
+
+def test_a_belt_speed_that_is_no_number_is_refused():
+    pytest.importorskip("mujoco")
+    from robotnode.flow.line import LineNode
+    from robotnode.link import Bus
+    from robotnode.project import load_project
+
+    node = LineNode(load_project(EXAMPLES / "conveyor_line"), bus=Bus(), log=lambda *a: None)
+    try:
+        belt = next(u.id for u in node.flow.order if "belt" in u.motors)
+        for key in ("speed", "catch_up"):
+            with pytest.raises(ValueError, match="finite"):
+                node.flow.command({"element": belt, key: float("nan")})
+        assert np.isfinite(node.flow.units[belt].motors["belt"].set)
+    finally:
+        node.close()
+
+
+def test_a_second_ctrl_c_does_not_cut_the_disabling_of_the_motors_short():
+    """HardwareRobot.close(), on motors that take a moment to disable: Ctrl-C pressed again meanwhile left the rest enabled, and the
+    close() at exit did nothing more."""
+    import os
+    import signal
+
+    from robotnode.runner.hardware import HardwareRobot
+
+    if not hasattr(signal, "SIGHUP"):
+        pytest.skip("POSIX signals")
+
+    class Driver:
+        on = {0, 1, 2, 3}
+
+        def disable(self, m):
+            os.kill(os.getpid(), signal.SIGINT)
+            self.on.discard(m)
+
+    r = HardwareRobot.__new__(HardwareRobot)
+    r.log, r.drv, r.motor, r._closed, r._signals = lambda *a: None, Driver(), [0, 1, 2, 3], False, {}
+    before = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
+    r._catch_signals()
+    r.close()
+    assert not r.drv.on and (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)) == before

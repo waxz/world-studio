@@ -390,25 +390,18 @@ function dsChart(link, rows, need) {
 
 // the 3D view shows the FEA model (the CAD parts) or the simulator's robot: the button of the parts card switches (PRT.as)
 function viewSrcSync(view) { PRT.as = (view && view.as) || "fea"; srcButton(); }
-function srcButton() {   // at the top of the tab: the view's switch, while parts are shown
+function srcButton() {   // (the 3D view's switch, CAD parts | simulator, is in the view bar: parts_tree.js)
   const b = document.getElementById("ds-src");
-  if (!b) return;
-  b.classList.toggle("hidden", !(PRT.shown && PRT.shown.length) && PRT.as !== "sim");   // in the simulator view it stays: the way back
-  b.textContent = PRT.as === "sim" ? "Show the FEA model" : "Show the simulator";
-  b.title = PRT.as === "sim" ? "back to the CAD parts of the strength study (the FEA model)" : "the robot as the simulator runner has it, with its world; the CAD parts stay for the way back";
+  if (b) b.classList.add("hidden");
+  if (typeof vbDraw === "function") vbDraw();
 }
-document.addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#ds-src")) return;
-  const to = PRT.as === "sim" ? "fea" : "sim";
-  PRT.as = to; srcButton();   // at once: the server only flips the visibility of two groups
-  const r = await act("design_cad_view", { path: PRT.path, mode: to });
-  if (r.ok) viewSrcSync(r.view); else { PRT.as = to === "sim" ? "fea" : "sim"; srcButton(); }
-});
 
 function renderDesignTab() {
   DS.tab = true;
   dsRefresh();
   cadRefresh();
+  if (typeof bomRefresh === "function") bomRefresh();   // the BOM check (bom.js)
+  if (typeof cadCardOpen === "function") cadCardOpen();  // the card's tabs, joints and simulation (cadcard.js)
 }
 // ---------- CAD parts: a STEP or STL file's parts in the 3D view; the page's list and a click in the view choose the same ones ----------
 const PRT = { fea: { material: "", h_mm: 2, loads: [{ mag: 50, dir: "-z", force: [0, 0, 0], moment: [0, 0, 0] }], result: null, resultId: null }, picks: {}, mode: null, mats: {}, files: [], path: "", parts: [], meshed: [], shown: [], selected: [], q: "", kinds: { part: true, motor: true, small: true }, isolate: true, poll: null, scan: null, clicks: 0 };
@@ -419,8 +412,34 @@ async function cadRefresh() {
   PRT.files = r.files; PRT.scan = r.scan; PRT.mats = r.materials || {}; PRT.urdfs = r.urdfs || [];
   viewSrcSync(r.view);
   if (r.view && r.view.source) { PRT.selected = r.view.selected; PRT.shown = r.view.shown; if (!PRT.path) PRT.path = r.view.source; }
-  if (!PRT.path && r.files.length) PRT.path = r.files[0].path;
+  if (PRT.path && !r.files.some((x) => x.path === PRT.path)) PRT.path = "";   // (gone, or no longer listed: a URDF's mesh folder)
+  const cadFile = typeof ccCadFile === "function" ? ccCadFile() : "";
+  if (cadFile && !PRT.chosen && r.files.some((x) => x.path === cadFile)) PRT.path = cadFile;   // the project's CAD model (cad.file) first
+  if (!PRT.path && r.files.length) PRT.path = r.files[0].path;   // the first: the largest STEP assembly
   await cadParts();
+  if (typeof cadModeDraw === "function") cadModeDraw();
+  if (cadFile && PRT.path === cadFile) cadAutoLoad();
+}
+
+// the project's CAD model opens by itself: its parts read and meshed when they are not yet, then shown
+async function cadAutoLoad() {
+  const sc = PRT.scan || {};
+  if (sc.state === "running" || sc.state === "cancelling" || PRT.autoTried === PRT.path) return;
+  PRT.autoTried = PRT.path;
+  if (!PRT.parts.length) {
+    PRT.auto = "scan";
+    const r = await act("design_cad_scan", { path: PRT.path });
+    if (r.ok) { PRT.scan = r.scan; cadDraw(); cadPoll(true); } else PRT.auto = null;
+    return;
+  }
+  const unmeshed = PRT.parts.some((p) => !PRT.meshed.includes(p.id));
+  if (unmeshed) {
+    PRT.auto = "mesh";
+    const m = await act("design_cad_mesh", { path: PRT.path, all: true });
+    if (m.ok) { PRT.scan = m.scan; cadDraw(); cadPoll(true); } else PRT.auto = null;
+    return;
+  }
+  if (!PRT.shown.length) cadShow(PRT.parts.filter((p) => PRT.meshed.includes(p.id)).map((p) => p.id), true);
 }
 
 async function cadParts() {
@@ -463,67 +482,67 @@ async function cadTick() {   // the scan's progress, and the selection a click i
     }
     if (PRT.auto === "mesh" && r.scan.kind === "mesh") {   // every part meshed: the structural ones shown
       PRT.auto = null;
-      if (r.scan.state === "done") cadShow(PRT.parts.filter((p) => cadVisible(p) && PRT.meshed.includes(p.id)).map((p) => p.id), true);
+      if (r.scan.state === "done") { await cadShow(PRT.parts.filter((p) => cadVisible(p) && PRT.meshed.includes(p.id)).map((p) => p.id), true); if (typeof cadExplodeDraw === "function") cadExplodeDraw(); }
       return;
     }
     if (PRT.afterMesh && r.scan.state === "done") { PRT.afterMesh = false; cadShow(PRT.selected.filter((i) => PRT.meshed.includes(i))); }
     return;
   }
   if (r.scan.state === "running") { if (r.scan.kind === "fea") cadRes(); else cadDraw(); }
-  else if (changed) cadDraw();
+  else if (changed) { cadDraw(); if (sel.length === 1 && typeof atReveal === "function") atReveal(sel[0]); }
 }
 
 const cadVisible = (p) => PRT.kinds[p.kind] && (!PRT.q || (p.name + " " + p.group).toLowerCase().includes(PRT.q.toLowerCase()));
 
 function cadDraw() {
   srcButton();
+  if (typeof cadModeDraw === "function") cadModeDraw();   // (the header: is this file the project's CAD model)
   if (typeof rbOpen === "function") { rbOpen(); if (RB.path === PRT.path) setTimeout(rbRender, 0); }
   const box = $("#ds-cad"), f = PRT.files.find((x) => x.path === PRT.path), sc = PRT.scan || { state: "idle" };
   const running = sc.state === "running" || sc.state === "cancelling";
   const out = [];
+  // the card's header (shared by its tabs): the CAD file, largest first (the assemblies), and a file from this computer
+  const files = PRT.files;   // (the server's order: STEP assemblies first, largest first; URDFs; mesh files; folders of meshes)
+  const head = document.getElementById("cad-file-row");
+  const fileRow = [dsField("CAD file", dsSelect(files.length ? files.map((x) => ({ value: x.path, label: `${x.kind === "folder" ? "folder " : x.kind === "urdf" ? "URDF " : /\.(step|stp)$/i.test(x.path) ? "STEP " : "mesh "}${x.label} (${x.kind === "folder" ? `${x.count} mesh files, ` : ""}${x.mb} MB${x.scanned ? ", scanned" : ""})` })) : [{ value: "", label: "no STEP, URDF or STL found: add a CAD folder below" }], PRT.path,
+      { onchange: (ev) => { PRT.path = ev.target.value; PRT.chosen = true; PRT.selected = []; PRT.shown = []; cadParts(); if (typeof cadFileChanged === "function") cadFileChanged(); } })),
+    h("label", { class: "btn small", title: "a STEP or STL file from this computer: kept in the workspace's cad/ folder" }, "Load a model file…",
+      h("input", { type: "file", accept: ".step,.stp,.stl", style: "display:none", onchange: (ev) => cadUpload(ev.target.files[0]) })),
+    cadExportButtons(f)];
+  if (head) head.replaceChildren(...fileRow); else out.push(h("div", { class: "ds-row" }, ...fileRow));
   out.push(h("div", { class: "ds-row" },
-    dsField("CAD file", dsSelect(PRT.files.length ? PRT.files.map((x) => ({ value: x.path, label: `${x.kind === "folder" ? "folder " : x.kind === "urdf" ? "URDF " : ""}${x.label} (${x.kind === "folder" ? `${x.count} mesh files, ` : ""}${x.mb} MB${x.scanned ? ", scanned" : ""})` })) : [{ value: "", label: "no STEP, URDF or STL found" }], PRT.path, { onchange: (ev) => { PRT.path = ev.target.value; PRT.selected = []; PRT.shown = []; cadParts(); } }),
-      "a STEP file, a URDF (its meshes and joints), or a folder of STL files, from the workspace's cad/ folder, the repository's examples, or the folders of WORLDSTUDIO_CAD"),
     h("button", { class: "btn small primary", disabled: !f || running, title: "read the file's parts, mesh them all and show them in the 3D view (a few minutes for a big assembly); then choose the parts to analyse", onclick: async () => { PRT.auto = "scan"; const r = await act("design_cad_scan", { path: PRT.path }); if (r.ok) { PRT.scan = r.scan; cadDraw(); cadPoll(true); } else PRT.auto = null; } }, PRT.parts.length ? "Reload all parts" : "Load all parts"),
     running ? h("button", { class: "btn small danger", onclick: async () => { PRT.auto = null; const r = await act("design_cad_cancel"); if (r.ok) { PRT.scan = r.scan; cadDraw(); } } }, "Cancel") : null,
-    h("label", { class: "btn small", title: "a STEP or STL file from this computer: kept in the workspace's cad/ folder" }, "Load a model file…",
-      h("input", { type: "file", accept: ".step,.stp,.stl", style: "display:none", onchange: (ev) => cadUpload(ev.target.files[0]) }))));
+    h("span", { class: "hint" }, "the assembly's parts: the tree below and the 3D view select the same ones")));
   if (PRT.up) out.push(h("div", { class: "hint" }, PRT.up));
   if (running) out.push(h("div", { class: "hint" }, `${{ scan: "reading the part list of", mesh: "meshing the parts of", fea: "checking" }[sc.kind] || "working on"} ${sc.path.split("/").pop()}: ${sc.elapsed.toFixed(0)} s. It runs in processes of its own (a big assembly: a few minutes).`, sc.log.length ? h("pre", { class: "ds-log" }, sc.log.join("\n")) : null));
   else if (sc.state === "failed") out.push(h("div", { class: "hint warn-text" }, "the scan failed: ", h("pre", { class: "ds-log" }, sc.log.join("\n"))));
-  if (!PRT.parts.length) { if (!running) out.push(h("div", { class: "empty" }, f ? "Not scanned yet: Scan lists the file's parts by name (STEP: about a minute for a big assembly); you then choose the ones to analyse." : "Put a STEP or STL file in the workspace's cad/ folder, or set WORLDSTUDIO_CAD to a folder of them.")); box.replaceChildren(...out); return; }
-  const vis = PRT.parts.filter(cadVisible), sel = PRT.selected.map((i) => PRT.parts.find((p) => p.id === i)).filter(Boolean);
-  const kinds = { part: "structural parts", motor: "motors (solid blocks)", small: "small: screws, nuts" };
-  out.push(h("div", { class: "ds-row" },
-    dsField("Filter", h("input", { type: "text", value: PRT.q, placeholder: "name or assembly, e.g. J4", oninput: (ev) => { PRT.q = ev.target.value; cadList(); } })),
-    ...Object.entries(kinds).map(([k, t]) => h("label", { class: "ds-f inline" }, h("input", { type: "checkbox", checked: PRT.kinds[k], onchange: (ev) => { PRT.kinds[k] = ev.target.checked; cadList(); } }), `${t} ${PRT.parts.filter((p) => p.kind === k).length}`)),
-    h("label", { class: "ds-f inline" }, h("input", { type: "checkbox", checked: PRT.isolate, onchange: (ev) => { PRT.isolate = ev.target.checked; } }), "hide the robots and the floor")));
-  const listed = vis.filter((p) => PRT.meshed.includes(p.id));
-  const setSel = async (ids) => { PRT.selected = ids; cadDraw(); const r = await act("design_cad_select", { ids, mode: "set" }); if (r.ok) { PRT.selected = r.view.selected; cadList(); } };
-  out.push(h("div", { class: "ds-row" },
-    h("button", { class: "btn small", title: "check every listed part", onclick: () => setSel([...new Set([...PRT.selected, ...listed.map((p) => p.id)])]) }, "Check all listed"),
-    h("button", { class: "btn small", title: "uncheck every listed part", onclick: () => setSel(PRT.selected.filter((i) => !listed.some((p) => p.id === i))) }, "Uncheck listed"),
-    h("button", { class: "btn small", title: "checked becomes unchecked and the other way", onclick: () => setSel(listed.filter((p) => !PRT.selected.includes(p.id)).map((p) => p.id)) }, "Invert"),
-    h("span", { class: "hint" }, "In the 3D view: Shift + drag a box chooses the parts inside it (Ctrl + Shift adds them); a click chooses one. Here: check or uncheck them.")));
-  out.push(h("div", { id: "ds-cad-list", class: "ds-cadlist" }));
-  out.push(h("div", { id: "ds-cad-sel", class: "ds-assume" }));
-  const need = sel.filter((p) => !PRT.meshed.includes(p.id)), unmeshed = PRT.parts.filter((p) => !PRT.meshed.includes(p.id)).length;
-  const meshedVis = vis.filter((p) => PRT.meshed.includes(p.id));
-  out.push(h("div", { class: "ds-row" },
-    h("button", { class: "btn small", disabled: !meshedVis.length || running, title: "every listed part in the 3D view at once", onclick: () => cadShow(meshedVis.map((p) => p.id), true) }, `Show all ${meshedVis.length} listed`),
-    h("button", { class: "btn small primary", disabled: !sel.length || running, title: "only the chosen parts stay in the 3D view: pick their faces there", onclick: async () => {
-      if (need.length) { const r = await act("design_cad_mesh", { path: PRT.path, ids: need.map((p) => p.id) }); if (r.ok) { PRT.scan = r.scan; PRT.afterMesh = true; cadDraw(); cadPoll(true); } }
-      else cadShow(sel.map((p) => p.id), true);
-    } }, need.length ? `Mesh and isolate the ${sel.length} chosen` : `Isolate the ${sel.length} chosen`),
-    unmeshed ? h("button", { class: "btn small", disabled: running, title: "the parts without a mesh yet (a part that cannot be meshed is left out)", onclick: async () => { PRT.auto = "mesh"; const m = await act("design_cad_mesh", { path: PRT.path, all: true }); if (m.ok) { PRT.scan = m.scan; cadDraw(); cadPoll(true); } else PRT.auto = null; } }, `Mesh the other ${unmeshed}`) : null,
-    h("button", { class: "btn small", onclick: async () => { await act("design_cad_hide"); PRT.shown = []; PRT.as = "fea"; srcButton(); cadDraw(); } }, "Clear the 3D view"),
-    h("span", { class: "hint" }, "Isolate hides the others; Show all brings them back.")));
-  out.push(h("div", { id: "ds-cad-model" }));
-  out.push(h("div", { id: "ds-cad-fea" }));
+  if (!PRT.parts.length) { if (typeof vbDraw === "function") vbDraw(); if (!running) out.push(h("div", { class: "empty" }, f ? "Not loaded yet: Load all parts lists the file's parts and shows them in the 3D view (STEP: about a minute for a big assembly); you then choose the ones to analyse." : "Choose a CAD file above, or add the folder that holds it (CAD folders, above).")); box.replaceChildren(...out); return; }
+  out.push(h("div", { id: "at-filter", class: "at-filter" }));
+  out.push(h("div", { id: "ds-cad-list", class: "at-tree", tabindex: "0" }));
+  out.push(h("div", { id: "ds-cad-sel", class: "at-sel" }));
+  out.push(h("div", { class: "hint" }, "Click selects (Ctrl adds, Shift a range), double click zooms, right click: isolate, hide, their axes, add to a robot link. In the 3D view: a click, or Shift + drag a box (Ctrl + Shift adds). Keys: H hide, Shift + H show all, I isolate, F zoom, Esc select nothing."));
   box.replaceChildren(...out);
+  atFilter();
   cadList();
   if (typeof poseRender === "function") poseRender();
   cadFea();
+}
+
+// the CAD file as STL (mm): the whole assembly in one file, or a zip of one file a part; the chosen parts only when some are chosen
+function cadExportButtons(f) {
+  const ready = f && PRT.parts.length && PRT.meshed.length, sel = PRT.selected.filter((i) => PRT.meshed.includes(i));
+  const go = async (split) => {
+    PRT.up = "writing the STL…"; cadDraw();
+    const r = await act("design_cad_stl", { path: PRT.path, split, ids: sel.length ? sel : null });
+    PRT.up = r.ok ? `${r.name}: ${r.parts} parts, ${r.mb} MB, in mm${r.left_out ? ` (${r.left_out} without a mesh left out: Mesh the other parts first)` : ""}` : "";
+    cadDraw();
+    if (r.ok) { const a = h("a", { href: r.url, download: r.name }); document.body.append(a); a.click(); a.remove(); }
+  };
+  const what = sel.length ? `the ${sel.length} chosen parts` : "every meshed part";
+  return h("span", { class: "cad-export", title: ready ? `${what} as STL in mm` : "Load all parts first: the STL is made from their meshes" },
+    h("button", { class: "btn small", disabled: !ready, onclick: () => go(false) }, sel.length ? `STL of ${sel.length} chosen` : "Export STL"),
+    h("button", { class: "btn small", disabled: !ready, onclick: () => go(true) }, "STL a part (.zip)"));
 }
 
 // ---------- the strength check of the one chosen part ----------
@@ -549,35 +568,6 @@ async function cadUpload(file) {
     PRT.up = "";
     await cadParts();
   } catch (e) { PRT.up = `the file was not taken: ${e}`; cadDraw(); }
-}
-
-function cadSel() {
-  const sel = PRT.selected.map((i) => PRT.parts.find((p) => p.id === i)).filter(Boolean), el = $("#ds-cad-sel");
-  if (!el) return;
-  el.replaceChildren(sel.length ? h("span", {}, h("b", {}, `Chosen ${sel.length}: `), sel.map((p) => `${p.name} (${p.vol_cm3.toFixed(1)} cm³, ${p.ext_mm.map(Math.round).join("×")} mm)`).join("; "))
-    : h("span", { class: "hint" }, "Nothing chosen yet."));
-}
-
-function cadList() {
-  const el = $("#ds-cad-list");
-  if (!el) return;
-  cadSel();
-  const rows = PRT.parts.filter(cadVisible).sort((a, b) => b.vol_cm3 - a.vol_cm3).slice(0, 400);
-  el.replaceChildren(dsTable(["", "part", "assembly", ">volume cm³", ">size mm"], rows.map((p) => {
-    const on = PRT.selected.includes(p.id);
-    return h("tr", { class: on ? "ds-selrow" : "", onclick: () => cadPick(p.id) },
-      h("td", {}, h("input", { type: "checkbox", checked: on, tabindex: "-1" })), h("td", { class: "mono" }, p.name, PRT.meshed.includes(p.id) ? h("span", { class: "hint" }, "  ● meshed") : null), h("td", { class: "hint" }, p.group), dsCell(p.vol_cm3, 1), h("td", { class: "r" }, p.ext_mm.map(Math.round).join("×")));
-  })));
-  if (PRT.parts.filter(cadVisible).length > 400) el.append(h("div", { class: "hint" }, "the 400 largest are listed: filter to narrow it"));
-}
-
-async function cadPick(id) {
-  const next = PRT.selected.includes(id) ? PRT.selected.filter((i) => i !== id) : [...PRT.selected, id];
-  PRT.selected = next;
-  const keep = $("#ds-cad-list") ? $("#ds-cad-list").scrollTop : 0;
-  cadDraw();  // (the buttons depend on what is chosen)
-  if ($("#ds-cad-list")) $("#ds-cad-list").scrollTop = keep;
-  if (PRT.shown.length) { const r = await act("design_cad_select", { ids: next, mode: "set" }); if (r.ok) PRT.selected = r.view.selected; }
 }
 
 async function cadShow(ids, quiet) {

@@ -1,0 +1,53 @@
+# KUKA KR 6 R900 sixx: a robot for worldstudio projects (converted from the main studio's library entry lib://kuka_kr6r900).
+# The task controller (hold, home, teleop, replay): worldstudio's Teleop and Tasks tabs move it.
+# Its URDF has no masses: kr6r900sixx_sim.urdf is a copy that lets MuJoCo estimate them from the meshes (density of water);
+# the controller's model (Pinocchio) still sees it massless: no gravity feed-forward, the gains hold it. Torque limits: an estimate
+# (the URDF gives 0).
+#   python -m robotnode runner examples/robots/kr6r900.yaml
+#   python -m robotnode controller examples/robots/kr6r900.yaml
+robot:
+  name: kr6r900
+  urdf: kuka_kr6r900/kr6r900sixx_sim.urdf
+  joints: [joint_a1, joint_a2, joint_a3, joint_a4, joint_a5, joint_a6]
+  tip: tool0
+  initial: [0, -1.2719, 2.1636, 0, 0.6791, 0]
+link:
+  state: kr6r900_state
+  command: kr6r900_command
+  status: kr6r900_status
+  target: kr6r900_target
+  joint_target: kr6r900_joint_target
+runner:
+  kind: mujoco
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2          # 250 Hz
+  actuator:                 # the drives (runner/mujoco.py): the simulator's joint PD
+    kind: implicit
+    kp: [3000, 3000, 1500, 200, 200, 100]
+    kd: [150, 150, 75, 10, 10, 5]
+    effort_limit: [250, 250, 120, 30, 30, 20]
+  command_timeout: 0.2
+  collision:
+    simulator: false
+    check: coal
+    margin: 0.005
+    on_hit: hold
+controller:
+  kind: task                # tasks (robotnode/tasks.py): hold, home, teleop, replay, record
+  path: line
+  rate: 250
+  kp: [3000, 3000, 1500, 200, 200, 100]
+  kd: [150, 150, 75, 10, 10, 5]
+  feedforward: true
+  max_speed: 0.8            # rad/s per joint
+  max_acc: 2.0
+  max_jerk: 20.0
+  max_lin_speed: 0.25
+  max_lin_acc: 1.0
+  max_lin_jerk: 5.0
+  max_ang_speed: 1.0
+  max_ang_acc: 3.0
+  max_ang_jerk: 15.0
+world:
+  ground: true

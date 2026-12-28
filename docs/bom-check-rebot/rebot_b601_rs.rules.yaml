@@ -1,0 +1,16 @@
+# bom-check rules: reBot B601-RS (reBot-DevArm d36bda5), hardware/reBot_B601_RS/README.md against reBot_B601_RS_v1.0_20260625.step
+skip_sections: [consumables bom, printed parts bom, about fixing, camera mount]   # the power-supply box, clamps, the camera mount
+optional: [RS_Motor1_wiring_harness_clip, XT30_blank_plug]                        # the README's optional extras
+not_modelled: [cable, board, borrd, screwdriver, clamp, "xt30 2+2"]               # electronics, cables, tools
+match:
+  AXK5578: [6-THRUST-BEARING-OD78ID55H5]          # the CAD names the thrust bearing by its size (55 x 78 x 5)
+notes:
+  2-RSM-ROTOR-R: "BOM typo? its left twin 2-RSM-ROTOR-L is 1"
+  2-RSM1-ROTOR-1: "named twice in the BOM (Motor 1 Bearing Mount, 1; Link1 Bottom Metal, 3): the bottom plate is likely 2-RSM1-STATOR-2"
+  2-CD: "the assembly has a disc at 8 joint ends"
+  2-RSM1-STATOR-2: "likely the BOM's 'Link1 Bottom Metal' (named there as 2-RSM1-ROTOR-1)"
+  2-M7-ROTOR: "the gripper motor's flange the pinion sits on: missing from the BOM"
+  2-SPACE-M4-STATOR: "missing from the BOM"
+  9-XT30_2_2-V1: "the cables' plugs (the BOM lists the cables)"
+  9-SOCKET-XT30-2-2: "the base's sockets (not in the BOM)"
+  30x9x2mm: "the BOM probably counts one pack"

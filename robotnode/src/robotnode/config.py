@@ -189,6 +189,7 @@ class RunnerConfig:
     actuator_file: Path | None = None  # the actuator's own file, when runner.actuator names one (the studio edits it)
     collision: CollisionConfig = field(default_factory=CollisionConfig)
     isaac: dict = field(default_factory=dict)  # Isaac only: position_iterations, velocity_iterations
+    steel: dict = field(default_factory=dict)  # Steel only: device, substeps, iterations, options (robotnode/runner/steel.py)
     joint_controller: str = ""  # "file.py:Class": the torque each physics step, your own (plugins.py); MuJoCo
     hardware: dict = field(default_factory=dict)  # kind hardware: the motors (robotnode/runner/hardware.py)
     joint_loads: bool = False  # MuJoCo, Isaac: the 6-DOF reaction at every joint (robotnode/joint_loads.py); off: no extra sensors
@@ -386,7 +387,7 @@ def from_dict(d: dict, base: Path, path: Path | None = None) -> Config:
                           kp=opt("kp"), kd=opt("kd"), command_timeout=float(rn.get("command_timeout", 0.2)),
                           duration=None if rn.get("duration") is None else float(rn["duration"]),
                           actuator=dict(act), actuator_folder=act_folder, actuator_file=act_file, collision=collision,
-                          isaac=dict(rn.get("isaac") or {}), joint_loads=bool(rn.get("joint_loads", False)), joint_controller=str(rn.get("joint_controller") or ""),
+                          isaac=dict(rn.get("isaac") or {}), steel=dict(rn.get("steel") or {}), joint_loads=bool(rn.get("joint_loads", False)), joint_controller=str(rn.get("joint_controller") or ""),
                           hardware=_hardware(rn.get("hardware"), base), sensor=_sensor(rn.get("sensor")))
     c = d.get("controller") or {}
     points = []

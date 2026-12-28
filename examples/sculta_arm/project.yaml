@@ -1,0 +1,13 @@
+# The Sculta arm in Steel: CAD (Sculta) -> STEP -> URDF (the studio's converter) -> Steel (Newton's SolverSteel).
+#   worldstudio/run.sh project examples/sculta_arm
+project:
+  name: Sculta arm (Steel)
+  description: |-
+    A 4-joint aluminium arm designed in Sculta (cad/arm.sculta: base, turret with the shoulder fork, upper arm, forearm with
+    the elbow and wrist forks, wrist), exported as a STEP file with its five solids, read back by worldstudio.step_parts and
+    built into a URDF by worldstudio.urdf_builder (V-HACD collision pieces), and simulated in Steel, Skild AI's GPU solver in
+    NVIDIA's Newton (runner.kind steel). README.md: how it was made and what was checked.
+robots:
+  - sculta_arm.yaml
+world:
+  ground: true

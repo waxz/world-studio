@@ -299,7 +299,8 @@ class DCMotorPD:
         (IdealPDActuator)."""
         flat = ~np.isfinite(self.sat)
         sat = np.where(flat, 1.0, self.sat)
-        v = np.clip(dq, -self.vmax * (1 + self.effort / sat), self.vmax * (1 + self.effort / sat))
+        top = self.vmax * (1 + self.effort / sat)
+        v = np.minimum(np.maximum(dq, -top), top)   # (np.clip, without its checks: every step)
         hi = np.minimum(sat * (1.0 - v / self.vmax), self.effort)
         lo = np.maximum(sat * (-1.0 - v / self.vmax), -self.effort)
         return np.where(flat, -self.effort, lo), np.where(flat, self.effort, hi)
@@ -326,12 +327,12 @@ class DCMotorPD:
 def quantise(x: np.ndarray, lo, hi, bits: int) -> np.ndarray:
     """x clipped to [lo, hi] and rounded to the nearest of 2^bits - 1 steps (the MIT protocol's float_to_uint, back to a float);
     bits 0: only clipped. Zero stays zero for the symmetric channels only when the range has a step on it, as on the drive."""
-    x = np.clip(np.asarray(x, float), lo, hi)
+    x = np.minimum(np.maximum(np.asarray(x, float), lo), hi)   # (np.clip, without its checks: every step)
     if bits <= 0:
         return x
     span = np.asarray(hi, float) - np.asarray(lo, float)
     lsb = span / (2 ** bits - 1)
-    return np.round((x - lo) / lsb) * lsb + lo
+    return np.rint((x - lo) / lsb) * lsb + lo
 
 
 class MITDrive(DCMotorPD):

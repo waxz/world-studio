@@ -67,7 +67,8 @@ def environment() -> dict:
     return env
 
 
-PLANNED = ("cell", "line", "gateway", "runner ", "controller ", "plc ")   # the names a project's plan gives (the nodes: block's overrides)
+PLANNED = ("cell", "line", "gateway", "runner ", "controller ", "plc ")
+SIMULATORS = ("mujoco", "isaac", "steel")   # what the nodes' list can put a runner in (not the real motors: a config does that)   # the names a project's plan gives (the nodes: block's overrides)
 
 
 def plan(project, notes: list | None = None) -> list[dict]:
@@ -86,13 +87,16 @@ def plan(project, notes: list | None = None) -> list[dict]:
             out.append({"name": "cell", "argv": ["-m", "robotnode", "cell", pf]})
         for n, kind in p["standalone"].items():
             out.append({"name": f"runner {n}", "argv": ["-m", "robotnode", "runner", p["configs"][n], "--backend", kind,
-                                                         "--project", pf], "python": "isaac" if kind == "isaac" else "sim"})
+                                                         "--project", pf], "python": "isaac" if kind == "isaac" else "sim", "backend": kind})
         if p["line_standalone"]:
             out.append({"name": "line", "argv": ["-m", "robotnode", "line", pf]})
     else:
         for n, cfg in cfgs.items():
+            if cfg.runner.kind == "none":   # no simulator bound (a CAD project's placeholder robot): no runner, no controller
+                note(f"{n}: no simulator bound (runner.kind: none): its runner and controller are not run")
+                continue
             out.append({"name": f"runner {n}", "argv": ["-m", "robotnode", "runner", str(cfg.path), "--project", pf],
-                        "python": "isaac" if cfg.runner.kind == "isaac" else "sim"})
+                        "python": "isaac" if cfg.runner.kind == "isaac" else "sim", "backend": cfg.runner.kind})
         if project.line:
             out.append({"name": "line", "argv": ["-m", "robotnode", "line", pf]})
     fb = (project.line or {}).get("fieldbus")
@@ -107,6 +111,8 @@ def plan(project, notes: list | None = None) -> list[dict]:
             out.append({"name": f"plc {ch}", "argv": ["-m", "robotnode.fieldbus.plc_mock", "--config", p["fieldbus_config"],
                                                       "--channel", ch, "--program", prog], "delay": PLC_DELAY})
     for n, cfg in cfgs.items():
+        if cfg.runner.kind == "none":
+            continue
         out.append({"name": f"controller {n}", "argv": ["-m", "robotnode", "controller", str(cfg.path), "--project", pf],
                     "delay": CONTROLLER_DELAY})
     own = dict(getattr(project, "nodes", None) or {})
@@ -129,6 +135,16 @@ def plan(project, notes: list | None = None) -> list[dict]:
             x["delay"] = float(o["delay"])
         if "python" in o:
             x["python"] = o["python"]
+        if o.get("backend") and x.get("backend"):   # a runner in another simulator than its config's (the nodes' list chooses)
+            if x["backend"] == "hardware" and o["backend"] != "hardware":
+                note(f"{x['name']}: in {o['backend']} instead of its real motors (nodes.{x['name']}.backend)")
+            argv = list(x["argv"])
+            if "--backend" in argv:
+                argv[argv.index("--backend") + 1] = o["backend"]
+            else:
+                argv[4:4] = ["--backend", o["backend"]]   # (after -m robotnode runner CONFIG)
+            x["argv"], x["backend"] = argv, o["backend"]
+            x["python"] = "isaac" if o["backend"] == "isaac" else "sim"
     for name, o in own.items():  # its own tasks: a module or a .py beside the project
         run = str(o.get("run") or "")
         if not run:
@@ -283,6 +299,7 @@ class Node:
                 "pid": None if self.proc is None else self.proc.pid, "started": self.started,
                 "command": " ".join(self.spec["argv"]), "last": self.lines[-1] if self.lines else "",
                 "auto": self.auto, "task": self.spec.get("task", False), "delay": self.spec["delay"],
+                "backend": self.spec.get("backend"),   # a runner: its simulator (the nodes' list switches it: Nodes.set_backend)
                 "stale": self.stale_files(),
                 "stats": self.stats if fresh else None, "rss_mb": _rss_mb(self.proc.pid) if running else None}
 
@@ -407,6 +424,48 @@ class Nodes:
             save_nodes(self.project)
             n.auto = bool(on)
 
+    def set_backend(self, name: str, backend: str) -> dict:
+        """A runner in another simulator (mujoco, isaac or steel): kept in the project file's nodes: block (backend:), the node planned
+        again, and restarted when it was running. Never the real motors from here: a robot is put on them in its config."""
+        from robotnode.project import save_nodes
+
+        if backend not in SIMULATORS:
+            raise ValueError(f"backend: {', '.join(SIMULATORS)}")
+        with self.lock:
+            k = next((i for i, x in enumerate(self.nodes) if x.name == name), None)
+            if k is None or not self.nodes[k].spec.get("backend"):
+                raise ValueError(f"{name}: not a runner")
+            old = self.nodes[k]
+            was = old.running
+            # its controller follows the new runner: one left running keeps the old runner's topics (its tasks then end "at the
+            # pose" while the arm stays put, 2026-12-26), so it is stopped first and started again after the new runner
+            ctl = next((x for x in self.nodes if x.name == "controller " + name[len("runner "):]), None) if name.startswith("runner ") else None
+            ctl_was = bool(was and ctl is not None and ctl.running)
+            if ctl_was:
+                ctl.stop()
+            if was:
+                old.stop()
+            entry = dict(self.project.nodes.get(name) or {})
+            entry["backend"] = backend
+            self.project.nodes[name] = entry
+            save_nodes(self.project)
+            spec = next(x for x in plan(self.project) if x["name"] == name)
+            new = Node(spec, node_python(spec["python"]), environment(), Path(self.project.path).parent)
+            new.watch, new.auto = old.watch, old.auto
+            self.nodes[k] = new
+            if was:
+                new.start()
+            if ctl_was:   # (after the runner, as a project's start does; among the timers, so a stop of all cancels it)
+                self._launch([ctl])
+            self.log(f"[nodes] {name}: {backend}" + (" (restarted" + (", its controller too" if ctl_was else "") + ")" if was else ""))
+            return {"name": name, "backend": backend, "restarted": was}
+
+    def backends(self) -> list[dict]:
+        """The simulators a runner can switch to, each with whether it runs here (workspace.simulator_status)."""
+        from worldstudio.workspace import simulator_status
+
+        return [simulator_status(k) for k in SIMULATORS]
+
     def history(self, name: str) -> list:
         with self.lock:
             n = next((x for x in self.nodes if x.name == name), None)
@@ -421,6 +480,7 @@ class Nodes:
         return {"project": None if self.project is None else str(self.project.path), "nodes": nodes,
                 "running": sum(1 for n in nodes if n["running"]), "auto": sum(1 for n in nodes if n["auto"]),
                 "notes": list(self.notes),
+                "backends": self.backends() if any(n.get("backend") for n in nodes) else [],
                 "stale": stale,       # files changed since a running node started: the nodes read the old ones
                 "restart": [n["name"] for n in nodes if n["stale"]]}
 

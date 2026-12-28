@@ -49,6 +49,7 @@ class Project:
     layout: dict = field(default_factory=dict)  # worldstudio's: the drawings (DXF) and the sketch on the floor
     cell: dict = field(default_factory=dict)  # robotnode cell's: which robots and whether the line share one simulator
     nodes: dict = field(default_factory=dict)  # the studio's tasks: {name: {autostart, run, args, delay, python}}
+    cad: dict = field(default_factory=dict)  # its CAD model: {file: the STEP/STL; robot: the robot config it becomes; spec: its links & joints} (absolute)
 
     def configs(self) -> list[Config]:
         """The robots' configs, each with the project's world and placement. The world is one object, shared."""
@@ -68,6 +69,17 @@ class Project:
         return next((r for r in self.robots if p is not None and r.config == p), None)
 
 
+CAD_KEYS = ("file", "robot", "spec")
+
+
+def cad_of(d: dict, folder: Path) -> dict:
+    """The cad: block (a project made from a CAD model): file (the STEP or STL), robot (the robot config it becomes: a placeholder URDF
+    until the URDF made from the CAD replaces it), spec (the links and joints set on it); paths made absolute."""
+    c = dict(d.get("cad") or {})
+    bad = set(c) - set(CAD_KEYS)
+    if bad:
+        raise ValueError(f"cad: unknown {', '.join(sorted(bad))} ({', '.join(CAD_KEYS)})")
+    return {k: str((folder / Path(str(v)).expanduser()).resolve()) for k, v in c.items() if v}
 PROJECT_FILE = "project.yaml"  # a project is a folder with this file (its other files beside it)
 
 
@@ -97,11 +109,12 @@ def load_project(path: str | Path) -> Project:
 
     path = project_file(path).resolve()
     d = yaml.safe_load(path.read_text()) or {}
-    unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell", "nodes"}
+    unknown = set(d) - {"project", "robots", "world", "line", "layout", "cell", "nodes", "cad"}
     if unknown:
         raise ValueError(f"{path.name}: unknown {', '.join(sorted(unknown))} (project, robots, world, line, layout, cell, "
-                         "nodes)")
+                         "nodes, cad)")
     meta = d.get("project") or {}
+    cad = cad_of(d, path.parent)
     robots = []
     for k, r in enumerate(d.get("robots") or []):
         if isinstance(r, str):
@@ -117,14 +130,14 @@ def load_project(path: str | Path) -> Project:
         robots.append(ProjectRobot((path.parent / Path(r["config"]).expanduser()).resolve(), base))
     return Project(str(meta.get("name") or path.stem), path, robots, world_from_dict(d.get("world") or {}, path.parent),
                    str(meta.get("description") or ""), dict(d.get("line") or {}), dict(d.get("layout") or {}),
-                   dict(d.get("cell") or {}), nodes_of(d.get("nodes") or {}, path.name))
+                   dict(d.get("cell") or {}), nodes_of(d.get("nodes") or {}, path.name), cad)
 
 
-NODE_KEYS = {"autostart", "run", "args", "delay", "python", "enabled"}
+NODE_KEYS = {"autostart", "run", "args", "delay", "python", "enabled", "backend"}
 
 
 def nodes_of(d, where: str = "project") -> dict:
-    """The nodes: block checked: {name: {autostart: bool, enabled: bool, run: str, args: [str], delay: s, python: sim | isaac}}."""
+    """The nodes: block checked: {name: {autostart: bool, enabled: bool, run: str, args: [str], delay: s, python: sim | isaac, backend: mujoco | isaac | steel}}."""
     if not isinstance(d, dict):
         raise ValueError(f"{where}: nodes: a mapping of node names")
     out = {}
@@ -137,6 +150,8 @@ def nodes_of(d, where: str = "project") -> dict:
             raise ValueError(f"{where}: nodes.{name}.args: a list")
         if v.get("python", "sim") not in ("sim", "isaac"):
             raise ValueError(f"{where}: nodes.{name}.python: sim or isaac")
+        if "backend" in v and v["backend"] not in ("mujoco", "isaac", "steel"):   # a runner's simulator instead of its config's
+            raise ValueError(f"{where}: nodes.{name}.backend: mujoco, isaac or steel")
         out[str(name)] = v
     return out
 
@@ -220,6 +235,54 @@ def robots_yaml(project: Project) -> str:
         else:
             lines.append(f"  - {{config: {rel}, base_pos: [{', '.join(_num(v) for v in r.base_pos)}]}}")
     return "\n".join(lines) + "\n"
+
+
+def set_cad(path: str | Path, cad: dict) -> None:
+    """The project file's cad: block's keys (file, robot, spec: paths written relative to the project's folder when near it; None
+    removes one); the rest of the file as it is."""
+    import os
+
+    import yaml
+
+    path = project_file(path)
+    text = path.read_text()
+    d = yaml.safe_load(text) or {}
+    block = dict(d.get("cad") or {})
+    for k, v in cad.items():
+        if k not in CAD_KEYS:
+            raise ValueError(f"cad: {k}: {', '.join(CAD_KEYS)}")
+        if v in (None, ""):
+            block.pop(k, None)
+            continue
+        p = Path(str(v)).expanduser().resolve()
+        rel = os.path.relpath(p, path.parent.resolve())
+        block[k] = rel if not rel.startswith("../../..") else str(p)
+    body = yaml.safe_dump(block, default_flow_style=False, sort_keys=False, allow_unicode=True, width=110)
+    out = replace_block(text, "cad", "cad:                        # its CAD model (written by worldstudio)\n" + "".join("  " + ln + "\n" for ln in body.splitlines()))
+    yaml.safe_load(out)   # (still YAML)
+    path.write_text(out)
+
+
+def add_robot(path: str | Path, config: str | Path) -> None:
+    """A robot config into the project file's robots: (once), the rest of the file as it is."""
+    import os
+
+    import yaml
+
+    path = project_file(path)
+    text = path.read_text()
+    d = yaml.safe_load(text) or {}
+    rel = os.path.relpath(Path(config).resolve(), path.parent.resolve())
+    have = [r if isinstance(r, str) else r.get("config") for r in d.get("robots") or []]
+    if any((path.parent / h).resolve() == Path(config).resolve() for h in have if h):
+        return
+    lines = ["robots:                     # robotnode configs, relative to this file (written by worldstudio)"]
+    for r in d.get("robots") or []:
+        lines.append(f"  - {r}" if isinstance(r, str) else "  - " + yaml.safe_dump(r, default_flow_style=True, width=1000).strip())
+    lines.append(f"  - {rel}")
+    out = replace_block(text, "robots", "\n".join(lines) + "\n")
+    yaml.safe_load(out)
+    path.write_text(out)
 
 
 def save_project(project: Project, world_yaml: str) -> None:

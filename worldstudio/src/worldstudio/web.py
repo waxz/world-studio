@@ -74,6 +74,7 @@ def _versioned(page: bytes) -> bytes:
         v = f"{f.stat().st_mtime_ns:x}" if f.is_file() else "0"
         return m.group(1) + m.group(2) + b"?v=" + v.encode() + m.group(3)
     return re.sub(rb'((?:src|href)="/static/)([\w./-]+\.(?:js|css))(")', tag, page)
+UNLOCKED = frozenset({"estop", "estop_reset", "layout_upload_cancel", "bom_status", "bom_mjob", "design_robot_export_status", "design_cad_gif_status"})   # actions run outside the lock: they only set a flag another action reads (the E-stop: its latch; it must not wait for a long action)
 MAX_JSON = 40 << 20  # bytes a POST body: a DXF floor plan comes base64 in one (layout_upload)
 
 
@@ -160,7 +161,7 @@ def _loopback(address: str) -> bool:
         return address.lower() == "localhost"
 
 
-FORWARDED = ("X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP")  # a proxy's: the request is not local
+FORWARDED = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Via", "X-Real-IP", "CF-Connecting-IP")  # a proxy's: the request is not local
 
 
 def _socket_uid(client_port: int, server_port: int) -> int | None:
@@ -294,6 +295,9 @@ class _Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin.lower() not in (f"http://{host}".lower(), f"https://{host}".lower()):
             self._send(403, b"forbidden: cross-origin request", "text/plain")
+            return False
+        if self.path.startswith("/api/") and self.headers.get("Sec-Fetch-Site") == "cross-site":   # another site's page (an <img> sends no Origin)
+            self._send(403, b"forbidden: cross-site request", "text/plain")
             return False
         remote = domain or not self._local_peer()  # by a domain, from another machine or through a proxy: signed in
         if remote and not self.access_key:
@@ -496,6 +500,20 @@ class _Handler(BaseHTTPRequestHandler):
             if STATIC.resolve() not in p.parents:
                 return self._send(403, b"forbidden", "text/plain")
             return self._file(p)
+        if path.startswith("/cad-export/"):   # a CAD file's parts as STL (design_web.cad_stl)
+            from urllib.parse import unquote
+
+            from worldstudio.design_web import export_file
+
+            f = export_file(self.app, unquote(path[len("/cad-export/"):]))
+            return self._file(f) if f else self._send(404, b"no such export", "text/plain")
+        if path.startswith("/bom/"):   # a BOM check's exploded page or report (bom_web.py: the workspace's design/bom/RUN/)
+            from urllib.parse import unquote
+
+            from worldstudio.bom_web import page_file
+
+            f = page_file(self.app, unquote(path[len("/bom/"):]))
+            return self._file(f) if f else self._send(404, b"no such BOM check", "text/plain")
         if path == "/api/config":
             return self._json({"viser_path": "/viser/", "signed_in": bool(self.access_key and self._signed_in()),
                                "stale": _code_stamp() != STARTED_FROM})   # the program is older than its files: restart it
@@ -719,8 +737,12 @@ class _Handler(BaseHTTPRequestHandler):
                 data = self._body()
             except GONE as e:   # it left while still sending: nothing was asked for
                 raise _Left from e
-            with self.lock:
-                out = self.app.action(path[len("/api/"):], data)
+            name = path[len("/api/"):]
+            if name in UNLOCKED:   # (an upload holds the lock while it reads: its Cancel cannot wait for it)
+                out = self.app.action(name, data)
+            else:
+                with self.lock:
+                    out = self.app.action(name, data)
             return 200, json.dumps({"ok": True, **(out or {})}).encode(), t0
         except _Left:
             raise

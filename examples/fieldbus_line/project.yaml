@@ -1,3 +1,6 @@
+# Converted from the main studio's project (studio/, schema_version 1) on 2026-12-25; the original: git history,
+# or backup_examples_classic_20261225 beside the repository.
+#   worldstudio/run.sh project examples/fieldbus_line
 # The conveyor line run by a PLC over TCP (the fieldbus, studio/fieldbus): the same line as conveyor_line, its logic
 # moved out of the simulator into plc.py, a PLC program that sees only the raw I/O images.
 #   studio:fieldbus.py        inner controller: every scan (4 ms) the line's feedback as a raw image over fastmq,
@@ -7,80 +10,54 @@
 #   studio:plc_mock (twice)   external processes: TCP clients, plc.py on the channel "plc", unloader.py on "unloader"
 # Each client takes its channel from fieldbus.yaml and checks it against the gateway's (LAYOUT_CHECK). A channel's
 # signal table (offsets, PLC types) for a real PLC:
-#   ~/.venv-studio/bin/python -m studio.fieldbus.plc_mock examples/fieldbus_line --config fieldbus.yaml --channel plc --print-layout
 # Run it (Controllers shows them; each client's log is its process log; a PLC of your own connects to its port):
-#   ~/.venv-studio/bin/studio serve examples --project fieldbus_line        then Play
-schema_version: 1
-name: Fieldbus line (a PLC over TCP)
-simulator: mujoco
 # 4 ms steps, Euler: the kinematic traction needs no finer step and nothing here is damped (a scan per step;
 # MuJoCo's contacts are most of the time: tools/bench_flow.py, docs/design.md "Speed against accuracy")
-physics:
-  mujoco: {timestep: 0.004, integrator: Euler}
-controllers:
-  - {use: "studio:fieldbus.py"}
-  - {use: "studio:fieldbus_gateway", type: external, args: "--config fieldbus.yaml"}
-  - {use: "studio:plc_mock", type: external, args: "--config fieldbus.yaml --channel plc --program plc.py"}
-  - {use: "studio:plc_mock", type: external, args: "--config fieldbus.yaml --channel unloader --program unloader.py"}
-elements:
-  - {id: ground, type: ground}
-  - {id: source_1, type: generator, kind: source, pose: {pos: [0.1, 0, 0]},
-     params: {length: 0.8, width: 0.5, interval: 4.0, jitter: 0.5, max_length: 0.45, max_width: 0.4, max_height: 0.3, pool: 24}}
-  - {id: belt_in, type: generator, kind: belt, pose: {pos: [0, 0, 0]}, params: {length: 3.9, speed: 0.6}}
-  - {id: eye_1, type: generator, kind: ir_sensor, pose: {pos: [3.5, 0, 0]}}
-  - {id: scan_1, type: generator, kind: laser_banner, pose: {pos: [3.95, 0, 0]},
-     params: {mount: top, span: 0.6, beams: 24, beam_bottom: 0.6, beam_top: 1.35}}
-  - {id: curve_1, type: generator, kind: curved_belt, pose: {pos: [4, 1, 0]},
-     params: {radius: 1.0, start_deg: -90, end_deg: 0, speed: 0.6}}
-  - {id: roller_1, type: generator, kind: roller, pose: {pos: [5, 1, 0], rpy_deg: [0, 0, 90]}, params: {length: 3.0, speed: 0.6}}
-  - {id: eye_2, type: generator, kind: ir_sensor, pose: {pos: [5, 3.2, 0], rpy_deg: [0, 0, 90]}}
-  # at the diverter: the controller pushes when this eye sees the parcel eye_2 chose (they may queue in between)
-  - {id: eye_div, type: generator, kind: ir_sensor, pose: {pos: [5, 4.3, 0], rpy_deg: [0, 0, 90]}}
-  - {id: diverter_1, type: generator, kind: diverter, pose: {pos: [5, 4, 0], rpy_deg: [0, 0, 90]},
-     params: {length: 1.0, speed: 0.6, push_speed: 0.7}}
-  # the slide starts at the diverter's open side (x 4.67) and runs down into the bin (yaw 180: towards -x)
-  - {id: chute_reject, type: generator, kind: chute, pose: {pos: [4.07, 4.5, 0], rpy_deg: [0, 0, 180]},
-     params: {length: 0.9, width: 0.95, wall: 0.4, mode: delete, slide: 0.6, entry_height: 0.75}}
-  - {id: belt_2, type: generator, kind: belt, pose: {pos: [5, 5, 0], rpy_deg: [0, 0, 90]}, params: {length: 2.0, speed: 0.6}}
-  - {id: banner_1, type: generator, kind: laser_banner, pose: {pos: [5, 6, 0], rpy_deg: [0, 0, 90]}}
-  # at the end of the elevator's deck (its bottom level): the PLC lifts when this eye sees the parcel there
-  - {id: eye_lift, type: generator, kind: ir_sensor, pose: {pos: [5, 7.8, 0], rpy_deg: [0, 0, 90]}, params: {span: 1.1}}
-  - {id: lift_1, type: generator, kind: elevator, pose: {pos: [5, 7, 0], rpy_deg: [0, 0, 90]}, color: [0.03, 0.57, 0.70],
-     params: {length: 1.4, width: 0.8, speed: 0.6, lift_speed: 0.5}}
-  - {id: belt_up, type: generator, kind: belt, pose: {pos: [5, 8.4, 0], rpy_deg: [0, 0, 90]},
-     params: {length: 2.5, height: 1.75, speed: 0.6}}
-  - {id: curve_2, type: generator, kind: curved_roller, pose: {pos: [6, 10.9, 0]},
-     params: {radius: 1.0, start_deg: 180, end_deg: 90, height: 1.75, speed: 0.6}}
-  - {id: eye_3, type: generator, kind: ir_sensor, pose: {pos: [5.97, 11.9, 0]}, params: {beam_height: 1.85}}
-  - {id: sorter_1, type: generator, kind: wheel_sorter, pose: {pos: [6, 11.9, 0]},
-     params: {length: 1.0, height: 1.75, speed: 0.6, open_side: right}}
-  # below the sorter's open right side: a slide from the upper level down into a raised bin (yaw -90: towards -y)
-  - {id: chute_side, type: generator, kind: chute, pose: {pos: [6.5, 10.57, 0], rpy_deg: [0, 0, -90]},
-     params: {length: 0.9, width: 0.9, height: 0.8, wall: 0.4, mode: delete, slide: 1.0, entry_height: 1.75}}
-  - {id: belt_out, type: generator, kind: belt, pose: {pos: [7, 11.9, 0]}, params: {length: 2.0, height: 1.75, speed: 0.6}}
-  - {id: chute_out, type: generator, kind: chute, pose: {pos: [9.05, 11.9, 0]},
-     params: {length: 1.4, width: 1.2, height: 0.3, wall: 0.6, capacity: 8, mode: keep}}
-  # the loop (as examples/long_line, 20 m south of the line): 113 m of belts at 2 m/s, up to 300 parcels from loop_src;
-  # the PLC keeps about 200 on it (loop_src on while fewer are out), eye_loop counts them passing, loop_chute takes
-  # some off. Its feedback and commands are in the same images: a big line for the real-time budget.
-  - {id: loop_south, type: generator, kind: belt, pose: {pos: [0, -20, 0]}, params: {length: 40, speed: 2.0, accel: 2.0}}
-  - {id: loop_se, type: generator, kind: curved_belt, pose: {pos: [40, -18.5, 0]},
-     params: {radius: 1.5, start_deg: -90, end_deg: 0, speed: 2.0, accel: 2.0}}
-  - {id: loop_east, type: generator, kind: belt, pose: {pos: [41.5, -18.5, 0], rpy_deg: [0, 0, 90]},
-     params: {length: 12, speed: 2.0, accel: 2.0}}
-  - {id: loop_ne, type: generator, kind: curved_belt, pose: {pos: [40, -6.5, 0]},
-     params: {radius: 1.5, start_deg: 0, end_deg: 90, speed: 2.0, accel: 2.0}}
-  - {id: loop_north, type: generator, kind: belt, pose: {pos: [39, -5, 0], rpy_deg: [0, 0, 180]},
-     params: {length: 39, speed: 2.0, accel: 2.0}}
-  - {id: loop_nw, type: generator, kind: curved_belt, pose: {pos: [0, -6.5, 0]},
-     params: {radius: 1.5, start_deg: 90, end_deg: 180, speed: 2.0, accel: 2.0}}
-  - {id: loop_west, type: generator, kind: belt, pose: {pos: [-1.5, -6.5, 0], rpy_deg: [0, 0, -90]},
-     params: {length: 12, speed: 2.0, accel: 2.0}}
-  - {id: loop_sw, type: generator, kind: curved_belt, pose: {pos: [0, -18.5, 0]},
-     params: {radius: 1.5, start_deg: 180, end_deg: 270, speed: 2.0, accel: 2.0}}
-  - {id: loop_src, type: generator, kind: source, pose: {pos: [39, -5, 0], rpy_deg: [0, 0, 180]},
-     params: {length: 0.5, width: 0.5, interval: 0.3, jitter: 0.05, min_length: 0.2, max_length: 0.35, min_width: 0.15,
-              max_width: 0.3, min_height: 0.1, max_height: 0.2, min_mass: 0.5, max_mass: 3.0, yaw_jitter_deg: 5.0,
-              pool: 300, seed: 3}}
-  - {id: eye_loop, type: generator, kind: ir_sensor, pose: {pos: [20, -20, 0]}}
-  - {id: loop_chute, type: generator, kind: chute, pose: {pos: [39, -5.1, 0]}}
+project:
+  name: Fieldbus line (a PLC over TCP)
+  description: |-
+    Converted from the main studio: physics.mujoco.integrator Euler is left out: robotnode line's own.
+robots: []
+world:
+  ground: true
+  assets:
+    - {asset: parcel_source, name: source_1, params: {length: 0.8, width: 0.5, interval: 4.0, jitter: 0.5, max_length: 0.45, max_width: 0.4, max_height: 0.3, pool: 24}, pos: [0.1, 0.0, 0.0]}
+    - {asset: belt_conveyor, name: belt_in, params: {length: 3.9, speed: 0.6}, pos: [0.0, 0.0, 0.0]}
+    - {asset: ir_sensor, name: eye_1, pos: [3.5, 0.0, 0.0]}
+    - {asset: laser_banner_top, name: scan_1, params: {mount: top, span: 0.6, beams: 24, beam_bottom: 0.6, beam_top: 1.35}, pos: [3.95, 0.0, 0.0]}
+    - {asset: curved_belt_90, name: curve_1, params: {radius: 1.0, start_deg: -90, end_deg: 0, speed: 0.6}, pos: [4.0, 1.0, 0.0]}
+    - {asset: roller_conveyor, name: roller_1, params: {length: 3.0, speed: 0.6}, pos: [5.0, 1.0, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ir_sensor, name: eye_2, pos: [5.0, 3.2, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ir_sensor, name: eye_div, pos: [5.0, 4.3, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: pusher_diverter, name: diverter_1, params: {length: 1.0, speed: 0.6, push_speed: 0.7}, pos: [5.0, 4.0, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: chute_slide, name: chute_reject, params: {length: 0.9, width: 0.95, wall: 0.4, mode: delete, slide: 0.6, entry_height: 0.75}, pos: [4.07, 4.5, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: belt_conveyor, name: belt_2, params: {length: 2.0, speed: 0.6}, pos: [5.0, 5.0, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: laser_banner, name: banner_1, pos: [5.0, 6.0, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ir_sensor, name: eye_lift, params: {span: 1.1}, pos: [5.0, 7.8, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: elevator_2_levels, name: lift_1, params: {length: 1.4, width: 0.8, speed: 0.6, lift_speed: 0.5}, pos: [5.0, 7.0, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: belt_conveyor, name: belt_up, params: {length: 2.5, height: 1.75, speed: 0.6}, pos: [5.0, 8.4, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_roller_90, name: curve_2, params: {radius: 1.0, start_deg: 180, end_deg: 90, height: 1.75, speed: 0.6}, pos: [6.0, 10.9, 0.0]}
+    - {asset: ir_sensor, name: eye_3, params: {beam_height: 1.85}, pos: [5.97, 11.9, 0.0]}
+    - {asset: wheel_sorter, name: sorter_1, params: {length: 1.0, height: 1.75, speed: 0.6, open_side: right}, pos: [6.0, 11.9, 0.0]}
+    - {asset: chute_slide, name: chute_side, params: {length: 0.9, width: 0.9, height: 0.8, wall: 0.4, mode: delete, slide: 1.0, entry_height: 1.75}, pos: [6.5, 10.57, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: belt_conveyor, name: belt_out, params: {length: 2.0, height: 1.75, speed: 0.6}, pos: [7.0, 11.9, 0.0]}
+    - {asset: chute_bin, name: chute_out, params: {length: 1.4, width: 1.2, height: 0.3, wall: 0.6, capacity: 8, mode: keep}, pos: [9.05, 11.9, 0.0]}
+    - {asset: belt_conveyor, name: loop_south, params: {length: 40, speed: 2.0, accel: 2.0}, pos: [0.0, -20.0, 0.0]}
+    - {asset: curved_belt_90, name: loop_se, params: {radius: 1.5, start_deg: -90, end_deg: 0, speed: 2.0, accel: 2.0}, pos: [40.0, -18.5, 0.0]}
+    - {asset: belt_conveyor, name: loop_east, params: {length: 12, speed: 2.0, accel: 2.0}, pos: [41.5, -18.5, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_belt_90, name: loop_ne, params: {radius: 1.5, start_deg: 0, end_deg: 90, speed: 2.0, accel: 2.0}, pos: [40.0, -6.5, 0.0]}
+    - {asset: belt_conveyor, name: loop_north, params: {length: 39, speed: 2.0, accel: 2.0}, pos: [39.0, -5.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: curved_belt_90, name: loop_nw, params: {radius: 1.5, start_deg: 90, end_deg: 180, speed: 2.0, accel: 2.0}, pos: [0.0, -6.5, 0.0]}
+    - {asset: belt_conveyor, name: loop_west, params: {length: 12, speed: 2.0, accel: 2.0}, pos: [-1.5, -6.5, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: curved_belt_90, name: loop_sw, params: {radius: 1.5, start_deg: 180, end_deg: 270, speed: 2.0, accel: 2.0}, pos: [0.0, -18.5, 0.0]}
+    - {asset: parcel_source, name: loop_src, params: {length: 0.5, width: 0.5, interval: 0.3, jitter: 0.05, min_length: 0.2, max_length: 0.35, min_width: 0.15, max_width: 0.3, min_height: 0.1, max_height: 0.2, min_mass: 0.5, max_mass: 3.0, yaw_jitter_deg: 5.0, pool: 300, seed: 3}, pos: [39.0, -5.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: ir_sensor, name: eye_loop, pos: [20.0, -20.0, 0.0]}
+    - {asset: chute_bin, name: loop_chute, pos: [39.0, -5.1, 0.0]}
+line:
+  name: line
+  timestep: 0.004
+  fieldbus: {config: fieldbus.yaml, plc: {plc: plc.py, unloader: unloader.py}}
+nodes:
+  gateway: {autostart: true}
+  plc plc: {autostart: true}
+  plc unloader: {autostart: true}

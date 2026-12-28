@@ -1,5 +1,5 @@
 """The conveyor line's logic (its PLC program): run once per frame while the simulation plays, after the sensors are
-read. What `io` offers, and the blocks used here: studio/workers/controls.py.
+read. What `io` offers, and the blocks used here: robotnode/flow/controls.py.
 
 - the photo-eye eye_2 picks every second parcel; the diverter pushes it into the reject chute when eye_div
   sees it arrive
@@ -8,7 +8,7 @@ read. What `io` offers, and the blocks used here: studio/workers/controls.py.
 - the light curtain over the gap after belt_in measures each parcel: its size goes to the log
 """
 
-from studio.workers.controls import DivertOnSensor, ElevatorCycle, SteerOnSensor
+from robotnode.flow.controls import DivertOnSensor, ElevatorCycle, SteerOnSensor
 
 LOGIC = [
     DivertOnSensor("diverter_1", "eye_2", every=2, delay=0.5, hold=0.9, confirm="eye_div"),

@@ -142,6 +142,9 @@ def save_world(path: Path, world) -> None:
 SINGULAR = (5.0, 10.0)   # rad/s of a joint for a slow move of the tool (Kinematics.singularity): near a singular pose, at one
 
 
+ESTOP_LATCHED = "E-stop is latched: reset it (E-stop button) before anything moves a robot"
+
+
 class RobotView:
     """One of the project's robots in the studio: its model and kinematics, the robot's pose (measured), the preview
     (the sliders, IK), driving it from the preview, its verify report, its IK target, its clearances to itself and the
@@ -847,6 +850,7 @@ class WorldApp:
         self.dirty = False
         self.message = ""
         self._subs: list[queue.Queue] = []
+        self._assets_seen: tuple | None = None   # assets_state: (what it was made from, its answer)
         self.estop = False   # latched: nothing moves a robot (drive, tasks, teleop, previews) until it is reset
         self._stop = threading.Event()
         self._thread = None
@@ -961,7 +965,7 @@ class WorldApp:
     def project_state(self) -> dict:
         p = self.project
         path = str(p.path or "")
-        return {"name": p.name, "description": p.description, "path": path, "file": bool(p.path),
+        return {"name": p.name, "description": p.description, "path": path, "file": bool(p.path), "cad": dict(getattr(p, "cad", {}) or {}),
                 "dirty": self.dirty, "text": Path(p.path).read_text() if p.path and Path(p.path).exists() else "",
                 "robots": [{"name": n, "config": str(rv.cfg.path or ""),
                             "placed": bool((e := p.entry(rv.cfg)) and e.base_pos is not None)}
@@ -1117,7 +1121,7 @@ class WorldApp:
                         self._show(rv, s["q"])
                         if first and rv.preview:  # the robot came: the preview beside it
                             self._show_preview(rv)
-                if rv.driver is not None:
+                if rv.driver is not None and not self.estop:
                     rv.driver.step(rv.q_sliders, rv.live)
                 if now - rv.clearance_at > rv.clearance_every:   # again when the arm or its world changed (clearance_at 0), five times a second at most
                     q, fresh = np.array(rv.q_pose, float), rv.clearance_at == 0.0 or rv.shapes is None
@@ -1386,6 +1390,11 @@ class WorldApp:
 
     def action(self, name: str, data: dict) -> dict:
         data = dict(data or {})
+        if name == "layout_upload_cancel":   # {id}: that upload stops. No lock: the upload holds it while it reads (web.py UNLOCKED)
+            from worldstudio.cad import dxf
+
+            dxf.cancel(str(data.get("id") or ""))
+            return {}
         if name == "mirror":
             out = self.mirror.set(self._robot(data.get("robot")), data.get("to"))
             self.changed()
@@ -1411,7 +1420,7 @@ class WorldApp:
             self.changed()
             return {"mode": mode}
         if self.estop and self._moves(name, data):
-            raise RuntimeError("E-stop is latched: reset it (E-stop button) before anything moves a robot")
+            raise RuntimeError(ESTOP_LATCHED)
         if name in ("actuator_library", "actuator_preset", "actuator_library_save", "actuator_library_delete", "actuator_library_entry"):
             from robotnode import actuator_library as lib
 
@@ -1569,6 +1578,10 @@ class WorldApp:
             return out
         if name.startswith("model_"):  # the Model tab: the project's designs (solidcraft.py)
             return self._model(name, data)
+        if name.startswith("bom_"):  # the Design tab's BOM check: an assembly against its bill of materials, exploded (bom_web.py)
+            from worldstudio import bom_web
+
+            return bom_web.handle(self, name, data)
         if name.startswith("design_"):  # the Design tab: strength and torque checks of a robot (design_web.py)
             from worldstudio import design_web
 
@@ -1691,12 +1704,18 @@ class WorldApp:
     def _estop(self, on: bool) -> dict:
         """E-stop: every drive off, every running task stopped, the latch set (the PLC's own stop stays the PLC's);
         reset clears the latch: nothing restarts by itself."""
-        with self.lock:
-            self.estop = on
-            if on:
-                for rv in self.robots.values():
-                    self._drive_off(rv)
+        self.estop = on   # first, and without the lock: a long action (an upload, a run) may hold it. From here on nothing new starts
         if on:
+            def off():
+                for rv in list(self.robots.values()):
+                    self._drive_off(rv)
+            if self.lock.acquire(timeout=0.2):
+                try:
+                    off()
+                finally:
+                    self.lock.release()
+            else:   # step() waits for the same lock, so no drive command goes out meanwhile; and the latch stops them after it
+                threading.Thread(target=lambda: self._locked(off), daemon=True).start()
             for name, tk in self.tasks.robots.items():
                 for row in tk.table():
                     if row.get("state") in ("pending", "running") and row.get("id") is not None:
@@ -1707,6 +1726,11 @@ class WorldApp:
         self.log(f"[worldstudio] E-STOP {'latched' if on else 'reset'}")
         self.changed()
         return {"estop": self.estop}
+
+    def _locked(self, f) -> None:
+        with self.lock:
+            if self.estop:
+                f()
 
     def _select_robot(self, name: str) -> None:
         """The robot every tab shows (Explore's details, Kinematics, Link, Checks, Tasks, Monitor)."""
@@ -1919,6 +1943,16 @@ class WorldApp:
         return Path(first.path).parent if first.path else None
 
     def assets_state(self) -> list[dict]:
+        """The world's assets for the page. Kept while they are the same ones (their shapes are built to count them, tens of ms on a
+        long line); an asset from a file is read again each time."""
+        from robotnode.assets.library import CATALOG
+
+        key = repr(self.world.assets) if all(a.asset in CATALOG for a in self.world.assets) else None
+        if key is None or self._assets_seen is None or self._assets_seen[0] != key:
+            self._assets_seen = key, self._assets_now()
+        return copy.deepcopy(self._assets_seen[1])
+
+    def _assets_now(self) -> list[dict]:
         from robotnode.assets import placed, world_sensors
 
         sensors = world_sensors(self.world)
@@ -2268,7 +2302,8 @@ class WorldApp:
         if name == "upload":  # a DXF: {name, data (base64)}
             import base64
 
-            return L.add_drawing(str(data["name"]), base64.b64decode(data["data"]), str(data.get("units", "auto")))
+            return L.add_drawing(str(data["name"]), base64.b64decode(data["data"]), str(data.get("units", "auto")),
+                                 str(data.get("id") or "") or None)
         if name == "drawing":
             L.update_drawing(int(data["index"]), dict(data.get("fields") or {}))
             return {}
@@ -2536,6 +2571,11 @@ class WorldApp:
         return tid
 
     def _teleop_dragged(self, dragged, name, pos, wxyz) -> None:
+        if self.estop:   # (a drag comes from the 3D view, not through action(): the latch is checked here)
+            if self.message != ESTOP_LATCHED:
+                self.message = ESTOP_LATCHED
+                self.changed()
+            return
         try:
             self._ensure_teleop(name)
         except RuntimeError as e:
@@ -2638,6 +2678,8 @@ class WorldApp:
         if name != "start":
             raise ValueError(f"no tasks action {name}")
         kind = str(data.get("kind", ""))
+        if self.estop and kind != "hold":   # every way in: the page's, a drag in the 3D view, the mirror, the preview (to stand still is no motion)
+            raise RuntimeError(ESTOP_LATCHED)
         if kind not in KINDS:
             raise ValueError(f"task kind {kind!r}: {', '.join(KINDS)}")
         tr = self.teleop.robots[robot]

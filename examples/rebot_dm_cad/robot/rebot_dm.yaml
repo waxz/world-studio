@@ -1,0 +1,28 @@
+# rebot_dm: made from the project's CAD model (worldstudio cad_export.py)
+# runner.kind: none (no simulator bound: no node starts) | mujoco | steel | isaac. The drives: the full effort at about 6 degrees
+# (or 2 mm) off. Collisions between links are off (the parts touch as built at the joints).
+robot:
+  name: rebot_dm
+  urdf: rebot_dm.urdf
+  joints: [j1, j2, j3, j4, j5]
+  tip: gripper
+  initial: [0.0, 0.0, 0.0, 0.0, 0.0]
+link: {state: rebot_dm_state, command: rebot_dm_command, status: rebot_dm_status, target: rebot_dm_target, joint_target: rebot_dm_joint_target}
+runner:
+  kind: none
+  dt: 0.002
+  speed: 1.0
+  publish_every: 2
+  actuator:
+    kind: implicit
+    kp: [257.831, 257.831, 257.831, 66.8451, 66.8451]
+    kd: [15.46986, 15.46986, 15.46986, 4.01071, 4.01071]
+    effort_limit: [27.0, 27.0, 27.0, 7.0, 7.0]
+  command_timeout: 0.2
+  collision: {simulator: false, check: none, margin: 0.001, on_hit: hold}
+controller:
+  kind: task
+  path: joint
+  rate: 250
+  kp: [257.831, 257.831, 257.831, 66.8451, 66.8451]
+  kd: [15.46986, 15.46986, 15.46986, 4.01071, 4.01071]

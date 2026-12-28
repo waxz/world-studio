@@ -157,7 +157,7 @@ volume. For the FANUC LR Mate 200iD the reach figures equal its catalogue's (717
 
 ### Factory layouts and equipment
 
-Put a plant's floor plan on the floor: a DXF drawing (DWG through the ODA File Converter), its units read from the
+Put a plant's floor plan on the floor: a DXF drawing (DWG through the ODA File Converter, else LibreDWG's `dwg2dxf`), its units read from the
 file, blocks expanded, dimensions and hatches left out, each layer shown or hidden. Layers given a height become walls
 and fences that the collision check and the physics see. The drawing's block references are placement points: one
 click moves a robot onto a robot base drawn in the plan, turned the way the block is.
@@ -419,7 +419,7 @@ equipment gives it (inputs: what it reads; outputs: what it writes, greyed out w
 set a signal's type and its name on the channel. Sizes, fingerprints and the findings follow as you go; "Open I/O
 map" opens the report. "Save and restart" writes `fieldbus.yaml`, sets the project's controllers (the gateway on the
 file, a plc_mock per channel with a program; the project file is written only when they change) and restarts them.
-Under "PLC code" a code generator (`robotnode/fieldbus/codegen.py`: SIMATIC AX now, more to add there) makes the
+Under "PLC code" a code generator (`robotnode/fieldbus/codegen.py`: SIMATIC AX, Siemens TIA Portal, more to add there) makes the
 selected channel's code (the PLC on that channel): Preview shows it there, and it follows your changes; Download, or
 Save to project.
 
@@ -525,6 +525,12 @@ expanded URDF, the meshes it uses, its license); `tools/validate_models.py` chec
 above.
 
 ## Examples
+
+On 2026-12-25 the main studio's example projects below (anymal_d, anymal_dryrun, conveyor_line, factory_layout,
+fieldbus_line, industrial_arms, long_line, merge_demo, pallet_line) were converted to worldstudio projects
+(`worldstudio/run.sh project examples/NAME`; what each lost is in its `project.yaml` description and in
+`examples/README.md`). The main studio (`studio/`) is retired: it no longer opens them, and its tests in `tests/` that
+load them no longer pass. The originals are in the git history.
 
 - `examples/anymal_d`: ANYmal D with the GrandTour Boxi payload (64.49 kg).
 - `examples/industrial_arms`: FANUC CRX-10iA and LR Mate 200iD, ABB IRB 1200, KUKA KR 6 R900, Universal Robots

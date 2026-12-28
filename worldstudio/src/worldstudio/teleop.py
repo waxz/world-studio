@@ -7,7 +7,7 @@ End-effector: any frame of the robot's URDF below its first moving joint (defaul
 for the frame named in the target. Targets are in the robot's base frame.
 
 Actions (app.py routes POST /api/teleop_<name> here):
-  select {robot?, frame?}               the robot and its end-effector
+  select {robot?, frame?}               the robot and its end-effector (the 3D view's tool frame follows it)
   target {pos, rpy?: [r, p, y] | null}  a target; rpy null with orientation off: the position only
   jog {axis: x|y|z|roll|pitch|yaw, step}  the target moved from where it is (or from the tool), m or rad
   from_tool                             the target to the tool's pose now
@@ -79,6 +79,8 @@ class TeleopRobot:
         self.frames = [ln for ln in tree["links"] if ln in below]
         if cfg.robot.tip and cfg.robot.tip not in self.frames:
             self.frames.append(cfg.robot.tip)
+        # the page's groups: the config's tip, the links a driven joint moves, the other frames (fixed on those: tools, parts)
+        self.frame_kinds = {ln: ("tip" if ln == cfg.robot.tip else "link" if ln in moving else "fixed") for ln in self.frames}
         self.frame = cfg.robot.tip or (self.frames[-1] if self.frames else "")
         self.paths = ["joint", "line", *cfg.controller.planners]  # the built-in planners, then the config's own
         self.laws = self._laws(cfg)  # the config's control laws (controller.compliance): the modes and settings the panel shows
@@ -297,6 +299,7 @@ class Teleop:
             if frame not in r.frames:
                 raise ValueError(f"{r.name} has no frame {frame}")
             r.frame = frame
+            self.scene.set_tip_kin(r.name, None if frame == r.cfg.robot.tip else r.kin(frame), frame)   # (the 3D tool frame: this one)
             r.trail.clear()
             r.trail_t = -np.inf
             r.target = None  # a target was for the other frame
@@ -525,7 +528,7 @@ class Teleop:
             qc = _cmd_at(r.live)
             if qc is not None and np.all(np.isfinite(qc)):
                 planned = _r(r.kin().tip_pose(np.asarray(qc, float))[0])
-        return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])}, "planned": planned,
+        return {"tool": None if tool is None else {"pos": _r(tool["pos"]), "rpy": _r(tool["rpy"])}, "tool_frame": r.frame, "planned": planned,
                 "joints": None if q is None else _r(q, 6),
                 "joint_goal": None if r.joint_goal is None else _r(r.joint_goal, 6),
                 "target": None if r.target is None else {
@@ -542,6 +545,7 @@ class Teleop:
             return {"robots": [{"name": n, "joints": list(self.robots[n].cfg.robot.joints),
                                 "prismatic": self.robots[n].prismatic,
                                 "frames": self.robots[n].frames, "frame": self.robots[n].frame,
+                                "frame_kinds": self.robots[n].frame_kinds,
                                 "tip": self.robots[n].cfg.robot.tip, "main": self.robots[n].main,
                                 "target_topic": self.robots[n].cfg.link.target,
                                 "controller": self.robots[n].cfg.controller.kind,

@@ -371,13 +371,15 @@ class HardwareRobot:
         is not cut short."""
         if self._closed:
             return
-        self._closed = True
         import signal
 
+        if self._signals:   # (the main thread's: the only one that may set them)
+            self._signals.setdefault(signal.SIGINT, signal.getsignal(signal.SIGINT))   # Ctrl-C pressed again too
         for sig in self._signals:
             signal.signal(sig, signal.SIG_IGN)
         try:
             self._disable_all()
+            self._closed = True   # only now: cut short by anything, the next close() (atexit's) disables them all again
             self.log("[hardware] every motor disabled")
         finally:
             for sig, old in self._signals.items():

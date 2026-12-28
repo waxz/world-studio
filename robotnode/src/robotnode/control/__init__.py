@@ -48,13 +48,18 @@ class ControllerNode:
         self.period = 1.0 / cfg.controller.rate
         self.t_last = None
         self.steps = 0
+        self._lost = False  # the runner started again under a controller that cannot go on (_runner_restarted)
         self.stale = 0
 
     def poll(self) -> bool:
         """One step if a new state is due. True when it stepped."""
         st = self.side.state()
+        if self._lost:
+            return False
         if st is not None and time.time() - st.wall > self.max_age:
             self.stale += 1
+            return False
+        if st is not None and self.t_last is not None and st.t < self.t_last - 1e-9 and not self._runner_restarted(st):
             return False
         if st is None or (self.t_last is not None and st.t < self.t_last + self.period - 1e-9):
             return False
@@ -66,6 +71,20 @@ class ControllerNode:
         self.side.status(st.t, status["command"], status["phase"], status["state"], status.get("message"))
         self.steps += 1
         return True
+
+    def _runner_restarted(self, st) -> bool:
+        """The robot's clock went back: its runner started again, and the arm may stand elsewhere (it sank with its motors off, it was
+        moved by hand). The controller goes on from where the arm is; one that cannot sends nothing more. Without this it waited
+        until the new clock passed the old one, then commanded the old pose at once, at full gains."""
+        if hasattr(self.ctrl, "restarted"):
+            self.log("[control] the robot's runner started again: going on from where the arm is")
+            self.ctrl.restarted(st)
+            self.t_last = None
+            return True
+        if not self._lost:
+            self._lost = True
+            self.log("[control] the robot's runner started again: this controller cannot go on from there; start it again")
+        return False
 
     def run(self, timeout: float = 5.0, linger: float = 1.0) -> int:
         """Until the controller is done (then `linger` s more, holding), or no state for `timeout` s. 0 when done."""

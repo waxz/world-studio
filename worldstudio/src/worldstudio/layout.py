@@ -272,29 +272,40 @@ class Layout:
         R, t = self._T(dr)
         return (np.asarray(segs, float).reshape(-1, 2) @ R.T + t).reshape(-1, 2, 2)
 
-    def add_drawing(self, name: str, data: bytes, units: str = "auto") -> dict:
-        """A DXF uploaded: saved beside the project (drawings/; a different file of the same name gets _1 ...), read,
-        put on the floor at 0, 0 (the page then opens its crop and placement)."""
+    def add_drawing(self, name: str, data: bytes, units: str = "auto", upload_id: str | None = None) -> dict:
+        """A DXF or DWG uploaded: saved beside the project (drawings/; a different file of the same name gets _1 ...), read
+        (a DWG through a converter: cad/dxf.py), put on the floor at 0, 0 (the page then opens its crop and placement)."""
         name = Path(name).name
-        if Path(name).suffix.lower() != ".dxf":
-            raise ValueError("a drawing: a .dxf file (DWG: save it as DXF first)")
+        ext = Path(name).suffix.lower()
+        if ext not in (".dxf", ".dwg"):
+            raise ValueError("a drawing: a .dxf or .dwg file")
         folder = self.base() / "drawings"
         folder.mkdir(parents=True, exist_ok=True)
-        if sum(f.stat().st_size for f in folder.glob("*.dxf")) + len(data) > MAX_DRAWINGS_BYTES:
+        if sum(f.stat().st_size for f in folder.iterdir() if f.is_file() and f.suffix.lower() in (".dxf", ".dwg")) + len(data) > MAX_DRAWINGS_BYTES:
             raise ValueError(f"the project's drawings folder is full ({MAX_DRAWINGS_BYTES // 2**20} MB): remove a drawing first")
         stem, k = Path(name).stem, 1
         while (folder / name).exists() and (folder / name).read_bytes() != data:
-            name, k = f"{stem}_{k}.dxf", k + 1
+            name, k = f"{stem}_{k}{ext}", k + 1
+        fresh = not (folder / name).exists()   # (the same file already there, used by the project: kept whatever happens)
         (folder / name).write_bytes(data)
         self.app._snapshot()
         self.data["drawings"].append({"file": f"drawings/{name}", "units": units, "origin": "lower_left",
                                       "pos": [0.0, 0.0], "yaw_deg": 0.0, "hidden_layers": [], "crop": None})
-        self.read_drawings()
+        from worldstudio.cad import dxf
+
+        with dxf.importing(upload_id):   # (the page's Cancel: dxf.cancel(upload_id), from another request)
+            self.read_drawings()
         d = self.drawings[len(self.data["drawings"]) - 1]
         if isinstance(d, Exception):
             self.data["drawings"].pop()
             self.read_drawings()
-            raise ValueError(f"{name}: {d}")
+            if fresh and not any(x.get("file") == f"drawings/{name}" for x in self.data["drawings"]):
+                (folder / name).unlink(missing_ok=True)   # not imported: not left in the project's folder either
+            if isinstance(d, dxf.Cancelled):
+                print(f"[studio] drawing {name}: import cancelled", flush=True)
+                raise ValueError(f"{name}: import cancelled")
+            print(f"[studio] drawing {name} not imported: {type(d).__name__}: {d}", flush=True)   # (the terminal too, not only the page)
+            raise ValueError(str(d) if str(d).startswith(name) else f"{name}: {d}")
         self.app.dirty = True
         self.draw()
         return {"index": len(self.data["drawings"]) - 1}

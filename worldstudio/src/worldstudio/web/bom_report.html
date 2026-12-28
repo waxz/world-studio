@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOM check: __TITLE__</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #e3e6eb; --brand: #2f6fde;
+    --agree: #b9c3d1; --differs: #e8590c; --extra: #c2255c; --variant: #e0a100; --sel: #2f6fde;
+    --chip: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --panel: #1c2027; --text: #e6e9ef; --muted: #98a2b3; --line: #2c323c; --chip: #252b34; --agree: #5d6777; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header .src { color: var(--muted); font-size: 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--chip); font-size: 12px; cursor: pointer; border: 1px solid transparent; user-select: none; }
+  .chip.off { opacity: .45; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  main { display: grid; grid-template-columns: 1fr 380px; height: calc(100% - 49px); }
+  #view { position: relative; min-width: 0; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas.drag { cursor: grabbing; }
+  #hud { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; }
+  #hud label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  #hud input[type=range] { width: 120px; }
+  #hint { position: absolute; right: 12px; bottom: 12px; color: var(--muted); font-size: 11.5px; text-align: right; }
+  #hover { position: absolute; pointer-events: none; padding: 3px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; display: none; white-space: nowrap; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .ctl { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, input[type=search], button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  input[type=search] { flex: 1; min-width: 0; }
+  button { cursor: pointer; } button:hover { border-color: var(--brand); }
+  #details { padding: 10px 12px; border-bottom: 1px solid var(--line); max-height: 46%; overflow: auto; }
+  #details h2 { font-size: 14px; margin: 0 0 4px; word-break: break-all; }
+  #details .empty { color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 2px 10px; font-size: 12.5px; }
+  .kv .k { color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .note { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--variant); background: var(--chip); border-radius: 4px; font-size: 12.5px; }
+  #list { overflow: auto; flex: 1; padding: 4px 0 12px; }
+  .sec { padding: 8px 12px 4px; font-weight: 650; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; display: flex; gap: 8px; align-items: center; }
+  .item { padding: 4px 12px 4px 26px; display: flex; gap: 8px; align-items: baseline; cursor: pointer; border-left: 3px solid transparent; }
+  .item:hover { background: var(--chip); }
+  .item.sel { background: color-mix(in srgb, var(--sel) 14%, transparent); border-left-color: var(--sel); }
+  .item .n { flex: 1; word-break: break-all; }
+  .item .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .item.row-only { cursor: default; color: var(--muted); }
+  .item.row-only .n::before { content: "BOM row · "; }
+  #jp { border-bottom: 1px solid var(--line); }
+  #jp > summary { padding: 8px 12px; cursor: pointer; font-weight: 650; }
+  #jbody { padding: 0 12px 10px; display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
+  .jrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .jrow.focus { border-color: var(--brand); }
+  .jrow .nm { font-weight: 600; } .jrow .nm small { color: var(--muted); font-weight: 400; }
+  .jrow input[type=range] { width: 100%; grid-column: 1 / 2; }
+  .jrow input[type=number] { width: 72px; }
+  .jrow .acts { display: flex; gap: 4px; }
+  .jrow .acts button, .jbar button { padding: 2px 7px; }
+  .jbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .jedit { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--brand); border-radius: 6px; background: var(--chip); }
+  .jedit .two { display: grid; grid-template-columns: 74px 1fr; gap: 6px; align-items: center; }
+  .jedit .two > span:first-child { color: var(--muted); font-size: 12px; }
+  .jedit input[type=text], .jedit input[type=number], .jedit select { width: 100%; min-width: 0; }
+  .jedit .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .jsubs { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .jres { font-size: 12.5px; }
+  .jres .hit { color: var(--extra); font-weight: 600; }
+  .jres .pair { cursor: pointer; padding: 1px 0; } .jres .pair:hover { text-decoration: underline; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="src" id="src"></span>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="hover"></div>
+    <div id="hud">
+      <label title="sub-assemblies: apart from the whole; along joints: each joint's body out along its axis, away from its parent (the joint's interface opens: a shaft out of its bearing)">Explode <select id="exmode"><option value="subs">sub-assemblies</option><option value="joints">along joints</option></select></label>
+      <label><span id="ex1label">Amount</span> <input id="ex1" type="range" min="0" max="100" value="0"></label>
+      <label>Parts <input id="ex2" type="range" min="0" max="100" value="0"></label>
+      <label title="the CAD's up axis (SolidWorks and Onshape exports differ)">Up <select id="up"><option>Z</option><option selected>Y</option><option>X</option></select></label>
+      <button id="fit" title="frame the visible parts (F)">Fit</button>
+    </div>
+    <div id="hint">drag: turn · right-drag or shift: pan · wheel: zoom<br>click: a part · double-click: centre on it · Esc: clear</div>
+  </div>
+  <aside>
+    <div class="ctl">
+      <div class="row">
+        <label>Colour <select id="colour"><option value="status">BOM result</option><option value="sub">sub-assembly</option></select></label>
+        <label>Others <select id="others"><option value="show">shown</option><option value="ghost">ghosted</option><option value="hide">hidden</option></select></label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="small"> hide small parts (screws, pins)</label>
+      </div>
+      <div class="row">
+        <select id="groupby"><option value="status">by BOM result</option><option value="sub">by sub-assembly</option></select>
+        <input type="search" id="q" placeholder="search a part or BOM row">
+      </div>
+    </div>
+    <details id="jp"><summary>Joints &amp; motion <span class="src" id="jcount"></span></summary><div id="jbody"></div></details>
+    <div id="details"><div class="empty">Click a part in the view or in the list.</div></div>
+    <div id="list"></div>
+  </aside>
+</main>
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const MESH = Uint8Array.from(atob("__MESH_B64__"), (c) => c.charCodeAt(0));
+const $ = (s) => document.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? "" : v); } for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k.nodeType ? k : String(k)); return e; };
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const STATUS = {
+  differs: { label: "differs from the BOM", colour: "--differs" },
+  extra: { label: "not in the BOM", colour: "--extra" },
+  variant: { label: "variant to check", colour: "--variant" },
+  agree: { label: "agrees", colour: "--agree" },
+};
+const ORDER = ["differs", "extra", "variant", "agree"];
+const RESULT = { ok: "✓ agrees", spares: "✓ agrees (BOM includes spares)", any: "✓ (BOM: no count)", differs: "differs", more: "more than listed",
+  missing: "not in the assembly", optional: "not in the assembly (optional)", not_modelled: "not drawn (electronics, cables, tools)" };
+
+// ---------------------------------------------------------------- the parts, their kinds
+const P = D.parts;
+const kinds = new Map();   // name -> {name, ids, status, line}
+for (const p of P) { if (!kinds.has(p.name)) kinds.set(p.name, { name: p.name, ids: [], status: p.status, line: p.line, sub: new Set() }); const k = kinds.get(p.name); k.ids.push(p.id); k.sub.add(p.sub); }
+const subs = [...new Set(P.map((p) => p.sub))];
+const subColour = (s) => { const i = subs.indexOf(s); const hue = (i * 137.508) % 360; return `hsl(${hue} 45% 60%)`; };
+const hidden = new Set();          // statuses switched off by the chips
+let sel = null;                    // the selected kind's name
+let selId = null;                  // the instance clicked
+const small = (p) => p.kind === "small" || (p.ext && Math.max(...p.ext) < 15 && p.vol < 1.0);
+
+// ---------------------------------------------------------------- header
+$("#title").textContent = "BOM check: " + D.title;
+$("#src").textContent = `${D.source} · ${D.bom}`;
+const S = D.summary;
+const counts = { differs: 0, extra: 0, variant: 0, agree: 0 };
+for (const k of kinds.values()) counts[k.status]++;
+for (const s of ORDER) {
+  const chip = h("span", { class: "chip", title: "show or hide these parts" }, h("span", { class: "dot", style: `background:var(${STATUS[s].colour})` }), `${counts[s]} ${STATUS[s].label}`);
+  chip.onclick = () => { hidden.has(s) ? hidden.delete(s) : hidden.add(s); chip.classList.toggle("off", hidden.has(s)); render(); };
+  $("#chips").append(chip);
+}
+const missingRows = D.lines.filter((l) => l.status === "missing");
+$("#chips").append(h("span", { class: "chip", title: `${S.agree} rows agree, ${S.differ} differ` }, `BOM: ${S.agree} rows agree · ${S.differ} differ · ${missingRows.length} with no part`));
+
+// ---------------------------------------------------------------- WebGL
+const canvas = $("#c");
+const gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+if (!gl) document.getElementById("view").append(h("div", { style: "padding:20px" }, "This page needs WebGL2."));
+const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+const VS = `#version 300 es
+in vec3 q; uniform vec3 lo, span, off; uniform mat4 vp, model; out vec3 w;
+void main() { w = (model * vec4(lo + q * span, 1.0)).xyz + off; gl_Position = vp * vec4(w, 1.0); }`;
+const FS = `#version 300 es
+precision highp float; in vec3 w; uniform vec3 col, eye; uniform float alpha, hl; out vec4 o;
+void main() {
+  vec3 n = normalize(cross(dFdx(w), dFdy(w)));
+  vec3 v = normalize(eye - w);
+  float d = abs(dot(n, v));
+  vec3 c = col * (0.38 + 0.62 * d) + vec3(0.06) * pow(d, 24.0);
+  c = c * (1.0 + 0.18 * hl) + vec3(0.10, 0.26, 0.62) * hl * pow(1.0 - d, 1.5);   // the selection: its own colour, a blue rim
+  o = vec4(c, alpha);
+}`;
+const FS_ID = `#version 300 es
+precision highp float; uniform vec3 col; out vec4 o; void main() { o = vec4(col, 1.0); }`;
+const pr = gl && prog(VS, FS), pid = gl && prog(VS, FS_ID);
+const LVS = `#version 300 es
+in vec3 p; uniform mat4 vp; void main() { gl_Position = vp * vec4(p, 1.0); }`;
+const LFS = `#version 300 es
+precision highp float; uniform vec3 col; out vec4 o; void main() { o = vec4(col, 1.0); }`;
+const pl = gl && prog(LVS, LFS);
+const lineBuf = gl && gl.createBuffer();
+const U = (p, n) => gl.getUniformLocation(p, n);
+const meshes = [];   // by part index: {vao, n, type} or null
+if (gl) for (const p of P) {
+  const m = p.mesh; if (!m) { meshes.push(null); continue; }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Uint16Array(MESH.buffer, m.vo, m.vn * 3), gl.STATIC_DRAW);
+  for (const P_ of [pr, pid]) { const loc = gl.getAttribLocation(P_, "q"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.UNSIGNED_SHORT, true, 0, 0); }
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i32 ? new Uint32Array(MESH.buffer, m.io, m.in) : new Uint16Array(MESH.buffer, m.io, m.in), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  meshes.push({ vao, n: m.in, type: m.i32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, lo: m.lo, span: m.span });
+}
+
+// ---------------------------------------------------------------- the explosion: sub-assemblies from the whole, parts from their sub-assembly
+const centre = (b) => [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
+const pc = P.map((p) => centre(p.bbox));
+const wsum = (ids) => { let s = [0, 0, 0], w = 0; for (const i of ids) { const v = Math.max(P[i].vol || 0.01, 0.01); for (let a = 0; a < 3; a++) s[a] += pc[i][a] * v; w += v; } return s.map((x) => x / w); };
+const allIdx = P.map((_, i) => i);
+const C0 = wsum(allIdx);
+const subC = Object.fromEntries(subs.map((s) => [s, wsum(allIdx.filter((i) => P[i].sub === s))]));
+let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+for (const p of P) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.bbox[a]); hi[a] = Math.max(hi[a], p.bbox[a + 3]); }
+const SIZE = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+function offset(i) {
+  if ($("#exmode").value === "joints" && typeof J !== "undefined" && J) return jointOffset(i);
+  const e1 = +$("#ex1").value / 100 * 1.6, e2 = +$("#ex2").value / 100 * 2.2, s = subC[P[i].sub];
+  return [0, 1, 2].map((a) => e1 * (s[a] - C0[a]) + e2 * (pc[i][a] - s[a]));
+}
+
+// ---------------------------------------------------------------- camera
+const cam = { target: C0.slice(), dist: SIZE * 1.75, yaw: 0.8, pitch: 0.45 };
+const upAxis = () => ({ X: 0, Y: 1, Z: 2 })[$("#up").value];
+function basis() {   // the world's up, and two axes across it
+  const u = upAxis(), a = (u + 1) % 3, b = (u + 2) % 3;
+  return { u, a, b };
+}
+function eyePos() {
+  const { u, a, b } = basis(), e = [0, 0, 0];
+  e[a] = Math.cos(cam.pitch) * Math.cos(cam.yaw); e[b] = Math.cos(cam.pitch) * Math.sin(cam.yaw); e[u] = Math.sin(cam.pitch);
+  return [0, 1, 2].map((k) => cam.target[k] + cam.dist * e[k]);
+}
+const sub3 = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+const cross = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+const nrm = (x) => { const l = Math.hypot(...x) || 1; return x.map((v) => v / l); };
+const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+function viewProj() {
+  const eye = eyePos(), up = [0, 0, 0]; up[basis().u] = 1;
+  const f = nrm(sub3(cam.target, eye)), s = nrm(cross(f, up)), uu = cross(s, f);
+  const V = [s[0], uu[0], -f[0], 0, s[1], uu[1], -f[1], 0, s[2], uu[2], -f[2], 0, -dot(s, eye), -dot(uu, eye), dot(f, eye), 1];
+  const asp = canvas.width / canvas.height, fov = 35 * Math.PI / 180, t = 1 / Math.tan(fov / 2);
+  const near = cam.dist * 0.01, far = cam.dist * 20 + SIZE * 4;
+  const Pm = [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
+  const M = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) M[c * 4 + r] += Pm[k * 4 + r] * V[c * 4 + k];
+  return { M, eye, s, uu, f };
+}
+
+// ---------------------------------------------------------------- drawing
+const rgb = (c) => { const ctx = rgb.ctx || (rgb.ctx = document.createElement("canvas").getContext("2d")); ctx.fillStyle = c; const v = ctx.fillStyle; if (v.startsWith("#")) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16) / 255); const m = v.match(/[\d.]+/g); return m.slice(0, 3).map((x) => +x / 255); };
+function visible(i) {
+  const p = P[i];
+  if (hidden.has(p.status)) return false;
+  if ($("#small").checked && small(p) && p.name !== sel) return false;
+  if (sel && $("#others").value === "hide" && p.name !== sel) return false;
+  return !!meshes[i];
+}
+let pending = false;
+function render() { if (typeof bodyC !== "undefined" && bodyC) bodyC.clear(); if (!pending && gl) { pending = true; requestAnimationFrame(draw); } }
+function resize() {
+  const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.round(r.width * d)); canvas.height = Math.max(1, Math.round(r.height * d)); render();
+}
+function draw() {
+  pending = false;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  const bg = rgb(css("--bg")); gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.useProgram(pr);
+  const { M, eye } = viewProj();
+  gl.uniformMatrix4fv(U(pr, "vp"), false, M); gl.uniform3fv(U(pr, "eye"), eye);
+  const ghost = !!sel && $("#others").value === "ghost";
+  const byStatus = Object.fromEntries(ORDER.map((s) => [s, rgb(css(STATUS[s].colour))]));
+  const subRGB = Object.fromEntries(subs.map((s) => [s, rgb(subColour(s))]));
+  const pass = (transparent) => {
+    for (let i = 0; i < P.length; i++) {
+      if (!visible(i)) continue;
+      const p = P[i], mine = !!sel && p.name === sel, faint = !!ghost && !mine;
+      if (faint !== transparent) continue;
+      const m = meshes[i];
+      gl.uniform3fv(U(pr, "lo"), m.lo); gl.uniform3fv(U(pr, "span"), m.span); gl.uniform3fv(U(pr, "off"), offset(i));
+      gl.uniformMatrix4fv(U(pr, "model"), false, partMatrix(i));
+      gl.uniform3fv(U(pr, "col"), J.hits.has(p.id) ? HIT : $("#colour").value === "sub" ? subRGB[p.sub] : byStatus[p.status]);
+      gl.uniform1f(U(pr, "alpha"), faint ? 0.12 : 1.0); gl.uniform1f(U(pr, "hl"), mine ? (p.id === selId ? 1.0 : 0.7) : 0.0);
+      gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.type, 0);
+    }
+  };
+  gl.disable(gl.BLEND); gl.depthMask(true); pass(false);
+  if (ghost) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); pass(true); gl.depthMask(true); gl.disable(gl.BLEND); }
+  gl.bindVertexArray(null);
+  const lines = axisLines();   // the joint being edited (or the one last moved), and the axes Find axis offered: moved with the parent
+  if (lines.length) {
+    gl.useProgram(pl); gl.disable(gl.DEPTH_TEST);
+    gl.uniformMatrix4fv(U(pl, "vp"), false, M);
+    const loc = gl.getAttribLocation(pl, "p"); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+    gl.enableVertexAttribArray(loc);
+    for (const [pts, col] of lines) {
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+      gl.uniform3fv(U(pl, "col"), col); gl.drawArrays(gl.LINES, 0, 2);
+    }
+    gl.disableVertexAttribArray(loc); gl.enable(gl.DEPTH_TEST);
+  }
+}
+
+// ---------------------------------------------------------------- picking: each part drawn in its own colour, off screen
+let fbo = null, fboTex = null, fboDepth = null, fboSize = [0, 0];
+function pick(x, y) {
+  if (!gl) return -1;
+  const w = canvas.width, ht = canvas.height;
+  if (!fbo || fboSize[0] !== w || fboSize[1] !== ht) {
+    fbo = gl.createFramebuffer(); fboTex = gl.createTexture(); fboDepth = gl.createRenderbuffer();
+    gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, ht, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, fboDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, ht);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fboDepth); fboSize = [w, ht];
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, w, ht); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(pid);
+  gl.uniformMatrix4fv(U(pid, "vp"), false, viewProj().M);
+  const ghost = sel && $("#others").value === "ghost";
+  for (let i = 0; i < P.length; i++) {
+    if (!visible(i) || (ghost && P[i].name !== sel)) continue;
+    const m = meshes[i], id = i + 1;
+    gl.uniform3fv(U(pid, "lo"), m.lo); gl.uniform3fv(U(pid, "span"), m.span); gl.uniform3fv(U(pid, "off"), offset(i));
+    gl.uniformMatrix4fv(U(pid, "model"), false, partMatrix(i));
+    gl.uniform3fv(U(pid, "col"), [(id & 255) / 255, ((id >> 8) & 255) / 255, ((id >> 16) & 255) / 255]);
+    gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.type, 0);
+  }
+  const px = new Uint8Array(4); gl.readPixels(Math.round(x), Math.round(ht - y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null);
+  return (px[0] | (px[1] << 8) | (px[2] << 16)) - 1;
+}
+
+// ---------------------------------------------------------------- mouse and keys
+let drag = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: false, pan: e.button === 2 || e.shiftKey }; canvas.setPointerCapture(e.pointerId); canvas.classList.add("drag"); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag) { hoverAt(e); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) { const { s, uu } = viewProj(), k = cam.dist * 0.0016; for (let a = 0; a < 3; a++) cam.target[a] -= (s[a] * dx - uu[a] * dy) * k; }
+  else { cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.008)); }
+  render();
+});
+canvas.addEventListener("pointerup", (e) => {
+  canvas.classList.remove("drag");
+  if (drag && !drag.moved) { const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1, i = pick((e.clientX - r.left) * d, (e.clientY - r.top) * d); select(i >= 0 ? P[i].name : null, i >= 0 ? P[i].id : null, false); }
+  drag = null;
+});
+canvas.addEventListener("dblclick", (e) => { const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1, i = pick((e.clientX - r.left) * d, (e.clientY - r.top) * d); if (i >= 0) { const o = offset(i); cam.target = pc[i].map((v, a) => v + o[a]); cam.dist = Math.max(Math.hypot(...P[i].ext) * 3, SIZE * 0.08); render(); } });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist *= Math.exp(e.deltaY * 0.0012); cam.dist = Math.max(SIZE * 0.01, Math.min(SIZE * 20, cam.dist)); render(); }, { passive: false });
+let hoverT = 0;
+function hoverAt(e) {
+  const now = performance.now(); if (now - hoverT < 60) return; hoverT = now;
+  const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1, i = pick((e.clientX - r.left) * d, (e.clientY - r.top) * d), tip = $("#hover");
+  if (i < 0) { tip.style.display = "none"; return; }
+  tip.textContent = `${P[i].name} · ${STATUS[P[i].status].label}`; tip.style.display = "block";
+  tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 10) + "px";
+}
+canvas.addEventListener("pointerleave", () => { $("#hover").style.display = "none"; });
+window.addEventListener("keydown", (e) => { if (e.target.matches("input,select")) return; if (e.key === "Escape") select(null); if (e.key === "f" || e.key === "F") fit(); });
+for (const id of ["#ex1", "#ex2", "#up", "#colour", "#others", "#small", "#exmode"]) $(id).addEventListener("input", () => { if (id === "#up") fit(); render(); });
+$("#fit").onclick = () => fit();
+function fit() {
+  const ids = P.map((_, i) => i).filter((i) => visible(i) && (!sel || P[i].name === sel || $("#others").value === "show"));
+  if (!ids.length) return;
+  let a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9];
+  for (const i of ids) { const o = offset(i); for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], P[i].bbox[k] + o[k]); b[k] = Math.max(b[k], P[i].bbox[k + 3] + o[k]); } }
+  cam.target = a.map((v, k) => (v + b[k]) / 2); cam.dist = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (ids.length < 6 ? 2.6 : 1.75), 20); render();   // (the whole box inside a 35° view; a single part with room round it)
+}
+
+// ---------------------------------------------------------------- details and list
+const fmt = (v, d = 1) => (v === null || v === undefined ? "–" : Number(v).toFixed(d));
+const qty = (l) => (l.any ? "several" : l.qty === null ? "–" : `${l.qty}${l.at_least ? "+" : ""}`);
+function select(name, id = null, fromList = true) {
+  sel = name; selId = id; $("#hover").style.display = "none";
+  for (const it of document.querySelectorAll(".item")) it.classList.toggle("sel", it.dataset.name === name);
+  showDetails();
+  if (fromList && name && $("#others").value !== "show") fit();
+  render();
+}
+function showDetails() {
+  const box = $("#details");
+  if (!sel) { box.replaceChildren(h("div", { class: "empty" }, "Click a part in the view or in the list.")); return; }
+  const k = kinds.get(sel);
+  if (!k) { box.replaceChildren(h("div", { class: "empty" }, sel)); return; }
+  const p = P[k.ids.indexOf(selId) >= 0 ? selId : k.ids[0]];
+  const st = STATUS[k.status];
+  const kv = [["In the CAD", `${k.ids.length} ×`], ["Sub-assembly", [...k.sub].join(", ")], ...(J.joints.length ? [["Moves with", bodyOf(P.indexOf(p)) || "the base"]] : []), ["Size", p.ext ? p.ext.map((x) => fmt(x)).join(" × ") + " mm" : "–"],
+    ["Volume", `${fmt(p.vol, 2)} cm³`], ["Path", p.group || "–"]];
+  const parts = [h("h2", {}, sel), h("div", { class: "badge" }, h("span", { class: "dot", style: `background:var(${st.colour})` }), st.label),
+    h("div", { class: "kv", style: "margin-top:6px" }, kv.flatMap(([a, b]) => [h("span", { class: "k" }, a), h("span", {}, b)]))];
+  if (k.line !== null && k.line !== undefined) {
+    const l = D.lines[k.line];
+    const rk = [["BOM section", l.section || "–"], ["BOM row", l.name || "–"], [l.file ? "File" : "Spec", l.file || l.spec || "–"], ["BOM qty", qty(l)],
+      ["Found", `${l.found} (${l.parts.join(", ")})`], ["Result", RESULT[l.status] || l.status]];
+    if (l.own_file !== null && l.own_file !== undefined) rk.push(["Own file", l.own_file ? "yes" : "no: not next to the BOM"]);
+    parts.push(h("div", { class: "kv", style: "margin-top:8px;padding-top:8px;border-top:1px solid var(--line)" }, rk.flatMap(([a, b]) => [h("span", { class: "k" }, a), h("span", {}, b)])));
+    if (l.note) parts.push(h("div", { class: "note" }, l.note));
+    if (l.candidates && l.candidates.length) parts.push(h("div", { class: "note" }, "Closest: " + l.candidates.join(", ")));
+  } else {
+    parts.push(h("div", { class: "note", style: "border-left-color:var(--extra)" }, "No BOM row accounts for this part." + (D.notes[sel] ? " " + D.notes[sel] : "")));
+    const near = D.lines.filter((l) => (l.candidates || []).includes(sel));
+    if (near.length) parts.push(h("div", { class: "note" }, "Offered as closest for: " + near.map((l) => `${l.name} ${l.spec || l.file}`.trim()).join("; ")));
+  }
+  box.replaceChildren(...parts);
+}
+function buildList() {
+  const q = $("#q").value.trim().toLowerCase(), by = $("#groupby").value, list = $("#list");
+  const match = (k) => !q || k.name.toLowerCase().includes(q) || (k.line !== null && k.line !== undefined && JSON.stringify(D.lines[k.line]).toLowerCase().includes(q));
+  const ks = [...kinds.values()].filter(match);
+  const out = [];
+  const item = (k, n = k.ids.length) => h("div", { class: "item" + (k.name === sel ? " sel" : ""), "data-name": k.name, onclick: () => select(k.name, null, true) },
+    h("span", { class: "dot", style: `background:var(${STATUS[k.status].colour})` }), h("span", { class: "n" }, k.name), h("span", { class: "c" }, `× ${n}`));
+  if (by === "status") {
+    for (const s of ORDER) {
+      const g = ks.filter((k) => k.status === s).sort((a, b) => a.name.localeCompare(b.name));
+      if (!g.length) continue;
+      out.push(h("div", { class: "sec" }, h("span", { class: "dot", style: `background:var(${STATUS[s].colour})` }), `${STATUS[s].label} (${g.length})`), ...g.map((k) => item(k)));
+    }
+    const rows = D.lines.filter((l) => l.status === "missing" && (!q || JSON.stringify(l).toLowerCase().includes(q)));
+    if (rows.length) out.push(h("div", { class: "sec" }, `BOM rows with no part in the CAD (${rows.length})`),
+      ...rows.map((l) => h("div", { class: "item row-only", title: [l.note, l.candidates && l.candidates.length ? "closest: " + l.candidates.join(", ") : ""].filter(Boolean).join(" · ") },
+        h("span", { class: "n" }, `${l.name} ${l.file || l.spec}`.trim()), h("span", { class: "c" }, qty(l)))));
+  } else {
+    for (const s of subs) {
+      const g = ks.filter((k) => k.sub.has(s)).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
+      if (!g.length) continue;
+      out.push(h("div", { class: "sec" }, h("span", { class: "dot", style: `background:${subColour(s)}` }), `${s} (${g.length})`),
+        ...g.map((k) => item(k, k.ids.filter((i) => P[i].sub === s).length)));   // (how many in this sub-assembly)
+    }
+  }
+  list.replaceChildren(...out);
+}
+$("#q").addEventListener("input", buildList); $("#groupby").addEventListener("input", buildList);
+window.addEventListener("resize", resize);
+// ---------------------------------------------------------------- joints, motion, collisions (bom_motion.py does the same on the studio)
+const HIT = [0.88, 0.19, 0.19];
+var J = { joints: [], values: {}, bodies: null, mats: new Map(), hits: new Set(), result: null, sweep: null, studio: false, token: "", run: "",
+  editing: null, axes: null, focus: null, auto: false, clearance: 0.5, timer: 0,
+  found: null, busy: "", model: { collision: "parts", densities: { printed: 0.525, metal: 2.68, bought: 7.85 }, part_masses: {} }, built: null, zip: false };
+const ID4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+const idIndex = new Map(P.map((p, i) => [p.id, i]));
+const mmul = (A, B) => { const C = new Array(16).fill(0); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) C[r * 4 + c] += A[r * 4 + k] * B[k * 4 + c]; return C; };
+const eye4 = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function jointMotion(j, q) {   // row-major 4x4: about (or along) the joint's axis as built
+  const d = nrm(j.dir), M = eye4();
+  if (j.type === "prismatic") { M[3] = d[0] * q; M[7] = d[1] * q; M[11] = d[2] * q; return M; }
+  const t = q * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), v = 1 - c, [x, y, z] = d;
+  const R = [c + x * x * v, x * y * v - z * s, x * z * v + y * s, y * x * v + z * s, c + y * y * v, y * z * v - x * s, z * x * v - y * s, z * y * v + x * s, c + z * z * v];
+  const p = j.point;
+  for (let r = 0; r < 3; r++) { for (let k = 0; k < 3; k++) M[r * 4 + k] = R[r * 3 + k]; M[r * 4 + 3] = p[r] - (R[r * 3] * p[0] + R[r * 3 + 1] * p[1] + R[r * 3 + 2] * p[2]); }
+  return M;
+}
+function jointValues() {   // each joint's value: its own, or its leader's times the ratio; clamped to its limits
+  const by = Object.fromEntries(J.joints.map((j) => [j.name, j])), out = {};
+  const val = (n, depth = 0) => {
+    if (n in out) return out[n];
+    const j = by[n], m = j.mimic;
+    let v = m && by[m.joint] && depth < 16 ? m.ratio * val(m.joint, depth + 1) + (m.offset || 0) : +(J.values[n] || 0);
+    if (!(m && by[m.joint])) v = Math.min(Math.max(v, j.lo ?? -Infinity), j.hi ?? Infinity);   // (one limit alone holds too)
+    return (out[n] = v);
+  };
+  for (const j of J.joints) val(j.name);
+  return out;
+}
+function computeMats() {
+  const q = jointValues(), by = Object.fromEntries(J.joints.map((j) => [j.name, j])), T = { "": eye4() };
+  const get = (n, depth = 0) => { if (n in T) return T[n]; const j = by[n]; if (!j || depth > 32) return eye4(); return (T[n] = mmul(get(j.parent || "", depth + 1), jointMotion(j, q[n]))); };
+  J.mats = new Map();
+  for (const j of J.joints) { const M = get(j.name), C = new Float32Array(16); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) C[c * 4 + r] = M[r * 4 + c]; J.mats.set(j.name, C); J.mats.set(j.name + "#row", M); }
+  J.q = q;
+}
+function bodyOf(i) {   // the studio's answer (it also moves loose fasteners with their link), else: the joint's parts, then its sub-assemblies
+  const pid = P[i].id;
+  if (J.bodies) return J.bodies[pid] || J.bodies[String(pid)] || "";
+  let b = "";
+  for (const j of J.joints) if ((j.subs || []).includes(P[i].sub)) b = j.name;
+  for (const j of J.joints) if ((j.parts || []).includes(pid)) b = j.name;
+  return b;
+}
+const partMatrix = (i) => (J.joints.length ? J.mats.get(bodyOf(i)) || ID4 : ID4);
+function lineOf(point, dir, parent, len) {
+  const M = parent ? J.mats.get(parent + "#row") || eye4() : eye4(), d = nrm(dir), L = len || SIZE * 0.35;
+  const tp = (v, w) => [0, 1, 2].map((r) => M[r * 4] * v[0] + M[r * 4 + 1] * v[1] + M[r * 4 + 2] * v[2] + w * M[r * 4 + 3]);
+  const c = tp(point, 1), dd = tp(d, 0);
+  return [c[0] - dd[0] * L, c[1] - dd[1] * L, c[2] - dd[2] * L, c[0] + dd[0] * L, c[1] + dd[1] * L, c[2] + dd[2] * L];
+}
+function axisLines() {
+  const out = [], e = J.editing;
+  if (e && J.found && J.found.joint === e.name)
+    for (const a of J.found.axes) out.push([lineOf(a.point, a.dir, e.parent, SIZE * 0.18), a.turns ? [0.15, 0.62, 0.3] : [0.6, 0.6, 0.6]]);
+  const j = e || J.joints.find((x) => x.name === J.focus);
+  if (j && j.point && j.dir) out.push([lineOf(j.point, j.dir, j.parent), [0.18, 0.44, 0.87]]);
+  return out;
+}
+// the explosion along the joints: each body out along its joint's axis, away from its parent (and its parent's, down the chain); the body
+// of the joint being edited along the axis being tried. The interface of each joint opens: a shaft slides out of its bearing.
+var bodyC = new Map();
+function viewBody(i) {
+  const e = J.editing, pid = P[i].id;
+  if (e && ((e.parts || []).includes(pid) || (e.subs || []).includes(P[i].sub))) return "__edit";
+  return bodyOf(i);
+}
+function bodyCentre(b) {
+  if (bodyC.has(b)) return bodyC.get(b);
+  const ids = P.map((_, i) => i).filter((i) => viewBody(i) === b);
+  const c = ids.length ? wsum(ids) : C0.slice();
+  bodyC.set(b, c); return c;
+}
+function jointOffset(i) {
+  const amount = +$("#ex1").value / 100 * SIZE * 0.3, e2 = +$("#ex2").value / 100 * 1.5, b = viewBody(i), o = [0, 0, 0];
+  for (let n = b, k = 0; n && k < 64; k++) {
+    const j = n === "__edit" ? J.editing : J.joints.find((x) => x.name === n);
+    if (!j || !j.dir) break;
+    const d = nrm(j.dir), c = bodyCentre(n), s = Math.sign(dot(sub3(c, j.point), d)) || 1;   // away from the parent
+    for (let a = 0; a < 3; a++) o[a] += amount * s * d[a];
+    n = j.parent || "";
+  }
+  const c = bodyCentre(b);
+  for (let a = 0; a < 3; a++) o[a] += e2 * (pc[i][a] - c[a]);
+  return o;
+}
+
+// the studio: its page token (the frame's parent, or its main page), the run's name from this page's address
+async function studioInit() {
+  const m = location.pathname.match(/^\/bom\/([^/]+)\/explode\.html$/);
+  if (!m) return;
+  J.run = decodeURIComponent(m[1]);
+  try { const t = window.parent !== window && window.parent.document.querySelector('meta[name="studio-token"]'); if (t) J.token = t.content; } catch (e) { /* another origin */ }
+  if (!J.token) { try { const html = await (await fetch("/", { credentials: "same-origin" })).text(); const t = html.match(/name="studio-token" content="([^"]+)"/); if (t) J.token = t[1]; } catch (e) { /* offline */ } }
+  if (!J.token) return;
+  J.studio = true;
+  const r = await sapi("bom_joints_get", {});
+  if (r.ok && r.model) { const m = r.model; J.model.collision = m.collision || J.model.collision; J.model.part_masses = m.part_masses || {};
+    for (const [k, v] of Object.entries(m.densities || {})) J.model.densities[k] = v / 1000; }
+  if (r.ok) J.zip = !!r.model_zip;
+  if (r.ok && r.joints) { J.joints = r.joints; await jointsChanged(false); }
+  // opened from the CAD model card: #joints (the joint editor: its panel open, exploded along the joints), #pose={joint: value}
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "joints" || hash.startsWith("pose=")) {
+    $("#jp").open = true;
+    if (hash === "joints") { $("#exmode").value = "joints"; $("#ex1").value = 35; }
+    if (hash.startsWith("pose=")) { try { J.values = JSON.parse(hash.slice(5)); computeMats(); } catch (e) { /* not a pose */ } }
+    render(); fit();
+  }
+  jRender();
+}
+async function sapi(name, body) {
+  try {
+    const r = await fetch("/api/" + name, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Studio-Token": J.token }, body: JSON.stringify({ run: J.run, ...body }) });
+    const j = await r.json().catch(() => ({ ok: false, error: `${r.status} ${r.statusText}` }));
+    return j;
+  } catch (e) { return { ok: false, error: String(e) }; }
+}
+async function jointsChanged(save = true) {
+  J.bodies = null; J.hits = new Set(); J.result = null;
+  if (J.studio && J.joints.length) { const r = await sapi("bom_bodies", { joints: J.joints }); if (r.ok) J.bodies = r.bodies; else jSay(r.error); }
+  if (J.studio && save) { const r = await sapi("bom_joints_save", { joints: J.joints }); if (!r.ok) jSay(r.error); }
+  computeMats(); render(); jRender();
+}
+function jSay(text) { const e = $("#jsay"); if (e) e.textContent = text || ""; }
+async function jCheck() {
+  if (!J.studio) return;
+  const r = await sapi("bom_collide", { joints: J.joints, values: J.values, clearance: J.clearance });
+  if (!r.ok) { jSay(r.error); return; }
+  J.result = r; J.bodies = r.bodies || J.bodies;
+  J.hits = new Set(r.hits.flatMap((h) => [h.a, h.b]));
+  render(); jResults();
+}
+function jMoved() { computeMats(); render(); if (J.auto && J.studio) { clearTimeout(J.timer); J.timer = setTimeout(jCheck, 150); } else if (J.hits.size) { J.hits = new Set(); J.result = null; jResults(); } }
+
+// the panel
+const jUnit = (j) => (j.type === "prismatic" ? "mm" : "°");
+const jRange = (j) => {   // (bom_motion.limits: an end not given is the default, or a whole range from the other end when that lies past it)
+  const e = j.type === "prismatic" ? 50 : 180, no = (v) => v === null || v === undefined;
+  return [no(j.lo) ? (no(j.hi) || j.hi > -e ? -e : j.hi - 2 * e) : j.lo, no(j.hi) ? (no(j.lo) || j.lo < e ? e : j.lo + 2 * e) : j.hi];
+};
+function jRender() {
+  $("#jcount").textContent = J.joints.length ? `· ${J.joints.length}` : "";
+  const box = $("#jbody"), out = [];
+  if (!J.joints.length && !J.editing) out.push(h("div", { class: "src" }, "No joints yet. A joint moves a body (sub-assemblies, and parts clicked in the view) about an axis: pick it from a cylinder of a clicked part (a bearing seat, a motor flange)."));
+  for (const j of J.joints) {
+    const [lo, hi] = jRange(j), q = (J.q || {})[j.name] || 0, follows = j.mimic && j.mimic.joint;
+    const num = h("input", { type: "number", step: j.type === "prismatic" ? "0.5" : "1", value: q.toFixed(1), disabled: follows,
+      onchange: (ev) => { J.values[j.name] = +ev.target.value; J.focus = j.name; jMoved(); jRender(); } });
+    const rng = h("input", { type: "range", min: lo, max: hi, step: j.type === "prismatic" ? 0.1 : 0.5, value: q, disabled: follows,
+      oninput: (ev) => { J.values[j.name] = +ev.target.value; J.focus = j.name; num.value = (+ev.target.value).toFixed(1); jMoved(); } });
+    out.push(h("div", { class: "jrow" + (J.focus === j.name ? " focus" : "") },
+      h("div", { class: "nm" }, j.name, " ", h("small", {}, `${j.type === "prismatic" ? "slides" : "turns"} · ${j.parent ? "on " + j.parent : "on the base"}${follows ? ` · follows ${j.mimic.joint} × ${j.mimic.ratio}` : ""} · ${lo} to ${hi} ${jUnit(j)}`)),
+      h("div", { class: "acts" }, num,
+        J.studio ? h("button", { title: "turn it through its range: where it first touches something (the others where they are)", onclick: () => jSweep(j) }, "⇆") : null,
+        h("button", { title: "edit", onclick: () => { J.editing = JSON.parse(JSON.stringify(j)); J.editing._old = j.name; J.axes = null; jRender(); render(); } }, "✎"),
+        h("button", { title: "delete", onclick: () => { if (!confirm(`Delete the joint ${j.name}?`)) return; J.joints = J.joints.filter((x) => x !== j); for (const x of J.joints) { if (x.parent === j.name) x.parent = j.parent || ""; if (x.mimic && x.mimic.joint === j.name) x.mimic = null; } delete J.values[j.name]; jointsChanged(); } }, "✕")),
+      rng));
+  }
+  if (J.editing) out.push(jEditor());
+  out.push(h("div", { class: "jbar" },
+    h("button", { onclick: () => { const n = `j${J.joints.length + 1}`; J.editing = { name: n, type: "revolute", parent: "", subs: [], parts: selId !== null ? [selId] : [], point: selId !== null ? pc[idIndex.get(selId)] : C0.slice(), dir: [0, 0, 1], lo: null, hi: null, mimic: null }; J.axes = null; jRender(); render(); } }, "+ Joint"),
+    h("button", { disabled: !J.studio || !J.joints.length, title: J.studio ? "every pair of parts in different bodies, at this pose (Coal, the full meshes)" : "collisions need the studio: open this page from its Design tab", onclick: jCheck }, "Check collisions"),
+    h("label", { class: "src", title: "check again each time a joint moves" }, h("input", { type: "checkbox", checked: J.auto, disabled: !J.studio, onchange: (ev) => { J.auto = ev.target.checked; if (J.auto) jCheck(); } }), " while moving"),
+    h("label", { class: "src", title: "pairs closer than this are listed (not coloured)" }, "near < ", h("input", { type: "number", min: 0, max: 20, step: 0.1, value: J.clearance, style: "width:56px", onchange: (ev) => { J.clearance = +ev.target.value; } }), " mm"),
+    h("button", { title: "all joints to 0", onclick: () => { J.values = {}; jMoved(); jRender(); } }, "Home"),
+    h("button", { title: "the joints as a JSON file", onclick: jExport }, "Export"),
+    h("button", { title: "joints from a JSON file", onclick: jImport }, "Import")));
+  out.push(h("div", { id: "jsay", class: "src" }, J.studio ? "" : "Movement works here; collision checks and saving need the studio (Design tab → BOM check → Explore)."));
+  out.push(h("div", { id: "jres", class: "jres" }));
+  if (J.joints.length) out.push(jModelBox());
+  box.replaceChildren(...out);
+  jResults();
+}
+function jResults() {
+  const box = $("#jres"); if (!box) return;
+  const out = [];
+  const pair = (x) => h("div", { class: "pair", title: "select the first part", onclick: () => { const k = kinds.get(x.names[0]); select(x.names[0], x.a, true); } }, `${x.names[0]} ↔ ${x.names[1]}${x.mm ? ` · ${x.mm} mm` : ""}`);
+  if (J.result) {
+    const r = J.result;
+    out.push(h("div", { class: r.hits.length ? "hit" : "" }, r.hits.length ? `${r.hits.length} collisions (red)` : "No collision", h("span", { class: "src" }, ` · ${r.checked} pairs checked, ${r.touching_as_built} touching as built left out · ${r.seconds} s`)));
+    out.push(...r.hits.slice(0, 30).map(pair));
+    if (r.near.length) out.push(h("div", { class: "src" }, `${r.near.length} pairs closer than ${J.clearance} mm:`), ...r.near.slice(0, 12).map(pair));
+  }
+  if (J.sweep) {
+    const s = J.sweep, j = J.joints.find((x) => x.name === s.joint), u = j ? jUnit(j) : "";
+    const end = (e, way) => (e ? `${way} ${e.q} ${u} (${e.first.join(" ↔ ")})` : `${way}: free to the end`);
+    out.push(h("div", { style: "margin-top:6px" }, h("b", {}, `${s.joint}: `), `${end(s.stop_down, "stops at")} · ${end(s.stop_up, "and at")}`));
+    if (j && (s.stop_down || s.stop_up)) out.push(h("button", { title: "the limits just inside the stops found", onclick: () => { const step = Math.abs(s.rows[1].q - s.rows[0].q); if (s.stop_down) j.lo = +(s.stop_down.q + step).toFixed(2); if (s.stop_up) j.hi = +(s.stop_up.q - step).toFixed(2); J.sweep = null; jointsChanged(); } }, "Use as limits"));
+  }
+  box.replaceChildren(...out);
+}
+async function jSweep(j) {
+  // the whole travel, past any limits set (it finds the stops): a full turn, or well beyond the slide's range
+  const span = j.type === "prismatic" ? Math.max(60, Math.abs(j.lo ?? 0), Math.abs(j.hi ?? 0)) * 1.25 : 180;
+  const [lo, hi] = [-span, span];
+  jSay(`sweeping ${j.name} from ${lo} to ${hi} ${jUnit(j)}…`);
+  const r = await sapi("bom_sweep", { joints: J.joints, values: J.values, joint: j.name, lo, hi, steps: 73 });
+  jSay(r.ok ? "" : r.error);
+  if (r.ok) { J.sweep = r; jResults(); }
+}
+function jEditor() {
+  const e = J.editing, others = J.joints.filter((x) => x.name !== e._old);
+  const num = (v, on) => h("input", { type: "number", step: "any", value: v === null || v === undefined ? "" : +(+v).toFixed(4), onchange: (ev) => on(ev.target.value === "" ? null : +ev.target.value) });
+  const xyz = (key) => h("div", { class: "xyz" }, ...[0, 1, 2].map((k) => num(e[key][k], (v) => { e[key][k] = v || 0; render(); })));
+  const axesBox = h("div", {});
+  if (J.axes) axesBox.append(J.axes.length ? h("select", { onchange: (ev) => { const a = J.axes[+ev.target.value]; if (a) { e.point = a.point.slice(); e.dir = a.dir.slice(); jRender(); render(); } } },
+    h("option", { value: "" }, `${J.axes.length} cylinders of ${J.axesOf}: choose one`), ...J.axes.map((a, i) => h("option", { value: i }, `Ø${(2 * a.radius).toFixed(2)} mm · ${a.arc >= 300 ? "full" : Math.round(a.arc) + "°"} · along (${a.dir.map((x) => x.toFixed(2)).join(", ")})`)))
+    : h("span", { class: "src" }, `no cylinder found on ${J.axesOf}`));
+  const subsBox = h("div", { class: "jsubs" }, ...subs.map((sname) => h("label", {}, h("input", { type: "checkbox", checked: e.subs.includes(sname), onchange: (ev) => { e.subs = ev.target.checked ? [...e.subs, sname] : e.subs.filter((x) => x !== sname); } }), " " + sname)));
+  return h("div", { class: "jedit" },
+    h("div", { class: "two" }, h("span", {}, "Name"), h("input", { type: "text", value: e.name, onchange: (ev) => { e.name = ev.target.value.trim(); } })),
+    h("div", { class: "two" }, h("span", {}, "Type"), h("select", { onchange: (ev) => { e.type = ev.target.value; } }, h("option", { value: "revolute", selected: e.type !== "prismatic" }, "turns (°)"), h("option", { value: "prismatic", selected: e.type === "prismatic" }, "slides (mm)"))),
+    h("div", { class: "two" }, h("span", {}, "On"), h("select", { onchange: (ev) => { e.parent = ev.target.value; } }, h("option", { value: "" }, "the base"), ...others.map((x) => h("option", { value: x.name, selected: e.parent === x.name }, x.name)))),
+    h("div", { class: "two" }, h("span", {}, "Moves"), subsBox),
+    h("div", { class: "two" }, h("span", {}, ""), h("div", { class: "jbar" }, h("span", { class: "src" }, `${e.parts.length} single parts`),
+      h("button", { disabled: selId === null, title: "the part clicked in the view", onclick: () => { if (!e.parts.includes(selId)) e.parts.push(selId); jRender(); } }, "+ clicked part"),
+      h("button", { disabled: !sel, title: "every part of the selected kind", onclick: () => { for (const id of kinds.get(sel).ids) if (!e.parts.includes(id)) e.parts.push(id); jRender(); } }, "+ all of its kind"),
+      h("button", { disabled: selId === null || !e.parts.includes(selId), onclick: () => { e.parts = e.parts.filter((x) => x !== selId); jRender(); } }, "− clicked"))),
+    h("div", { class: "two" }, h("span", {}, "Axis"), h("div", { class: "jbar" },
+      h("button", { disabled: !J.studio || J.busy !== "", title: J.studio ? "try the cylinders of the parts on both sides of this joint (motors, bearings, shafts): the body turned a little about each; the ones it turns about freely first" : "needs the studio", onclick: () => jFindAxis(e) }, J.busy === "axis" ? "finding…" : "Find axis"),
+      h("button", { disabled: selId === null || !J.studio, title: J.studio ? "the cylinders of the part clicked in the view (holes, shafts, seats)" : "needs the studio", onclick: async () => { const r = await sapi("bom_axes", { part: selId }); J.axesOf = P[idIndex.get(selId)].name; J.axes = r.ok ? r.axes : []; if (!r.ok) jSay(r.error); jRender(); } }, "from clicked part"),
+      ...["X", "Y", "Z"].map((a, k) => h("button", { title: `along ${a}, through the clicked part's centre (or where it is)`, onclick: () => { e.dir = [0, 0, 0]; e.dir[k] = 1; if (selId !== null) e.point = pc[idIndex.get(selId)].slice(); jRender(); render(); } }, a)))),
+    h("div", { class: "two" }, h("span", {}, ""), axesBox),
+    J.found && J.found.joint === e.name ? h("div", { class: "two" }, h("span", {}, "Found"), jFoundBox(e)) : null,
+    h("div", { class: "two" }, h("span", {}, "Point (mm)"), xyz("point")),
+    h("div", { class: "two" }, h("span", {}, "Direction"), xyz("dir")),
+    h("div", { class: "two" }, h("span", {}, "Limits"), h("div", { class: "xyz" }, num(e.lo, (v) => { e.lo = v; }), num(e.hi, (v) => { e.hi = v; }), h("span", { class: "src" }, "low, high (empty: free)"))),
+    h("div", { class: "two" }, h("span", {}, "Drive"), h("div", { class: "xyz" }, num(e.effort, (v) => { e.effort = v; }), num(e.velocity, (v) => { e.velocity = v; }),
+      h("span", { class: "src" }, e.type === "prismatic" ? "N, m/s (the URDF's limits)" : "N m, rad/s (the URDF's limits)"))),
+    h("div", { class: "two" }, h("span", {}, "Follows"), h("div", { class: "xyz" },
+      h("select", { onchange: (ev) => { e.mimic = ev.target.value ? { joint: ev.target.value, ratio: (e.mimic && e.mimic.ratio) || 1, offset: (e.mimic && e.mimic.offset) || 0 } : null; jRender(); } }, h("option", { value: "" }, "nothing"), ...others.map((x) => h("option", { value: x.name, selected: e.mimic && e.mimic.joint === x.name }, x.name))),
+      e.mimic ? num(e.mimic.ratio, (v) => { e.mimic.ratio = v ?? 1; }) : h("span", {}), e.mimic ? num(e.mimic.offset, (v) => { e.mimic.offset = v ?? 0; }) : h("span", { class: "src" }, "ratio, offset"))),
+    h("div", { class: "jbar" },
+      h("button", { onclick: () => { const err = jValid(e); if (err) { jSay(err); return; } const j = { ...e }; delete j._old; const i = J.joints.findIndex((x) => x.name === e._old);
+        if (i >= 0) { const old = J.joints[i].name; J.joints[i] = j; if (old !== j.name) { for (const x of J.joints) { if (x.parent === old) x.parent = j.name; if (x.mimic && x.mimic.joint === old) x.mimic.joint = j.name; } J.values[j.name] = J.values[old]; delete J.values[old]; } } else J.joints.push(j);
+        J.focus = j.name; J.editing = null; J.axes = null; jSay(""); jointsChanged(); } }, "OK"),
+      h("button", { onclick: () => { J.editing = null; J.axes = null; jRender(); render(); } }, "Cancel")));
+}
+function jValid(e) {
+  if (!e.name) return "a joint needs a name";
+  if (J.joints.some((x) => x.name === e.name && x.name !== e._old)) return `there is a joint ${e.name} already`;
+  if (!e.subs.length && !e.parts.length) return "the joint moves nothing: tick sub-assemblies or add parts";
+  if (Math.hypot(...e.dir) < 1e-9) return "the axis direction is zero";
+  if (e.lo !== null && e.hi !== null && e.lo > e.hi) return "the low limit is above the high one";
+  for (let p = e.parent, n = 0; p; n++) { if (p === e._old || p === e.name || n > 64) return "a joint cannot sit on itself (a loop of parents)"; p = (J.joints.find((x) => x.name === p) || {}).parent; }
+  return "";
+}
+function jExport() {
+  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(J.joints, null, 1)], { type: "application/json" })), download: `${(D.title || "assembly").replace(/[^\w.-]+/g, "_")}.joints.json` });
+  document.body.append(a); a.click(); a.remove();
+}
+function jImport() {
+  const f = h("input", { type: "file", accept: ".json,application/json", onchange: async () => { try { const j = JSON.parse(await f.files[0].text()); if (!Array.isArray(j)) throw new Error("a list of joints"); J.joints = j; J.values = {}; await jointsChanged(); } catch (e) { jSay(`not a joints file: ${e.message}`); } } });
+  f.click();
+}
+// the axis finder and the model build: background jobs on the studio (bom_web.py), polled
+async function jWait(kind) {
+  J.busy = kind; jRender();
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 900));
+    const r = await sapi("bom_mjob", {});
+    if (!r.ok) { J.busy = ""; jSay(r.error); jRender(); return null; }
+    const m = r.mjob;
+    if (m.state === "running") { jSay(`${kind === "axis" ? "finding the axis" : "building the model"}… ${Math.round(Date.now() / 1000 - m.t0)} s`); continue; }
+    J.busy = ""; jSay(m.state === "failed" ? m.error : ""); jRender();
+    return m.state === "done" ? m.result : null;
+  }
+}
+async function jFindAxis(e) {
+  const r = await sapi("bom_find_axis", { joints: J.joints, edit: { ...e } });
+  if (!r.ok) { jSay(r.error); return; }
+  const res = await jWait("axis");
+  if (res) { J.found = res; jRender(); }
+}
+function jFoundBox(e) {
+  const ax = J.found.axes;
+  if (!ax.length) return h("span", { class: "src" }, "no full cylinder on either side of this joint: set the axis by hand");
+  return h("div", {}, h("select", { onchange: (ev) => { const a = ax[+ev.target.value]; if (!a) return; e.point = a.point.slice(); e.dir = a.dir.slice(); J.foundPick = a; jRender(); render(); } },
+    h("option", { value: "" }, `${ax.filter((a) => a.turns).length} of ${ax.length} let it turn: choose one`),
+    ...ax.map((a, i) => h("option", { value: i, title: (a.also || []).join(", ") },
+      `${a.turns ? "✓" : "✗"} ${a.part_name} (${a.side === "moving" ? "moving" : "parent"}) Ø${(2 * a.radius).toFixed(1)}${a.range ? ` · free ${a.range[0] ?? "−180"} to ${a.range[1] ?? "180"}°` : ""}`))),
+    J.foundPick && J.foundPick.range ? h("button", { title: "this axis's free range as the joint's limits (the CAD's own stops; check them: a bearing or a motor drawn as one solid can stop it too early)",
+      onclick: () => { e.lo = J.foundPick.range[0]; e.hi = J.foundPick.range[1]; jRender(); } }, "use its range as limits") : null);
+}
+function jModelBox() {
+  const m = J.model, dens = (k, label) => h("label", { class: "src" }, label, " ", h("input", { type: "number", step: "0.01", min: 0, value: m.densities[k], style: "width:62px",
+    onchange: (ev) => { m.densities[k] = +ev.target.value; } }), " g/cm³");
+  const out = [h("div", { class: "nm", style: "font-weight:650;margin-top:6px" }, "Simulation model (URDF)"),
+    h("div", { class: "jbar" }, h("label", { class: "src" }, "collision ", h("select", { onchange: (ev) => { m.collision = ev.target.value; } },
+      ...[["parts", "a hull a part"], ["decompose", "convex pieces a link"], ["hull", "one hull a link"]].map(([v, t]) => h("option", { value: v, selected: m.collision === v }, t))))),
+    h("div", { class: "jbar" }, dens("printed", "printed"), dens("metal", "metal"), dens("bought", "bought")),
+    h("div", { class: "jbar" },
+      h("button", { disabled: !J.studio || J.busy !== "", title: J.studio ? "a link a joint (and the base), a joint each, the parts' masses (typed, a motor's datasheet, else volume x density by its BOM section), collision pieces; a minute or so" : "needs the studio", onclick: jBuild }, J.busy === "model" ? "building…" : "Build URDF"),
+      J.zip ? h("a", { href: `/bom/${encodeURIComponent(J.run)}/model.zip`, download: "", title: "the URDF and its meshes" }, "download model (.zip)") : null)];
+  const b = J.built;
+  if (b) {
+    out.push(h("div", { class: "src" }, `${b.total_kg} kg in ${b.links.length} links: ` + b.links.map((l) => `${l.link} ${l.kg}`).join(" · ")));
+    for (const w of b.warnings || []) out.push(h("div", { class: "src", style: "color:var(--differs)" }, w));
+    out.push(h("details", {}, h("summary", { class: "src" }, `the parts' masses (${b.kinds.length} kinds; type a mass to set it, then build again)`),
+      h("div", { style: "display:grid;grid-template-columns:1fr 64px auto;gap:2px 6px;font-size:12px;margin-top:4px" },
+        ...b.kinds.flatMap((k) => [h("span", { title: k.source }, `${k.name} × ${k.count}`),
+          h("input", { type: "number", step: "0.001", min: 0, value: m.part_masses[k.name] ?? k.kg_each, style: "width:64px", title: "kg each",
+            onchange: (ev) => { if (ev.target.value === "") delete m.part_masses[k.name]; else m.part_masses[k.name] = +ev.target.value; } }),
+          h("span", { class: "src" }, m.part_masses[k.name] !== undefined ? "typed" : k.source.replace(" (actuator library)", " ★"))]))));
+  }
+  return h("div", { class: "jedit", style: "border-color:var(--line)" }, ...out);
+}
+async function jBuild() {
+  const settings = { collision: J.model.collision, part_masses: J.model.part_masses,
+    densities: Object.fromEntries(Object.entries(J.model.densities).map(([k, v]) => [k, v * 1000])) };
+  const r = await sapi("bom_urdf", { joints: J.joints, settings });
+  if (!r.ok) { jSay(r.error); return; }
+  const res = await jWait("model");
+  if (res) { J.built = res; J.zip = true; jRender(); }
+}
+computeMats(); jRender(); studioInit();
+
+window.__bom = { select, fit, kinds, P, cam, render, J };   // (for scripted checks)
+buildList(); resize(); fit();
+</script>
+</body>
+</html>

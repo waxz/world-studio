@@ -49,7 +49,7 @@ window.addEventListener("pageshow", () => { LEAVING = false; });
 
 // Always an answer: {ok: false, error} when the studio refused, failed, or did not answer at all (lost: true). An action is not sent again here: it may
 // have been done, only its answer lost (the browser itself may repeat it once, when a connection it kept open was reset); the events' reconnect reads the state again (liveEvents).
-async function api(path, body) {
+async function api(path, body, quiet = false) {   // quiet: a refusal not toasted (the caller shows it: an upload, in its panel)
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   let r;
   for (let go = 0; !r; go++) {
@@ -64,7 +64,7 @@ async function api(path, body) {
     if (r.ok) return apiLost(path, body);   // cut off half way
     j = { ok: false, error: `${r.status} ${r.statusText}` };
   }
-  if (j && j.ok === false) toast("error", j.error || "failed");
+  if (j && j.ok === false && !quiet) toast("error", j.error || "failed");
   return j;
 }
 function apiLost(path, body) {
@@ -75,9 +75,9 @@ function apiLost(path, body) {
   if (!LEAVING) toast("error", error);
   return { ok: false, lost: true, error };
 }
-const act = async (name, body = {}) => {   // the sketches edited in the browser (plan.js) go first: the server acts on them
+const act = async (name, body = {}, quiet = false) => {   // the sketches edited in the browser (plan.js) go first: the server acts on them
   if (typeof skFlush === "function" && name !== "layout_plan") await skFlush();
-  return api("/api/" + name, body);
+  return api("/api/" + name, body, quiet);
 };
 
 function toast(kind, text) {   // the same message again: the one shown starts anew, not a pile of it
@@ -826,6 +826,7 @@ function renderAll() {
   renderTop(); renderRobotbar(); renderLinkbar(); renderTree(); renderDetails(); renderProject();
   if (S.tab === "fieldbus" && typeof renderFieldbusSignals === "function" && typeof FB !== "undefined" && FB.model) renderFieldbusSignals();
   if (typeof renderStudio === "function") renderStudio();
+  if (S.tab === "design" && typeof cadModeDraw === "function" && !CC.modeBusy) cadModeDraw();
   if (noRobot()) {
     if (typeof renderLayout === "function") renderLayout();
     if (typeof renderFieldbus === "function" && S.tab === "fieldbus") renderFieldbus();
@@ -941,7 +942,6 @@ function openTab(name) {
   if (name === "monitor" && typeof dmRender === "function") dmRender();
   if (name === "diag" && !noRobot()) { renderKin(); renderLink(); renderChecks(); }
   if (name === "fieldbus" && typeof renderFieldbus === "function") renderFieldbus();
-  if (name === "model" && typeof renderModelTab === "function") renderModelTab();
   if (name === "design" && typeof renderDesignTab === "function") renderDesignTab();
   if (typeof planShow === "function") planShow();
 }
@@ -957,11 +957,15 @@ function foldKey(box) {
 const foldSave = (store, box, folded) => { if (folded) store[foldKey(box)] = 1; else if (box.dataset.fold) store[foldKey(box)] = 0; else delete store[foldKey(box)]; };   // (data-fold: folded until opened)
 function wireFolds() {
   const saved = foldStore();
-  for (const box of $$(".tabpane .card, .tabpane .dg-group")) box.classList.toggle("collapsed", foldKey(box) in saved ? !!saved[foldKey(box)] : box.classList.contains("collapsed") || !!box.dataset.fold);
+  // a <details> card (Layout's Drawings, Keys) folds itself: the class fold as well hid its content while it showed open
+  for (const box of $$(".tabpane .card, .tabpane .dg-group")) {
+    if (box.tagName === "DETAILS") { box.classList.remove("collapsed"); continue; }
+    box.classList.toggle("collapsed", foldKey(box) in saved ? !!saved[foldKey(box)] : box.classList.contains("collapsed") || !!box.dataset.fold);
+  }
   const sync = () => {   // each fold title: a button that says whether its block is open
     for (const t of $$(".tabpane .card > .card-title, .tabpane .dg-group > .dg-title")) {
       const box = t.parentElement;
-      if (box.classList.contains("no-collapse")) continue;
+      if (box.classList.contains("no-collapse") || box.tagName === "DETAILS") continue;
       if (!t.hasAttribute("tabindex")) { t.setAttribute("tabindex", "0"); t.setAttribute("role", "button"); }
       t.setAttribute("aria-expanded", box.classList.contains("collapsed") ? "false" : "true");
     }
@@ -976,6 +980,7 @@ function wireFolds() {
       const store = foldStore();
       for (const c of b.closest(".tabpane").querySelectorAll(".card, .dg-group")) {
         if (c.classList.contains("no-collapse")) continue;
+        if (c.tagName === "DETAILS") { c.open = !to; continue; }
         c.classList.toggle("collapsed", to);
         foldSave(store, c, to);
       }
@@ -989,9 +994,9 @@ function wireFolds() {
     const t = ev.target.closest(".card-title, .dg-title");
     if (!t || ev.target.closest("button, input, select, a, label")) return;
     const box = t.parentElement;
-    if (!box || !box.matches(".tabpane .card, .tabpane .dg-group") || box.classList.contains("no-collapse")) return;
+    if (!box || !box.matches(".tabpane .card, .tabpane .dg-group") || box.classList.contains("no-collapse") || box.tagName === "DETAILS") return;
     const store = foldStore();
-    const targets = ev.shiftKey ? [...box.closest(".tabpane").querySelectorAll(".card, .dg-group")].filter((b) => !b.classList.contains("no-collapse")) : [box];
+    const targets = ev.shiftKey ? [...box.closest(".tabpane").querySelectorAll(".card, .dg-group")].filter((b) => !b.classList.contains("no-collapse") && b.tagName !== "DETAILS") : [box];
     const to = !box.classList.contains("collapsed");
     for (const b of targets) { b.classList.toggle("collapsed", to); foldSave(store, b, to); }
     try { localStorage.setItem(FOLD_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
@@ -1170,8 +1175,12 @@ function renderTeleop() {
   const s = st(), T = s.teleop, r = tpRobot();
   if (!r) return;
   const fr = $("#tp-frame");
-  if (fr.dataset.sig !== r.name + r.frames.join()) {
-    fr.replaceChildren(...r.frames.map((f) => h("option", { value: f }, f + (f === r.tip ? " (tip)" : ""))));
+  if (fr.dataset.sig !== r.name + r.frames.join()) {   // grouped: the config's tip, the links the joints move, the frames fixed on them
+    const kinds = r.frame_kinds || {}, opt = (f) => h("option", { value: f }, f + (f === r.tip ? " (the config's tip)" : ""));
+    const of = (k) => r.frames.filter((f) => (kinds[f] || "link") === k);
+    fr.replaceChildren(...of("tip").map(opt),
+      ...[["link", "links the joints move"], ["fixed", "frames fixed on them"]].filter(([k]) => of(k).length)
+        .map(([k, label]) => h("optgroup", { label: `${label} (${of(k).length})` }, ...of(k).map(opt))));
     fr.dataset.sig = r.name + r.frames.join();
   }
   fr.value = r.frame;
@@ -1263,7 +1272,8 @@ function renderTeleopNow(T) {
   // the fields: the target; with none (another robot chosen, or a new end-effector), the tool's pose, once. Not
   // while a switch is on its way (the state still the old robot's: its numbers are not this robot's)
   const caughtUp = st().selected === T.selected && $("#tp-frame").value === r.frame;
-  const src = !caughtUp ? null : tg || (tool && TP.filledFor !== r.name + "/" + r.frame ? tool : null);
+  const toolHere = tool && (T.tool_frame == null || T.tool_frame === r.frame);   // (a pose of the frame chosen before: not used)
+  const src = !caughtUp ? null : tg || (toolHere && TP.filledFor !== r.name + "/" + r.frame ? tool : null);
   if (src) {
     ["x", "y", "z"].forEach((a, i) => fill("#tp-" + a, src.pos[i].toFixed(4)));
     if (src.rpy) ["r", "p", "w"].forEach((a, i) => fill("#tp-" + a, (src.rpy[i] * DEG).toFixed(2)));
@@ -1538,7 +1548,7 @@ function plotHover(ev, c) {
 
 function teleopLive(ev) {
   if (!ev || !st()) return;
-  Object.assign(st().teleop, { tool: ev.tool, planned: ev.planned, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
+  Object.assign(st().teleop, { tool: ev.tool, tool_frame: ev.tool_frame, planned: ev.planned, target: ev.target, error: ev.error, run: ev.run, link: ev.link, sent: ev.sent,
     joints: ev.joints, joint_goal: ev.joint_goal });
   noteUnreachable(ev.run && ev.run.message);
   if (S.tab === "control") renderTeleopNow(st().teleop);
@@ -1610,7 +1620,9 @@ function wireTeleop() {
   // another robot or end-effector: the fields are blank until its tool's pose fills them (no stale numbers sent)
   const blank = () => ["x", "y", "z", "r", "p", "w"].forEach((a) => { $("#tp-" + a).value = ""; });
   tpBlank = blank;  // (a var: wireTeleop runs before the rest of this file has, TP included)
-  $("#tp-frame").addEventListener("change", (ev) => { blank(); act("teleop_select", { frame: ev.target.value }); });
+  $("#tp-frame").addEventListener("change", (ev) => {   // (the fields filled again from this frame's pose, even the same frame chosen again)
+    blank(); if (typeof TP !== "undefined") TP.filledFor = null; act("teleop_select", { frame: ev.target.value });
+  });
   $("#tp-ori").addEventListener("change", (ev) => act("teleop_orientation", { on: ev.target.checked }));
   $("#tp-gizmo").addEventListener("change", (ev) => act("teleop_gizmo", { on: ev.target.checked }));
   $("#tp-trail").addEventListener("change", (ev) => act("teleop_trail", { on: ev.target.checked }));
