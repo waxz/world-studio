@@ -26,5 +26,79 @@
    "parent": null,
    "joint": null
   }
- ]
+ ],
+ "asset": {
+  "name": "photo_eye",
+  "category": "sensor",
+  "description": "a photo-eye on posts",
+  "origin": "cad",
+  "joints": true,
+  "machine": {}
+ },
+ "source": {
+  "file": "photo_eye.step",
+  "stamp": "photo_eye-1798557108"
+ },
+ "refs": {
+  "0": {
+   "name": "post_left",
+   "vol_cm3": 1376.0,
+   "bbox_mm": [
+    -20.0,
+    430.0,
+    -0.0,
+    20.0,
+    470.0,
+    860.0
+   ]
+  },
+  "1": {
+   "name": "head_left",
+   "vol_cm3": 105.0,
+   "bbox_mm": [
+    -25.0,
+    395.0,
+    790.0,
+    25.0,
+    430.0,
+    850.0
+   ]
+  },
+  "2": {
+   "name": "post_right",
+   "vol_cm3": 1376.0,
+   "bbox_mm": [
+    -20.0,
+    -470.0,
+    -0.0,
+    20.0,
+    -430.0,
+    860.0
+   ]
+  },
+  "3": {
+   "name": "head_right",
+   "vol_cm3": 105.0,
+   "bbox_mm": [
+    -25.0,
+    -430.0,
+    790.0,
+    25.0,
+    -395.0,
+    850.0
+   ]
+  },
+  "4": {
+   "name": "beam",
+   "vol_cm3": 5.513,
+   "bbox_mm": [
+    -1.5,
+    -390.0,
+    818.5,
+    1.5,
+    390.0,
+    821.5
+   ]
+  }
+ }
 }

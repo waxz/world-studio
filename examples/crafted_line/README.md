@@ -32,7 +32,7 @@ STEP that model-crafter writes as sensors. Both are chosen in `cad/machines.py` 
 ## Change a machine, or put in your own
 
 `cad/machines.py` has the drawings, the joints and what the asset.yaml says of them; `cad/make.py` writes the STEP files, model-crafter's
-robot definitions (`cad/step/NAME.robot.json`: links, joints, which parts collide) and the assets again (model-crafter beside this repository, or `$MODEL_CRAFTER`):
+robot definitions (`cad/step/NAME.robot.json`: links, joints, which parts collide, the asset export's settings) and the assets again (model-crafter beside this repository, or `$MODEL_CRAFTER`):
 
 ```
 ~/.venv/bin/python examples/crafted_line/cad/make.py turntable

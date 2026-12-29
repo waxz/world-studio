@@ -4,13 +4,13 @@
 
 For each machine of machines.py:
   1. step/NAME.step          its solids, named and coloured (OpenCascade)
-  2. step/NAME.robot.json    its links and joints, which parts are in which, which collide, which are a sensor's beam: model-crafter's robot definition (its page opens the STEP
-                             with it: ./run.sh NAME.step OUT, robot.json in OUT, and changes it there)
+  2. step/NAME.robot.json    its links and joints, which parts are in which, which collide, which are a sensor's beam, and the asset builder's
+                             options: model-crafter's robot definition (its page opens the STEP with it: ./run.sh NAME.step; the same machines
+                             are model-crafter's examples/machines)
   3. ../assets/NAME/         model-crafter's asset export with joints: the URDF, the meshes, the shapes that collide; then what
                              machines.py says of it written into its asset.yaml
 """
 
-import json
 import os
 import sys
 import tempfile
@@ -54,13 +54,16 @@ def definition(m, name: str, parts: list[dict]) -> dict:
     assert len(ids) == len(m.parts) and all(n in ids for n, *_ in m.parts), (name, sorted(ids))
     return {"name": name, "origin_mm": [0.0, 0.0, 0.0], "collide": {"rest": "none", "parts": {str(ids[n]): how for n, how in m.collide.items()}}, "links": [
         {"name": link, "parts": [ids[n] for n, of, *_ in m.parts if of == link], "material": "aluminium 6061-T6", "mass_kg": None,
-         "parent": up[0] if up else None, "joint": up[1] if up else None} for link, up in m.links.items()]}
+         "parent": up[0] if up else None, "joint": up[1] if up else None} for link, up in m.links.items()],
+        "asset": {"name": name, "category": "conveyor" if m.yaml.get("surfaces") else "sensor", "description": m.yaml["description"], "origin": "cad", "joints": True,
+                  "machine": {k: m.yaml[k] for k in ("surfaces", "actuators", "accel") if m.yaml.get(k)}}}
 
 
 def make(name: str, work: Path) -> None:
     import yaml
 
     from model_crafter.asset import export_asset
+    from model_crafter.export import _copy_spec
     from model_crafter.model import Model
 
     m, step = MACHINES[name](), HERE / "step" / f"{name}.step"
@@ -70,9 +73,9 @@ def make(name: str, work: Path) -> None:
     c.out.mkdir(parents=True)
     c.load(log=lambda s: None)
     c.spec = definition(m, name, c.parts)
-    step.with_suffix(".robot.json").write_text(json.dumps(c.spec, indent=1) + "\n", encoding="utf-8", newline="\n")
-    r = export_asset(c, name, str(HERE.parent / "assets"), joints=True, origin="cad", category="conveyor" if m.yaml.get("surfaces") else "sensor",
-                     description=m.yaml["description"], log=lambda s: None)
+    c.save_spec()   # (with each part's name, volume and place: they are found again in the STEP)
+    _copy_spec(c.spec_file.read_text(encoding="utf-8"), step.with_suffix(".robot.json"))
+    r = export_asset(c, name, str(HERE.parent / "assets"), **{k: v for k, v in c.spec["asset"].items() if k != "name"}, log=lambda s: None)
     f = Path(r["path"]) / "asset.yaml"
     head, y = f.read_text(encoding="utf-8").split("\nname:", 1)
     y = yaml.safe_load("name:" + y)
