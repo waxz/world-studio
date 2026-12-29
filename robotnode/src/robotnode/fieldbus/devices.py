@@ -64,6 +64,23 @@ register(Kind("Diverter", ("diverter",),
               "a belt with a paddle pusher: push sweeps it across (stroke 0 home .. 1 across)",
               {**_CONVEYOR_FIELDS, "pushed": "the paddle is across", "home": "the paddle is home",
                "stroke": "0 home .. 1 across", "push": "sweep the paddle across (back when off)"}))
+def _machine_fb(i):
+    n = lambda a: a["joints"] if a["joints"] > 1 else None  # noqa: E731
+    return ((_conveyor_fb(i) if i.get("carries") else [])
+            + [s for a in i["actuators"] for s in (*[Spec("BIT", f"{a['name']}_at_{p}") for p in a["positions"]],
+                                                   Spec("REAL", f"{a['name']}_value", n(a)))])
+
+
+def _machine_cmd(i):
+    return ((_conveyor_cmd(i) if i.get("carries") else [])
+            + [Spec("BIT", a["name"]) if len(a["positions"]) == 2 else
+               Spec("REAL", a["name"], a["joints"] if a["joints"] > 1 else None) for a in i["actuators"]])
+
+
+register(Kind("Machine", ("machine",), _machine_fb, _machine_cmd,
+              "a machine from files (its URDF and asset.yaml): each actuator by its name: a bit for one of two positions "
+              "(off the first, on the second), else the position to go to (m, deg), one per joint; back: where it is "
+              "(<name>_value) and a bit a position it is at (<name>_at_<position>)", _CONVEYOR_FIELDS))
 register(Kind("Elevator", ("elevator",),
               lambda _: _conveyor_fb(_) + [Spec("BIT", "at_level"), Spec("REAL", "level"), Spec("WORD", "level_set"),
                                            Spec("WORD", "on_deck")],
@@ -191,6 +208,12 @@ class Channel:
         return {"inputs": [self.inputs.fingerprint, self.inputs.size], "outputs": [self.outputs.fingerprint, self.outputs.size]}
 
 
+def machine_info(model: dict) -> dict:
+    """What a machine's fields are made from (assets/model.py's model)."""
+    return {"carries": bool(model["surfaces"]),
+            "actuators": [{"name": a["name"], "positions": list(a["positions"]), "joints": len(a["joints"])} for a in model["actuators"]]}
+
+
 def channel_of_project(project, endian: str = "LE") -> Channel:
     """The line's channel from the project file (what a PLC program computes; robotnode/fieldbus/plc_mock.py)."""
     from robotnode.assets.shapes import panel_items, sensor_beams
@@ -202,10 +225,12 @@ def channel_of_project(project, endian: str = "LE") -> Channel:
             continue
         p = e.resolved()
         info = {}
+        if e.kind == "machine":
+            info = machine_info(e.model)
         if e.kind == "wheel_sorter":
             info["rows"] = max(1, int(p["rows"]))
         if e.kind == "laser_banner":
-            info["beams"] = len(sensor_beams(e.kind, p))
+            info["beams"] = len(e.beams) if getattr(e, "beams", None) is not None else len(sensor_beams(e.kind, p))
             info["top"] = e.kind == "laser_banner" and p.get("mount") == "top"
         if e.kind == "control_panel":
             info["buttons"] = [n for n, _c in panel_items(p["buttons"])]
@@ -222,6 +247,9 @@ def channel_of_states(states: dict[str, dict], endian: str = "LE") -> Channel:
         if k is None:
             continue
         info = {}
+        if st["kind"] == "machine":
+            info = {"carries": "speed" in st, "actuators": [{"name": n, "positions": list(a["positions"]), "joints": len(a["value"])}
+                                                            for n, a in (st.get("actuators") or {}).items()]}
         if st["kind"] == "wheel_sorter":
             info["rows"] = len(st.get("steer") or [0])
         if st["kind"] == "laser_banner":
@@ -238,12 +266,16 @@ def feedback(kind: Kind, st: dict) -> dict:
     """A unit's state (studio/workers/flow.py Unit.state) as its feedback block's values."""
     n = kind.name
     out: dict = {}
-    if n in ("Conveyor", "Diverter", "Elevator"):
+    if n in ("Conveyor", "Diverter", "Elevator") or (n == "Machine" and "speed" in st):
         sp = float(st.get("speed", 0.0))
         out.update(running=bool(st.get("run")), moving=abs(sp) > 1e-3, speed=sp, speed_set=float(st.get("set", 0.0)))
     if n == "Diverter":
         s = float(st.get("stroke", 0.0))
         out.update(stroke=s, pushed=s > 0.95, home=s < 0.05)
+    elif n == "Machine":
+        for name, a in (st.get("actuators") or {}).items():
+            out[f"{name}_value"] = list(a["value"]) if len(a["value"]) > 1 else float(a["value"][0])
+            out.update({f"{name}_at_{p}": a["at"] == p for p in a["positions"]})
     elif n == "Elevator":
         lv, ls = float(st.get("level", 0.0)), float(st.get("level_set", 0.0))
         out.update(level=lv, level_set=ls, at_level=abs(lv - ls) < 0.02, on_deck=int(st.get("on_deck", 0)))
@@ -281,7 +313,7 @@ def commands(kind: Kind, new: dict, old: dict | None) -> list[dict]:
         return bool(new.get(k)) and (old is None or not old.get(k))
 
     n, out = kind.name, []
-    if n in ("Conveyor", "Diverter", "Elevator"):
+    if n in ("Conveyor", "Diverter", "Elevator") or (n == "Machine" and "run" in new):
         c = {}
         if changed("speed"):
             c["speed"] = float(new["speed"])
@@ -291,6 +323,15 @@ def commands(kind: Kind, new: dict, old: dict | None) -> list[dict]:
             out.append(c)
     if n == "Diverter" and changed("push"):
         out.append({"push": bool(new["push"])})
+    elif n == "Machine":
+        for k, v in new.items():
+            if k in ("run", "speed"):
+                continue
+            if isinstance(v, (list, tuple)):
+                was = (old or {}).get(k) or [None] * len(v)
+                out += [{k: float(x), "row": i} for i, x in enumerate(v) if x != was[i]]
+            elif changed(k):
+                out.append({k: v if isinstance(v, bool) else float(v)})
     elif n == "Elevator" and changed("level"):
         out.append({"level": int(new["level"])})
     elif n == "WheelSorter":
@@ -314,11 +355,16 @@ def hold(kind: Kind, fb: dict, speed: float | None = None) -> dict:
     """The command block that keeps a device as it is (its feedback fb); speed: the one a stopped conveyor gets when
     it is told to run (its set speed is 0 while it is stopped)."""
     n, out = kind.name, {}
-    if n in ("Conveyor", "Diverter", "Elevator"):
+    if n in ("Conveyor", "Diverter", "Elevator") or (n == "Machine" and "running" in fb):
         run = bool(fb.get("running", True))
         out = {"run": run, "speed": float(fb.get("speed_set", 0.0)) if run or speed is None else speed}
     if n == "Diverter":
         out["push"] = bool(fb.get("pushed", False))
+    elif n == "Machine":  # (two positions: the bit of the second; else where it is)
+        for f in [f for f in fb if f.endswith("_value")]:
+            a = f[:-6]
+            at = [k for k in fb if k.startswith(f"{a}_at_")]
+            out[a] = bool(fb[at[1]]) if len(at) == 2 else fb[f]
     elif n == "Elevator":
         out["level"] = int(round(fb.get("level_set", 0)))
     elif n == "WheelSorter":  # (its wheel feedback is 0 while it starts)
@@ -339,6 +385,8 @@ def safe(kind: Kind, cmd: dict) -> dict:
     sorter stopped, a pusher home, a source off, no pulse, a panel's lamps dark), and otherwise where it is: its set speed, an elevator's
     level and a sorter's wheel angles stay (nothing moves to a new place), a robot holds and keeps its grip."""
     out = {k: (False if k in SAFE_OFF else v) for k, v in cmd.items()}
+    if kind.name == "Machine":  # an actuator of two positions to its first (home), any other stays
+        out = {k: False if isinstance(v, bool) else v for k, v in cmd.items()}
     if kind.name == "ControlPanel":  # its lamps go dark
         out = {k: False for k in cmd}
     if kind.name == "Robot":
@@ -349,7 +397,7 @@ def safe(kind: Kind, cmd: dict) -> dict:
 def project_speeds(project) -> dict[str, float]:
     """Each conveyor's (diverter's, lift's, wheel sorter's) speed in the project: what hold() starts a stopped one at."""
     return {e.id: float(e.resolved().get("speed", 0.5)) for e in project.elements
-            if getattr(e, "kind", "") in (*CONVEYOR_KINDS, "diverter", "elevator", "wheel_sorter")}
+            if getattr(e, "kind", "") in (*CONVEYOR_KINDS, "diverter", "elevator", "wheel_sorter", "machine")}
 
 
 def config_text(chan: Channel, port: int = 5001, name: str = "plc", host: str = "127.0.0.1") -> str:

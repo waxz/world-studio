@@ -1,0 +1,30 @@
+{
+ "name": "photo_eye",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "4": "beam"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  }
+ ]
+}

@@ -1,0 +1,78 @@
+{
+ "name": "laser_gate",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "6": "curtain",
+   "7": "curtain",
+   "8": "curtain",
+   "9": "curtain",
+   "10": "curtain",
+   "11": "curtain",
+   "12": "curtain",
+   "13": "curtain",
+   "14": "curtain",
+   "15": "curtain",
+   "16": "curtain",
+   "17": "curtain",
+   "18": "curtain",
+   "19": "curtain",
+   "20": "curtain",
+   "21": "curtain",
+   "22": "curtain",
+   "23": "curtain",
+   "24": "curtain",
+   "25": "curtain",
+   "26": "curtain",
+   "27": "curtain",
+   "28": "curtain",
+   "29": "curtain"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  }
+ ]
+}

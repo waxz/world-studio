@@ -98,6 +98,8 @@ def _footprint(part: dict) -> np.ndarray | None:
     elif part["type"] == "sphere":
         a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
         return np.stack([c[0] + sz[0] * np.cos(a), c[1] + sz[0] * np.sin(a)], 1)
+    elif part["type"] == "mesh":
+        P = part["mesh"][0]
     else:
         return None
     Q = (P @ R.T + c)[:, :2]
@@ -742,16 +744,16 @@ class Layout:
 
     # ---- the tools ----
     def start(self, mode: str, asset: str | None = None, yaw_deg: float = 0.0, index: int | None = None) -> dict:
-        from robotnode.assets.library import CATALOG
+        from robotnode.assets.library import CATALOG, found
 
         modes = (*SKETCH_MODES, "place", "along", "point", "drawing", "robot")
         if mode not in modes:
             raise ValueError(f"a tool: {', '.join(modes)}")
         kind = None
         if mode in ("place", "along"):
-            if asset not in CATALOG:
+            if asset not in CATALOG and asset not in found():
                 raise ValueError("pick an asset of the library to place")
-            kind = CATALOG[asset]["kind"]
+            kind = CATALOG[asset]["kind"] if asset in CATALOG else "file"   # (one from files has no length to draw: one click)
             if mode == "along" and kind not in (*LINEAR, *CURVED):
                 raise ValueError(f"along a line: a conveyor (not a {kind})")
         if mode == "drawing" and not (index is not None and 0 <= int(index) < len(self.data["drawings"])):
@@ -991,10 +993,8 @@ class Layout:
     # ---- placing the library's assets ----
     def _add(self, params: dict, pos, yaw: float) -> str:
         """The tool's asset at pos (on the floor), turned by yaw, its numbers; one edit (one undo step)."""
-        from robotnode.assets.library import CATALOG
-
         t, app = self.tool, self.app
-        name = app._new_name(t["asset"] if t["asset"] in CATALOG else Path(t["asset"]).stem)
+        name = app._new_name(Path(t["asset"]).stem if t["asset"].endswith(".urdf") else t["asset"])
         entry = {"name": name, "asset": t["asset"], "pos": [round(float(pos[0]), 6), round(float(pos[1]), 6), round(self.z(), 6)]}
         if abs(yaw) > 1e-9:
             entry["rpy"] = [0.0, 0.0, round(float(yaw), 6)]

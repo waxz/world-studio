@@ -2694,3 +2694,89 @@ def test_a_name_from_a_urdf_cannot_write_settings_into_the_config():
 
     for name in ("joint_1", "a: b", "x\nrunner: {kind: hardware}", "yes", "1.5", "[a", "#c", "null", "關節"):
         assert yaml.safe_load(f"joints: [{_scalar(name)}]\ntip: {_scalar(name)}") == {"joints": [name], "tip": name}
+
+
+def test_an_asset_made_of_files_is_listed_placed_drawn_and_checked(tmp_path, monkeypatch):
+    """A folder in the library (model-crafter's Export Asset): in the studio's list, one click places it, its meshes are drawn, a
+    robot stands on it when it is a work table, and the check sees the shapes that collide."""
+    pytest.importorskip("viser")
+    trimesh = pytest.importorskip("trimesh")
+    from robotnode.assets import library
+    from robotnode.model import RobotModel
+    from worldstudio.app import WorldApp
+    from worldstudio.robots import surface
+    from worldstudio.verify import WorldShapes
+
+    d = tmp_path / "bench"
+    (d / "meshes").mkdir(parents=True)
+    trimesh.creation.box(bounds=[[-.6, -.4, 0], [.6, .4, .75]]).export(d / "meshes/seen.stl")
+    trimesh.creation.box(bounds=[[.3, -.1, .75], [.5, .1, .85]]).export(d / "meshes/hull.stl")
+    (d / "bench.urdf").write_text("""<robot name="bench"><link name="base_link">
+      <visual><geometry><mesh filename="meshes/seen.stl"/></geometry></visual>
+      <collision><origin xyz="0 0 0.725"/><geometry><box size="1.2 0.8 0.05"/></geometry></collision>
+      <collision><geometry><mesh filename="meshes/hull.stl"/></geometry></collision></link></robot>""")
+    (d / "asset.yaml").write_text("kind: work_table\ncategory: equipment\ndescription: a bench\nurdf: bench.urdf\n")
+    monkeypatch.setattr(library, "LIBRARY", tmp_path)
+    cfg = _cfg()
+    app = WorldApp(cfg, None, bus=Bus(), log=lambda *a: None)
+    try:
+        e = next(x for x in app.state()["world"]["library"] if x["name"] == "bench")
+        assert e["kind"] == "work_table" and e["params"] == {} and e["category"] == "equipment"
+        app.action("layout_tool", {"mode": "place", "asset": "bench"})
+        app.layout.point({"point": [3.0, 1.0], "snap": "grid", "raw": [3.0, 1.0], "radius": 0.05})
+        a = app.world.assets[-1]
+        assert a.name == "bench_1" and a.asset == "bench" and np.allclose(a.pos[:2], [3, 1]) and "bench_1" in app.scene.asset_nodes
+        assert surface(app.world, (3.5, 1.3)) == pytest.approx(.75) and surface(app.world, (3.8, 1.0)) == 0
+        with pytest.raises(ValueError):
+            app.action("asset_update", {"name": "bench_1", "fields": {"params": {"length": 2}}})
+        (d / "bad.urdf").write_text('<robot name="b"><link name="l"><visual><geometry><mesh filename="no.stl"/></geometry></visual></link></robot>')
+        with pytest.raises(ValueError, match="no.stl"):
+            app.action("asset_add", {"asset": str(d / "bad.urdf")})
+        assert [(x.name, x.params) for x in app.world.assets][-1] == ("bench_1", {})   # (what was refused is not in the world)
+        cfg.world = app.world
+        items = [i for i in WorldShapes(cfg, RobotModel.load(cfg.robot.urdf, "all")).items if i[0] == "bench_1"]
+        assert len(items) == 2
+        app.action("asset_remove", {"name": "bench_1"})
+    finally:
+        app.stop()
+
+
+def test_a_machine_of_files_is_drawn_moving_and_told_to_the_page(tmp_path):
+    """An asset whose URDF has a driven joint and a surface: the page knows it moves; the line's scene names its moving parts, a mesh
+    drawn from the asset's own file and put where the line says, its still copy hidden meanwhile."""
+    pytest.importorskip("viser")
+    pytest.importorskip("mujoco")
+    trimesh = pytest.importorskip("trimesh")
+    from robotnode.flow.line import _plain, build, compact_scene, expand_scene
+    from worldstudio.app import WorldApp
+
+    trimesh.creation.box(bounds=[[-.3, -.01, 0], [.3, .01, .2]]).export(tmp_path / "plate.stl")
+    (tmp_path / "gate.urdf").write_text("""<robot name="gate"><link name="base_link">
+      <collision><origin xyz="0 0 0.7"/><geometry><box size="1 0.6 0.1"/></geometry></collision></link>
+      <link name="plate"><visual><geometry><mesh filename="plate.stl"/></geometry></visual>
+      <collision><origin xyz="0 0 0.1"/><geometry><box size="0.6 0.02 0.2"/></geometry></collision></link>
+      <joint name="slide" type="prismatic"><parent link="base_link"/><child link="plate"/><origin xyz="0 -0.3 0.76"/><axis xyz="0 1 0"/>
+      <limit lower="0" upper="0.5" velocity="1" effort="300"/></joint></robot>""")
+    (tmp_path / "asset.yaml").write_text("""kind: gate
+surfaces: [{link: base_link, velocity: [0.4, 0, 0]}]
+actuators: [{name: push, joint: slide, positions: {home: 0.0, across: 0.5}}]
+sensors: [{name: eye, kind: ir_sensor, beams: [[[-0.4, -0.4, 0.8], [-0.4, 0.4, 0.8]]]}]
+""")
+    app = WorldApp(_cfg(), None, bus=Bus(), log=lambda *a: None)
+    try:
+        app.action("asset_add", {"asset": str(tmp_path / "gate.urdf"), "name": "g", "pos": [3, 1, 0]})
+        app.action("asset_add", {"asset": "ir_sensor", "name": "g_other", "pos": [5, 1, 0]})   # (a sensor of its own, not the gate's)
+        a = next(x for x in app.state()["world"]["assets"] if x["name"] == "g")
+        assert a["machine"] is True and [s["name"] for s in a["sensors"]] == ["g_eye"]
+        assert all(x["machine"] is None for x in app.state()["world"]["assets"] if x["name"] != "g")
+        scene = expand_scene(_plain(compact_scene(build(app.world)[3])))
+        mesh = next(p for p in scene["moving"] if p["type"] == "mesh")
+        app.scene.set_line_scene(scene)
+        still = app.scene.group_nodes["g"]
+        assert mesh["name"] in app.scene.line_nodes and still and not any(h.visible for h in still)
+        app.scene.set_line_bodies({mesh["name"]: (True, (3.0, 1.2, 0.76), (1.0, 0.0, 0.0, 0.0))})
+        assert np.allclose(app.scene.line_nodes[mesh["name"]].position, [3.0, 1.2, 0.76])
+        app.scene.set_line_scene({"parcels": [], "moving": []})
+        assert all(h.visible for h in app.scene.group_nodes["g"])
+    finally:
+        app.stop()

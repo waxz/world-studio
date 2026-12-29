@@ -1,0 +1,731 @@
+{
+ "name": "wheel_diverter",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "0": "fit",
+   "3": "fit",
+   "9": "fit",
+   "11": "fit",
+   "13": "fit",
+   "15": "fit",
+   "17": "fit",
+   "19": "fit",
+   "21": "fit",
+   "23": "fit",
+   "25": "fit",
+   "27": "fit",
+   "29": "fit",
+   "31": "fit",
+   "33": "fit",
+   "35": "fit",
+   "37": "fit",
+   "39": "fit",
+   "41": "fit",
+   "43": "fit",
+   "45": "fit",
+   "47": "fit",
+   "49": "fit",
+   "51": "fit",
+   "53": "fit",
+   "55": "fit"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  },
+  {
+   "name": "wheel00",
+   "parts": [
+    9,
+    10
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel00_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     83.33333333333333,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel01",
+   "parts": [
+    11,
+    12
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel01_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     83.33333333333333,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel02",
+   "parts": [
+    13,
+    14
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel02_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     83.33333333333333,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel03",
+   "parts": [
+    15,
+    16
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel03_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     83.33333333333333,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel10",
+   "parts": [
+    17,
+    18
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel10_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     250.0,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel11",
+   "parts": [
+    19,
+    20
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel11_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     250.0,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel12",
+   "parts": [
+    21,
+    22
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel12_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     250.0,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel13",
+   "parts": [
+    23,
+    24
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel13_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     250.0,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel20",
+   "parts": [
+    25,
+    26
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel20_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     416.6666666666667,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel21",
+   "parts": [
+    27,
+    28
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel21_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     416.6666666666667,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel22",
+   "parts": [
+    29,
+    30
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel22_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     416.6666666666667,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel23",
+   "parts": [
+    31,
+    32
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel23_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     416.6666666666667,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel30",
+   "parts": [
+    33,
+    34
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel30_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     583.3333333333334,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel31",
+   "parts": [
+    35,
+    36
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel31_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     583.3333333333334,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel32",
+   "parts": [
+    37,
+    38
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel32_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     583.3333333333334,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel33",
+   "parts": [
+    39,
+    40
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel33_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     583.3333333333334,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel40",
+   "parts": [
+    41,
+    42
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel40_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     750.0,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel41",
+   "parts": [
+    43,
+    44
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel41_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     750.0,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel42",
+   "parts": [
+    45,
+    46
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel42_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     750.0,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel43",
+   "parts": [
+    47,
+    48
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel43_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     750.0,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel50",
+   "parts": [
+    49,
+    50
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel50_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     916.6666666666666,
+     -225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel51",
+   "parts": [
+    51,
+    52
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel51_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     916.6666666666666,
+     -75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel52",
+   "parts": [
+    53,
+    54
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel52_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     916.6666666666666,
+     75.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  },
+  {
+   "name": "wheel53",
+   "parts": [
+    55,
+    56
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "wheel53_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     916.6666666666666,
+     225.0,
+     710
+    ],
+    "lower": -60,
+    "upper": 60,
+    "velocity": 3.141592653589793,
+    "effort": 10.0
+   }
+  }
+ ]
+}

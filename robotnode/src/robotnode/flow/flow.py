@@ -13,8 +13,11 @@ moving `group`, drawn-only). This module runs inside the MuJoCo worker, between 
              it is pulled towards the surface velocity by at most mu * m * g, so it slips on a fast start; roll and
              pitch damped. Either way a parcel on two conveyors takes each one's share, and gravity, falls and the
              collisions between parcels are MuJoCo's; a parcel a machine pushes is left to the push.
-  moving     the pusher plate, the elevator carriage (with its deck) and each sorter wheel are mocap bodies placed by
-             their motors every step: they push and lift parcels by contact
+  moving     the pusher plate and the moving links of an asset from files are on joints, driven by motors of a limited force
+             (jointed, JointDrive): they push parcels by contact, and what holds them back stops them; the elevator
+             carriage (with its deck) and each sorter wheel are mocap bodies placed by their motors every step
+  machines   an asset from files that moves or carries (kind machine: robotnode/assets/model.py): its actuators by name, its
+             surfaces as traction units of their own
   sources    a pool of parcels (MuJoCo cannot add bodies while running), each a box of a random size and mass within
              the source's ranges, parked under the floor (no contacts, no gravity) until spawned into the source's
              area, every interval +- jitter, while that area is clear
@@ -60,8 +63,112 @@ SURFACE_FRICTION = [0.001, 0.005, 0.0001]
 CARDBOARD = [(0.78, 0.60, 0.40), (0.70, 0.52, 0.33), (0.85, 0.70, 0.50), (0.62, 0.47, 0.32), (0.90, 0.80, 0.62)]
 
 
+GIVE = {"slide": 0.02, "hinge": 0.05}  # m, rad: a joint's motor gives its whole force this far from where it should be
+STIFF = 100.0         # rad/s: the stiffest a joint's motor holds its load (a light one gets the inertia of a rotor)
+PUSHER_MASS = 5.0     # kg: a diverter's paddle
+
+
 def params(el: dict) -> dict:
-    return {**GENERATOR_DEFAULTS[el["kind"]], **(el.get("params") or {})}
+    return {**GENERATOR_DEFAULTS.get(el["kind"], {}), **(el.get("params") or {})}
+
+
+def sensor_rays(el: dict, u: "Unit") -> list[tuple[np.ndarray, np.ndarray]]:
+    """A sensor's beams in the world, (start, vector): an asset file's own, or its kind's."""
+    beams = el["beams"] if "beams" in el else sensor_beams(u.kind, u.p)
+    return [(u.t + u.R @ np.asarray(a, float), u.R @ (np.asarray(b, float) - np.asarray(a, float))) for a, b in beams]
+
+
+def jointed(el: dict) -> list[dict]:
+    """The element's parts that a motor moves on a joint (parents first; its frame): a diverter's paddle, the moving links
+    of an asset from files. `group`: the parts that go with it; `motor`: the Unit's; `scale`: the joint's m or rad to one
+    of the motor's; `home`: the motor's value where the parts are drawn; kp, kd: the motor's stiffness and damping. The
+    paddle is a joint, not a mocap body, because MuJoCo takes a mocap body to stand still: a contact with it pushes only
+    by the overlap, 40 mm at 1 m/s, and nothing holds it back."""
+    if el.get("type") != "generator":
+        return []
+    if el["kind"] == "diverter":
+        p = params(el)
+        y = pusher_geometry(p)["plate_y"]
+        out = [{"group": "plate", "parent": None, "name": "plate", "type": "slide", "axis": np.array([0.0, 1.0, 0.0]), "pos": np.zeros(3),
+                "mass": PUSHER_MASS, "com": np.array([p["length"] / 2, y(p["stroke"]), p["height"]]), "inertia": 0.1 * np.eye(3),
+                "motor": "stroke", "scale": y(1.0) - y(0.0), "home": float(np.clip(p["stroke"], 0, 1)), "force": float(p["push_force"])}]
+    elif el["kind"] == "machine":
+        from robotnode.assets.model import DEG
+
+        out = [{**l, "group": f"link:{l['name']}", "parent": l["parent"] and f"link:{l['parent']}", "name": l["joint"],
+                "motor": f"joint:{l['joint']}", "scale": 1.0 if l["type"] == "slide" else DEG} for l in el["model"]["links"]]
+    else:
+        return []
+    for j in out:
+        with_ = {j["group"]}   # what it carries: itself and the links on it
+        for k in out:
+            if k["parent"] in with_:
+                with_.add(k["group"])
+        if j["type"] == "slide":
+            load = sum(k["mass"] for k in out if k["group"] in with_)
+        else:
+            load = 0.0
+            for k in (k for k in out if k["group"] in with_):
+                r = k["com"] - j["pos"]
+                load += float(j["axis"] @ (k["inertia"] + k["mass"] * (r @ r * np.eye(3) - np.outer(r, r))) @ j["axis"])
+        j["kp"] = j["force"] / GIVE[j["type"]]
+        j["armature"] = max(0.0, j["kp"] / STIFF**2 - load)
+        j["kd"] = 3.0 * float(np.sqrt(j["kp"] * (load + j["armature"])))
+    return out
+
+
+class JointDrive:
+    """The motor of a jointed part: the joint is driven along with the Unit's Motor (its set value approached at its
+    speed), with no more than its force. The Motor waits for a joint that is held back, so a jam neither winds it up
+    nor ends in a leap; where the part is, is the joint's own position."""
+
+    def __init__(self, m, uid: str, j: dict, motor: Motor):
+        name = f"{uid}/{j['name']}"
+        jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
+        self.act = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
+        self.q, self.v = int(m.jnt_qposadr[jid]), int(m.jnt_dofadr[jid])
+        self.motor, self.scale, self.home = motor, j["scale"], j["home"]
+        self.lead = 1.2 * GIVE[j["type"]] / abs(self.scale)  # how far the Motor runs ahead of the joint at most
+        self.ff = j["kd"] / j["kp"]  # s: the damping made up for at the speed asked for
+        self.last = motor.actual
+
+    def value(self, d) -> float:
+        return self.home + float(d.qpos[self.q]) / self.scale
+
+    def speed(self, d) -> float:
+        return float(d.qvel[self.v]) / self.scale
+
+    def reset(self, d) -> None:
+        self.last = self.motor.actual
+        d.qpos[self.q] = d.ctrl[self.act] = (self.motor.actual - self.home) * self.scale
+        d.qvel[self.v] = 0.0
+
+    def step(self, d, dt: float) -> None:
+        """After the Motor's own step."""
+        x, mo = self.value(d), self.motor
+        mo.actual = min(max(mo.actual, x - self.lead), x + self.lead)
+        v, self.last = (mo.actual - self.last) / dt, mo.actual
+        d.ctrl[self.act] = (mo.actual - self.home + v * self.ff) * self.scale
+
+
+EYE9 = np.eye(3).ravel()
+# a joint that moved less than this (m, m/s; deg, deg/s) stands where it did: a parcel's weight makes a wheel creep by 1e-6 deg a step
+STILL = {"slide": (1e-6, 1e-5), "hinge": (1e-3, 1e-3)}   # (1e-3 deg: 0.02 mm/s across a belt at 1 m/s)
+
+
+def carriers(u: "Unit") -> list["Unit"]:
+    """A machine's conveying surfaces, each a Unit of the traction (its speed the machine's belt motor's; `parent`: the
+    machine, which is what commands and states name)."""
+    if u.kind != "machine":
+        return []
+    u.subs = []
+    for s in u.model["surfaces"]:
+        k = Unit({"id": f"{u.id}/{s['name']}", "kind": "surface", "pose": u.pose, "friction": u.mu})
+        k.parent, k.surface = u, s
+        k.ratio = s["speed"] / u.p["speed"]
+        k.mode, k.catch_up = u.mode, u.catch_up
+        u.subs.append(k)
+    return u.subs
 
 
 def pool_specs(el: dict) -> list[dict]:
@@ -94,7 +201,10 @@ def _frame(el: dict) -> tuple[np.ndarray, np.ndarray, list]:
 
 
 class Motor:
-    """A set value approached at `rate` per second (speed motors: m/s²; position motors: units per second)."""
+    """A set value approached at `rate` per second (speed motors: m/s²; position motors: units per second). `owner`: its Unit,
+    woken when the set value is changed (Unit.rest)."""
+
+    owner = None
 
     def __init__(self, value: float, rate: float, actual: float | None = None):
         self.init = (float(value), actual)
@@ -105,11 +215,30 @@ class Motor:
         self.set = self.init[0]
         self.actual = self.init[0] if self.init[1] is None else float(self.init[1])
 
+    @property
+    def set(self) -> float:
+        return self._set
+
+    @set.setter
+    def set(self, value: float) -> None:
+        self._set = value
+        if self.owner is not None:
+            self.owner.rest = False
+
     def step(self, dt: float) -> None:
-        e = self.set - self.actual  # plain floats: dozens of motors every physics step
+        e = self._set - self.actual  # plain floats: dozens of motors every physics step
         if e:
             lim = self.rate * dt
             self.actual += lim if e > lim else (-lim if e < -lim else e)
+
+
+class Pairs:
+    """The (parcel, conveyor) pairs of the last step's traction in C, one for all units (each reads its own when asked)."""
+
+    __slots__ = ("n", "src")
+
+    def __init__(self):
+        self.n, self.src = 0, (np.zeros(0, np.int64), np.zeros(0, np.int32))
 
 
 class Unit:
@@ -124,6 +253,9 @@ class Unit:
         self.catch_up = max(0.005, float(self.p.get("catch_up", HANDOFF)))  # s to the surface's speed
         self.mocap: list[tuple[int, np.ndarray, list, str]] = []  # (mocap id, local pos, local quat, group)
         self.motors: dict[str, Motor] = {}
+        self.drives: dict[str, JointDrive] = {}   # the motors that move a joint (MuJoCo): their parts are where the joints are
+        self.data = None                          # ... and MuJoCo's data, where they are read
+        self.pose = el.get("pose")
         self.run = True
         p = self.p
         if self.kind in CONVEYORS:
@@ -141,6 +273,21 @@ class Unit:
                 for j in range(self.cols):
                     self.motors[f"wheel{i}_{j}"] = Motor(p["speed"], p["accel"], actual=0.0)
             del self.motors["belt"]
+        if self.kind == "machine":
+            from robotnode.assets.model import Motion
+
+            self.model = el["model"]
+            self.motion = Motion(self.model)
+            still = {k: np.array(v) for k, v in STILL.items()}
+            if not any(s["turns"] for s in self.model["surfaces"]):   # (how fast a hinge turns is asked for a turntable's deck only)
+                still["hinge"][1] = np.inf
+            of = {l["joint"]: still[l["type"]] for l in self.model["links"]}
+            self.still = np.array([of[j] for j in self.motion.scale]).reshape(-1, 2)
+            if self.model["surfaces"]:
+                self.motors["belt"] = Motor(p["speed"], self.model["accel"], actual=0.0)
+            for a in self.model["actuators"]:
+                for j in a["joints"]:
+                    self.motors[f"joint:{j['name']}"] = Motor(j["home"], j["speed"])
         if self.kind == "control_panel":
             lay = panel_layout(p)
             self.buttons = [b["name"] for b in lay["buttons"]]
@@ -149,10 +296,20 @@ class Unit:
             self.a0, self.sweep, self.sign = arc_sweep(p)
             self.rc = max(p["radius"], p["width"] / 2 + 0.05)
         # sources, chutes, sensors
+        for mo in self.motors.values():
+            mo.owner = self
         self.slots: list[dict] = []
         self.error: str | None = None  # what is wrong with it (a pallet's robot that is not there): shown, kept
         self.inside: set[int] = set()
         self.reset()
+
+    clock: float | None = None     # with no joints in the simulator (Steel): when the motors last moved
+    rest = False                   # its motors stand (or run on) and its joints are where they should be: a step changes nothing
+    _pairs: "Pairs | None" = None  # the flow's, this unit's index in them, the step touch was last built from
+    _i = _pairs_n = 0
+    _way: tuple | None = None      # a machine's surface: its velocity as last worked out (_straight)
+    parent: "Unit | None" = None   # a machine's surface: the machine
+    subs: "tuple | list" = ()      # a machine: its surfaces
 
     # the parcels on this conveyor at the last step: built from the traction's (parcel, conveyor) pairs when asked for
     _touch: set | None = None
@@ -160,6 +317,9 @@ class Unit:
 
     @property
     def touch(self) -> set[int]:
+        if self.subs:
+            return set().union(*(s.touch for s in self.subs))
+        self._newer()
         if self._touch is None:
             self._touch = set(self.touch_array().tolist())
         return self._touch
@@ -167,9 +327,20 @@ class Unit:
     @touch.setter
     def touch(self, value) -> None:
         self._touch, self._touch_src = set(value), None
+        if self._pairs is not None:
+            self._pairs_n = self._pairs.n
+
+    def _newer(self) -> None:
+        """The traction in C ran since touch was built or set: what it found counts."""
+        p = self._pairs
+        if p is not None and self._pairs_n != p.n:
+            self._pairs_n, self._touch, self._touch_src = p.n, None, (*p.src, self._i)
 
     def touch_array(self) -> np.ndarray:
         """touch as an ascending array of parcel indices."""
+        if self.subs:
+            return np.array(sorted(self.touch), np.int64)
+        self._newer()
         if self._touch_src is not None:
             pp, uu, i = self._touch_src
             return pp[uu == i]
@@ -178,7 +349,9 @@ class Unit:
     def reset(self) -> None:
         for m in self.motors.values():
             m.reset()
+        self.rest, self.clock = False, None
         self._placed = None  # the moving parts placed again
+        self._linked = None
         self.run = True
         self.on = True
         self.next = 0.3
@@ -215,9 +388,41 @@ class Unit:
     def stats(self) -> dict:
         return _rates(self.times, self.since, getattr(self, "now", 0.0), self.trimmed)
 
+    # ---- what a motor moves on a joint -----------------------------------------------------------------------------
+    def value(self, motor: str) -> float:
+        """Where the part a motor moves is: its joint's position, or, with no joint in the simulator, the motor's."""
+        dr = self.drives.get(motor)
+        return self.motors[motor].actual if dr is None else dr.value(self.data)
+
+    def _speed(self, motor: str) -> float:
+        dr = self.drives.get(motor)
+        if dr is not None:
+            return dr.speed(self.data)
+        m = self.motors[motor]
+        return 0.0 if m.set == m.actual else float(np.copysign(m.rate, m.set - m.actual))
+
+    def linked(self) -> tuple[dict, dict, dict]:
+        """A machine's moving links now: (their turns and shifts, their sliding velocities, their turning), its frame
+        (assets/model.py Motion). Kept while the joints stand."""
+        old, now = self._linked, self.clock if self.data is None else self.data.time   # (asked for each surface, every step)
+        if old is not None and now is not None and old[0] == now:
+            return old[2]
+        js = self.motion.scale
+        x = np.array([[self.value(f"joint:{j}"), self._speed(f"joint:{j}")] for j in js]).reshape(-1, 2)
+        if old is not None and (np.abs(x - old[1]) < self.still).all():
+            self._linked = now, old[1], old[2]
+            return old[2]
+        poses, speeds = self.motion.poses(dict(zip(js, x[:, 0].tolist()))), dict(zip(js, x[:, 1].tolist()))
+        self._linked = now, x, (poses, self.motion.slides(poses, speeds),
+                                self.motion.turns(poses, speeds) if any(s["turns"] for s in self.model["surfaces"]) else {})
+        return self._linked[2]
+
     # ---- the conveying surface ---------------------------------------------------------------------------------
     def surface_velocity(self, x: np.ndarray) -> tuple[np.ndarray, float]:
         """World velocity of the surface at world point x, and its turn rate about z (curved conveyors)."""
+        if self.kind == "surface":
+            v, w = self.surface_velocities(np.asarray(x, float)[None])
+            return v[0], float(w[0])
         loc = self.local(x)
         if self.kind == "wheel_sorter":
             i = int(np.clip(loc[0] / self.p["length"] * self.rows, 0, self.rows - 1))
@@ -236,7 +441,12 @@ class Unit:
 
     def uniform_velocity(self) -> np.ndarray | None:
         """The surface's world velocity when it is the same at every point (a straight belt or roller conveyor), else
-        None (curves, wheel sorters: per point, surface_velocities)."""
+        None (curves, wheel sorters: per point, surface_velocities). A machine's surface turns its direction with its link
+        and goes along where its link slides; one that `turns` its parcels is None while its link turns (turning)."""
+        if self.kind == "surface":
+            if self.surface["turns"] and self.turning() is not None:
+                return None
+            return self._straight()
         if self.kind in ("wheel_sorter", "curved_belt", "curved_roller"):
             return None
         speed = self.motors["belt"].actual
@@ -245,12 +455,42 @@ class Unit:
             return self.world_dir(np.array([speed * np.cos(a), speed * np.sin(a), 0.0]))
         return self.world_dir(np.array([speed, 0.0, 0.0]))
 
+    def turning(self) -> tuple[float, np.ndarray] | None:
+        """A machine's surface that turns its parcels, while its link turns: (rad/s about the world's z, the point the
+        whole surface turns about now, its own belt's speed in it), as a curve has them. None: it goes straight."""
+        s = self.surface
+        if not s["turns"]:
+            return None
+        u = self.parent
+        w, v = u.linked()[2][s["link"]]
+        w, v = u.R @ w, u.R @ v
+        if abs(w[2]) < 1e-3:   # (a motor holding its place)
+            return None
+        v = v + self._straight() - np.cross(w, u.t)
+        return float(w[2]), np.array([-v[1], v[0], 0.0]) / w[2]   # (v + w x x = w x (x - c))
+
+    def _straight(self) -> np.ndarray:
+        """A machine's surface: its belt along its link as the link stands, and the link's sliding."""
+        u, s = self.parent, self.surface
+        at, speed = None if s["link"] is None else u.linked(), u.motors["belt"].actual * self.ratio
+        if self._way is None or self._way[0] is not at or self._way[1] != speed:   # (most stand and run on)
+            v = s["dir"] * speed
+            if at is not None:
+                v = _quat_rot(at[0][s["link"]][0]) @ v + at[1][s["link"]]
+            self._way = at, speed, u.R @ v
+        return self._way[2].copy()
+
     def surface_velocities(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """surface_velocity for many world points at once (n, 3): velocities (n, 3) and turn rates (n,)."""
         n = len(X)
         if self.kind == "wheel_sorter":  # per row and wheel: point by point
             out = [self.surface_velocity(x) for x in X]
             return np.array([o[0] for o in out]).reshape(n, 3), np.array([o[1] for o in out], float)
+        if self.kind == "surface":
+            if (t := self.turning()) is None:
+                return np.tile(self._straight(), (n, 1)), np.zeros(n)
+            w, c = t
+            return np.stack([-w * (X[:, 1] - c[1]), w * (X[:, 0] - c[0]), np.zeros(n)], axis=1), np.full(n, w)
         speed = self.motors["belt"].actual
         if self.kind in ("curved_belt", "curved_roller"):
             w = self.sign * speed / self.rc
@@ -266,7 +506,7 @@ class Unit:
 
     # ---- moving parts --------------------------------------------------------------------------------------------
     def place_mocap(self, d) -> None:
-        """The moving parts (a pusher's plate, a lift's carriage, a sorter's wheels) where their motors are; only when
+        """The moving parts that are mocap bodies (a lift's carriage, a sorter's wheels) where their motors are; only when
         a motor moved (a wheel sorter has a mocap body per wheel: thirty every step otherwise)."""
         if not self.mocap:
             return
@@ -279,10 +519,7 @@ class Unit:
         for mid, pos, quat, group in self.mocap:
             off = np.zeros(3)
             q = quat
-            if group == "plate":
-                g = self.pusher
-                off[1] = g["plate_y"](self.motors["stroke"].actual) - g["plate_y"](p["stroke"])
-            elif group == "carriage":
+            if group == "carriage":
                 off[2] = (self.motors["lift"].actual - float(np.clip(p["platform"], 0, max(2, int(p["levels"])) - 1))) * p["level_height"]
             elif group.startswith("wheel:"):
                 i = int(group.split(":")[1])
@@ -298,10 +535,18 @@ class Unit:
         if "belt" in self.motors:
             m = self.motors["belt"]
             out.update(speed=m.actual, set=m.set, run=self.run)
-        if self.kind in CONVEYORS:
+        if self.kind in CONVEYORS or self.subs:
             out.update(traction=self.mode, catch_up=self.catch_up, grip=self.mu)
-        if self.kind == "diverter":
-            out.update(stroke=self.motors["stroke"].actual, stroke_set=self.motors["stroke"].set)
+        if self.kind == "diverter":  # (the paddle's place, not the motor's: held back, it is not across)
+            out.update(stroke=float(np.clip(self.value("stroke"), 0.0, 1.0)), stroke_set=self.motors["stroke"].set)
+        if self.kind == "machine":
+            from robotnode.assets.model import at_position
+
+            acts = out["actuators"] = {}
+            for a in self.model["actuators"]:
+                x = [self.value(f"joint:{j['name']}") for j in a["joints"]]
+                acts[a["name"]] = {"value": x, "set": [self.motors[f"joint:{j['name']}"].set for j in a["joints"]], "unit": a["unit"],
+                                   "at": at_position(a, x), "positions": dict(a["positions"])}
         if self.kind == "elevator":
             out.update(level=self.motors["lift"].actual, level_set=self.motors["lift"].set, on_deck=len(self.touch),
                        levels=max(2, int(self.p["levels"])), length=self.p["length"])
@@ -375,7 +620,7 @@ class ControllerIO:
 
     def ids(self, *kinds: str) -> list[str]:
         """The line's equipment ids (conveyors, sources, chutes, sensors), or only those of these kinds."""
-        return [u.id for u in self._f.order if not kinds or u.kind in kinds]
+        return [u.id for u in self._f.order if u.parent is None and (not kinds or u.kind in kinds)]
 
     def blocked(self, sensor: str) -> bool:
         return any(self._unit(sensor).beam_state)
@@ -398,7 +643,7 @@ class ControllerIO:
         f = self._f
         ck = f._ck
         pairs = ck.get("pairs") if ck is not None else None
-        if pairs is None:
+        if pairs is None or any(self._unit(e).subs for e in eids):  # (a machine's parcels are its surfaces')
             return None
         pp, uu, npairs = pairs
         idx = ck.setdefault("conv_idx", {})
@@ -435,7 +680,7 @@ class ControllerIO:
         f = self._f
         ck = f._ck
         pairs = ck.get("pairs") if ck is not None else None
-        if pairs is not None:
+        if pairs is not None and not any(self._unit(e).subs for e in eids):
             pp, uu, npairs = pairs
             idx = ck.setdefault("conv_idx", {})
             key = tuple(eids)
@@ -578,7 +823,10 @@ class ControllerIO:
         due = [q for q in self._queue if q[0] <= now]
         self._queue = [q for q in self._queue if q[0] > now]
         for _, eid, cmd in sorted(due, key=lambda q: q[0]):
-            self.command(eid, **cmd)
+            try:
+                self.command(eid, **cmd)
+            except (KeyError, ValueError) as e:  # (asked for by a program that is not running now: said, the line goes on)
+                self.error(f"command {eid} {cmd}: {e}")
 
     def reset(self) -> None:
         self.memory.clear()
@@ -638,6 +886,11 @@ class Flow:
             u = Unit(el)
             self.units[u.id] = u
             self.order.append(u)
+            own = len(self.order) - 1
+            for k in carriers(u):  # (traction units of their own, after the machine)
+                self.order.append(k)
+            u.data = d
+            u.drives = {j["motor"]: JointDrive(m, u.id, j, u.motors[j["motor"]]) for j in jointed(el)}
             for body, shape in parts.get(u.id, []):
                 if shape.get("group") and int(m.body_mocapid[body]) >= 0:
                     u.mocap.append((int(m.body_mocapid[body]), np.asarray(shape["local"]["pos"], float),
@@ -646,9 +899,9 @@ class Flow:
                     self.machine[int(m.body_geomadr[body]):int(m.body_geomadr[body] + m.body_geomnum[body])] = True
                 if shape.get("role") == "surface":
                     for g in range(int(m.body_geomadr[body]), int(m.body_geomadr[body] + m.body_geomnum[body])):
-                        self.surface_unit[g] = len(self.order) - 1
+                        self.surface_unit[g] = own + 1 + shape["surface"] if u.subs else own
             if u.kind in ("ir_sensor", "laser_banner"):
-                u.beams = [(u.t + u.R @ np.asarray(a), u.R @ (np.asarray(b) - np.asarray(a))) for a, b in sensor_beams(u.kind, u.p)]
+                u.beams = sensor_rays(el, u)
                 u.beam_state = [False] * len(u.beams)
         # parcels: every pool slot, and geom -> parcel index
         self.parcels: list[dict] = []
@@ -684,8 +937,51 @@ class Flow:
                     self.arms[el["id"]] = ExternalArm(self, el)
                 except (ValueError, ImportError) as e:  # no fastmq, no such tool: said, the scene still runs
                     self.warnings.append(f"{el['id']}: {e}")
+        self._pairs = Pairs()
+        for i, u in enumerate(self.order):
+            u._pairs, u._i = self._pairs, i
+        self._movers = [u for u in self.order if u.motors]
+        self._curtains = [u for u in self.order if u.kind == "laser_banner" and u.p["mount"] == "top"]
+        self._scanned = [u for u in self.order if u.kind in (*POOLED, "chute", "ir_sensor", "laser_banner", "control_panel")]
+        self._joints = self._joint_table()
+        self._modes = None     # the units' traction and catch-up as the C code has them (command: anew)
         self._ck = self._kernel_setup()
         self.reset()
+
+    def _joint_table(self) -> dict | None:
+        """The jointed motors in arrays, so that a step looks at all of them at once (_look)."""
+        rows = []
+        for u in self.order:
+            if u.drives:
+                keys = [f"joint:{j}" for j in u.motion.scale] if u.kind == "machine" else list(u.drives)
+                rows += [(u, u.drives[k]) for k in keys]
+        if not rows:
+            return None
+        units = list(dict.fromkeys(u for u, _ in rows))
+        at = [np.array([i for i, (w, _) in enumerate(rows) if w is u]) for u in units]
+        n = len(rows)
+        return {"units": units, "at": [slice(int(k[0]), int(k[-1]) + 1) for k in at], "of": np.array([units.index(u) for u, _ in rows]),
+                "q": np.array([dr.q for _, dr in rows]), "v": np.array([dr.v for _, dr in rows]), "scale": np.array([dr.scale for _, dr in rows]),
+                "home": np.array([dr.home for _, dr in rows]), "lead": np.array([dr.lead for _, dr in rows]), "drives": [dr for _, dr in rows],
+                "still": np.vstack([u.still if u.kind == "machine" else np.full((len(k), 2), np.inf) for u, k in zip(units, at)]),
+                "actual": np.full(n, np.nan), "seen": np.full((n, 2), np.nan), "from": [None] * len(units)}
+
+    def _look(self) -> None:
+        """Before a step: a resting machine whose joint was pushed off its place is woken, and the links of the machines whose
+        joints stand are kept (Unit.linked), without asking joint by joint: a line has hundreds."""
+        T, d = self._joints, self.d
+        x = np.stack([T["home"] + d.qpos[T["q"]] / T["scale"], d.qvel[T["v"]] / T["scale"]], axis=1)
+        off = np.abs(x[:, 0] - T["actual"]) > T["lead"]
+        if off.any():
+            for k in set(T["of"][off].tolist()):
+                T["units"][k].rest = False
+        for k, u in enumerate(T["units"]):
+            if u._linked is not None and T["from"][k] is not u._linked[1]:
+                T["from"][k] = T["seen"][T["at"][k]] = u._linked[1]
+        moved = set(T["of"][~(np.abs(x - T["seen"]) < T["still"]).all(axis=1)].tolist())
+        for k, u in enumerate(T["units"]):
+            if u._linked is not None and k not in moved:
+                u._linked = d.time, *u._linked[1:]
 
     def _kernel_setup(self) -> dict | None:
         """The traction in C (flowkern.c, robotnode/flow/ckernel.py): its tables and buffers, made once per build; the
@@ -698,11 +994,13 @@ class Flow:
         if lib is None or not self.parcels or not self.order or os.environ.get("STUDIO_NO_CKERNEL"):
             return None
         nu, n = len(self.order), len(self.parcels)
-        kind = np.full(nu, 2, np.int32)  # 0 straight, 1 curved, 2 per point (Python's)
+        kind = np.full(nu, 2, np.int32)  # 0 straight, 1 curved, 2 per point (Python's), 3 a wheel sorter
         udir, coef = np.zeros((nu, 2)), np.zeros(nu)
         uR = np.ascontiguousarray([u.R.ravel() for u in self.order], np.float64)
         ut = np.ascontiguousarray([u.t for u in self.order], np.float64)
         for i, u in enumerate(self.order):
+            if u.kind == "surface":
+                kind[i] = 0
             if "belt" not in u.motors or u.kind == "wheel_sorter":
                 continue
             if u.kind in ("curved_belt", "curved_roller"):
@@ -710,10 +1008,21 @@ class Flow:
             else:
                 a = np.radians(u.p["travel_deg"]) if u.kind == "polygon_belt" else 0.0
                 kind[i], udir[i] = 0, (u.R @ np.array([np.cos(a), np.sin(a), 0.0]))[:2]
+        grid, size, wheels, off = np.zeros((nu, 3), np.int32), np.zeros((nu, 2)), [], 0   # the wheel sorters' wheels, one after the other
+        for i, u in enumerate(self.order):
+            if u.kind == "wheel_sorter":
+                kind[i], grid[i], size[i] = 3, (off, u.rows, u.cols), (u.p["length"], u.p["width"])
+                wheels.append((u, slice(off, off + u.rows * u.cols), [u.motors[f"steer{r}"] for r in range(u.rows)],
+                               [u.motors[f"wheel{r}_{c}"] for r in range(u.rows) for c in range(u.cols)]))
+                off += u.rows * u.cols
         cap = n * ckernel.SLOTS
-        ck = {"lib": lib, "kind": kind, "udir": np.ascontiguousarray(udir), "coef": coef, "uR": uR, "ut": ut,
+        ck = {"wheels": wheels, "wgrid": grid, "wsize": size, "wv": np.zeros((max(1, off), 2)),
+              "lib": lib, "kind": kind, "udir": np.ascontiguousarray(udir), "coef": coef, "uR": uR, "ut": ut,
               "speed": np.zeros(nu), "ukin": np.zeros(nu, np.uint8), "catch": np.zeros(nu),
-              "belts": [(i, u.motors["belt"]) for i, u in enumerate(self.order) if "belt" in u.motors],
+              "belts": [(i, u, u.motors["belt"]) for i, u in enumerate(self.order) if "belt" in u.motors],
+              "machines": [(u, any(s.surface["link"] is not None for s in u.subs), [(i + 1 + k, s) for k, s in enumerate(u.subs)])
+                           for i, u in enumerate(self.order) if u.subs],
+              "ways": [None] * sum(1 for u in self.order if u.subs),
               "p_v": self.p_v.astype(np.int32), "p_body": self.p_body.astype(np.int32),
               "machine": self.machine.astype(np.uint8), "work": np.zeros((n, 1 + 2 * ckernel.SLOTS), np.int32),
               "touched": np.zeros(n, np.int32), "pushed": np.zeros(n, np.uint8), "cap": cap,
@@ -724,7 +1033,7 @@ class Flow:
         # the arguments after the contacts and the step's numbers, fixed for this build (flowkern.c's traction)
         ck["head"] = (a("p_v"), a("p_body"), self.d.qvel.ctypes.data, self.d.xmat.ctypes.data, self.d.xipos.ctypes.data)
         ck["mid"] = (self.parcel_of.ctypes.data, self.surface_unit.ctypes.data, a("machine"), a("kind"), a("ukin"),
-                     a("speed"), a("udir"), a("coef"), a("catch"), a("uR"), a("ut"))
+                     a("speed"), a("udir"), a("coef"), a("catch"), a("uR"), a("ut"), a("wgrid"), a("wsize"), a("wv"))
         ck["tail"] = (a("work"), a("touched"), a("pushed"), cap, a("pp"), a("uu"), a("cnt"), c, a("fri"), c + 4, c + 8)
         assert self.parcel_of.dtype == np.int32 and self.surface_unit.dtype == np.int32
         ck["c_double"] = ctypes.c_double
@@ -740,10 +1049,15 @@ class Flow:
                 self._call(c, "close")
 
     # ---- life cycle ----------------------------------------------------------------------------------------------
+    _fresh = True   # reset since the last step: every motor's speed is read again (_traction_c)
+
     def reset(self) -> None:
+        self._fresh = True
         for u in self.order:
             u.reset()
             u.place_mocap(self.d)
+            for dr in u.drives.values():
+                dr.reset(self.d)
         for s in self.parcels:
             self._park(s)
         for u in self.order:
@@ -801,11 +1115,12 @@ class Flow:
             self._free_at = None  # the sensors' gathered positions: out of date
 
     def _collide(self, s: dict, on: int) -> None:
-        """Contacts on or off; the broad phase also keeps a per-body mask, made from the geoms when compiled."""
+        """Contacts on or off; the broad phase also keeps a per-body mask, made from the geoms when compiled. A parcel
+        meets everything, the jointed machines' parts too (line.py MOVED: those meet no fixed thing)."""
         m = self.m
-        m.geom_contype[s["geom"]] = m.geom_conaffinity[s["geom"]] = on
+        m.geom_contype[s["geom"]], m.geom_conaffinity[s["geom"]] = on, 3 * on
         if hasattr(m, "body_contype"):
-            m.body_contype[s["body"]] = m.body_conaffinity[s["body"]] = on
+            m.body_contype[s["body"]], m.body_conaffinity[s["body"]] = on, 3 * on
 
     def _activate(self, s: dict, pos, quat) -> None:
         m, d = self.m, self.d
@@ -908,13 +1223,29 @@ class Flow:
 
     # ---- every physics step ------------------------------------------------------------------------------------------
     def before_step(self, dt: float) -> None:
-        for u in self.order:
+        T = self._joints
+        if T is not None:
+            self._look()
+        for u in self._movers:
+            if u.rest:         # (most machines, most of the time)
+                continue
+            moved = False
             for mtr in u.motors.values():
+                a = mtr.actual
                 mtr.step(dt)
+                moved |= a != mtr.actual or a != mtr._set
             u.place_mocap(self.d)
-            if u.kind == "laser_banner" and u.p["mount"] == "top":  # a measuring curtain scans at the physics rate,
-                if u.passing is not None or any(u.beam_state) or self._near(u):  # while a parcel is near it
-                    self._sense(u)
+            for dr in u.drives.values():
+                a = dr.last
+                dr.step(self.d, dt)
+                moved |= a != dr.last
+            u.rest = not moved
+            if u.rest and u.drives:
+                k = T["at"][T["units"].index(u)]
+                T["actual"][k] = [dr.motor.actual for dr in T["drives"][k]]
+        for u in self._curtains:  # a measuring curtain scans at the physics rate, while a parcel is near it
+            if u.passing is not None or any(u.beam_state) or self._near(u):
+                self._sense(u)
         for arm in self.arms.values():
             arm.before_step()
         self._traction(dt)
@@ -944,21 +1275,40 @@ class Flow:
             self._friction(fri, pp, uu, cnt)
 
     def _traction_c(self, dt: float) -> bool:
-        """_traction in C (flowkern.c): False when it cannot (a kinematic parcel on a wheel sorter, more pairs than
-        its buffer), nothing changed then and the numpy code runs."""
+        """_traction in C (flowkern.c): False when it cannot (more pairs than its buffer), nothing changed then and the
+        numpy code runs."""
         ck, d = self._ck, self.d
         n = d.ncon
+        sp = ck["speed"]
+        fresh, self._fresh = self._fresh, False   # (after a reset: also those that rest from their first step on)
+        for i, u, mtr in ck["belts"]:
+            if fresh or not u.rest:
+                sp[i] = mtr.actual
+        for u, at, steers, wheels in ck["wheels"]:   # (each wheel's velocity: its own speed along its row's direction)
+            if fresh or not u.rest:
+                a = np.radians([m_.actual for m_ in steers])
+                v = np.array([m_.actual for m_ in wheels]).reshape(u.rows, u.cols)
+                ck["wv"][at] = np.stack([v * np.cos(a)[:, None], v * np.sin(a)[:, None]], axis=2).reshape(-1, 2) @ u.R[:2, :2].T
+        for k, (m_, linked, rows) in enumerate(ck["machines"]):   # (each surface as its machine's belt and links are now)
+            now = m_.linked() if linked else None, m_.motors["belt"].actual
+            was = ck["ways"][k]
+            if was is not None and was[0] is now[0] and was[1] == now[1]:
+                continue
+            ck["ways"][k] = now
+            for i, u in rows:  # (their direction turns with their link; one that turns its parcels: a curve about where it turns now)
+                if (t := u.turning()) is None:
+                    ck["kind"][i], ck["udir"][i], sp[i] = 0, u._straight()[:2], 1.0
+                else:
+                    ck["kind"][i], sp[i], ck["ut"][i], ck["coef"][i], ck["uR"][i] = 1, t[0], t[1], 1.0, EYE9
+        if self._modes != self.traction:
+            self._modes = self.traction
+            ck["ukin"][:] = [(self.traction if u.mode == "project" else u.mode) == "kinematic" for u in self.order]
+            ck["catch"][:] = [u.catch_up for u in self.order]
         if not n:
-            for unit in self.order:
-                unit.touch = ()
+            self._pairs.n, self._pairs.src = self._pairs.n + 1, (ck["pp"][:0].astype(np.int64), ck["uu"][:0])
             ck["pairs"] = (ck["pp"][:0], ck["uu"][:0], 0)
             return True
         geom = d.contact.geom
-        sp = ck["speed"]
-        for i, mtr in ck["belts"]:
-            sp[i] = mtr.actual
-        ck["ukin"][:] = [(self.traction if u.mode == "project" else u.mode) == "kinematic" for u in self.order]
-        ck["catch"][:] = [u.catch_up for u in self.order]
         ret = ck["lib"].traction(n, geom.ctypes.data, geom.strides[0] // 4, *ck["mid"], *ck["head"], dt, *ck["tail"])
         npairs, nfri, npushed = ck["counts"].tolist()
         if npushed:
@@ -969,8 +1319,7 @@ class Flow:
         pp32, uu, cnt = ck["pp"][:npairs].copy(), ck["uu"][:npairs].copy(), ck["cnt"][:npairs].copy()
         pp = pp32.astype(np.int64)
         ck["pairs"] = (pp32, uu, npairs)  # for parcels_on_json (the IO bridge, at the scan)
-        for i, unit in enumerate(self.order):  # built when read (parcels_on, an elevator's deck)
-            unit._touch, unit._touch_src = None, (pp, uu, i)
+        self._pairs.n, self._pairs.src = self._pairs.n + 1, (pp, uu)   # (Unit.touch: built when read, parcels_on, an elevator's deck)
         if nfri:
             self._friction(ck["fri"][:nfri].tolist(), pp, uu, cnt)
         return True
@@ -1136,13 +1485,16 @@ class Flow:
     def after_steps(self) -> None:
         d = self.d
         t = float(d.time)
-        for u in self.order:
+        for u in self._scanned:
             if u.kind == "source":
                 self._spawn(u, t)
             elif u.kind == "pallet":
                 self._pallet(u, t)
             elif u.kind == "chute":
-                self._chute(u)
+                if u.inside or u.glides or u.stack or self._near(u):   # (nothing in it and nothing near: as it was)
+                    self._chute(u)
+                else:
+                    u.now, u.full = t, u.p["mode"] == "keep" and (int(u.p["capacity"]) <= 0 or u.stack_full)
             elif u.kind == "ir_sensor" or (u.kind == "laser_banner" and u.p["mount"] != "top"):
                 if any(u.beam_state) or self._near(u):  # nothing near and nothing seen: the beams stay clear
                     self._sense(u)
@@ -1246,11 +1598,13 @@ class Flow:
     def _near(self, u: Unit) -> bool:
         """An active parcel's centre within the box round a sensor's beams, widened by a parcel's largest
         half-diagonal: a parcel farther out cannot cross a beam, so skipping the rays then changes nothing (most
-        sensors, most of the time: a ray is about 7 us)."""
+        sensors, most of the time: a ray is about 7 us). A chute: within the box round it, as it looks for them (_chute)."""
         if self._boxes is None:   # every sensor's box, once
             r = self._reach()
-            units = [s for s in self.order if s.kind in ("ir_sensor", "laser_banner")]
-            pts = [np.array([np.asarray(p, float) + k * np.asarray(v, float) for p, v in s.beams for k in (0.0, 1.0)]) for s in units]
+            units = [s for s in self.order if s.kind in ("ir_sensor", "laser_banner", "chute")]
+            pts = [np.array([np.asarray(p, float) + k * np.asarray(v, float) for p, v in s.beams for k in (0.0, 1.0)]) if s.kind != "chute" else
+                   np.array([s.t + s.R @ [x, y, z] for x in (0.0, s.p["length"]) for y in (-s.p["width"] / 2, s.p["width"] / 2)
+                             for z in (s.p["height"] - 0.02, s.p["height"] + chute_catch_height(s.p) + 0.02 + s.p["pallet_height"])]) for s in units]
             self._boxes = ({s.id: k for k, s in enumerate(units)}, np.array([p.min(axis=0) - r for p in pts])[:, None, :],
                            np.array([p.max(axis=0) + r for p in pts])[:, None, :])
         X = self._free()[1]
@@ -1321,7 +1675,8 @@ class Flow:
 
     # ---- commands and state ------------------------------------------------------------------------------------------
     def command(self, msg: dict) -> None:
-        """{"element": id, ...}: speed, run, stroke / push, level, steer (+ row), wheel_speed (+ row), on, interval,
+        """{"element": id, ...}: speed, run, stroke / push, level, steer (+ row), wheel_speed (+ row), on, interval, a machine's
+        actuators by name (+ row: one of its joints; a position's name, a number, true / false: assets/model.py),
         empty, refill (a pallet), reset_count, a control panel's press (+ seconds; 0 held until release) / release
         and led + lit (or leds: {name: lit}); with no element: {"clear": true} parks every parcel (pallets reload)."""
         for k, v in msg.items():   # a speed that is not a number would spread through MuJoCo's state and reset the whole model
@@ -1352,9 +1707,32 @@ class Flow:
                         u.next = min(u.next, float(self.d.time) + 0.1)
             return
         u = self.units.get(eid)
+        self._modes = None
         if u is None:
             raise ValueError(f"'{eid}' has no motors or flow (a conveyor, source, chute or sensor)")
         row = msg.get("row")
+        if u.kind == "machine":
+            from robotnode.assets.model import target
+
+            acts = {a["name"]: a for a in u.model["actuators"]}
+            known = {"element", "row", *acts, *(("speed", "run", "traction", "catch_up", "grip") if u.subs else ())}
+            if bad := set(msg) - known:
+                raise ValueError(f"{u.id} has no {', '.join(sorted(bad))} (it has {', '.join(sorted(known - {'element', 'row'}))})")
+            sets = []
+            for a in (a for n, a in acts.items() if n in msg):
+                if row is not None and not 0 <= int(row) < len(a["joints"]):
+                    raise ValueError(f"{u.id}: {a['name']} has no row {row} (0 to {len(a['joints']) - 1})")
+                sets += [(j, target(a, msg[a["name"]], j)) for j in (a["joints"] if row is None else [a["joints"][int(row)]])]
+            for j, v in sets:
+                u.motors[f"joint:{j['name']}"].set = v
+            if msg.get("traction") in ("project", "kinematic", "friction"):
+                u.mode = msg["traction"]
+            if "catch_up" in msg:
+                u.catch_up = max(0.005, float(msg["catch_up"]))
+            if "grip" in msg:
+                u.mu = max(0.0, float(msg["grip"]))
+            for s in u.subs:
+                s.mode, s.catch_up, s.mu = u.mode, u.catch_up, u.mu
         rows = range(getattr(u, "rows", 0)) if row is None else [int(row)]
         if "run" in msg:
             u.run = bool(msg["run"])
@@ -1436,11 +1814,11 @@ class Flow:
                                 "leds": [{**b, "pos": world(b["pos"])} for b in lay["leds"]]}
         return {"sensors": {u.id: [[p0.tolist(), (p0 + v).tolist()] for p0, v in u.beams]
                             for u in self.order if u.kind in ("ir_sensor", "laser_banner")},
-                "panels": panels, "units": {u.id: u.kind for u in self.order}}
+                "panels": panels, "units": {u.id: u.kind for u in self.units.values()}}
 
     def state(self) -> dict:
         return {"time": float(self.d.time), "parcels": sum(s["active"] for s in self.parcels),
-                "units": {u.id: u.state() for u in self.order},
+                "units": {u.id: u.state() for u in self.units.values()},
                 "robots": {rid: arm.state() for rid, arm in self.arms.items()},
                 "controllers": [{"file": c["file"], "running": c["mod"] is not None, "error": c["error"],
                                  "steps": c.get("steps", 0), "log": c.get("log", [])[-150:]} for c in self.ctrls],

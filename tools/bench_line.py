@@ -3,6 +3,7 @@
     ~/.venv/bin/python tools/bench_line.py                              # examples/bench_long_line, both simulators, 1 loop
     ~/.venv/bin/python tools/bench_line.py --loops 1 2 3 --out F.json   # more parcels: the loop 1, 2 and 3 times side by side
     ~/.venv/bin/python tools/bench_line.py PROJECT --simulators steel --timestep 0.002
+    ~/.venv/bin/python tools/bench_line.py examples/bench_library_line examples/bench_crafted_line    # one after the other, side by side
 
 Each run is a process of its own (nothing else of it on the machine), in three stages:
   fill       as fast as it goes until --fill s of the line's time: a row every 5 s (the time a step takes as parcels come on)
@@ -55,12 +56,23 @@ class Watch:
         import numpy as np
 
         self.np, self.f, self.steel = np, flow, steel
-        self.belts = [u for u in flow.order if u.kind == "belt" and u.p.get("length", 0) > 5]
+        self.belts = [b for u in flow.units.values() if (b := self.belt(u)) is not None]   # [(unit, length, half width, top)]
         self.last = None
         self.speed, self.sink, self.tilt, self.overlap, self.pairs, self.off = [], [], 0.0, 0.0, 0, set()
         self.falls, self.tipped = [], {}                   # where parcels fell or tipped over (over 20 deg), when first seen
         self.body = np.array([s["body"] for s in flow.parcels])
         self.half = np.array([s["half"] for s in flow.parcels], float)
+
+    def belt(self, u):
+        """A straight belt, the library's or one from files with nothing on it that moves: (unit, length, half width, top)."""
+        if u.kind == "belt":
+            return u, u.p["length"], u.p["width"] / 2, u.p["height"]
+        if u.kind != "machine" or u.model["actuators"] or len(u.subs) != 1:
+            return None
+        parts = self.f.elements[u.id]["parts"]
+        c = [(self.np.asarray(p["centre"], float), self.np.asarray(p["size"], float) / 2) for p in parts if p.get("role") == "surface" and p["type"] == "box"]
+        lo, hi = (f([p + s * h for p, h in c], axis=0) for f, s in ((self.np.min, -1), (self.np.max, 1)))
+        return u, float(hi[0]), float(hi[1]), float(hi[2])
 
     def poses(self):
         np = self.np
@@ -82,11 +94,12 @@ class Watch:
         if on.any():
             self.tilt = max(self.tilt, float(np.degrees(np.arccos(np.clip(up[on], -1, 1))).max()))
         placed = np.zeros(len(p), int) - 1
-        for i, u in enumerate(self.belts):
+        for i, (u, length, half, top) in enumerate(self.belts):
             lx = (p - u.t) @ u.R
-            ok = on & (lx[:, 0] > 1.0) & (lx[:, 0] < u.p["length"] - 1.0) & (np.abs(lx[:, 1]) < u.p["width"] / 2) & (lx[:, 2] > u.p["height"] - 0.05)
+            edge = min(1.0, length / 4)
+            ok = on & (lx[:, 0] > edge) & (lx[:, 0] < length - edge) & (np.abs(lx[:, 1]) < half) & (lx[:, 2] > top - 0.05)
             placed[ok] = i
-            self.sink += (u.p["height"] + self.half[ok, 2] - lx[ok, 2])[up[ok] > 0.9999].tolist()
+            self.sink += (top + self.half[ok, 2] - lx[ok, 2])[up[ok] > 0.9999].tolist()
         lean = np.degrees(np.arccos(np.clip(up, -1, 1)))
         self.tipped = {i: e for i, e in self.tipped.items() if on[i]}
         for i in np.flatnonzero(on & (lean > 20.0)).tolist():
@@ -94,13 +107,13 @@ class Watch:
         for i in np.flatnonzero(on & (p[:, 2] < 0.15)).tolist():              # on the floor
             if i not in self.off:
                 self.off.add(i)
-                self.falls.append({"t": round(t, 2), "at": np.round(p[i], 2).tolist(), "parcel": self.f.parcels[i]["name"],
+                self.falls.append({"t": round(t, 2), "at": np.round(p[i], 2).tolist(), "parcel": self.f.parcels[i].get("name", i),
                                    "size": np.round(2 * self.half[i], 3).tolist(), "tipped": self.tipped.get(i)})
         if self.last is not None:
             t0, on0, p0, pl0 = self.last
             both = on & on0 & (placed >= 0) & (placed == pl0)
             for i in np.flatnonzero(both):
-                u = self.belts[placed[i]]
+                u = self.belts[placed[i]][0]
                 self.speed.append(float((p[i] - p0[i]) @ u.R[:, 0]) / (t - t0) / u.motors["belt"].actual)
         self.last = (t, on, p, placed)
         idx = np.flatnonzero(on)
@@ -132,7 +145,7 @@ def worker(a) -> dict:
     from robotnode.project import load_project
 
     t0 = time.perf_counter()
-    project = copies(load_project(a.project), a.loops[0])
+    project = copies(load_project(a.project[0]), a.loops[0])
     sim = a.simulators[0]
     line = {**(project.line or {}), "simulator": sim, "speed": 0}
     if a.timestep:
@@ -163,7 +176,7 @@ def worker(a) -> dict:
         for _ in range(8):
             one()
         node.flow.wp.synchronize()
-    out = {"simulator": sim, "loops": a.loops[0], "timestep_ms": node.dt * 1e3, "scan_ms": scan * 1e3, "build_s": round(clock() - t0, 2),
+    out = {"project": Path(a.project[0]).name, "simulator": sim, "loops": a.loops[0], "timestep_ms": node.dt * 1e3, "scan_ms": scan * 1e3, "build_s": round(clock() - t0, 2),
            "pool": len(f.parcels), "rows": []}
     say(f"@@stage@@ built {out['build_s']}")
     watch, look = Watch(f, steel), max(1, round(0.25 / scan))
@@ -234,7 +247,8 @@ def worker(a) -> dict:
     st = f.state()["units"]
     out["counts"] = {"time_s": round(now(), 1), "spawned": sum(u.get("spawned", 0) for u in st.values()),
                      "laps": sum(u.get("edges", 0) for u in st.values() if u.get("kind") == "ir_sensor"),
-                     "chute": sum(u.get("count", 0) for u in st.values() if u.get("kind") == "chute")}
+                     "chute": sum(u.get("count", 0) for u in st.values() if u.get("kind") == "chute"),
+                     "chutes": {k: u.get("count", 0) for k, u in st.items() if u.get("kind") == "chute"}}
     say(MARK + json.dumps(out))
     node.close()
     return out
@@ -248,7 +262,7 @@ def smi(q: str) -> list[float]:
         return []
 
 
-def measure(a, sim: str, loops: int) -> dict | None:
+def measure(a, project: str, sim: str, loops: int) -> dict | None:
     """One run in its own process; its memory and the card's load, by stage."""
     import threading
 
@@ -256,7 +270,7 @@ def measure(a, sim: str, loops: int) -> dict | None:
 
     env = driver_env(dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path[:2] + [os.environ.get("PYTHONPATH", "")]), STUDIO_LINK_NS=f"bench{os.getpid()}",
                           OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"))
-    cmd = [sys.executable, "-u", __file__, a.project, "--worker", "--simulators", sim, "--loops", str(loops), "--fill", str(a.fill), "--steady", str(a.steady),
+    cmd = [sys.executable, "-u", __file__, project, "--worker", "--simulators", sim, "--loops", str(loops), "--fill", str(a.fill), "--steady", str(a.steady),
            "--realtime", str(a.realtime)] + (["--timestep", str(a.timestep)] if a.timestep else [])
     before = (smi("memory.used") or [0.0])[0]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
@@ -319,14 +333,15 @@ def table(runs: list[dict]) -> str:
             ("Sunk into the belt (median, mm)", lambda r: f"{r['behaviour']['sink_mm_median']:.2f}"),
             ("Most tilt (deg), parcels on the floor", lambda r: f"{r['behaviour']['tilt_deg_max']:.1f}, {r['behaviour']['on_the_floor']}"),
             ("Parcels inside one another: deepest (mm), times over 5 mm", lambda r: f"{r['behaviour']['overlap_mm_max']:.0f}, {r['behaviour']['overlaps_over_5mm']}")]
-    name = lambda r: {"mujoco": "MuJoCo", "steel": "Steel"}[r["simulator"]] + (f", {r['loops']} loops" if r["loops"] > 1 else "") + f" ({r['timestep_ms']:g} ms)"  # noqa: E731
+    many = len({r["project"] for r in runs}) > 1
+    name = lambda r: (f"{r['project']}: " if many else "") + {"mujoco": "MuJoCo", "steel": "Steel"}[r["simulator"]] + (f", {r['loops']} loops" if r["loops"] > 1 else "") + f" ({r['timestep_ms']:g} ms)"  # noqa: E731
     out = ["| | " + " | ".join(map(name, runs)) + " |", "|---|" + "---|" * len(runs)]
     return "\n".join(out + [f"| {k} | " + " | ".join(f(r) for r in runs) + " |" for k, f in rows])
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("project", nargs="?", default=str(REPO / "examples/bench_long_line"))
+    ap.add_argument("project", nargs="*", default=[str(REPO / "examples/bench_long_line")])
     ap.add_argument("--simulators", nargs="+", default=["mujoco", "steel"], choices=("mujoco", "steel"))
     ap.add_argument("--loops", nargs="+", type=int, default=[1], help="the world so many times side by side (one run each)")
     ap.add_argument("--timestep", type=float, help="s a physics step (default: the project's)")
@@ -343,16 +358,17 @@ def main() -> int:
     runs = []
     for n in a.loops:
         for s in a.simulators:
-            t = time.time()
-            r = measure(a, s, n)
-            print(f"[bench] {s}, {n} loop(s): {'done' if r else 'failed'} in {time.time() - t:.0f} s", flush=True)
-            runs += [r] if r else []
+            for p in a.project:
+                t = time.time()
+                r = measure(a, p, s, n)
+                print(f"[bench] {Path(p).name}, {s}, {n} loop(s): {'done' if r else 'failed'} in {time.time() - t:.0f} s", flush=True)
+                runs += [r] if r else []
     if runs:
         print("\n" + table(runs))
         if a.out:
             Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-            Path(a.out).write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "project": os.path.relpath(a.project, REPO).replace(os.sep, "/"), "runs": runs}, indent=1))
-    return 0 if len(runs) == len(a.loops) * len(a.simulators) else 1
+            Path(a.out).write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "project": " ".join(os.path.relpath(p, REPO).replace(os.sep, "/") for p in a.project), "runs": runs}, indent=1))
+    return 0 if len(runs) == len(a.loops) * len(a.simulators) * len(a.project) else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<robot name="photo_eye">
+  <link name="frame">
+    <inertial>
+      <origin xyz="1.44922711e-19 1.21470121e-17 0.457650236" rpy="0 0 0" />
+      <mass value="7.9974" />
+      <inertia ixx="2.14044002" ixy="0" ixz="3.34507161e-20" iyy="0.539365668" iyz="0" izz="1.60329204" />
+    </inertial>
+    <visual name="seen_0">
+      <geometry>
+        <mesh filename="meshes/seen_0.stl" />
+      </geometry>
+      <material name="c_b9bec6">
+        <color rgba="0.7255 0.7451 0.7765 1" />
+      </material>
+    </visual>
+    <visual name="seen_1">
+      <geometry>
+        <mesh filename="meshes/seen_1.stl" />
+      </geometry>
+      <material name="c_f2b705">
+        <color rgba="0.949 0.7176 0.01961 1" />
+      </material>
+    </visual>
+    <visual name="seen_2">
+      <geometry>
+        <mesh filename="meshes/seen_2.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+  </link>
+</robot>

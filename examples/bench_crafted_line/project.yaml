@@ -1,0 +1,117 @@
+# Written by examples/bench_crafted_line/make.py (its README): the same line in bench_crafted_line and bench_library_line.
+project:
+  name: "Long line of machines: model-crafter's machines"
+  description: "100 m of belts, push and wheel diverters at 1 m/s, from model-crafter's machines: to compare their pace"
+robots: []
+world:
+  ground: true
+  assets:
+    - {asset: parcel_source, name: source, pos: [0.1, 0.0, 0.0], params: {interval: 1.6, jitter: 0.1, yaw_jitter_deg: 3.0, pool: 100, seed: 5, min_length: 0.25, max_length: 0.4, min_width: 0.18, max_width: 0.35, min_height: 0.12, max_height: 0.25, min_mass: 0.5, max_mass: 5.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_01a, pos: [0.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_01b, pos: [2.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_01c, pos: [4.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_01d, pos: [6.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_01, pos: [8.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_01, pos: [8.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_01, pos: [8.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_01, pos: [9.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_01, pos: [9.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_01, pos: [9.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_02a, pos: [10.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_02b, pos: [12.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_02c, pos: [14.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_02d, pos: [16.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_02, pos: [18.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_02, pos: [18.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_02, pos: [18.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_02, pos: [19.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_02, pos: [19.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_02, pos: [19.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_03a, pos: [20.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_03b, pos: [22.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_03c, pos: [24.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_03d, pos: [26.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_03, pos: [28.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_03, pos: [28.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_03, pos: [28.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_03, pos: [29.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_03, pos: [29.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_03, pos: [29.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_04a, pos: [30.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_04b, pos: [32.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_04c, pos: [34.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_04d, pos: [36.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_04, pos: [38.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_04, pos: [38.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_04, pos: [38.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_04, pos: [39.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_04, pos: [39.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_04, pos: [39.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_05a, pos: [40.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_05b, pos: [42.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_05c, pos: [44.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_05d, pos: [46.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_05, pos: [48.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_05, pos: [48.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_05, pos: [48.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_05, pos: [49.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_05, pos: [49.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_05, pos: [49.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_06a, pos: [50.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_06b, pos: [52.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_06c, pos: [54.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_06d, pos: [56.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_06, pos: [58.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_06, pos: [58.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_06, pos: [58.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_06, pos: [59.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_06, pos: [59.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_06, pos: [59.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_07a, pos: [60.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_07b, pos: [62.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_07c, pos: [64.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_07d, pos: [66.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_07, pos: [68.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_07, pos: [68.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_07, pos: [68.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_07, pos: [69.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_07, pos: [69.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_07, pos: [69.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_08a, pos: [70.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_08b, pos: [72.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_08c, pos: [74.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_08d, pos: [76.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_08, pos: [78.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_08, pos: [78.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_08, pos: [78.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_08, pos: [79.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_08, pos: [79.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_08, pos: [79.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_09a, pos: [80.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_09b, pos: [82.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_09c, pos: [84.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_09d, pos: [86.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_09, pos: [88.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_09, pos: [88.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_09, pos: [88.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_09, pos: [89.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_09, pos: [89.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_09, pos: [89.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_10a, pos: [90.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_10b, pos: [92.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_10c, pos: [94.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/belt_2m/belt_2m.urdf, name: belt_10d, pos: [96.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: push_eye_10, pos: [98.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/push_diverter/push_diverter.urdf, name: pusher_10, pos: [98.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: push_bin_10, pos: [98.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: ../crafted_line/assets/photo_eye/photo_eye.urdf, name: wheel_eye_10, pos: [99.0, 0.0, 0.0]}
+    - {asset: ../crafted_line/assets/wheel_diverter/wheel_diverter.urdf, name: wheels_10, pos: [99.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wheel_bin_10, pos: [99.6, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.0}}
+    - {asset: ../crafted_line/assets/laser_gate/laser_gate.urdf, name: gate, pos: [3.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: end_bin, pos: [100.0, 0.0, 0.0]}
+line:
+  name: line
+  simulator: mujoco
+  timestep: 0.002
+  scan: 0.004
+  controllers: [plc.py]

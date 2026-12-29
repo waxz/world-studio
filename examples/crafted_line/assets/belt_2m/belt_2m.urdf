@@ -1,0 +1,92 @@
+<?xml version="1.0"?>
+<robot name="belt_2m">
+  <link name="frame">
+    <inertial>
+      <origin xyz="1.17991795 9.0171183e-18 0.54945373" rpy="0 0 0" />
+      <mass value="71.0748" />
+      <inertia ixx="7.73037831" ixy="8.92905551e-17" ixz="-0.0709236542" iyy="34.6009398" iyz="-2.58215546e-17" izz="37.1693112" />
+    </inertial>
+    <visual name="seen_0">
+      <geometry>
+        <mesh filename="meshes/seen_0.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <visual name="seen_1">
+      <geometry>
+        <mesh filename="meshes/seen_1.stl" />
+      </geometry>
+      <material name="c_3a6ea5">
+        <color rgba="0.2275 0.4314 0.6471 1" />
+      </material>
+    </visual>
+    <visual name="seen_2">
+      <geometry>
+        <mesh filename="meshes/seen_2.stl" />
+      </geometry>
+      <material name="c_1f8a4c">
+        <color rgba="0.1216 0.5412 0.298 1" />
+      </material>
+    </visual>
+    <collision name="rail_left_0">
+      <origin xyz="1 0.325 0.685" rpy="0 0 0" />
+      <geometry>
+        <box size="2 0.03 0.11" />
+      </geometry>
+    </collision>
+    <collision name="rail_right_0">
+      <origin xyz="1 -0.325 0.685" rpy="0 0 0" />
+      <geometry>
+        <box size="2 0.03 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="belt">
+    <inertial>
+      <origin xyz="1 7.16154552e-18 1.11022302e-16" rpy="0 0 0" />
+      <mass value="194.433403" />
+      <inertia ixx="5.69784336" ixy="3.35117264e-17" ixz="-1.33895874e-15" iyy="66.6910228" iyz="2.51054764e-16" izz="72.2735574" />
+    </inertial>
+    <visual name="seen_3">
+      <geometry>
+        <mesh filename="meshes/seen_3.stl" />
+      </geometry>
+      <material name="c_b9bec6">
+        <color rgba="0.7255 0.7451 0.7765 1" />
+      </material>
+    </visual>
+    <visual name="seen_4">
+      <geometry>
+        <mesh filename="meshes/seen_4.stl" />
+      </geometry>
+      <material name="c_22252a">
+        <color rgba="0.1333 0.1451 0.1647 1" />
+      </material>
+    </visual>
+    <collision name="belt_top_0">
+      <origin xyz="1 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="1.94 0.59 0.06" />
+      </geometry>
+    </collision>
+    <collision name="belt_drum_0_0">
+      <origin xyz="0.03 4.10188e-18 1.11022e-16" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0300004" length="0.59" />
+      </geometry>
+    </collision>
+    <collision name="belt_drum_1_0">
+      <origin xyz="1.97 -4.10187e-18 1.44329e-15" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0300005" length="0.59" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="belt_joint" type="fixed">
+    <parent link="frame" />
+    <child link="belt" />
+    <origin xyz="0 0 0.72" rpy="0 0 0" />
+  </joint>
+</robot>

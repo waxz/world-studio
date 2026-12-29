@@ -1,0 +1,20 @@
+# push_diverter: written by model-crafter. sensors: yours to add, [{kind: ir_sensor, beams: [[[x, y, z], [x, y, z]]]}] (m)
+# and what its links and joints do: surfaces: [{link, velocity: [x, y, z]}] (m/s), actuators: [{name, joint, positions: {home: 0, ...}}] (m, degrees)
+name: push_diverter
+kind: push_diverter
+category: conveyor
+description: a belt with a paddle that pushes a parcel off it, to the left
+urdf: push_diverter.urdf
+source: {step: push_diverter.step, parts: 16, up: z, turn_deg: 0.0, origin: cad, collision: none}
+parts: 14
+extent:
+  min: [0.0, -1.24, 0.0]
+  max: [1.0, 0.34, 0.96]
+sensors: []
+surfaces:
+- link: belt
+  velocity: [0.5, 0, 0]
+actuators:
+- name: push
+  joint: paddle_slide
+  positions: {home: 0.0, pushed: 0.65}

@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<!-- A wheel sorter: 4 rows of 3 driven wheels, each turning on its own upright axis. Origin on the floor at its start,
+     travel along +x. A wheel is drawn as a wheel and carries as a flat disc (its top the belts' height): the parcel is moved by the
+     wheels' speed and direction (asset.yaml), not by friction on a round tyre. -->
+<robot name="row_sorter">
+  <link name="base_link">
+    <visual><origin xyz="0.1 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.1 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.1 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.1 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.7 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.7 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.7 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.7 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.4 -0.33 0.62"/><geometry><box size="0.8 0.04 0.14"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.4 -0.33 0.62"/><geometry><box size="0.8 0.04 0.14"/></geometry></collision>
+    <visual><origin xyz="0.4 0.33 0.62"/><geometry><box size="0.8 0.04 0.14"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.4 0.33 0.62"/><geometry><box size="0.8 0.04 0.14"/></geometry></collision>
+    <visual><origin xyz="0.4 0 0.60"/><geometry><box size="0.8 0.62 0.02"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.4 0 0.60"/><geometry><box size="0.8 0.62 0.02"/></geometry></collision>
+  </link>
+
+  <link name="wheel00">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn00" type="revolute">
+    <parent link="base_link"/><child link="wheel00"/>
+    <origin xyz="0.1 -0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel01">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn01" type="revolute">
+    <parent link="base_link"/><child link="wheel01"/>
+    <origin xyz="0.1 0 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel02">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn02" type="revolute">
+    <parent link="base_link"/><child link="wheel02"/>
+    <origin xyz="0.1 0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel10">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn10" type="revolute">
+    <parent link="base_link"/><child link="wheel10"/>
+    <origin xyz="0.3 -0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel11">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn11" type="revolute">
+    <parent link="base_link"/><child link="wheel11"/>
+    <origin xyz="0.3 0 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel12">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn12" type="revolute">
+    <parent link="base_link"/><child link="wheel12"/>
+    <origin xyz="0.3 0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel20">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn20" type="revolute">
+    <parent link="base_link"/><child link="wheel20"/>
+    <origin xyz="0.5 -0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel21">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn21" type="revolute">
+    <parent link="base_link"/><child link="wheel21"/>
+    <origin xyz="0.5 0 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel22">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn22" type="revolute">
+    <parent link="base_link"/><child link="wheel22"/>
+    <origin xyz="0.5 0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel30">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn30" type="revolute">
+    <parent link="base_link"/><child link="wheel30"/>
+    <origin xyz="0.7 -0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel31">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn31" type="revolute">
+    <parent link="base_link"/><child link="wheel31"/>
+    <origin xyz="0.7 0 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+
+  <link name="wheel32">
+    <inertial><mass value="0.6"/><inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 -0.045" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.045" length="0.03"/></geometry><material name="wheel"><color rgba="0.92 0.74 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 -0.01" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.02"/></geometry></collision>
+  </link>
+  <joint name="turn32" type="revolute">
+    <parent link="base_link"/><child link="wheel32"/>
+    <origin xyz="0.7 0.2 0.75"/><axis xyz="0 0 1"/>
+    <limit lower="-1.0472" upper="1.0472" velocity="3.1416" effort="5"/>
+  </joint>
+</robot>

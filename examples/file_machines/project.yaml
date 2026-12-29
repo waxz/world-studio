@@ -1,0 +1,24 @@
+project:
+  name: machines from files
+  description: |-
+    A pusher and a wheel sorter made only of files (assets/*: a URDF with joints, an asset.yaml that says which link carries,
+    which joint a motor drives, where the sensors are), between two belts of the library. The start for a machine of your own.
+      python -m robotnode line examples/file_machines                        in MuJoCo
+      python -m robotnode line examples/file_machines --simulator steel      in Steel
+world:
+  ground: true
+  assets:
+    - {asset: belt_conveyor, name: infeed, params: {length: 2.0}, pos: [0.0, 0.0, 0.0]}
+    - {asset: parcel_source, name: source, params: {interval: 4.0, jitter: 0.0, max_length: 0.35, min_length: 0.25, pool: 20}, pos: [0.2, 0.0, 0.0]}
+    - {asset: assets/pusher/pusher.urdf, name: pusher, pos: [2.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: left_bin, pos: [2.5, 0.35, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: belt_conveyor, name: middle, params: {length: 1.0}, pos: [3.0, 0.0, 0.0]}
+    - {asset: assets/row_sorter/row_sorter.urdf, name: sorter, pos: [4.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: right_bin, pos: [4.6, -0.35, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: belt_conveyor, name: outfeed, params: {length: 1.0}, pos: [4.8, 0.0, 0.0]}
+    - {asset: chute_bin, name: end_bin, pos: [5.8, 0.0, 0.0]}
+line:
+  name: line
+  timestep: 0.002
+  scan: 0.004
+  controllers: [plc.py]

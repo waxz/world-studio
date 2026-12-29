@@ -2,14 +2,14 @@
 
 import sys
 
-from robotnode.assets.library import CATALOG, LIBRARY, build, generate
+from robotnode.assets.library import CATALOG, LIBRARY, build, found, generate, load_urdf_asset
 
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     cmd = argv[0] if argv else "list"
     if cmd == "list":
-        for name, e in CATALOG.items():
+        for name, e in {**CATALOG, **found()}.items():
             print(f"{name:20s} {e['category']:10s} {e['kind']:14s} {e['description']}")
         return 0
     if cmd == "build":
@@ -24,7 +24,8 @@ def main(argv=None) -> int:
                 over[k] = float(v)
             except ValueError:
                 over[k] = v
-        a = generate(argv[1], over)
+        own = found().get(argv[1], {}).get("file") or (argv[1] if argv[1].endswith(".urdf") else None)
+        a = load_urdf_asset(own) if own else generate(argv[1], over)
         print(f"{argv[1]}: {a['kind']} ({a['category']}), {len(a['parts'])} parts")
         print("params:", a["params"])
         for s in a["sensors"]:

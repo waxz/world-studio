@@ -1,0 +1,95 @@
+{
+ "name": "turntable",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "4": "fit",
+   "6": "fit",
+   "8": "fit",
+   "10": "fit",
+   "12": "fit"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  },
+  {
+   "name": "deck",
+   "parts": [
+    3,
+    5,
+    7,
+    9,
+    11,
+    13
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "deck_turn",
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     0,
+     0,
+     600
+    ],
+    "lower": 0,
+    "upper": 180,
+    "velocity": 1.6,
+    "effort": 400.0
+   }
+  },
+  {
+   "name": "belts",
+   "parts": [
+    4,
+    6,
+    8,
+    10,
+    12
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "deck",
+   "joint": {
+    "name": "belts_joint",
+    "type": "fixed",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     0,
+     0,
+     700
+    ],
+    "lower": 0.0,
+    "upper": 0.0,
+    "velocity": 1.0,
+    "effort": 100.0
+   }
+  }
+ ]
+}

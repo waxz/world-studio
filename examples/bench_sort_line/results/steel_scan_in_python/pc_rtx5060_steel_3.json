@@ -1,0 +1,318 @@
+{
+ "date": "2026-12-29",
+ "project": "bench_sort_line",
+ "runs": [
+  {
+   "project": "bench_sort_line",
+   "simulator": "steel",
+   "loops": 1,
+   "timestep_ms": 4.0,
+   "scan_ms": 4.0,
+   "build_s": 4.91,
+   "pool": 300,
+   "rows": [
+    {
+     "t": 5.0,
+     "parcels": 15,
+     "contacts": 60,
+     "step_ms": 1.8071,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4533,
+      "scan": 1.2213,
+      "publish": 0.1313
+     }
+    },
+    {
+     "t": 10.0,
+     "parcels": 32,
+     "contacts": 128,
+     "step_ms": 1.6495,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4029,
+      "scan": 1.1154,
+      "publish": 0.1301
+     }
+    },
+    {
+     "t": 15.0,
+     "parcels": 48,
+     "contacts": 192,
+     "step_ms": 1.7853,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.3952,
+      "scan": 1.2443,
+      "publish": 0.1446
+     }
+    },
+    {
+     "t": 20.0,
+     "parcels": 65,
+     "contacts": 342,
+     "step_ms": 1.8547,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.497,
+      "scan": 1.2199,
+      "publish": 0.1366
+     }
+    },
+    {
+     "t": 25.0,
+     "parcels": 82,
+     "contacts": 433,
+     "step_ms": 2.0042,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4622,
+      "scan": 1.3911,
+      "publish": 0.1496
+     }
+    },
+    {
+     "t": 30.0,
+     "parcels": 98,
+     "contacts": 485,
+     "step_ms": 1.914,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.3461,
+      "scan": 1.4332,
+      "publish": 0.1336
+     }
+    },
+    {
+     "t": 35.0,
+     "parcels": 114,
+     "contacts": 548,
+     "step_ms": 1.7489,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.31,
+      "scan": 1.324,
+      "publish": 0.1139
+     }
+    },
+    {
+     "t": 40.0,
+     "parcels": 131,
+     "contacts": 701,
+     "step_ms": 1.8206,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.2292,
+      "scan": 1.4821,
+      "publish": 0.1083
+     }
+    },
+    {
+     "t": 45.0,
+     "parcels": 148,
+     "contacts": 775,
+     "step_ms": 1.9321,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.2899,
+      "scan": 1.5267,
+      "publish": 0.1146
+     }
+    },
+    {
+     "t": 50.0,
+     "parcels": 165,
+     "contacts": 867,
+     "step_ms": 2.3821,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.5012,
+      "scan": 1.7304,
+      "publish": 0.1492
+     }
+    },
+    {
+     "t": 55.0,
+     "parcels": 181,
+     "contacts": 907,
+     "step_ms": 2.0137,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.252,
+      "scan": 1.6399,
+      "publish": 0.1206
+     }
+    },
+    {
+     "t": 60.0,
+     "parcels": 187,
+     "contacts": 984,
+     "step_ms": 2.2639,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.324,
+      "scan": 1.8251,
+      "publish": 0.1138
+     }
+    },
+    {
+     "t": 65.0,
+     "parcels": 187,
+     "contacts": 969,
+     "step_ms": 2.3403,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4798,
+      "scan": 1.7419,
+      "publish": 0.1175
+     }
+    },
+    {
+     "t": 70.0,
+     "parcels": 187,
+     "contacts": 927,
+     "step_ms": 2.3308,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4097,
+      "scan": 1.8043,
+      "publish": 0.1158
+     }
+    },
+    {
+     "t": 75.0,
+     "parcels": 187,
+     "contacts": 962,
+     "step_ms": 2.3654,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.3403,
+      "scan": 1.903,
+      "publish": 0.121
+     }
+    },
+    {
+     "t": 80.0,
+     "parcels": 187,
+     "contacts": 972,
+     "step_ms": 2.2975,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.3625,
+      "scan": 1.8191,
+      "publish": 0.1149
+     }
+    },
+    {
+     "t": 85.0,
+     "parcels": 186,
+     "contacts": 935,
+     "step_ms": 2.5406,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.5186,
+      "scan": 1.8871,
+      "publish": 0.1337
+     }
+    },
+    {
+     "t": 90.0,
+     "parcels": 187,
+     "contacts": 963,
+     "step_ms": 2.8043,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.4962,
+      "scan": 2.1483,
+      "publish": 0.1585
+     }
+    },
+    {
+     "t": 95.0,
+     "parcels": 186,
+     "contacts": 963,
+     "step_ms": 2.5858,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.3857,
+      "scan": 2.048,
+      "publish": 0.1509
+     }
+    },
+    {
+     "t": 100.0,
+     "parcels": 187,
+     "contacts": 948,
+     "step_ms": 2.5079,
+     "parts_ms": {
+      "traction": 0.0,
+      "physics": 0.2852,
+      "scan": 2.0884,
+      "publish": 0.1331
+     }
+    }
+   ],
+   "steady": {
+    "parcels": 186,
+    "contacts": 926,
+    "step_ms_mean": 2.5288,
+    "scan_ms_p50": 2.349,
+    "scan_ms_p95": 3.957,
+    "scan_ms_p99": 4.932,
+    "scan_ms_max": 7.689,
+    "speed": 1.581,
+    "steps_s": 395,
+    "budget": 0.632,
+    "parcel_steps_s": 73507,
+    "parts_ms": {
+     "traction": 0.0,
+     "physics": 0.3754,
+     "scan": 2.0174,
+     "publish": 0.1348
+    },
+    "card_step_ms": 0.8717,
+    "processor_scan_ms": 1.1936
+   },
+   "behaviour": {
+    "speed_of_belt_median": 1.0,
+    "speed_of_belt_p5": 0.9999,
+    "sink_mm_median": 0.003,
+    "sink_mm_p99": 0.011,
+    "tilt_deg_max": 2.91,
+    "overlap_mm_max": 0.0,
+    "overlaps_over_5mm": 0,
+    "on_the_floor": 0,
+    "falls": []
+   },
+   "realtime": {
+    "speed": 1.0,
+    "parcels": 186,
+    "scans": 7500,
+    "over_budget": 266,
+    "over_budget_pct": 3.55,
+    "late_ms_p99": 3.46,
+    "late_ms_max": 7.6,
+    "late_ms_end": 0.0,
+    "cpu_pct": 69.3,
+    "keeps_up": true
+   },
+   "counts": {
+    "time_s": 161.6,
+    "spawned": 533,
+    "laps": 350,
+    "chute": 347,
+    "chutes": {
+     "chute_left": 177,
+     "chute_right": 170,
+     "chute_missed": 0
+    }
+   },
+   "memory": {
+    "ram_mb": 551,
+    "gpu_mb": 212,
+    "gpu_load_pct": 19,
+    "gpu_power_w": 31.3
+   }
+  }
+ ]
+}

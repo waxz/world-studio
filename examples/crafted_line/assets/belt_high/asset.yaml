@@ -1,0 +1,22 @@
+# belt_high: written by model-crafter. sensors: yours to add, [{kind: ir_sensor, beams: [[[x, y, z], [x, y, z]]]}] (m)
+# and what its links and joints do: surfaces: [{link, velocity: [x, y, z]}] (m/s), actuators: [{name, joint, positions: {home: 0, ...}}] (m, degrees)
+name: belt_high
+kind: belt_high
+category: conveyor
+description: a 1.5 m belt, 1.75 m high
+urdf: belt_high.urdf
+source: {step: belt_high.step, parts: 14, up: z, turn_deg: 0.0, origin: cad, collision: none}
+parts: 13
+extent:
+  min: [0.0, -0.38, 0.0]
+  max: [1.5, 0.38, 1.84]
+sensors:
+- part: beam
+  kind: ir_sensor
+  name: eye
+  beams:
+  - - [0.35, -0.34, 1.82]
+    - [0.35, 0.34, 1.82]
+surfaces:
+- link: belt
+  velocity: [0.5, 0, 0]

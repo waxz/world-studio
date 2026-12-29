@@ -14,6 +14,9 @@ worldstudio/run.sh project examples/bench_long_line          # look at it (or be
 Run nothing else heavy meanwhile. What is timed is the simulator's own loop (physics, sources, chute, eye, topics published); the studio's
 page is another process and is not in it.
 
+**Newer code is faster** (2026-12-29: part of Steel's scan in C, the contacts read back only when asked for). One loop, two runs: Steel 1.13 and 1.17 ms a
+step instead of 2.1-2.3, MuJoCo 0.97 in both (`../bench_sort_line/README.md`). The tables below are from before; 2 and 3 loops were not measured again.
+
 ## Results (2026-12-28, WSL, RTX 5060 laptop 8 GB, MuJoCo 4.1.0, Newton 1.9.0)
 
 4 ms steps, a scan every step, after 100 s of filling. Each cell gives the range of the runs: MuJoCo three for one loop, two for 2 and 3

@@ -624,7 +624,7 @@ function assetEditor(a) {
       h("datalist", { id: "ly-groups" }, ...[...new Set(assets.map((x) => x.group).filter(Boolean))].map((g) => h("option", { value: g }))),
       h("label", {}, "position m"), xyz(a.pos, 0.05, (p) => upd({ pos: p })),
       h("label", {}, "rpy deg"), xyz(a.rpy, 5, (r) => upd({ rpy: r }), DEG)),
-    libEntry ? h("div", { class: "section-title" }, "numbers ", h("span", { class: "hint" }, "m, m/s, degrees; bold: changed from the library's")) : null,
+    libEntry && Object.keys(params).length ? h("div", { class: "section-title" }, "numbers ", h("span", { class: "hint" }, "m, m/s, degrees; bold: changed from the library's")) : null,
     libEntry ? h("div", { class: "rp-grid" }, ...Object.entries(params).map(([k, v]) => h("label", { title: k },
       h("span", { style: k in a.params ? "font-weight:650;color:var(--text)" : null }, k),
       (libEntry.choices || {})[k] ? h("select", { onchange: (ev) => setParam(k, typeof v === "number" ? +ev.target.value : ev.target.value) },

@@ -1,0 +1,11 @@
+# what the pusher's links and joints do (robotnode/assets/model.py: the format)
+kind: pusher
+category: conveyor
+description: a 1 m belt with a paddle that pushes parcels off to the left, from a URDF
+urdf: pusher.urdf
+surfaces:
+  - {link: belt, velocity: [0.5, 0, 0]}              # m/s, in the link's frame
+actuators:
+  - {name: push, joint: paddle_slide, positions: {home: 0.0, pushed: 0.65}}   # m; its speed and force: the URDF's limit
+sensors:
+  - {name: eye, kind: ir_sensor, beams: [[[0.12, -0.45, 0.82], [0.12, 0.45, 0.82]]]}

@@ -39,7 +39,7 @@ function lineStale() {
   if (!L || !L.up || !st() || !st().world) return [];
   // missing from the line, or there with another mounting (a banner turned from side to top is a different set of beams)
   return st().world.assets.filter((a) => {
-    if (!LINE_KINDS.has(a.kind)) return false;
+    if (!(a.machine ?? LINE_KINDS.has(a.kind))) return false;   // (an asset from files: whether it moves or carries)
     const u = (L.units || {})[a.name];
     return !u || (a.kind === "laser_banner" && u.mount !== undefined && u.mount !== ((a.params || {}).mount || "side"));
   }).map((a) => a.name);
@@ -56,6 +56,13 @@ function buildDevice(a, params) {
   if (stale) box.append(h("div", { class: "dev-off", "data-devoff": id }, h("div", { class: "hint" }, "Added since the line started: its buttons work once the line has it."), h("div", { class: "sel-actions" }, apply())));
   const row = (label, ...c) => h("div", { class: "dev-row" }, h("span", { class: "k" }, label), h("span", { class: "dv-ctl" }, ...c));
   const kind = u.kind;
+  const actuators = () => {   // a machine from files: each actuator's positions as buttons, or the value it goes to
+    for (const [n, a] of Object.entries(u.actuators || {})) {
+      const names = Object.keys(a.positions || {});
+      box.append(row(n, ...names.map((p) => h("button", { class: "btn small", onclick: () => dvCmd({ element: id, [n]: p }) }, p)),
+        ...(names.length ? [] : [h("input", { class: "num tiny", type: "number", step: a.unit === "m" ? "0.05" : "5", value: a.set[0], onchange: (ev) => dvCmd({ element: id, [n]: +ev.target.value }) }), h("small", {}, a.unit)])));
+    }
+  };
   if (kind === "control_panel") {
     const bts = dvItems(params.buttons), leds = dvItems(params.leds);
     if (bts.length) box.append(row("buttons", ...bts.map((b) => h("button", { class: "dv-btn", "data-btn": b.name, disabled: stale ? true : null, title: `press ${b.name} (click: a press of ${params.press_time ?? 0.5} s; Shift+click: hold until clicked again)`,
@@ -74,6 +81,10 @@ function buildDevice(a, params) {
     if (kind === "diverter") box.append(row("paddle", h("button", { class: "btn small", onclick: () => dvCmd({ element: id, push: true }) }, "Push"), h("button", { class: "btn small ghost", onclick: () => dvCmd({ element: id, push: false }) }, "Back")));
     if (kind === "wheel_sorter") box.append(row("steer", h("input", { type: "range", min: -60, max: 60, step: 5, value: (u.steer_set || [0])[0], onchange: (ev) => dvCmd({ element: id, steer: +ev.target.value }) }), h("button", { class: "btn small ghost", onclick: () => dvCmd({ element: id, steer: 0 }) }, "straight")));
     if (kind === "elevator") box.append(row("level", h("select", { onchange: (ev) => dvCmd({ element: id, level: +ev.target.value }) }, ...Array.from({ length: u.levels || 2 }, (_, k) => h("option", { value: k, selected: Math.round(u.level_set || 0) === k ? true : null }, `level ${k}`)))));
+    actuators();
+  } else if (kind === "machine") {   // (nothing on it carries: only its actuators)
+    box.append(row("state", h("span", { "data-v": "state" }, "")));
+    actuators();
   } else if (kind === "source" || kind === "pallet") {
     box.append(row("state", h("span", { "data-v": "state" }, "")),
       row("on", h("label", { class: "switch mini" }, h("input", { type: "checkbox", "data-on": "1", checked: u.on ? true : null, onchange: (ev) => dvCmd({ element: id, on: ev.target.checked }) }), h("span"))));

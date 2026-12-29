@@ -1,0 +1,24 @@
+# what the sorter's links and joints do (robotnode/assets/model.py: the format)
+kind: row_sorter
+category: conveyor
+description: a sorter of 4 rows of 3 turning wheels, from a URDF
+urdf: row_sorter.urdf
+accel: 2.0                  # m/s2: the wheels' drive
+surfaces:                   # each wheel carries along its own x: turned, it carries that way
+  - {link: wheel00, velocity: [0.6, 0, 0]}
+  - {link: wheel01, velocity: [0.6, 0, 0]}
+  - {link: wheel02, velocity: [0.6, 0, 0]}
+  - {link: wheel10, velocity: [0.6, 0, 0]}
+  - {link: wheel11, velocity: [0.6, 0, 0]}
+  - {link: wheel12, velocity: [0.6, 0, 0]}
+  - {link: wheel20, velocity: [0.6, 0, 0]}
+  - {link: wheel21, velocity: [0.6, 0, 0]}
+  - {link: wheel22, velocity: [0.6, 0, 0]}
+  - {link: wheel30, velocity: [0.6, 0, 0]}
+  - {link: wheel31, velocity: [0.6, 0, 0]}
+  - {link: wheel32, velocity: [0.6, 0, 0]}
+actuators:                  # degrees (the URDF's limits: rad); all of them, or {steer: 30, row: 4} one, in this order
+  - name: steer
+    joints: [turn00, turn01, turn02, turn10, turn11, turn12, turn20, turn21, turn22, turn30, turn31, turn32]
+sensors:
+  - {name: eye, kind: ir_sensor, beams: [[[-0.1, -0.45, 0.82], [-0.1, 0.45, 0.82]]]}

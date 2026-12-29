@@ -1954,20 +1954,22 @@ class WorldApp:
 
     def _assets_now(self) -> list[dict]:
         from robotnode.assets import placed, world_sensors
+        from robotnode.assets.library import CATALOG
 
         sensors = world_sensors(self.world)
         out = []
         for a, pa in zip(self.world.assets, placed(self.world)):
             out.append({"name": a.name, "asset": a.asset, "kind": pa["kind"], "category": pa["category"],
                         "pos": _v(a.pos), "rpy": _v(a.rpy), "params": dict(a.params), "group": a.group, "parts": len(pa["parts"]),
+                        "machine": None if a.asset in CATALOG else "model" in pa["own"],   # from files: it moves or carries
                         "sensors": [{"name": w["name"], "kind": w["kind"], "beams": len(w["beams"]),
                                      "channels": w["channels"]} for w in sensors
-                                    if w["name"] == a.name or w["name"].startswith(a.name + "_")]})
+                                    if w["asset"] == a.name]})
         return out
 
     @staticmethod
     def library_state() -> list[dict]:
-        from robotnode.assets.library import CATALOG, params_of
+        from robotnode.assets.library import CATALOG, found, params_of
 
         from robotnode.assets.shapes import GENERATOR_CHOICES
 
@@ -1975,7 +1977,9 @@ class WorldApp:
                  "params": params_of(n)[1],
                  # words chosen from a list (open_side, mount, mode, ...) and the banner's beam counts: a drop-down each
                  "choices": {k: v for k, v in GENERATOR_CHOICES.get(e["kind"], {}).items() if v is not None}}
-                for n, e in CATALOG.items()]
+                for n, e in CATALOG.items()] + [
+                {"name": n, "kind": e["kind"], "category": e["category"], "description": e["description"], "params": {}, "choices": {}}
+                for n, e in found().items()]   # (library/'s own folders: made from files, no numbers to change)
 
     def sensor_values(self) -> dict:
         """The newest sensor values the robots' runners sent (link.sensors): {name: value}. Each runner simulates its
@@ -2392,14 +2396,19 @@ class WorldApp:
 
     # the asset library's equipment and sensors
     def _a_asset_add(self, asset: str, name: str | None = None, pos=None) -> dict:
-        from robotnode.assets.library import CATALOG
+        from robotnode.assets.library import names
 
-        if asset not in CATALOG and not Path(asset).suffix == ".urdf":
-            raise ValueError(f"asset: a library name ({', '.join(CATALOG)}) or a URDF file")
+        lib = names()
+        if asset not in lib and not Path(asset).suffix == ".urdf":
+            raise ValueError(f"asset: a library name ({', '.join(lib)}) or a URDF file")
         base = self._base()
-        name = name or self._new_name(asset if asset in CATALOG else Path(asset).stem)
+        name = name or self._new_name(asset if asset in lib else Path(asset).stem)
         pos = [float(v) for v in pos] if pos is not None else [float(base[0] + 0.8), float(base[1]), 0.0]
-        self._set_objects(self._objects(), assets=self._assets() + [{"name": name, "asset": asset, "pos": pos}])
+        new = {"name": name, "asset": asset, "pos": pos}
+        from robotnode.assets import asset_from_dict, resolve
+
+        resolve(asset_from_dict(new, 0, self._world_base()))   # (a file that cannot be read is refused before it is in the world)
+        self._set_objects(self._objects(), assets=self._assets() + [new])
         self._a_select("asset", name)
         return {"name": name}
 
@@ -2419,6 +2428,8 @@ class WorldApp:
                 defaults = params_of(a["asset"])[1]
                 params_of(a["asset"], given)  # checked
                 given = {k: v for k, v in given.items() if defaults.get(k) != v}
+            elif given:   # (refused here: once in the world it could not be drawn)
+                raise ValueError(f"{name}: {a['asset']} is made from files: it has no numbers to change")
             fields = {**fields, "params": given}
         a.update(fields)
         if not a.get("params"):

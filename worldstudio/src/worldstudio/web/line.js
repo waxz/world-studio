@@ -15,6 +15,9 @@ function lnValue(u) {
   let v = u.speed !== undefined ? `${num1(u.speed)} m/s` : u.run !== undefined ? (u.run ? "running" : "stopped") : "";
   if (u.kind === "diverter") v += ` · stroke ${num1(u.stroke, 2)}`;
   if (u.kind === "wheel_sorter") v += ` · steer ${num1((u.steer || [0])[0], 0)}°`;
+  for (const [n, a] of Object.entries(u.actuators || {})) {
+    v += `${v ? " · " : ""}${n} ${a.at || a.value.map((x) => num1(x, a.unit === "m" ? 2 : 0)).join(" ") + (a.unit === "m" ? " m" : "°")}`;
+  }
   if (u.kind === "elevator") v += ` · level ${num1(u.level, 2)}`;
   return v;
 }

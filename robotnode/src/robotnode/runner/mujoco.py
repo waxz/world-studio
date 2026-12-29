@@ -189,11 +189,12 @@ def add_world(world, cfg: Config, assets: bool = True) -> None:
             s = p["size"]
             rgba = (list(p["rgba"]) + [1.0])[:4] if p["draw"] else [0, 0, 0, 0]
             hit = {"contype": 1 if p["collide"] else 0, "conaffinity": 1 if p["collide"] else 0}
-            if p["type"] == "prism":  # a polygon slab (a polygon belt): a mesh, collided as its hull (the pieces are convex)
-                from robotnode.assets.shapes import prism_mesh
+            if p["type"] in ("prism", "mesh"):  # a polygon slab, a mesh from a file: collided as its hull (the pieces are convex)
+                from robotnode.assets.shapes import part_mesh
 
-                pts, faces = prism_mesh(p["verts"], s[0])
+                pts, faces = part_mesh(p)
                 mesh = world.add_mesh(name=f"asset/{a['name']}/{k}_mesh")
+                mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL  # (fixed in the world: any surface will do, an open one too)
                 mesh.uservert, mesh.userface = pts.ravel().tolist(), faces.ravel().tolist()
                 world.worldbody.add_geom(name=f"asset/{a['name']}/{k}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name,
                                          pos=p["pos"], quat=p["quat"], rgba=rgba, **hit)

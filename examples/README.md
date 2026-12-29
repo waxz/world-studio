@@ -26,6 +26,13 @@ examples/                    this workspace
     cell_fieldbus.yaml       the fieldbus's channels (TCP: plc on 5101, demo on 5102; line.fieldbus.config)
     cell_plc_tcp.py          a PLC program for robotnode's PLC stand-in on channel plc (line.fieldbus.plc)
     logs/                    the gateway's performance log (gateway_perf.csv; not in git)
+  file_machines/             a pusher and a wheel sorter made only of files (a URDF with joints, an asset.yaml each: robotnode/README.md
+                             "Machines from files"), a line program that uses them; the start for a machine of your own
+  crafted_line/              a sorting line of machines drawn in CAD and made into assets by model-crafter: belts, a push and a wheel
+                             diverter, a turntable, an elevator, photo-eyes, a laser banner that measures (its README; cad/ makes them)
+  bench_crafted_line/        100 m of those machines, and bench_library_line/ the same line of the library's: which is faster (its README)
+  bench_sort_line/           a benchmark: 113 m of straight and curved belts at 2 m/s, a wheel diverter at the end that sends every parcel
+                             down a chute, measured in MuJoCo and Steel beside bench_long_line's loop (its README)
   long_line_plc/             a project without robots: parcels and belts, its PLC over TCP (examples/long_line is the
                              same loop for the main studio, no PLC)
     project.yaml             a 113 m loop of belts and curves at 2 m/s, a source of up to 300 parcels; its nodes

@@ -1,0 +1,95 @@
+{
+ "name": "elevator",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "11": "fit",
+   "12": "fit",
+   "13": "fit",
+   "6": "fit",
+   "8": "fit"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  },
+  {
+   "name": "carriage",
+   "parts": [
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "carriage_slide",
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     500,
+     0,
+     650
+    ],
+    "lower": 0,
+    "upper": 1000.0,
+    "velocity": 0.6,
+    "effort": 3000.0
+   }
+  },
+  {
+   "name": "deck",
+   "parts": [
+    11,
+    12,
+    13
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "carriage",
+   "joint": {
+    "name": "deck_joint",
+    "type": "fixed",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     0.0,
+     0,
+     720.0
+    ],
+    "lower": 0.0,
+    "upper": 0.0,
+    "velocity": 1.0,
+    "effort": 100.0
+   }
+  }
+ ]
+}

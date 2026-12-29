@@ -166,3 +166,44 @@ def test_steel_line_runs_the_machines_like_mujoco():
     assert 1 <= u["chute_out"]["count"] <= 2          # up the elevator, along the upper level
     m = node.flow.units["scan_1"].measure             # the top-down banner measured the last parcel under it
     assert m and 0.1 < m["width"] < 0.5 and 0.1 < m["length"] < 0.5
+
+
+def test_steels_scan_in_c_is_its_scan_in_numpy(monkeypatch):
+    """The contacts by conveyor and the beams against the boxes (flowkern.c, no card needed), on random ones: what numpy finds."""
+    from types import SimpleNamespace
+
+    from robotnode.flow import ckernel
+    from robotnode.flow.steel_line import SteelFlow
+
+    if ckernel.load() is None:
+        pytest.skip("no C compiler")
+    monkeypatch.delenv("STUDIO_NO_CKERNEL", raising=False)
+    rng = np.random.default_rng(4)
+    n_par, n_body, n_shape, n_conv = 40, 60, 200, 7
+    array = lambda x: SimpleNamespace(numpy=lambda: x)  # noqa: E731
+    f = SimpleNamespace(parcels=[{"half": h} for h in rng.uniform(0.05, 0.2, (n_par, 3))], conv=[None] * n_conv, p_body=rng.permutation(n_body)[:n_par],
+                        p_active=rng.random(n_par) < 0.7, _su=np.where(rng.random(n_shape) < 0.4, rng.integers(0, n_conv, n_shape), -1).astype(np.int32),
+                        _shape_body=rng.integers(-1, n_body, n_shape).astype(np.int32), body_parcel=np.full(n_body, -1, np.int32), time=0.0)
+    f.body_parcel[f.p_body] = np.arange(n_par)
+    f._free = lambda X: SteelFlow._free(f, X)
+    f._beams = lambda u, X: SteelFlow._beams(f, u, X)
+    SteelFlow._kernel_tables(f)
+    lib, met, touching = f._lib, 0, 0
+    for _ in range(200):
+        n = int(rng.integers(0, 300))
+        f.contacts = SimpleNamespace(rigid_contact_count=array(np.array([n])), **{f"rigid_contact_shape{k}": array(rng.integers(-1, n_shape, 400).astype(np.int32)) for k in (0, 1)})
+        f.p_active[:] = rng.random(n_par) < 0.7
+        X = np.zeros((n_body, 7), np.float32)
+        X[:, :3], X[:, 3:] = rng.uniform(-1, 1, (n_body, 3)), rng.normal(size=(n_body, 4))
+        X[:, 3:] /= np.linalg.norm(X[:, 3:], axis=1, keepdims=True)
+        p0 = rng.uniform(-1, 1, (9, 3))
+        v = rng.uniform(-1, 1, (9, 3)) * (rng.random((9, 3)) < 0.8) + [0, 0, 0.01]
+        got = []
+        for f._lib in (lib, None):
+            u = SimpleNamespace(beams=list(zip(p0, v)), beam_state=[], edges=0, kind="ir_sensor")
+            SteelFlow._sense(f, u, 0.0, X)
+            got.append((sorted(zip(*(a.tolist() for a in SteelFlow._pairs_now(f, f.p_active.copy())))), u.beam_state, u.edges,
+                        u.beam_first.tolist() if f._lib is not None else SteelFlow._beams(f, u, X).tolist()))
+        assert got[0] == got[1]
+        met, touching = met + sum(got[0][1]), touching + len(got[0][0])
+    assert met > 300 and touching > 1000 and not f._ctab["seen"].any()

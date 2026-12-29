@@ -1,0 +1,910 @@
+<?xml version="1.0"?>
+<robot name="wheel_diverter">
+  <link name="frame">
+    <inertial>
+      <origin xyz="0.5 3.89397314e-18 0.55102433" rpy="0 0 0" />
+      <mass value="76.572" />
+      <inertia ixx="6.89473731" ixy="1.76344898e-32" ixz="4.74335251e-17" iyy="9.99045471" iyz="-8.39885071e-18" izz="12.1305942" />
+    </inertial>
+    <visual name="seen_0">
+      <geometry>
+        <mesh filename="meshes/seen_0.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <visual name="seen_1">
+      <geometry>
+        <mesh filename="meshes/seen_1.stl" />
+      </geometry>
+      <material name="c_3a6ea5">
+        <color rgba="0.2275 0.4314 0.6471 1" />
+      </material>
+    </visual>
+    <visual name="seen_2">
+      <geometry>
+        <mesh filename="meshes/seen_2.stl" />
+      </geometry>
+      <material name="c_b9bec6">
+        <color rgba="0.7255 0.7451 0.7765 1" />
+      </material>
+    </visual>
+    <collision name="rail_left_0">
+      <origin xyz="0.5 0.325 0.685" rpy="0 0 0" />
+      <geometry>
+        <box size="1 0.03 0.11" />
+      </geometry>
+    </collision>
+    <collision name="rail_right_0">
+      <origin xyz="0.5 -0.325 0.685" rpy="0 0 0" />
+      <geometry>
+        <box size="1 0.03 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel00">
+    <inertial>
+      <origin xyz="-8.60422844e-16 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-1.93119049e-18" ixz="-1.53838402e-17" iyy="0.00126636451" iyz="-4.81727166e-18" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_3">
+      <geometry>
+        <mesh filename="meshes/seen_3.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_4">
+      <geometry>
+        <mesh filename="meshes/seen_4.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel00_tyre_0">
+      <origin xyz="-3.87762e-09 2.77556e-17 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel01">
+    <inertial>
+      <origin xyz="-8.60422844e-16 0 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="3.21865082e-19" ixz="-1.53838402e-17" iyy="0.00126636451" iyz="1.66284822e-19" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_5">
+      <geometry>
+        <mesh filename="meshes/seen_5.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_6">
+      <geometry>
+        <mesh filename="meshes/seen_6.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel01_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel02">
+    <inertial>
+      <origin xyz="-8.60422844e-16 0 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-3.21865082e-19" ixz="-1.53838402e-17" iyy="0.00126636451" iyz="-1.66284822e-19" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_7">
+      <geometry>
+        <mesh filename="meshes/seen_7.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_8">
+      <geometry>
+        <mesh filename="meshes/seen_8.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel02_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel03">
+    <inertial>
+      <origin xyz="-8.60422844e-16 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="2.57492065e-18" ixz="-1.53838402e-17" iyy="0.00126636451" iyz="4.81727166e-18" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_9">
+      <geometry>
+        <mesh filename="meshes/seen_9.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_10">
+      <geometry>
+        <mesh filename="meshes/seen_10.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel03_tyre_0">
+      <origin xyz="-3.87762e-09 -2.77556e-17 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel10">
+    <inertial>
+      <origin xyz="0 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="0" ixz="0" iyy="0.00126636451" iyz="1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_11">
+      <geometry>
+        <mesh filename="meshes/seen_11.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_12">
+      <geometry>
+        <mesh filename="meshes/seen_12.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel10_tyre_0">
+      <origin xyz="-2.498e-16 2.77556e-17 4.60034e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel11">
+    <inertial>
+      <origin xyz="0 -1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="1.28746033e-18" ixz="0" iyy="0.00126636451" iyz="8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_13">
+      <geometry>
+        <mesh filename="meshes/seen_13.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_14">
+      <geometry>
+        <mesh filename="meshes/seen_14.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel11_tyre_0">
+      <origin xyz="1.11022e-16 0 4.60034e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel12">
+    <inertial>
+      <origin xyz="0 1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-1.28746033e-18" ixz="0" iyy="0.00126636451" iyz="-8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_15">
+      <geometry>
+        <mesh filename="meshes/seen_15.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_16">
+      <geometry>
+        <mesh filename="meshes/seen_16.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel12_tyre_0">
+      <origin xyz="1.11022e-16 0 4.60034e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel13">
+    <inertial>
+      <origin xyz="0 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="0" ixz="0" iyy="0.00126636451" iyz="-1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_17">
+      <geometry>
+        <mesh filename="meshes/seen_17.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_18">
+      <geometry>
+        <mesh filename="meshes/seen_18.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel13_tyre_0">
+      <origin xyz="-2.498e-16 -2.77556e-17 4.60034e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel20">
+    <inertial>
+      <origin xyz="-6.7168493e-15 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-5.14984131e-18" ixz="0" iyy="0.00126636451" iyz="-1.02996826e-17" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_19">
+      <geometry>
+        <mesh filename="meshes/seen_19.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_20">
+      <geometry>
+        <mesh filename="meshes/seen_20.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel20_tyre_0">
+      <origin xyz="3.87762e-09 2.77556e-17 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel21">
+    <inertial>
+      <origin xyz="-6.7168493e-15 -1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="1.28746033e-18" ixz="0" iyy="0.00126636451" iyz="8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_21">
+      <geometry>
+        <mesh filename="meshes/seen_21.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_22">
+      <geometry>
+        <mesh filename="meshes/seen_22.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel21_tyre_0">
+      <origin xyz="3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel22">
+    <inertial>
+      <origin xyz="-6.7168493e-15 1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-1.28746033e-18" ixz="0" iyy="0.00126636451" iyz="-8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_23">
+      <geometry>
+        <mesh filename="meshes/seen_23.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_24">
+      <geometry>
+        <mesh filename="meshes/seen_24.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel22_tyre_0">
+      <origin xyz="3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel23">
+    <inertial>
+      <origin xyz="-6.7168493e-15 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="5.14984131e-18" ixz="0" iyy="0.00126636451" iyz="1.02996826e-17" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_25">
+      <geometry>
+        <mesh filename="meshes/seen_25.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_26">
+      <geometry>
+        <mesh filename="meshes/seen_26.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel23_tyre_0">
+      <origin xyz="3.87762e-09 -2.77556e-17 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel30">
+    <inertial>
+      <origin xyz="-3.44169138e-15 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-5.14984131e-18" ixz="6.17980957e-17" iyy="0.00126636451" iyz="1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_27">
+      <geometry>
+        <mesh filename="meshes/seen_27.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_28">
+      <geometry>
+        <mesh filename="meshes/seen_28.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel30_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel31">
+    <inertial>
+      <origin xyz="-3.44169138e-15 -1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="0" ixz="6.17980957e-17" iyy="0.00126636451" iyz="8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_29">
+      <geometry>
+        <mesh filename="meshes/seen_29.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_30">
+      <geometry>
+        <mesh filename="meshes/seen_30.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel31_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel32">
+    <inertial>
+      <origin xyz="-3.44169138e-15 1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="5.14984131e-18" ixz="6.17980957e-17" iyy="0.00126636451" iyz="-8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_31">
+      <geometry>
+        <mesh filename="meshes/seen_31.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_32">
+      <geometry>
+        <mesh filename="meshes/seen_32.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel32_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel33">
+    <inertial>
+      <origin xyz="-3.44169138e-15 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="5.14984131e-18" ixz="6.17980957e-17" iyy="0.00126636451" iyz="-1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_33">
+      <geometry>
+        <mesh filename="meshes/seen_33.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_34">
+      <geometry>
+        <mesh filename="meshes/seen_34.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel33_tyre_0">
+      <origin xyz="-3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel40">
+    <inertial>
+      <origin xyz="1.11022302e-16 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-2.05993652e-17" ixz="8.10671824e-17" iyy="0.00126636451" iyz="1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_35">
+      <geometry>
+        <mesh filename="meshes/seen_35.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_36">
+      <geometry>
+        <mesh filename="meshes/seen_36.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel40_tyre_0">
+      <origin xyz="5.55112e-16 2.77556e-17 4.6009e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel41">
+    <inertial>
+      <origin xyz="1.11022302e-16 -1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-5.14984131e-18" ixz="8.10671824e-17" iyy="0.00126636451" iyz="8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_37">
+      <geometry>
+        <mesh filename="meshes/seen_37.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_38">
+      <geometry>
+        <mesh filename="meshes/seen_38.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel41_tyre_0">
+      <origin xyz="-1.11022e-16 0 4.6009e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel42">
+    <inertial>
+      <origin xyz="1.11022302e-16 1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="5.14984131e-18" ixz="8.10671824e-17" iyy="0.00126636451" iyz="-8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_39">
+      <geometry>
+        <mesh filename="meshes/seen_39.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_40">
+      <geometry>
+        <mesh filename="meshes/seen_40.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel42_tyre_0">
+      <origin xyz="-1.11022e-16 0 4.6009e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel43">
+    <inertial>
+      <origin xyz="1.11022302e-16 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="2.05993652e-17" ixz="8.10671824e-17" iyy="0.00126636451" iyz="-1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_41">
+      <geometry>
+        <mesh filename="meshes/seen_41.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_42">
+      <geometry>
+        <mesh filename="meshes/seen_42.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel43_tyre_0">
+      <origin xyz="5.55112e-16 0 4.6009e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400005" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel50">
+    <inertial>
+      <origin xyz="-6.43929354e-15 -2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="-2.05993652e-17" ixz="-2.05993652e-17" iyy="0.00126636451" iyz="1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_43">
+      <geometry>
+        <mesh filename="meshes/seen_43.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_44">
+      <geometry>
+        <mesh filename="meshes/seen_44.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel50_tyre_0">
+      <origin xyz="3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel51">
+    <inertial>
+      <origin xyz="-6.43929354e-15 -1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="1.31066036e-33" ixz="-2.05993652e-17" iyy="0.00126636451" iyz="8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_45">
+      <geometry>
+        <mesh filename="meshes/seen_45.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_46">
+      <geometry>
+        <mesh filename="meshes/seen_46.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel51_tyre_0">
+      <origin xyz="3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel52">
+    <inertial>
+      <origin xyz="-6.43929354e-15 1.38777878e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="2.57492065e-18" ixz="-2.05993652e-17" iyy="0.00126636451" iyz="-8.42594351e-34" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_47">
+      <geometry>
+        <mesh filename="meshes/seen_47.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_48">
+      <geometry>
+        <mesh filename="meshes/seen_48.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel52_tyre_0">
+      <origin xyz="3.87762e-09 0 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel53">
+    <inertial>
+      <origin xyz="-6.43929354e-15 2.77555756e-17 -0.0220718511" rpy="0 0 0" />
+      <mass value="0.850667211" />
+      <inertia ixx="0.00114981492" ixy="2.05993652e-17" ixz="-2.05993652e-17" iyy="0.00126636451" iyz="-1.6851887e-33" izz="0.000445994179" />
+    </inertial>
+    <visual name="seen_49">
+      <geometry>
+        <mesh filename="meshes/seen_49.stl" />
+      </geometry>
+      <material name="c_e2702a">
+        <color rgba="0.8863 0.4392 0.1647 1" />
+      </material>
+    </visual>
+    <visual name="seen_50">
+      <geometry>
+        <mesh filename="meshes/seen_50.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <collision name="wheel53_tyre_0">
+      <origin xyz="3.87762e-09 -2.77556e-17 4.6006e-08" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0400004" length="0.04" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="wheel00_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel00" />
+    <origin xyz="0.0833333333 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel01_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel01" />
+    <origin xyz="0.0833333333 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel02_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel02" />
+    <origin xyz="0.0833333333 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel03_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel03" />
+    <origin xyz="0.0833333333 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel10_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel10" />
+    <origin xyz="0.25 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel11_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel11" />
+    <origin xyz="0.25 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel12_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel12" />
+    <origin xyz="0.25 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel13_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel13" />
+    <origin xyz="0.25 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel20_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel20" />
+    <origin xyz="0.416666667 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel21_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel21" />
+    <origin xyz="0.416666667 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel22_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel22" />
+    <origin xyz="0.416666667 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel23_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel23" />
+    <origin xyz="0.416666667 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel30_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel30" />
+    <origin xyz="0.583333333 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel31_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel31" />
+    <origin xyz="0.583333333 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel32_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel32" />
+    <origin xyz="0.583333333 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel33_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel33" />
+    <origin xyz="0.583333333 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel40_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel40" />
+    <origin xyz="0.75 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel41_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel41" />
+    <origin xyz="0.75 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel42_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel42" />
+    <origin xyz="0.75 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel43_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel43" />
+    <origin xyz="0.75 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel50_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel50" />
+    <origin xyz="0.916666667 -0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel51_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel51" />
+    <origin xyz="0.916666667 -0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel52_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel52" />
+    <origin xyz="0.916666667 0.075 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+  <joint name="wheel53_turn" type="revolute">
+    <parent link="frame" />
+    <child link="wheel53" />
+    <origin xyz="0.916666667 0.225 0.71" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.04719755" upper="1.04719755" effort="10" velocity="3.14159265" />
+  </joint>
+</robot>

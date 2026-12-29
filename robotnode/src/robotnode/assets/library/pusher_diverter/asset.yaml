@@ -5,7 +5,7 @@ category: conveyor
 description: a belt section with a paddle pusher across it (pushes to +y)
 urdf: pusher_diverter.urdf
 params: {length: 1.0, width: 0.6, height: 0.75, stroke: 0.0, side: 1.0, speed: 0.5, accel: 1.0, push_speed: 1.0,
-  reach: 0.0, traction: project, catch_up: 0.1}
+  push_force: 400.0, reach: 0.0, traction: project, catch_up: 0.1}
 parts: 16
 extent:
   min: [0.05, -1.2, 0.15]

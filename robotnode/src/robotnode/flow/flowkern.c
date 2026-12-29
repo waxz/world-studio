@@ -9,8 +9,10 @@
  * conveyor, and the parcels left to the friction traction go back to Python.
  *
  * Conveyor kinds: 0 straight (velocity speed * dir, world x y), 1 curved (turn rate w = speed * coef about its centre
- * t, R its frame: v = R [-w ly, w lx, 0] at the local point l = R^T (x - t)), 2 other (a wheel sorter: per wheel,
- * Python's). A kinematic parcel on a kind-2 conveyor: nothing is changed, the return value 1 asks for the numpy path.
+ * t, R its frame: v = R [-w ly, w lx, 0] at the local point l = R^T (x - t)), 2 other (none now: a kinematic parcel on
+ * one changes nothing, the return value 1 asks for the numpy path), 3 a wheel sorter: the velocity of the wheel under the
+ * parcel's centre (its cell of the grid: wgrid[u] = first wheel in wv, rows, columns; wsize[u] = length, width; wv: each
+ * wheel's velocity, world x y, row by row).
  */
 #include <stdint.h>
 #include <string.h>
@@ -45,6 +47,7 @@ int traction(int ncon, const int32_t* geom, int geom_stride,
              const int32_t* parcel_of, const int32_t* surface_unit, const uint8_t* machine,
              const int32_t* ukind, const uint8_t* ukin, const double* speed, const double* udir, const double* ucoef,
              const double* ucatch, const double* uR, const double* ut,
+             const int32_t* wgrid, const double* wsize, const double* wv,
              const int32_t* p_v, const int32_t* p_body,
              double* qvel, const double* xmat, const double* xipos, double dt,
              Touch* work, int32_t* touched, uint8_t* pushed,
@@ -116,6 +119,19 @@ int traction(int ncon, const int32_t* geom, int geom_stride,
                     const double a0 = -w * ly, a1 = w * lx; /* R [a0, a1, 0] */
                     vx = R[0] * a0 + R[1] * a1;
                     vy = R[3] * a0 + R[4] * a1;
+                } else if (ukind[u] == 3) {
+                    const double* R = uR + 9 * u;
+                    const double* o = ut + 3 * u;
+                    const int32_t* g = wgrid + 3 * u;
+                    const double d0 = x[0] - o[0], d1 = x[1] - o[1], d2 = x[2] - o[2];
+                    const double row = (R[0] * d0 + R[3] * d1 + R[6] * d2) / wsize[2 * u] * g[1];
+                    const double col = (R[1] * d0 + R[4] * d1 + R[7] * d2 + wsize[2 * u + 1] / 2) / wsize[2 * u + 1] * g[2];
+                    /* off the grid: its nearest wheel (Unit.surface_velocity's clip) */
+                    const int i = row > 0 ? (row < g[1] - 1 ? (int)row : g[1] - 1) : 0;
+                    const int j = col > 0 ? (col < g[2] - 1 ? (int)col : g[2] - 1) : 0;
+                    const double* q = wv + 2 * (g[0] + i * g[2] + j);
+                    vx = q[0];
+                    vy = q[1];
                 } else {
                     vx = speed[u] * udir[2 * u];
                     vy = speed[u] * udir[2 * u + 1];
@@ -273,4 +289,69 @@ int parcels_on_rows(const int32_t* pp, const int32_t* uu, int npairs, const int3
         counts[k] = c;
     }
     return n;
+}
+
+/* Steel's contacts (steel_line.py) as (conveyor, parcel) pairs, each once: a contact's two shapes a[i], b[i] (-1: taken out);
+ * shape_unit: the shape's conveyor or -1, shape_body, body_parcel, on: the parcel is out on the line. seen: units x np bytes,
+ * zero on entry and left so. Returns their number, at most 2 n. */
+int contact_pairs(int n, const int32_t* a, const int32_t* b, const int32_t* shape_unit, const int32_t* shape_body,
+                  const int32_t* body_parcel, const uint8_t* on, int np, uint8_t* seen, int32_t* out_pp, int32_t* out_uu) {
+    int m = 0;
+    for (int i = 0; i < n; ++i) {
+        for (int side = 0; side < 2; ++side) {
+            const int32_t x = side ? b[i] : a[i], y = side ? a[i] : b[i];
+            if (x < 0 || y < 0) continue;
+            const int32_t u = shape_unit[x], body = shape_body[y];
+            if (u < 0 || body < 0) continue;
+            const int32_t p = body_parcel[body];
+            if (p < 0 || !on[p]) continue;
+            uint8_t* s = seen + (size_t)u * np + p;
+            if (*s) continue;
+            *s = 1;
+            out_pp[m] = p; out_uu[m] = u; m++;
+        }
+    }
+    for (int i = 0; i < m; ++i) seen[(size_t)out_uu[i] * np + out_pp[i]] = 0;
+    return m;
+}
+
+/* A sensor's beams (start p0, vector v: its whole length) against the boxes of the parcels that are on: first[k] = the parcel
+ * beam k meets first, or -1. c, r: a sphere round the beams (a parcel whose own sphere is clear of it is passed over). X: a row
+ * of 7 floats a body, position and quaternion x y z w. Returns the number of blocked beams. */
+int beams_hit(int nbeam, const double* p0, const double* v, const double* c, double r, int np, const int32_t* p_body,
+              const uint8_t* on, const double* half, const float* X, int32_t* first, double* dist) {
+    int hits = 0;
+    for (int k = 0; k < nbeam; ++k) first[k] = -1;
+    for (int p = 0; p < np; ++p) {
+        if (!on[p]) continue;
+        const float* q = X + 7 * p_body[p];
+        const double* h = half + 3 * p;
+        const double e0 = q[0] - c[0], e1 = q[1] - c[1], e2 = q[2] - c[2];
+        const double far = r + sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
+        if (e0 * e0 + e1 * e1 + e2 * e2 > far * far) continue;
+        const double x = q[3], y = q[4], z = q[5], w = q[6];
+        const double R[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+                             2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+                             2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)};
+        for (int k = 0; k < nbeam; ++k) {
+            const double s[3] = {p0[3 * k] - q[0], p0[3 * k + 1] - q[1], p0[3 * k + 2] - q[2]};
+            double lo = 0.0, hi = 1.0; /* the part of the beam inside the box's three slabs */
+            for (int i = 0; i < 3 && lo <= hi; ++i) { /* in the box's frame: R^T */
+                const double o = R[i] * s[0] + R[3 + i] * s[1] + R[6 + i] * s[2];
+                const double d = R[i] * v[3 * k] + R[3 + i] * v[3 * k + 1] + R[6 + i] * v[3 * k + 2];
+                if (fabs(d) < 1e-12) {
+                    if (fabs(o) > h[i]) hi = -1.0;
+                    continue;
+                }
+                double t1 = (-h[i] - o) / d, t2 = (h[i] - o) / d;
+                if (t1 > t2) { const double t = t1; t1 = t2; t2 = t; }
+                if (t1 > lo) lo = t1;
+                if (t2 < hi) hi = t2;
+            }
+            if (lo > hi || (first[k] >= 0 && lo >= dist[k])) continue;
+            hits += first[k] < 0;
+            first[k] = p; dist[k] = lo;
+        }
+    }
+    return hits;
 }

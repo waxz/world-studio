@@ -371,8 +371,8 @@ python -m robotnode.assets show belt_conveyor length=2
 | ir_sensor | ir_sensor | a photo-eye: one beam across (along y) |
 | laser_banner, laser_banner_top | laser_banner | a light curtain: 16 beams across; 24 looking down |
 
-A world places them (a library name, its numbers changed by `params`; or any URDF of boxes, cylinders and spheres,
-fixed joints only, with an asset.yaml beside it for its sensors):
+A world places them (a library name, its numbers changed by `params`; or any URDF of boxes, cylinders, spheres and
+STL meshes, fixed joints only, with an asset.yaml beside it for its sensors):
 
 ```yaml
 world:
@@ -391,6 +391,53 @@ for the robot that crosses it (the studio shows it blocked when any runner says 
 anything here (robotnode has no parcels; the main studio's flow does). verify and the studio's clearances count the
 assets' colliding parts. `examples/two_arm_cell` has a belt with a light curtain and a photo-eye in front of the
 UR5e, a roller conveyor into a wheel sorter beside the CRX.
+
+**Assets from CAD.** A folder in `robotnode/assets/library/` with an asset.yaml and the URDF it names is an asset of the library
+by its name, listed in the studio beside the generated ones; it has no `params`. model-crafter writes one from a STEP (*Export
+Asset*, or `python -m model_crafter asset FILE.step --out DIR --name N --to .../assets/library`): coloured meshes to see, boxes and
+cylinders to collide. A mesh that collides does so as its **convex hull** in every simulator, so a hollow shape (a bin, a frame)
+must be several pieces or boxes, never one mesh. A mesh only seen is left out of the line's simulation. A shape that cannot be read
+(a missing file, a format other than STL, a capsule) is an error. `kind: work_table` lets the studio stand a robot on it. A maker's CAD
+often may not be passed on: see its licence before committing one.
+
+**Machines from files: joints, surfaces, sensors** (`robotnode/assets/model.py`; `examples/file_machines`: a pusher and a wheel
+sorter). The URDF has the shapes and the real joints, each `<limit>` its drive's travel, speed and force (prismatic m, m/s, N;
+revolute rad, rad/s, N m). The asset.yaml beside it says what they are for:
+
+```yaml
+kind: pusher
+urdf: pusher.urdf
+accel: 1.0                                          # m/s2: the surfaces' motor (this is the default)
+surfaces:                                           # what carries parcels: the link's collisions, m/s in the link's frame
+  - {link: belt, velocity: [0.5, 0, 0]}             # parts: [top]: only the collisions of these names
+actuators:                                          # every joint that is not fixed has one
+  - {name: push, joint: paddle_slide, positions: {home: 0.0, pushed: 0.65}}   # m; a revolute joint's: degrees. The first: home
+  - {name: steer, joints: [turn0, turn1, turn2]}    # several together, or one by its row
+sensors:                                            # beams that see parcels, the asset's frame; it is <asset>_eye in the line
+  - {name: eye, kind: ir_sensor, beams: [[[0.12, -0.45, 0.82], [0.12, 0.45, 0.82]]]}
+```
+
+- *Sensors* are rays that see only parcels, not collisions: nothing bumps into a beam. `mount: top` on a laser_banner (its beams
+  an even row across the travel, which is the asset's x) also measures each parcel.
+- *A pusher* pushes by collision: give the plate a box. In MuJoCo its joint is moved by a motor with the limit's force, and its
+  state is where the joint **is**: jammed, it stops and never says `pushed`. In Steel moving parts follow their motor exactly:
+  they cannot be held back, so a jam does not show there.
+- *A surface* moves the parcel on it by its speed, not by friction on a turning drum. On a link that turns it carries the new
+  way (a sorter's wheel: a flat disc on a joint of its own); on one that slides, the parcel goes along. With
+  `turns: true` a parcel on it is turned with its link (a turntable's deck). A surface is straight (a curve is the library's
+  `curved_belt_90`).
+- The moving parts meet parcels and a cell's robots, not the fixed parts round them.
+- *Commands* go by the actuator's name: `io.command("pusher", push=True)` (the second position; False the first),
+  `push="pushed"`, `push=0.3`, `io.command("sorter", steer=-45, row=2)`; `run` and `speed` are the surfaces'. So the blocks of
+  flow/controls.py work (DivertOnSensor on an actuator named push, SteerOnSensor on one named steer). To a PLC it is a `Machine`:
+  a bit for an actuator of two positions, a REAL for any other; back, `push_at_home`, `push_at_pushed`, `push_value`.
+- A joint without an actuator, a limit without speed or force, an unknown name: an error that says which. The motor carries
+  the machine's own weight, not a parcel's. A link without a mass is taken as 1 kg. In a robot's own simulation (not the line's)
+  such an asset stands still at its home.
+
+model-crafter makes them from a STEP: `python -m model_crafter asset FILE.step ... --joints` writes the URDF with the links and joints of
+its robot definition, and keeps the surfaces, actuators and sensors you write into the asset.yaml when it exports again.
+`examples/crafted_line` is a line made so: belts, a push and a wheel diverter, a turntable, an elevator, photo-eyes, a laser banner.
 
 ## The line: conveyors moving parcels (`robotnode line`)
 

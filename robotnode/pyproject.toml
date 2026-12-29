@@ -22,7 +22,7 @@ robotnode = "robotnode.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"robotnode.assets" = ["library/index.yaml", "library/*/*.urdf", "library/*/asset.yaml"]
+"robotnode.assets" = ["library/index.yaml", "library/*/*.urdf", "library/*/asset.yaml", "library/*/meshes/*.stl"]
 "robotnode.flow" = ["flowkern.c"]
 
 [tool.pytest.ini_options]

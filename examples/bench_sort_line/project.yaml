@@ -1,0 +1,36 @@
+# An open line at 2 m/s: straight belts, curves to the left and to the right, a wheel diverter at the end that sends every parcel down a chute.
+#   worldstudio/run.sh project examples/bench_sort_line                    look at it
+#   ~/.venv/bin/python tools/bench_line.py examples/bench_sort_line        measure it in MuJoCo and Steel: README.md
+project:
+  name: Sorting line benchmark
+  description: "113 m of straight and curved belts at 2 m/s, a parcel every 0.3 s; a wheel diverter at the end sends them into the chutes, ten to the left, ten to the right"
+robots: []
+world:
+  ground: true
+  assets:
+    # to +x, a turn to the left, back to -x, a turn to the right, to +x again
+    - {asset: belt_conveyor, name: lane_1, params: {length: 32.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 0.0, 0.0]}
+    - {asset: curved_belt_90, name: curve_1a, params: {radius: 1.5, start_deg: -90.0, end_deg: 0.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [32.0, 1.5, 0.0]}
+    - {asset: belt_conveyor, name: link_1, params: {length: 3.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [33.5, 1.5, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_belt_90, name: curve_1b, params: {radius: 1.5, start_deg: 0.0, end_deg: 90.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [32.0, 4.5, 0.0]}
+    - {asset: belt_conveyor, name: lane_2, params: {length: 32.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [32.0, 6.0, 0.0], rpy: [0.0, 0.0, 3.141593]}
+    - {asset: curved_belt_90, name: curve_2a, params: {radius: 1.5, start_deg: -90.0, end_deg: -180.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 7.5, 0.0]}
+    - {asset: belt_conveyor, name: link_2, params: {length: 3.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [-1.5, 7.5, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: curved_belt_90, name: curve_2b, params: {radius: 1.5, start_deg: 180.0, end_deg: 90.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 10.5, 0.0]}
+    - {asset: belt_conveyor, name: lane_3, params: {length: 32.0, width: 0.6, speed: 2.0, accel: 2.0}, pos: [0.0, 12.0, 0.0]}
+    # the end: an eye, the wheels, a chute on each side and one straight on for what the wheels miss
+    - {asset: ir_sensor, name: eye, pos: [31.5, 12.0, 0.0]}
+    - {asset: wheel_sorter, name: wheels, params: {length: 2.0, width: 0.6, rows: 12, columns: 5, speed: 2.0, accel: 2.0, steer_rate: 360.0, open_side: both}, pos: [32.0, 12.0, 0.0]}
+    - {asset: chute_bin, name: chute_left, params: {width: 2.0}, pos: [33.0, 12.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: chute_bin, name: chute_right, params: {width: 2.0}, pos: [33.0, 11.64, 0.0], rpy: [0.0, 0.0, -1.570796]}
+    - {asset: chute_bin, name: chute_missed, pos: [34.0, 12.0, 0.0]}
+    - {asset: parcel_source, name: source, params: {length: 0.5, width: 0.5, interval: 0.3, jitter: 0.05, min_length: 0.2, max_length: 0.35, min_width: 0.15, max_width: 0.3, min_height: 0.1, max_height: 0.2, min_mass: 0.5, max_mass: 3.0, yaw_jitter_deg: 5.0, pool: 300.0, seed: 3.0}, pos: [0.0, 0.0, 0.0]}
+line:
+  name: line
+  simulator: mujoco
+  timestep: 0.004
+  scan: 0.004
+  traction: kinematic
+  surface_friction: 0.001
+  parcel_friction: 0.5
+  controllers: [plc.py]

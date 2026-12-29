@@ -11,7 +11,8 @@ the moving parts' placement (as Unit.place_mocap). What is Steel's here:
                  with a curve, kept upright; a wheel sorter's per wheel (its row's steer, its own speed). A belt's drums carry
                  too, and each free end of a flat surface gets a rounded nose (a carrying cylinder: _noses), so a parcel rides up onto
                  the next conveyor instead of running into its end face (Steel's stiff contacts stop it there; MuJoCo's soft ones not)
-  moving parts   a diverter's plate, an elevator's carriage (its deck a conveying surface), a wheel sorter's wheels: kinematic
+  moving parts   a diverter's plate, an elevator's carriage (its deck a conveying surface), a wheel sorter's wheels, the moving
+                 links of an asset from files (where their motors are: nothing holds them back, unlike MuJoCo's): kinematic
                  bodies, one a part as MuJoCo's mocap bodies, placed by their motors every scan and moved there step by step in
                  their joint coordinates (Steel's state); a parcel a plate pushes is left to the push
   sources, chutes, sensors   flow.py's rules on the processor every scan (the parcels' poses read back once a scan); a top-down
@@ -27,6 +28,7 @@ surface's top are taken out before the solver sees them (line.seam_filter: false
 Parked parcels wait in a grid high above the line, held there every step."""
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -102,6 +104,22 @@ def _noses(parts: list[dict]) -> list[dict]:
     return out
 
 
+class _Contacts:
+    """The (parcel, conveyor) pairs of the last scan (flow.py's Pairs, for Unit.touch), read from the card when first asked for."""
+
+    def __init__(self, flow):
+        self.flow, self.n, self.on, self._src = flow, 0, None, (np.zeros(0, np.int64), np.zeros(0, np.int32))
+
+    def fresh(self, on: np.ndarray) -> None:
+        self.n, self.on, self._src = self.n + 1, on, None
+
+    @property
+    def src(self) -> tuple[np.ndarray, np.ndarray]:
+        if self._src is None:
+            self._src = self.flow._pairs_now(self.on)
+        return self._src
+
+
 class SteelFlow:
     """The flow on a Newton model, stepped by Steel."""
 
@@ -111,7 +129,7 @@ class SteelFlow:
         import newton
         from newton.solvers import SolverSteel
 
-        from robotnode.assets.shapes import expand, prism_mesh, sensor_beams
+        from robotnode.assets.shapes import expand, prism_mesh
         from robotnode.flow import flow as fl
         from robotnode.flow.line import elements
 
@@ -152,19 +170,21 @@ class SteelFlow:
                 self._prop(b, el)
                 continue
             if el["type"] == "shape":
-                self._shape(b, -1, el["part"], static(), prism_mesh)
+                if el["part"]["collide"]:   # (a shape only drawn would close a hollow one with its hull)
+                    self._shape(b, -1, el["part"], static(), prism_mesh)
                 continue
             u = fl.Unit(el)
             self.units[u.id] = u
             self.order.append(u)
             if u.kind in ("ir_sensor", "laser_banner"):
-                u.beams = [(u.t + u.R @ np.asarray(a, float), u.R @ (np.asarray(c, float) - np.asarray(a, float)))
-                           for a, c in sensor_beams(u.kind, u.p)]
+                u.beams = fl.sensor_rays(el, u)
                 u.beam_state = [False] * len(u.beams)
             k_conv = None
             if u.kind in fl.CONVEYORS:
                 k_conv = len(self.conv)
                 self.conv.append(u)
+            k_sub = len(self.conv)   # a machine's surfaces (assets/model.py): conveying units of their own
+            self.conv += fl.carriers(u)
             parts = list(expand(el))
             if k_conv is not None:
                 parts += _noses(parts)
@@ -176,26 +196,26 @@ class SteelFlow:
                     if sh.get("collide", True):
                         cfg = surface() if sh.get("role") == "surface" else static()
                         s = self._shape(b, body, {**sh, "pos": [0.0, 0.0, 0.0], "quat": [1.0, 0.0, 0.0, 0.0]}, cfg, prism_mesh)
-                        if sh.get("role") == "surface" and k_conv is not None:
-                            self.surface_unit[s] = k_conv
+                        if sh.get("role") == "surface" and (k_conv is not None or u.subs):
+                            self.surface_unit[s] = k_sub + sh["surface"] if u.subs else k_conv
                             self.surface_top[s] = _top_face({**sh, "pos": [0.0, 0.0, 0.0], "quat": [1.0, 0.0, 0.0, 0.0]},
                                                             _qmat(sh["quat"]).T @ u.R[:, 2])
-                        elif group == "plate":
+                        elif group == "plate" or group.startswith("link:"):
                             self.machine_shapes.add(s)
                     self.kin.append({"body": body, "unit": u, "local_pos": np.asarray(sh["local"]["pos"], float),
                                      "local_quat": list(sh["local"]["quat"]), "group": group})
                     if sh.get("draw", True):
                         self.moving.append({"name": sh["name"], "element": el["id"], "type": sh["type"], "size": sh["size"],
-                                            "rgba": sh["rgba"], "body": body})
+                                            "rgba": sh["rgba"], "body": body, **({"index": sh["index"]} if sh["type"] == "mesh" else {})})
                     continue
                 if not sh.get("collide", True):
                     continue
                 # a belt's drums and noses (_noses) turn with it: they carry a parcel crossing onto the next conveyor as the belt does (a
                 # static drum's friction held one there: Steel's dry friction sticks where MuJoCo's soft contact creeps over)
                 drum = k_conv is not None and str(sh.get("name", "")).rsplit("/", 1)[-1].startswith(("drum", "nose"))
-                if (sh.get("role") == "surface" or drum) and k_conv is not None:
+                if (sh.get("role") == "surface" or drum) and (k_conv is not None or u.subs):
                     s = self._shape(b, -1, sh, surface(), prism_mesh)
-                    self.surface_unit[s] = k_conv
+                    self.surface_unit[s] = k_sub + sh["surface"] if u.subs else k_conv
                     self.surface_top[s] = _top_face(sh, u.R[:, 2])
                 else:
                     self._shape(b, -1, sh, static(), prism_mesh)
@@ -248,6 +268,10 @@ class SteelFlow:
             fb = fb if isinstance(fb, dict) else {}
             cparams[inner.__file__] = {"line": str(opts.get("name", "line")), "big_endian": 1 if fb.get("endian") == "BE" else 0}
         self.arms, self._ck = {}, None
+        self._pairs = _Contacts(self)
+        for k, u in enumerate(self.conv):
+            u._pairs, u._i = self._pairs, k
+        self._kernel_tables()
         self.io = fl.ControllerIO(self)
         self.ctrls = []
         for f in ctrls:
@@ -266,6 +290,20 @@ class SteelFlow:
         self._hold_parked()
         for c in self.ctrls:
             self._call(c, "reset")
+
+    def _kernel_tables(self) -> None:
+        """What the scan's C functions read (flowkern.c contact_pairs, beams_hit), fixed for this build. None: numpy instead."""
+        from robotnode.flow import ckernel
+
+        self._lib = None if os.environ.get("STUDIO_NO_CKERNEL") or not self.parcels else ckernel.load()
+        if self._lib is None:
+            return
+        i32 = lambda x: np.ascontiguousarray(x, np.int32)  # noqa: E731
+        T = self._ctab = {"su": i32(self._su), "sb": i32(self._shape_body), "bp": i32(self.body_parcel), "body": i32(self.p_body),
+                          "half": np.ascontiguousarray([s["half"] for s in self.parcels], np.float64),
+                          "seen": np.zeros(max(1, len(self.conv)) * len(self.parcels), np.uint8)}
+        T["shapes"] = tuple(T[k].ctypes.data for k in ("su", "sb", "bp"))
+        T["parcels"] = (len(self.parcels), T["body"].ctypes.data, self.p_active.ctypes.data, T["half"].ctypes.data)
 
     # ---- building ----------------------------------------------------------------------------------------------------
     @staticmethod
@@ -298,12 +336,12 @@ class SteelFlow:
             return b.add_shape_cylinder(body, xform=x, radius=s[0], half_height=s[1] / 2, cfg=cfg, **lab)
         if sh["type"] == "sphere":
             return b.add_shape_sphere(body, xform=x, radius=s[0], cfg=cfg, **lab)
-        if sh["type"] == "prism":
-            pts, faces = prism_mesh(sh["verts"], s[0])
+        if sh["type"] in ("prism", "mesh"):
+            pts, faces = prism_mesh(sh["verts"], s[0]) if sh["type"] == "prism" else sh["mesh"]
             mesh = newton.Mesh(pts.astype(np.float32), faces.astype(np.int32).ravel(), compute_inertia=False)
             add = getattr(b, "add_shape_convex_hull", None) or b.add_shape_mesh
             return add(body, xform=x, mesh=mesh, cfg=cfg)
-        raise ValueError(f"a {sh['type']} shape: box, cylinder, sphere or prism")
+        raise ValueError(f"a {sh['type']} shape: box, cylinder, sphere, prism or mesh")
 
     def _device_arrays(self, dev) -> None:
         wp, m = self.wp, self.model
@@ -328,7 +366,7 @@ class SteelFlow:
         self.d_active = wp.zeros(nb, dtype=wp.int32, device=dev)
         self.d_park = arr(np.array([self._park_pos(int(self.body_parcel[k])) if self.body_parcel[k] >= 0 else (0.0, 0.0, 0.0) for k in range(nb)],
                                    np.float32), wp.vec3)
-        kinds = [KIND_CURVE if u.kind in ("curved_belt", "curved_roller") else KIND_WHEELS if u.kind == "wheel_sorter" else KIND_UNIFORM
+        kinds = self._ckinds = [KIND_CURVE if u.kind in ("curved_belt", "curved_roller") else KIND_WHEELS if u.kind == "wheel_sorter" else KIND_UNIFORM
                  for u in self.conv] or [0]
         self.d_ckind = arr(np.array(kinds, np.int32), wp.int32)
         self.d_cR = arr(np.array([u.R for u in self.conv] or [np.eye(3)], np.float32), wp.mat33)
@@ -344,6 +382,7 @@ class SteelFlow:
                 grid.append((1.0, 1.0, 1, 1, 0))
         self.wheel_count = max(1, off)
         g = np.array(grid or [(1.0, 1.0, 1, 1, 0)], np.float64)
+        self.d_off = g[:, 4]
         self.d_glen, self.d_gwid = arr(g[:, 0].astype(np.float32), float), arr(g[:, 1].astype(np.float32), float)
         self.d_grows, self.d_gcols, self.d_goff = (arr(g[:, k].astype(np.int32), wp.int32) for k in (2, 3, 4))
         self.d_cvel, self.d_cw = wp.zeros(nc, dtype=wp.vec3, device=dev), wp.zeros(nc, dtype=float, device=dev)
@@ -354,8 +393,20 @@ class SteelFlow:
         self.kin_bodies = np.array([k["body"] for k in self.kin] or [0], np.int32)
         self.d_kin_body = arr(self.kin_bodies, wp.int32)
         self.d_kin_v = wp.zeros(nk, dtype=wp.vec3, device=dev)        # linear velocity this scan (to the next pose)
+        self.d_kin_w = wp.zeros(nk, dtype=wp.vec3, device=dev)        # its turning
         self.d_kin_quat = wp.zeros(nk, dtype=wp.quat, device=dev)     # orientation this scan
         self.kin_n = len(self.kin)
+        self._turned = False
+        # what the processor sends each scan, kept: a unit at rest (Unit.rest) is worked out once, not every scan
+        self._conv_v, self._conv_w = np.zeros((nc, 3), np.float32), np.zeros(nc, np.float32)
+        self._wheel_v, self._turning = np.zeros((self.wheel_count, 3), np.float32), {}
+        self._kin_pos, self._kin_quat = np.zeros((nk, 3), np.float32), np.zeros((nk, 4), np.float32)
+        self._conv_of = [(u.parent or u, k, u, int(self.d_off[k])) for k, u in enumerate(self.conv)]
+        kin_of: dict = {}
+        for i, k in enumerate(self.kin):
+            kin_of.setdefault(k["unit"], []).append(i)
+        self._kin_of = list(kin_of.items())
+        self._conv_done, self._kin_done = set(), set()
 
     def _kernels(self) -> None:
         wp = self.wp
@@ -518,19 +569,20 @@ class SteelFlow:
             body_q[b] = wp.transform(p, wp.quat_identity())
 
         @wp.kernel
-        def drive(dt: float, kin_body: wp.array(dtype=wp.int32), kin_v: wp.array(dtype=wp.vec3), kin_quat: wp.array(dtype=wp.quat),
-                  qs: wp.array(dtype=wp.int32), ds: wp.array(dtype=wp.int32), joint_q: wp.array(dtype=float), joint_qd: wp.array(dtype=float)):
+        def drive(dt: float, kin_body: wp.array(dtype=wp.int32), kin_v: wp.array(dtype=wp.vec3), kin_w: wp.array(dtype=wp.vec3),
+                  kin_quat: wp.array(dtype=wp.quat), qs: wp.array(dtype=wp.int32), ds: wp.array(dtype=wp.int32), joint_q: wp.array(dtype=float), joint_qd: wp.array(dtype=float)):
             """The moving parts one step on, towards their next pose (their joint coordinates: Steel's state)."""
             k = wp.tid()
             b = kin_body[k]
             q = qs[b]
             d = ds[b]
             v = kin_v[k]
+            w = kin_w[k]
             r = kin_quat[k]
             for i in range(3):
                 joint_q[q + i] = joint_q[q + i] + v[i] * dt
                 joint_qd[d + i] = v[i]
-                joint_qd[d + 3 + i] = 0.0
+                joint_qd[d + 3 + i] = w[i]
             joint_q[q + 3] = r[0]
             joint_q[q + 4] = r[1]
             joint_q[q + 5] = r[2]
@@ -541,49 +593,52 @@ class SteelFlow:
 
     # ---- the units' surfaces and moving parts (each scan: their motors ramp) ---------------------------------------
     def _surfaces(self) -> None:
-        nc = max(1, len(self.conv))
-        v = np.zeros((nc, 3), np.float32)
-        w = np.zeros(nc, np.float32)
-        wv = np.zeros((self.wheel_count, 3), np.float32)
-        off = 0
-        for k, u in enumerate(self.conv):
+        v, w, wv, turning, done = self._conv_v, self._conv_w, self._wheel_v, self._turning, self._conv_done
+        todo = [r for r in self._conv_of if not r[0].rest or r[1] not in done]
+        if not todo:
+            return
+        for owner, k, u, off in todo:
+            (done.add if owner.rest else done.discard)(k)
+            turning.pop(k, None)
+            v[k], w[k] = 0.0, 0.0
+            if u.kind == "surface" and (t := u.turning()) is not None:
+                turning[k], w[k] = t[1], t[0]
+                continue
             if u.kind == "wheel_sorter":
                 for i in range(u.rows):
                     a = np.radians(u.motors[f"steer{i}"].actual)
                     for j in range(u.cols):
                         s = u.motors[f"wheel{i}_{j}"].actual
                         wv[off + i * u.cols + j] = u.world_dir(np.array([s * np.cos(a), s * np.sin(a), 0.0]))
-                off += u.rows * u.cols
                 continue
-            speed = u.motors["belt"].actual
             if u.kind in ("curved_belt", "curved_roller"):
-                w[k] = u.sign * speed / u.rc
+                w[k] = u.sign * u.motors["belt"].actual / u.rc
             else:
                 uv = u.uniform_velocity()
                 v[k] = uv if uv is not None else 0.0
+        if turning or self._turned:   # a machine's surfaces that turn their parcels: a curve about where each turns now
+            self._turned = bool(turning)
+            kinds, R, c = np.array(self._ckinds, np.int32), np.array([u.R for u in self.conv], np.float32), np.array([u.t for u in self.conv], np.float32)
+            for k, at in turning.items():
+                kinds[k], R[k], c[k] = KIND_CURVE, np.eye(3), at
+            self.d_ckind.assign(kinds)
+            self.d_cR.assign(R)
+            self.d_ct.assign(c)
         self.d_cvel.assign(v)
         self.d_cw.assign(w)
         self.d_wheel_v.assign(wv)
 
-    def _part_pose(self, k: dict):
-        """A moving part's world pose from its unit's motors (as flow.py Unit.place_mocap): (position, quaternion w x y z). Kept while
-        its motor has not moved (a sorter's wheels stand still most of the time)."""
-        u, group = k["unit"], k["group"]
-        motor = {"plate": "stroke", "carriage": "lift"}.get(group) or (f"steer{group.split(':')[1]}" if group.startswith("wheel:") else None)
-        key = (float(u.motors[motor].actual) if motor in u.motors else None, tuple(u.t), tuple(u.q))
-        if k.get("_key") == key:
-            return k["_pose"]
-        k["_key"] = key
-        k["_pose"] = self._part_pose_now(k)
-        return k["_pose"]
-
     def _part_pose_now(self, k: dict):
-        from robotnode.assets.shapes import Y_AXIS, _quat_mul, rpy_quat
+        """A moving part's world pose from its unit's motors (as flow.py Unit.place_mocap): (position, quaternion w x y z)."""
+        from robotnode.assets.shapes import Y_AXIS, _quat_mul, _quat_rot, rpy_quat
 
         u, group = k["unit"], k["group"]
         p = u.p
         off = np.zeros(3)
         q = k["local_quat"]
+        if group.startswith("link:"):
+            turn, shift = u.linked()[0][group[5:]]
+            return u.t + u.R @ (_quat_rot(turn, k["local_pos"]) + shift), _quat_mul(u.q, _quat_mul(turn, q))
         if group == "plate":
             g = u.pusher
             off[1] = g["plate_y"](u.motors["stroke"].actual) - g["plate_y"](p["stroke"])
@@ -598,11 +653,15 @@ class SteelFlow:
         """The moving parts' next poses: a velocity that takes each there over the coming scan, its orientation now."""
         if not self.kin:
             return
-        pos = np.zeros((len(self.kin), 3), np.float32)
-        quat = np.zeros((len(self.kin), 4), np.float32)
-        for i, k in enumerate(self.kin):
-            p, q = self._part_pose(k)
-            pos[i], quat[i] = p, _xyzw(q)
+        pos, quat, moving = self._kin_pos, self._kin_quat, []
+        for u, rows in self._kin_of:
+            if u.rest and u in self._kin_done:
+                continue
+            (self._kin_done.add if u.rest else self._kin_done.discard)(u)
+            moving += rows
+            for i in rows:
+                p, q = self._part_pose_now(self.kin[i])
+                pos[i], quat[i] = p, _xyzw(q)
         cur = self._X[self.kin_bodies[:len(self.kin)], :3]
         vel = np.zeros_like(pos) if first or scan_dt <= 0 else ((pos - cur) / scan_dt).astype(np.float32)
         if first:   # placed where they are at the start
@@ -612,6 +671,16 @@ class SteelFlow:
                 jq[qi:qi + 3], jq[qi + 3:qi + 7] = pos[i], quat[i]
             self.s0.joint_q.assign(jq)
             self.newton.eval_fk(self.model, self.s0.joint_q, self.s0.joint_qd, self.s0)
+        turn = np.zeros_like(pos)   # rad/s: a link that swings pushes with its side's speed (a sorter's wheels only turn on the spot)
+        if not first and scan_dt > 0:
+            for i in moving:
+                k = self.kin[i]
+                if k["group"].startswith("link:"):
+                    w, v = quat[i, 3], quat[i, :3]                      # the next orientation times the present one's conjugate
+                    w0, v0 = self._X[k["body"], 6], self._X[k["body"], 3:6]
+                    s, d = float(w * w0 + v @ v0), w0 * v - w * v0 - np.cross(v, v0)
+                    turn[i] = 2 * np.arctan2(np.linalg.norm(d), abs(s)) / scan_dt * np.copysign(1, s) * d / max(np.linalg.norm(d), 1e-12)
+        self.d_kin_w.assign(turn)
         self.d_kin_v.assign(vel)
         self.d_kin_quat.assign(quat)
 
@@ -620,7 +689,7 @@ class SteelFlow:
         wp, m = self.wp, self.model
         nb = m.body_count
         if self.kin_n:
-            wp.launch(self.k_drive, self.kin_n, [self.dt, self.d_kin_body, self.d_kin_v, self.d_kin_quat, self.d_qs, self.d_ds,
+            wp.launch(self.k_drive, self.kin_n, [self.dt, self.d_kin_body, self.d_kin_v, self.d_kin_w, self.d_kin_quat, self.d_qs, self.d_ds,
                                                  self.s0.joint_q, self.s0.joint_qd])
         self.pipe.collide(self.s0, self.contacts)
         if self.seam_filter:
@@ -689,30 +758,46 @@ class SteelFlow:
         for s in [s for s in self.parcels if s["active"] and X[s["body"], 2] < -2.0]:
             self._park(s)
         for u in self.order:
+            if u.rest or not u.motors:
+                continue
+            u.rest, u.clock = True, self.time
             for mo in u.motors.values():
+                a = mo.actual
                 mo.step(scan_dt)
+                if a != mo.actual or a != mo._set:
+                    u.rest = False
         self._surfaces()
         self._place(scan_dt)
 
     def _touches(self) -> None:
-        """Each conveyor's parcels (Unit.touch: an elevator's on_deck, io.parcels_on), from the contacts."""
+        """A scan's new contacts: each conveyor's parcels (Unit.touch: an elevator's on_deck, io.parcels_on) are worked out when one
+        is asked for (_pairs_now): reading the contacts back from the card costs more than all else here."""
+        self._pairs.fresh(self.p_active.copy())   # (which parcels were on: a chute takes some away in this scan)
+
+    def _pairs_now(self, on: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The (parcel, conveyor) pairs that touch, by parcel, from the last step's contacts."""
         c = self.contacts
         n = int(c.rigid_contact_count.numpy()[0])
-        touch = [set() for _ in self.conv]
-        if n:
-            a, b = c.rigid_contact_shape0.numpy()[:n], c.rigid_contact_shape1.numpy()[:n]
-            su, sb = self._su, self._shape_body
-            for x, y in ((a, b), (b, a)):
-                ok = (x >= 0) & (y >= 0)
-                x, y = x[ok], y[ok]
-                units = su[x]
-                sel = units >= 0
-                for unit, body in zip(units[sel].tolist(), sb[y[sel]].tolist()):
-                    k = int(self.body_parcel[body]) if body >= 0 else -1
-                    if k >= 0 and self.p_active[k]:
-                        touch[unit].add(k)
-        for u, t in zip(self.conv, touch):
-            u.touch = t
+        if not n:
+            return np.zeros(0, np.int64), np.zeros(0, np.int32)
+        a, b = c.rigid_contact_shape0.numpy()[:n], c.rigid_contact_shape1.numpy()[:n]
+        np_ = len(self.parcels)
+        if self._lib is not None:
+            T = self._ctab
+            pp, uu = np.empty(2 * n, np.int32), np.empty(2 * n, np.int32)
+            m = self._lib.contact_pairs(n, a.ctypes.data, b.ctypes.data, *T["shapes"], on.ctypes.data, np_, T["seen"].ctypes.data,
+                                        pp.ctypes.data, uu.ctypes.data)
+            by = np.argsort(pp[:m], kind="stable")
+            return pp[:m][by].astype(np.int64), uu[:m][by]
+        x, y = np.concatenate([a, b]), np.concatenate([b, a])
+        ok = (x >= 0) & (y >= 0)
+        u, body = self._su[x[ok]], self._shape_body[y[ok]]
+        ok = (u >= 0) & (body >= 0)
+        u, p = u[ok], self.body_parcel[body[ok]]
+        ok = p >= 0
+        ok[ok] = on[p[ok]]
+        code = np.unique(p[ok].astype(np.int64) * len(self.conv) + u[ok])
+        return code // len(self.conv), (code % len(self.conv)).astype(np.int32)
 
     def _free(self, X):
         idx = np.flatnonzero(self.p_active)
@@ -788,19 +873,35 @@ class SteelFlow:
         u.full = p["mode"] == "keep" and len(u.inside) >= int(p["capacity"])
 
     def _sense(self, u, t: float, X) -> None:
-        """Each beam against every active parcel's box near the sensor (a slab test in the box's frame, all beams at once): blocked,
-        edges; a top-down banner measures."""
-        idx, _ = self._free(X)
+        """Each beam against every active parcel's box near the sensor (a slab test in the box's frame): blocked, edges; a top-down
+        banner measures. In C (flowkern.c beams_hit), else in numpy (_beams)."""
         was = any(u.beam_state)
-        nbeam = len(u.beams)
-        first = np.full(nbeam, -1)
+        if not hasattr(u, "beam_p0"):   # the beams as arrays, and a sphere round them (parcels outside it are skipped)
+            u.beam_p0 = np.array([a for a, _ in u.beams], float).reshape(-1, 3)
+            u.beam_v = np.array([v for _, v in u.beams], float).reshape(-1, 3)
+            ends = np.vstack([u.beam_p0, u.beam_p0 + u.beam_v])
+            u.beam_c = ends.mean(0)
+            u.beam_r = float(np.linalg.norm(ends - u.beam_c, axis=1).max())
+            u.beam_first, u.beam_dist = np.full(len(u.beams), -1, np.int32), np.zeros(len(u.beams))
+            u.beam_args = (len(u.beams), u.beam_p0.ctypes.data, u.beam_v.ctypes.data, u.beam_c.ctypes.data, u.beam_r)
+        if self._lib is not None:
+            self._lib.beams_hit(*u.beam_args, *self._ctab["parcels"], X.ctypes.data, u.beam_first.ctypes.data, u.beam_dist.ctypes.data)
+            first = u.beam_first.tolist()
+        else:
+            first = self._beams(u, X).tolist()
+        state = [f >= 0 for f in first]
+        hit = [f for f in first if f >= 0]
+        u.beam_state = state
+        if any(state) and not was:
+            u.edges += 1
+        if u.kind == "laser_banner" and u.p["mount"] == "top":
+            self._measure(u, state, hit, t)
+
+    def _beams(self, u, X) -> np.ndarray:
+        """The parcel each beam meets first (-1: none), all beams and parcels at once."""
+        idx, _ = self._free(X)
+        first = np.full(len(u.beams), -1)
         if len(idx):
-            if not hasattr(u, "beam_p0"):   # the beams as arrays, and a sphere round them (parcels outside it are skipped)
-                u.beam_p0 = np.array([a for a, _ in u.beams], float)
-                u.beam_v = np.array([v for _, v in u.beams], float)
-                ends = np.vstack([u.beam_p0, u.beam_p0 + u.beam_v])
-                u.beam_c = ends.mean(0)
-                u.beam_r = float(np.linalg.norm(ends - u.beam_c, axis=1).max())
             bodies = self.p_body[idx]
             H = np.array([self.parcels[k]["half"] for k in idx])
             near = np.linalg.norm(X[bodies, :3] - u.beam_c, axis=1) <= u.beam_r + np.linalg.norm(H, axis=1)
@@ -823,13 +924,7 @@ class SteelFlow:
             hitb = ok.any(axis=1)
             near_first = np.argmin(np.where(ok, np.maximum(lo, 0.0), np.inf), axis=1)
             first = np.where(hitb, idx[near_first], -1)
-        state = [bool(f >= 0) for f in first]
-        hit = [int(f) for f in first if f >= 0]
-        u.beam_state = state
-        if any(state) and not was:
-            u.edges += 1
-        if u.kind == "laser_banner" and u.p["mount"] == "top":
-            self._measure(u, state, hit, t)
+        return first
 
     def _measure(self, u, state, hit, t: float) -> None:
         """flow.py _measure: the width the blocked beams spread over, the length the parcel travels under them."""
@@ -874,6 +969,7 @@ class SteelFlow:
             self._park(s)
         for u in self.order:
             u.reset()
+        self._conv_done, self._kin_done = set(), set()
         self.io.reset()
         self.time = self.d.time = 0.0
         self._X = self.s0.body_q.numpy()
@@ -908,7 +1004,7 @@ class SteelLineNode:
         from linkmsg import NodeState, Signals, TaskRequest
 
         from robotnode.assets import world_sensors
-        from robotnode.flow.line import BODIES_HZ, STATE_HZ, STATE_MAX, _plain, compact_scene
+        from robotnode.flow.line import BODIES_HZ, STATE_HZ, STATE_MAX, _plain, bodies_meta, compact_scene
         from robotnode.link import _reader, _writer
         from robotnode.perf import Perf
 
@@ -927,8 +1023,7 @@ class SteelLineNode:
         npar, nmov = len(f.parcels), len(f.moving)
         names = [f"{k}.{c}" for k in range(npar) for c in ("on", "x", "y", "z", "qw", "qx", "qy", "qz")]
         names += [f"{npar + k}.{c}" for k in range(nmov) for c in ("x", "y", "z", "qw", "qx", "qy", "qz")]
-        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names, {"units": "m, quaternion", "parcel_sources": self._scene_msg["parcel_sources"],
-                                                                        "moving": [p["name"] for p in f.moving]}, bus, max_size=1 << 16)
+        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names, bodies_meta(self._scene_msg), bus, max_size=1 << 16)
         self.sensors = [w for w in world_sensors(project.world) if w["name"] in f.units]
         self.sensor_w = _writer(f"{self.name}_sensors", Signals, [c for w in self.sensors for c in w["channels"]],
                                 {"units": "0/1, m; beams"}, bus) if self.sensors else None

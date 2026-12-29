@@ -17,7 +17,8 @@ import numpy as np
 
 # the generator kinds the material flow drives (studio/workers/flow.py; MuJoCo only)
 CONVEYORS = {"belt", "roller", "curved_belt", "curved_roller", "polygon_belt", "diverter", "wheel_sorter", "elevator"}
-FLOW_KINDS = CONVEYORS | {"source", "pallet", "chute", "ir_sensor", "laser_banner", "control_panel"}
+FLOW_KINDS = CONVEYORS | {"source", "pallet", "chute", "ir_sensor", "laser_banner", "control_panel", "machine"}
+# machine: an asset from files that moves or carries parcels (assets/model.py); its element has its "model" and "parts"
 
 GENERATOR_DEFAULTS = {
     "stairs": {"steps": 6, "rise": 0.15, "run": 0.30, "width": 1.5},
@@ -247,6 +248,11 @@ def prism_mesh(verts, thickness: float) -> tuple[np.ndarray, np.ndarray]:
         j = (i + 1) % n
         faces += [(i, j, n + j), (i, n + j, n + i)]
     return pts, np.asarray(faces, np.int64)
+
+
+def part_mesh(p: dict) -> tuple[np.ndarray, np.ndarray]:
+    """The points (n, 3) and triangles of a part that is a mesh, in its own frame: a polygon slab, or a mesh from a file."""
+    return prism_mesh(p["verts"], p["size"][0]) if p["type"] == "prism" else p["mesh"]
 
 
 def _prism(verts, thickness, centre, rgba=None, name="slab", **tags) -> dict:
@@ -755,7 +761,7 @@ EQUIPMENT_DEFAULTS = {
     "polygon_belt": {"outline": "0,-0.3 1,-0.3 1,0.3 0,0.3", "travel_deg": 0.0, "height": 0.75, "frame": 0.12,
                      "frame_edges": "", "speed": 0.5, "accel": 1.0, "traction": "project", "catch_up": 0.1},
     "diverter": {"length": 1.0, "width": 0.6, "height": 0.75, "stroke": 0.0, "side": 1.0, "speed": 0.5, "accel": 1.0,
-                 "push_speed": 1.0, "reach": 0.0, "traction": "project", "catch_up": 0.1},
+                 "push_speed": 1.0, "push_force": 400.0, "reach": 0.0, "traction": "project", "catch_up": 0.1},
     "wheel_sorter": {"length": 1.0, "width": 0.6, "height": 0.75, "rows": 6, "columns": 5, "steer_deg": 0.0,
                      "steer_rate": 180.0, "speed": 0.5, "accel": 2.0, "open_side": "none", "traction": "project", "catch_up": 0.1},
     "elevator": {"length": 1.4, "width": 1.0, "height": 0.75, "levels": 2, "level_height": 1.0, "platform": 0.0,
@@ -909,6 +915,8 @@ def expand(el: dict) -> list[dict]:
             rgba = [*el.get("wall_color", [0.8, 0.8, 0.82]), 1.0]
             parts = [{"type": "box", "size": size, "centre": centre, "quat": q, "rgba": None, "name": "wall"}
                      for size, centre, q in el.get("boxes") or []]
+        elif "parts" in el:  # an asset from files: its own shapes
+            parts = el["parts"]
         else:
             parts = _parts(el["kind"], {**GENERATOR_DEFAULTS[el["kind"]], **(el.get("params") or {})})
         # a part set to 0 (a wall, a rail) is left out: MuJoCo refuses a box with a size of 0
@@ -923,7 +931,7 @@ def expand(el: dict) -> list[dict]:
                         "dynamic": False, "mass": 1.0, "friction": float(part.get("friction", el.get("friction", 0.8))),
                         "role": part.get("role"), "group": part.get("group"), "collide": part.get("collide", True),
                         "draw": part.get("draw", True),
-                        **({"verts": part["verts"]} if "verts" in part else {}),
+                        **{key: part[key] for key in ("verts", "mesh", "surface", "index") if key in part},
                         "local": {"pos": part["centre"], "quat": part["quat"]}})
         cuts = el.get("cuts") or []  # other conveyors' surfaces (studio.project.worker_payload): trim frames over them
         if cuts:

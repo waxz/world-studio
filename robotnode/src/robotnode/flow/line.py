@@ -81,7 +81,10 @@ class Drives:
         """{conveyor: {"q": rad, "dq": rad/s, "travel": m, "speed": m/s}}."""
         return {uid: {"q": float(d.qpos[q]), "dq": float(d.qvel[v]), "travel": float(d.qpos[q]) * DRUM_R,
                       "speed": float(d.qvel[v]) * DRUM_R} for uid, _m, q, v in self.rows}
+
+
 BODIES_HZ, STATE_HZ = 30.0, 4.0
+MOVED = 2  # the contact bit of a jointed machine's parts: parcels and robots meet them, the frames round them do not
 STATE_MAX = 1 << 16  # bytes: the state topic's messages (both ends; fastmq's largest): a long line's units and logs
 
 
@@ -95,20 +98,41 @@ def _mj_size(shape: dict) -> list[float]:
 
 
 def elements(world) -> list[dict]:
-    """The world as the flow's elements: the ground, the library's assets (generators), every other asset's parts and
-    the objects (static props)."""
-    from robotnode.assets import placed
+    """The world as the flow's elements: the ground, the library's assets (generators), the assets from files (one that
+    moves or carries: a generator of kind machine with its own parts; one that does not: its parts, fixed; a sensor of
+    either: a generator with its own beams), the objects (static props)."""
+    from robotnode.assets import placed, world_sensors
     from robotnode.assets.library import CATALOG, params_of
 
     out = [{"id": "ground", "type": "ground"}] if world.ground else []
-    for a, pa in zip(world.assets, placed(world)):
+    stand = placed(world)
+    sensors = world_sensors(world, stand)
+    for a, pa in zip(world.assets, stand):
         if a.asset in CATALOG:
             kind, p = params_of(a.asset, a.params)
             out.append({"id": a.name, "type": "generator", "kind": kind, "params": p,
                         "pose": {"pos": [float(v) for v in a.pos], "rpy_deg": [float(v) for v in np.degrees(a.rpy)]}})
+            continue
+        pose = {"pos": [float(v) for v in a.pos], "rpy_deg": [float(v) for v in np.degrees(a.rpy)]}
+        own = pa["own"]
+        if "model" in own:
+            model = own["model"]
+            out.append({"id": a.name, "type": "generator", "kind": "machine", "model": model, "pose": pose,
+                        "params": {"speed": model["surfaces"][0]["speed"]} if model["surfaces"] else {},
+                        "parts": [{**{k: v for k, v in q.items() if k != "pos"}, "centre": q["pos"], "index": k}
+                                  for k, q in enumerate(own["parts"])]})
         else:  # a URDF's parts: fixed shapes
             for k, part in enumerate(pa["parts"]):
                 out.append({"id": f"{a.name}#{k}", "type": "shape", "part": part})
+        for w, s in zip([w for w in sensors if w["asset"] == a.name], own["sensors"]):
+            p = {}
+            if s.get("mount") == "top":  # (it measures: the beams a row across, even, the travel along the asset's x)
+                p = {"mount": "top", "span": float(np.linalg.norm(np.subtract(s["beams"][-1][0], s["beams"][0][0])))}
+            out.append({"id": w["name"], "type": "generator", "kind": s["kind"], "params": p, "beams": s["beams"], "parts": [],
+                        "pose": pose})
+    ids = [e["id"] for e in out]
+    if twice := sorted({i for i in ids if ids.count(i) > 1}) if len(set(ids)) < len(ids) else []:
+        raise ValueError(f"world.assets: two things named {', '.join(twice)} (an asset's sensor is <asset>_<its name or number>)")
     for o in world.objects:
         out.append({"id": o.name, "type": "prop", "shape": o.shape, "size": [float(v) for v in o.size],
                     "pose": {"pos": [float(v) for v in o.pos], "rpy_deg": [float(v) for v in np.degrees(o.rpy)]},
@@ -181,11 +205,12 @@ def solver_options(option, opts: dict) -> None:
 
 def add_line(spec, world, opts: dict | None = None) -> dict:
     """The world as the line has it, added to a MuJoCo spec (robotnode line's own, or robotnode cell's beside the
-    robots): the ground, the objects, the equipment (moving groups as mocap bodies), the parcels' pools.
+    robots): the ground, the objects, the equipment (a moving group on a joint with its motor: flow.py jointed; the
+    others as mocap bodies), the parcels' pools.
     {"elements", "parts", "pools", "moving"} for make_flow."""
     import mujoco
 
-    from robotnode.assets.shapes import expand
+    from robotnode.assets.shapes import expand, part_mesh
     from robotnode.flow import flow as fl
 
     opts = dict(opts or {})
@@ -196,6 +221,7 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
     pools: dict[str, list] = {}
     moving = []
     drives: list[str] = []
+    jointed = False
     for el in els:
         if el["type"] == "ground":
             spec.worldbody.add_geom(name="ground", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
@@ -203,6 +229,14 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
         if el["type"] == "shape":
             p = el["part"]
             extra = {} if p["collide"] else {"contype": 0, "conaffinity": 0}
+            if p["type"] == "mesh":  # a mesh from a file: its hull collides; one only drawn is the studio's to draw
+                if p["collide"]:
+                    pts, faces = part_mesh(p)
+                    mesh = spec.add_mesh(name=f"{el['id']}_mesh")
+                    mesh.uservert, mesh.userface = pts.ravel().tolist(), faces.ravel().tolist()
+                    mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
+                    spec.worldbody.add_geom(name=el["id"], type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name, pos=p["pos"], quat=p["quat"])
+                continue
             spec.worldbody.add_geom(name=el["id"], type=kinds[p["type"]], size=_mj_size(p), pos=p["pos"], quat=p["quat"],
                                     **extra)
             continue
@@ -213,9 +247,18 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                                         quat=sh["quat"], rgba=sh["rgba"],
                                         **({} if el.get("collide", True) else {"contype": 0, "conaffinity": 0}))
             continue
-        for sh in expand(el):  # the equipment: a moving group's parts as mocap bodies (flow.py places them)
+        linked = _links(spec, el, fl.jointed(el))
+        jointed = jointed or bool(linked)
+        for sh in expand(el):  # the equipment: a moving group's parts in the body of their joint, or as mocap bodies (flow.py places them)
             mov = bool(sh.get("group"))
-            body = spec.worldbody.add_body(name=sh["name"], pos=sh["pos"], quat=sh["quat"], mocap=mov)
+            link = linked.get(sh.get("group"))
+            seen = sh["type"] == "mesh" and not sh.get("collide", True)  # a mesh only drawn is the studio's to draw
+            if seen and not mov:
+                continue
+            if link is None:
+                body = spec.worldbody.add_body(name=sh["name"], pos=sh["pos"], quat=sh["quat"], mocap=mov)
+            else:
+                body = link[0].add_body(name=sh["name"], pos=np.asarray(sh["local"]["pos"], float) - link[1], quat=sh["local"]["quat"])
             extra = {}
             if not sh.get("collide", True):
                 extra = {"contype": 0, "conaffinity": 0}
@@ -224,15 +267,19 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                 extra = {"priority": 1, "friction": [mu, *fl.SURFACE_FRICTION[1:]]}
                 if mu <= 0.01:
                     extra["condim"] = 1
+            if link is not None and sh.get("collide", True):
+                extra.update(contype=MOVED, conaffinity=0)
             if not sh.get("draw", True):
                 extra["group"] = HIDDEN_GROUP
-            if sh["type"] == "prism":  # a polygon slab (a polygon belt): a mesh; MuJoCo collides its hull (the pieces are convex)
-                from robotnode.assets.shapes import prism_mesh
-
-                pts, faces = prism_mesh(sh["verts"], sh["size"][0])
+            if seen:
+                pass
+            elif sh["type"] in ("prism", "mesh"):  # a polygon slab (a polygon belt), a mesh from a file; MuJoCo collides its hull
+                pts, faces = part_mesh(sh)
                 mesh = spec.add_mesh(name=f"{sh['name']}_mesh")
                 mesh.uservert = pts.ravel().tolist()
                 mesh.userface = faces.ravel().tolist()
+                if sh["type"] == "mesh":
+                    mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
                 body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh.name, rgba=sh["rgba"], density=0.0,
                               **{"friction": [sh.get("friction", 0.8), 0.005, 0.0001], **extra})
             else:
@@ -241,7 +288,7 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
             parts.setdefault(el["id"], []).append((sh["name"], sh))
             if mov and sh.get("draw", True):
                 moving.append({"name": sh["name"], "element": el["id"], "type": sh["type"], "size": sh["size"],
-                               "rgba": sh["rgba"]})
+                               "rgba": sh["rgba"], **({"index": sh["index"]} if sh["type"] == "mesh" else {})})
         if el["kind"] in fl.CONVEYORS:  # its drive: a placeholder joint (Drives), under the conveyor's start
             from robotnode.world import rpy_quat
 
@@ -265,7 +312,40 @@ def add_line(spec, world, opts: dict | None = None) -> dict:
                               **({"condim": 1} if str(opts.get("parcel_contacts", "friction")) == "frictionless" else {}))
                 slots.append({"name": name, **ps})
             pools[el["id"]] = slots
-    return {"elements": els, "parts": parts, "pools": pools, "moving": moving, "drives": drives}
+    return {"elements": els, "parts": parts, "pools": pools, "moving": moving, "drives": drives, "jointed": jointed}
+
+
+def _links(spec, el: dict, joints: list[dict]) -> dict:
+    """The element's jointed groups as bodies, each on its joint with its motor: {group: (body, its place in the element's
+    frame)}. The motor carries the machine's own weight (gravcomp), not a parcel's."""
+    import mujoco
+
+    from robotnode.world import rpy_quat
+
+    out: dict = {}
+    pose = el.get("pose") or {}
+    for j in joints:
+        name = f"{el['id']}/{j['name']}"
+        if j["parent"] is None:
+            q = rpy_quat(np.radians(pose.get("rpy_deg", [0, 0, 0])))
+            R = np.zeros(9)
+            mujoco.mju_quat2Mat(R, np.asarray(q, float))
+            body = spec.worldbody.add_body(name=f"{el['id']}/{j['group']}", quat=list(q),
+                                           pos=np.asarray(pose.get("pos", [0, 0, 0]), float) + R.reshape(3, 3) @ j["pos"])
+        else:
+            up, at = out[j["parent"]]
+            body = up.add_body(name=f"{el['id']}/{j['group']}", pos=j["pos"] - at)
+        I = j["inertia"]
+        body.gravcomp, body.explicitinertial, body.mass, body.ipos = 1.0, True, j["mass"], j["com"] - j["pos"]
+        body.fullinertia = [I[0, 0], I[1, 1], I[2, 2], I[0, 1], I[0, 2], I[1, 2]]
+        body.add_joint(name=name, axis=j["axis"], armature=j["armature"],
+                       type=mujoco.mjtJoint.mjJNT_SLIDE if j["type"] == "slide" else mujoco.mjtJoint.mjJNT_HINGE)
+        act = spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        act.gaintype, act.biastype = mujoco.mjtGain.mjGAIN_FIXED, mujoco.mjtBias.mjBIAS_AFFINE
+        act.gainprm[0], act.biasprm[1], act.biasprm[2] = j["kp"], -j["kp"], -j["kd"]
+        act.forcelimited, act.forcerange = 1, [-j["force"], j["force"]]
+        out[j["group"]] = body, j["pos"]
+    return out
 
 
 def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = None):
@@ -287,6 +367,11 @@ def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = No
         ctrls.append(inner.__file__)
         fb = fb if isinstance(fb, dict) else {}
         cparams[inner.__file__] = {"line": str(opts.get("name", "line")), "big_endian": 1 if fb.get("endian") == "BE" else 0}
+    if made.get("jointed"):
+        for g in np.flatnonzero((m.geom_conaffinity & 1) & (m.body_weldid[m.geom_bodyid] != 0)):  # a cell's robots meet MOVED parts too
+            m.geom_conaffinity[g] |= MOVED
+            if hasattr(m, "body_conaffinity"):
+                m.body_conaffinity[m.geom_bodyid[g]] |= MOVED
     flow = fl.Flow(m, d, els, {e: [(bid(n), sh) for n, sh in ps] for e, ps in parts.items()},
                    {e: [{"body": bid(x["name"]), **x} for x in slots] for e, slots in pools.items()},
                    traction=str(opts.get("traction", "kinematic")), controllers=ctrls, controller_params=cparams)
@@ -304,23 +389,58 @@ def make_flow(m, d, made: dict, opts: dict | None = None, base: Path | None = No
 def compact_scene(scene: dict) -> dict:
     """The scene as the state carries it: the parcels as arrays (each source and how many, then every parcel's size
     and colour in that order; a parcel's name is <source>/parcel<k>): ~40 bytes a parcel, not ~110 (fastmq's 64 KB a
-    message: about 1500 parcels, not 500). expand_scene undoes it."""
+    message: about 1500 parcels, not 500); the moving parts by element, equal lists once (moving_sets). expand_scene
+    undoes it."""
     sources: list[list] = []
     for p in scene["parcels"]:
         if sources and sources[-1][0] == p["source"]:
             sources[-1][1] += 1
         else:
             sources.append([p["source"], 1])
-    return {**{k: v for k, v in scene.items() if k != "parcels"},
+    return {**{k: v for k, v in scene.items() if k not in ("parcels", "moving")}, **moving_sets(scene.get("moving", [])),
             "parcel_sources": sources, "parcel_size": [p["size"] for p in scene["parcels"]],
             "parcel_rgba": [[round(float(c), 3) for c in p["rgba"][:3]] for p in scene["parcels"]]}
+
+
+def moving_sets(parts: list[dict]) -> dict:
+    """The moving parts as a message carries them: {"moving": [[element, its set]], "moving_sets": [[[name after the element's,
+    the rest], ...]]}: a line has many machines of one kind, whose parts are the same (10 sorters of 48 wheel parts: 48 rows, not
+    480). Parts of one element stand together."""
+    out, sets, at = [], [], {}
+    k = 0
+    while k < len(parts):
+        el, j = parts[k]["element"], k
+        while j < len(parts) and parts[j]["element"] == el:
+            j += 1
+        rows = [[p["name"].removeprefix(el), {n: v for n, v in p.items() if n not in ("name", "element")}] for p in parts[k:j]]
+        if any(not p["name"].startswith(el) for p in parts[k:j]):
+            raise ValueError(f"{el}: a moving part without its name")
+        key = repr(rows)
+        if key not in at:
+            at[key] = len(sets)
+            sets.append(rows)
+        out.append([el, at[key]])
+        k = j
+    return {"moving": out, "moving_sets": sets}
+
+
+def moving_parts(msg: dict) -> list[dict]:
+    """moving_sets' parts, whole again."""
+    return [{"name": el + n, "element": el, **rest} for el, k in msg.get("moving", []) for n, rest in msg["moving_sets"][k]]
 
 
 def body_names(meta: dict) -> list[str] | None:
     """The bodies topic's body names, in its channels' order (None: a layout of full names)."""
     if "parcel_sources" not in meta:
         return meta.get("bodies")
-    return [f"{src}/parcel{j}" for src, n in meta["parcel_sources"] for j in range(int(n))] + list(meta.get("moving", []))
+    return [f"{src}/parcel{j}" for src, n in meta["parcel_sources"] for j in range(int(n))] + (
+        [el + n for el, k in meta["moving"] for n in meta["moving_sets"][k]] if "moving_sets" in meta else list(meta.get("moving", [])))
+
+
+def bodies_meta(scene_msg: dict) -> dict:
+    """The bodies topic's layout: what its channels are (body_names), from the compact scene."""
+    return {"units": "m, quaternion", "parcel_sources": scene_msg["parcel_sources"], "moving": scene_msg["moving"],
+            "moving_sets": [[n for n, _ in rows] for rows in scene_msg["moving_sets"]]}
 
 
 def expand_scene(scene: dict | None) -> dict | None:
@@ -333,7 +453,8 @@ def expand_scene(scene: dict | None) -> dict | None:
             parcels.append({"name": f"{src}/parcel{j}", "source": src, "size": scene["parcel_size"][k],
                             "rgba": [*scene["parcel_rgba"][k], 1.0]})
             k += 1
-    return {**{key: v for key, v in scene.items() if not key.startswith("parcel_")}, "parcels": parcels}
+    more = {"moving": moving_parts(scene)} if "moving_sets" in scene else {}
+    return {**{key: v for key, v in scene.items() if not key.startswith("parcel_") and key != "moving_sets"}, **more, "parcels": parcels}
 
 
 def _plain(x):
@@ -380,9 +501,7 @@ class LineNode:
         npar = len(self.scene["parcels"])
         names = [f"{k}.{c}" for k in range(npar) for c in ("on", "x", "y", "z", "qw", "qx", "qy", "qz")]
         names += [f"{npar + k}.{c}" for k in range(len(self.scene["moving"])) for c in ("x", "y", "z", "qw", "qx", "qy", "qz")]
-        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names,
-                                {"units": "m, quaternion", "parcel_sources": self._scene_msg["parcel_sources"],
-                                 "moving": [p["name"] for p in self.scene["moving"]]}, bus, max_size=1 << 16)
+        self.bodies_w = _writer(f"{self.name}_bodies", Signals, names, bodies_meta(self._scene_msg), bus, max_size=1 << 16)
         # the sensors, named as the robots' runners name them (robotnode/assets): the flow's units by element id
         self.sensors = [w for w in world_sensors(project.world) if w["name"] in self.flow.units]
         self.sensor_w = _writer(f"{self.name}_sensors", Signals, [c for w in self.sensors for c in w["channels"]],

@@ -273,11 +273,11 @@ class WorldShapes:
                 if not p["collide"]:
                     continue
                 sz = p["size"]
-                if p["type"] == "prism":  # a polygon slab (a polygon belt): its convex hull (the pieces are convex)
-                    from robotnode.assets.shapes import prism_mesh
+                if p["type"] in ("prism", "mesh"):  # a polygon slab, a mesh from a file: its convex hull (the pieces are convex)
+                    from robotnode.assets.shapes import part_mesh
 
                     pts = coal.StdVec_Vec3s()
-                    for v in prism_mesh(p["verts"], sz[0])[0]:
+                    for v in part_mesh(p)[0]:
                         pts.append(np.asarray(v, float))
                     shape = coal.Convex.convexHull(pts, False, "")
                 else:

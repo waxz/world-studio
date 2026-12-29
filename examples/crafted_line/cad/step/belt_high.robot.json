@@ -1,0 +1,73 @@
+{
+ "name": "belt_high",
+ "origin_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "collide": {
+  "rest": "none",
+  "parts": {
+   "8": "fit",
+   "9": "fit",
+   "10": "fit",
+   "0": "fit",
+   "3": "fit",
+   "12": "fit",
+   "13": "fit",
+   "14": "beam"
+  }
+ },
+ "links": [
+  {
+   "name": "frame",
+   "parts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    11,
+    12,
+    13,
+    14
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": null,
+   "joint": null
+  },
+  {
+   "name": "belt",
+   "parts": [
+    8,
+    9,
+    10
+   ],
+   "material": "aluminium 6061-T6",
+   "mass_kg": null,
+   "parent": "frame",
+   "joint": {
+    "name": "belt_joint",
+    "type": "fixed",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "origin_mm": [
+     0.0,
+     0,
+     1720.0
+    ],
+    "lower": 0.0,
+    "upper": 0.0,
+    "velocity": 1.0,
+    "effort": 100.0
+   }
+  }
+ ]
+}

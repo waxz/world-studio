@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- A pusher: a 1 m belt and a paddle on a slide across it. Origin on the floor at the belt's start, travel along +x.
+     What the belt and the slide do: asset.yaml. The paddle's limits (travel, m/s, N) are its real drive's. -->
+<robot name="pusher">
+  <link name="base_link">
+    <visual><origin xyz="0.1 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.1 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.1 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.1 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.9 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.9 -0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.9 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.9 0.33 0.275"/><geometry><box size="0.06 0.06 0.55"/></geometry></collision>
+    <visual><origin xyz="0.5 -0.33 0.62"/><geometry><box size="1 0.04 0.14"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.5 -0.33 0.62"/><geometry><box size="1 0.04 0.14"/></geometry></collision>
+    <visual><origin xyz="0.5 0.33 0.62"/><geometry><box size="1 0.04 0.14"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.5 0.33 0.62"/><geometry><box size="1 0.04 0.14"/></geometry></collision>
+    <visual><origin xyz="0.5 -0.49 0.80"/><geometry><box size="0.7 0.08 0.10"/></geometry><material name="frame"><color rgba="0.55 0.60 0.66 1"/></material></visual>
+    <collision><origin xyz="0.5 -0.49 0.80"/><geometry><box size="0.7 0.08 0.10"/></geometry></collision>
+  </link>
+
+  <link name="belt">
+    <visual><origin xyz="0.5 0 -0.02"/><geometry><box size="1 0.6 0.04"/></geometry><material name="belt"><color rgba="0.16 0.17 0.19 1"/></material></visual>
+    <collision name="top"><origin xyz="0.5 0 -0.02"/><geometry><box size="1 0.6 0.04"/></geometry></collision>
+  </link>
+  <joint name="belt_mount" type="fixed"><parent link="base_link"/><child link="belt"/><origin xyz="0 0 0.75"/></joint>
+
+  <link name="paddle">
+    <inertial><mass value="6"/><inertia ixx="0.03" iyy="0.25" izz="0.22" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0"/><geometry><box size="0.7 0.02 0.2"/></geometry><material name="plate"><color rgba="0.95 0.55 0.10 1"/></material></visual>
+    <collision><origin xyz="0 0 0"/><geometry><box size="0.7 0.02 0.2"/></geometry></collision>
+    <visual><origin xyz="0 -0.31 0" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.015" length="0.6"/></geometry><material name="rod"><color rgba="0.75 0.77 0.80 1"/></material></visual>
+  </link>
+  <joint name="paddle_slide" type="prismatic">
+    <parent link="base_link"/><child link="paddle"/>
+    <origin xyz="0.5 -0.36 0.87"/><axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.65" velocity="1.0" effort="400"/>
+  </joint>
+</robot>

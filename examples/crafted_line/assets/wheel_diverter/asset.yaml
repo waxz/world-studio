@@ -1,0 +1,69 @@
+# wheel_diverter: written by model-crafter. sensors: yours to add, [{kind: ir_sensor, beams: [[[x, y, z], [x, y, z]]]}] (m)
+# and what its links and joints do: surfaces: [{link, velocity: [x, y, z]}] (m/s), actuators: [{name, joint, positions: {home: 0, ...}}] (m, degrees)
+name: wheel_diverter
+kind: wheel_diverter
+category: conveyor
+description: 'a wheel sorter: its wheels turned, a parcel leaves to a side'
+urdf: wheel_diverter.urdf
+source: {step: wheel_diverter.step, parts: 57, up: z, turn_deg: 0.0, origin: cad, collision: none}
+parts: 77
+extent:
+  min: [0.0, -0.34, 0.0]
+  max: [1.0, 0.34, 0.75]
+sensors: []
+accel: 2.0
+surfaces:
+- link: wheel00
+  velocity: [0.6, 0, 0]
+- link: wheel01
+  velocity: [0.6, 0, 0]
+- link: wheel02
+  velocity: [0.6, 0, 0]
+- link: wheel03
+  velocity: [0.6, 0, 0]
+- link: wheel10
+  velocity: [0.6, 0, 0]
+- link: wheel11
+  velocity: [0.6, 0, 0]
+- link: wheel12
+  velocity: [0.6, 0, 0]
+- link: wheel13
+  velocity: [0.6, 0, 0]
+- link: wheel20
+  velocity: [0.6, 0, 0]
+- link: wheel21
+  velocity: [0.6, 0, 0]
+- link: wheel22
+  velocity: [0.6, 0, 0]
+- link: wheel23
+  velocity: [0.6, 0, 0]
+- link: wheel30
+  velocity: [0.6, 0, 0]
+- link: wheel31
+  velocity: [0.6, 0, 0]
+- link: wheel32
+  velocity: [0.6, 0, 0]
+- link: wheel33
+  velocity: [0.6, 0, 0]
+- link: wheel40
+  velocity: [0.6, 0, 0]
+- link: wheel41
+  velocity: [0.6, 0, 0]
+- link: wheel42
+  velocity: [0.6, 0, 0]
+- link: wheel43
+  velocity: [0.6, 0, 0]
+- link: wheel50
+  velocity: [0.6, 0, 0]
+- link: wheel51
+  velocity: [0.6, 0, 0]
+- link: wheel52
+  velocity: [0.6, 0, 0]
+- link: wheel53
+  velocity: [0.6, 0, 0]
+actuators:
+- name: steer
+  joints: [wheel00_turn, wheel01_turn, wheel02_turn, wheel03_turn, wheel10_turn, wheel11_turn, wheel12_turn, wheel13_turn,
+    wheel20_turn, wheel21_turn, wheel22_turn, wheel23_turn, wheel30_turn, wheel31_turn, wheel32_turn, wheel33_turn,
+    wheel40_turn, wheel41_turn, wheel42_turn, wheel43_turn, wheel50_turn, wheel51_turn, wheel52_turn, wheel53_turn]
+  positions: {straight: 0.0, right: -50.0, left: 50.0}

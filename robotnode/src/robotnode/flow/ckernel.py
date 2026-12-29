@@ -1,5 +1,5 @@
 """flowkern.c, compiled on first use with the system's C compiler and loaded with ctypes: the material flow's per-step
-inner loops (the traction) and the IO bridge's float arrays as JSON. The library is cached by the source's hash under
+inner loops (the traction; Steel's contacts by conveyor and its sensors' beams) and the IO bridge's float arrays as JSON. The library is cached by the source's hash under
 ~/.cache/robotnode/kernels; without a compiler (or STUDIO_NO_CKERNEL=1) load() is None and flow.py runs its numpy
 code, which gives the same results."""
 
@@ -49,7 +49,7 @@ def load() -> ctypes.CDLL | None:
         error = str(e)
         return None
     P, I, D = ctypes.c_void_p, ctypes.c_int, ctypes.c_double
-    lib.traction.argtypes = [I, P, I, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, D, P, P, P, I, P, P, P, P, P, P, P]
+    lib.traction.argtypes = [I, P, I, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, P, D, P, P, P, I, P, P, P, P, P, P, P]
     lib.traction.restype = I
     lib.json_rows.argtypes = [P, I, I, I, P, I]
     lib.json_rows.restype = I
@@ -57,6 +57,10 @@ def load() -> ctypes.CDLL | None:
     lib.parcels_on_json.restype = I
     lib.parcels_on_rows.argtypes = [P, P, I, P, I, P, P, P, P, P, I, P]
     lib.parcels_on_rows.restype = I
+    lib.contact_pairs.argtypes = [I, P, P, P, P, P, P, I, P, P, P]
+    lib.contact_pairs.restype = I
+    lib.beams_hit.argtypes = [I, P, P, P, D, I, P, P, P, P, P, P]
+    lib.beams_hit.restype = I
     _lib = lib
     return lib
 

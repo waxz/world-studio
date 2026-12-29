@@ -248,10 +248,10 @@ class Scene:
                     hs.append(s.add_box(path, dimensions=tuple(p["size"][:3]), **kw))
                 elif p["type"] == "cylinder":
                     hs.append(s.add_cylinder(path, radius=float(p["size"][0]), height=float(p["size"][1]), **kw))
-                elif p["type"] == "prism":  # a polygon slab (a polygon belt's surface)
-                    from robotnode.assets.shapes import prism_mesh
+                elif p["type"] in ("prism", "mesh"):  # a polygon slab (a polygon belt's surface), a mesh from a file
+                    from robotnode.assets.shapes import part_mesh
 
-                    pts, faces = prism_mesh(p["verts"], float(p["size"][0]))
+                    pts, faces = part_mesh(p)
                     hs.append(s.add_mesh_simple(path, pts.astype(np.float32), faces.astype(np.uint32), **kw))
                 else:
                     hs.append(s.add_icosphere(path, radius=float(p["size"][0]), **kw))
@@ -296,10 +296,24 @@ class Scene:
                 "/line/parcels", UNIT_BOX[0], UNIT_BOX[1], batched_wxyzs=self._parcel_wxyz, batched_positions=self._parcel_pos,
                 batched_scales=np.array([p["size"] for p in parcels], float),
                 batched_colors=np.array([rgb(p["rgba"]) for p in parcels], np.uint8), lod="off")
+        files = {}   # the assets with a mesh that moves: their own parts (the line's scene only names the part)
         for p in scene.get("moving", []):
             sz = p["size"]
             path = f"/line/{p['name']}"
-            if p["type"] == "box":
+            if p["type"] == "mesh":
+                from robotnode.assets import resolve
+                from robotnode.assets.shapes import part_mesh
+
+                name = p["element"]
+                if name not in files:
+                    wa = next((a for a in self.world.assets if a.name == name), None)
+                    files[name] = resolve(wa)["parts"] if wa is not None else []
+                part = files[name][p["index"]] if p.get("index", -1) in range(len(files[name])) else None
+                if part is None or part["type"] != "mesh":   # (the asset was changed since the line started)
+                    continue
+                pts, faces = part_mesh(part)
+                h = s.add_mesh_simple(path, pts.astype(np.float32), faces.astype(np.uint32), color=rgb(p["rgba"]))
+            elif p["type"] == "box":
                 h = s.add_box(path, dimensions=tuple(sz[:3]), color=rgb(p["rgba"]))
             elif p["type"] == "cylinder":
                 h = s.add_cylinder(path, radius=float(sz[0]), height=float(sz[1]), color=rgb(p["rgba"]))

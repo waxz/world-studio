@@ -16,8 +16,9 @@ from __future__ import annotations
 
 
 class _Element:
-    def __init__(self, eid: str, kind: str, params: dict):
+    def __init__(self, eid: str, kind: str, params: dict, model: dict | None = None, beams: list | None = None):
         self.id, self.type, self.kind, self._p = eid, "generator", kind, params
+        self.model, self.beams = model, beams  # an asset's from files: what moves in it, its sensor's beams
 
     def resolved(self) -> dict:
         return dict(self._p)
@@ -25,22 +26,27 @@ class _Element:
 
 class LineProject:
     """A robotnode project as the fieldbus reads one (the main studio's project: elements with id, kind, resolved()):
-    the world's library assets."""
+    the world's assets, as the line has them."""
 
     def __init__(self, path):
         from pathlib import Path
 
-        from robotnode.assets.library import CATALOG, params_of
+        from robotnode.flow.line import elements
         from robotnode.project import load_project
 
         self.project = load_project(path)
         self.path = Path(self.project.path)
         self.name = self.project.name
         self.elements = []
-        for a in self.project.world.assets:
-            if a.asset in CATALOG:
-                kind, p = params_of(a.asset, a.params)
-                self.elements.append(_Element(a.name, kind, p))
+        for e in elements(self.project.world):  # (as the line has them: the library's, and those from files)
+            if e["type"] == "generator":
+                self.elements.append(_Element(e["id"], e["kind"], self._numbers(e), e.get("model"), e.get("beams")))
+
+    @staticmethod
+    def _numbers(e: dict) -> dict:
+        from robotnode.assets.shapes import GENERATOR_DEFAULTS
+
+        return {**GENERATOR_DEFAULTS.get(e["kind"], {}), **e["params"]}
 
     def fieldbus(self) -> dict:
         return dict((self.project.line or {}).get("fieldbus") or {})

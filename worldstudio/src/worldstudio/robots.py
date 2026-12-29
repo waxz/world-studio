@@ -77,7 +77,10 @@ def _inside(poly: np.ndarray, p) -> bool:
 
 def surface(world, xy, floor: float = 0.0) -> float:
     """The height a robot stands at: the highest box or cylinder object, or work table, under the point (up to 1.5 m), else the floor."""
-    from robotnode.assets import resolve
+    from types import SimpleNamespace
+
+    from robotnode.assets import placed
+    from robotnode.assets.library import CATALOG
     from robotnode.control.kinematics import rpy_matrix
 
     from worldstudio.layout import _footprint
@@ -94,11 +97,14 @@ def surface(world, xy, floor: float = 0.0) -> float:
         if on and flat and z <= 1.5:
             top = max(top, z)
     for a in world.assets:
-        if a.asset not in TABLES:
+        if a.asset in CATALOG and a.asset not in TABLES:
             continue
-        for part in resolve(a)["parts"]:
+        pa = placed(SimpleNamespace(assets=[a]))[0]   # (its parts where it stands)
+        if pa["kind"] not in TABLES:   # (one from files says so by its kind)
+            continue
+        for part in pa["parts"]:
             hull = _footprint(part)
-            if part["type"] == "box" and hull is not None and len(hull) > 2 and _inside(np.asarray(hull, float), xy):
+            if part["type"] == "box" and part["pos"][2] + part["size"][2] / 2 <= 1.5 and hull is not None and len(hull) > 2 and _inside(np.asarray(hull, float), xy):
                 top = max(top, float(part["pos"][2] + part["size"][2] / 2))
     return top
 

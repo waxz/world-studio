@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<robot name="elevator">
+  <link name="frame">
+    <inertial>
+      <origin xyz="0.5 -2.53452382e-18 1.35363636" rpy="0 0 0" />
+      <mass value="196.7328" />
+      <inertia ixx="169.614483" ixy="7.61639967e-20" ixz="0" iyy="135.445599" iyz="-9.84940504e-17" izz="35.5783104" />
+    </inertial>
+    <visual name="seen_0">
+      <geometry>
+        <mesh filename="meshes/seen_0.stl" />
+      </geometry>
+      <material name="c_3a6ea5">
+        <color rgba="0.2275 0.4314 0.6471 1" />
+      </material>
+    </visual>
+    <visual name="seen_1">
+      <geometry>
+        <mesh filename="meshes/seen_1.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <visual name="seen_2">
+      <geometry>
+        <mesh filename="meshes/seen_2.stl" />
+      </geometry>
+      <material name="c_1f8a4c">
+        <color rgba="0.1216 0.5412 0.298 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="carriage">
+    <inertial>
+      <origin xyz="1.11022302e-16 2.30562813e-18 -0.0128617811" rpy="0 0 0" />
+      <mass value="58.212" />
+      <inertia ixx="5.39290106" ixy="-1.51373242e-18" ixz="-3.45126646e-31" iyy="1.78174016" iyz="2.34286182e-17" izz="6.8504409" />
+    </inertial>
+    <visual name="seen_3">
+      <geometry>
+        <mesh filename="meshes/seen_3.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <visual name="seen_4">
+      <geometry>
+        <mesh filename="meshes/seen_4.stl" />
+      </geometry>
+      <material name="c_f2b705">
+        <color rgba="0.949 0.7176 0.01961 1" />
+      </material>
+    </visual>
+    <collision name="carriage_rail_left_0">
+      <origin xyz="0 0.325 0.035" rpy="0 0 0" />
+      <geometry>
+        <box size="1 0.03 0.11" />
+      </geometry>
+    </collision>
+    <collision name="carriage_rail_right_0">
+      <origin xyz="0 -0.325 0.035" rpy="0 0 0" />
+      <geometry>
+        <box size="1 0.03 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="deck">
+    <inertial>
+      <origin xyz="0.5 4.75996856e-18 1.11022302e-16" rpy="0 0 0" />
+      <mass value="98.8534028" />
+      <inertia ixx="2.89655286" ixy="6.14162345e-18" ixz="-4.44752871e-16" iyy="8.6365208" iyz="1.1715889e-16" izz="11.4751129" />
+    </inertial>
+    <visual name="seen_5">
+      <geometry>
+        <mesh filename="meshes/seen_5.stl" />
+      </geometry>
+      <material name="c_b9bec6">
+        <color rgba="0.7255 0.7451 0.7765 1" />
+      </material>
+    </visual>
+    <visual name="seen_6">
+      <geometry>
+        <mesh filename="meshes/seen_6.stl" />
+      </geometry>
+      <material name="c_22252a">
+        <color rgba="0.1333 0.1451 0.1647 1" />
+      </material>
+    </visual>
+    <collision name="deck_top_0">
+      <origin xyz="0.5 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.94 0.59 0.06" />
+      </geometry>
+    </collision>
+    <collision name="deck_drum_0_0">
+      <origin xyz="0.03 4.10188e-18 1.11022e-16" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0300004" length="0.59" />
+      </geometry>
+    </collision>
+    <collision name="deck_drum_1_0">
+      <origin xyz="0.97 -5.46912e-18 7.77156e-16" rpy="-1.5708 -1.5708 0" />
+      <geometry>
+        <cylinder radius="0.0300004" length="0.59" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="carriage_slide" type="prismatic">
+    <parent link="frame" />
+    <child link="carriage" />
+    <origin xyz="0.5 0 0.65" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="1" effort="3000" velocity="0.6" />
+  </joint>
+  <joint name="deck_joint" type="fixed">
+    <parent link="carriage" />
+    <child link="deck" />
+    <origin xyz="-0.5 0 0.07" rpy="0 0 0" />
+  </joint>
+</robot>

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<robot name="laser_gate">
+  <link name="frame">
+    <inertial>
+      <origin xyz="-4.50336951e-19 3.80920546e-18 0.891823243" rpy="0 0 0" />
+      <mass value="46.5588" />
+      <inertia ixx="18.0630072" ixy="-1.10503606e-19" ixz="5.48301734e-18" iyy="10.8689563" iyz="-6.0459992e-17" izz="7.23952917" />
+    </inertial>
+    <visual name="seen_0">
+      <geometry>
+        <mesh filename="meshes/seen_0.stl" />
+      </geometry>
+      <material name="c_3a6ea5">
+        <color rgba="0.2275 0.4314 0.6471 1" />
+      </material>
+    </visual>
+    <visual name="seen_1">
+      <geometry>
+        <mesh filename="meshes/seen_1.stl" />
+      </geometry>
+      <material name="c_30343b">
+        <color rgba="0.1882 0.2039 0.2314 1" />
+      </material>
+    </visual>
+    <visual name="seen_2">
+      <geometry>
+        <mesh filename="meshes/seen_2.stl" />
+      </geometry>
+      <material name="c_f2b705">
+        <color rgba="0.949 0.7176 0.01961 1" />
+      </material>
+    </visual>
+  </link>
+</robot>

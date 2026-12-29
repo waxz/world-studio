@@ -1,0 +1,35 @@
+project:
+  name: line of crafted machines
+  description: |-
+    A sorting line whose machines were drawn in CAD (STEP) and made into assets by model-crafter: belts, a push diverter, a wheel
+    diverter, a turntable, an elevator, photo-eyes and a laser banner that measures each parcel. Only the parcels' source and the
+    bins are the library's. The program (plc.py): wide parcels are pushed off to the left, long ones steered off to the right, the
+    rest turned 90 degrees, lifted 1 m and carried away on the upper belt.
+      python -m robotnode line examples/crafted_line                        in MuJoCo
+      python -m robotnode line examples/crafted_line --simulator steel      in Steel
+world:
+  ground: true
+  assets:
+    - {asset: assets/belt_2m/belt_2m.urdf, name: infeed, pos: [0.0, 0.0, 0.0]}
+    - {asset: parcel_source, name: source, pos: [0.1, 0.0, 0.0], params: {interval: 5.0, jitter: 0.3, yaw_jitter_deg: 3.0, pool: 8, seed: 425,
+        min_length: 0.25, max_length: 0.45, min_width: 0.18, max_width: 0.36, min_height: 0.12, max_height: 0.25, min_mass: 0.5, max_mass: 5.0}}
+    - {asset: assets/laser_gate/laser_gate.urdf, name: gate, pos: [1.35, 0.0, 0.0]}
+    - {asset: assets/photo_eye/photo_eye.urdf, name: push_eye, pos: [2.0, 0.0, 0.0]}
+    - {asset: assets/push_diverter/push_diverter.urdf, name: pusher, pos: [2.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: wide_bin, pos: [2.5, 0.36, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: assets/photo_eye/photo_eye.urdf, name: wheel_eye, pos: [3.0, 0.0, 0.0]}
+    - {asset: assets/wheel_diverter/wheel_diverter.urdf, name: wheels, pos: [3.0, 0.0, 0.0]}
+    - {asset: chute_bin, name: long_bin, pos: [3.65, -0.36, 0.0], rpy: [0.0, 0.0, -1.570796], params: {width: 1.1}}
+    - {asset: assets/belt_2m/belt_2m.urdf, name: buffer, pos: [4.0, 0.0, 0.0]}
+    - {asset: assets/photo_eye/photo_eye.urdf, name: table_eye, pos: [5.97, 0.0, 0.0]}
+    - {asset: assets/turntable/turntable.urdf, name: table, pos: [6.5, 0.0, 0.0]}
+    - {asset: assets/photo_eye/photo_eye.urdf, name: lift_eye, pos: [6.5, 0.505, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: assets/elevator/elevator.urdf, name: lift, pos: [6.5, 0.51, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: assets/belt_high/belt_high.urdf, name: upper, pos: [6.5, 1.515, 0.0], rpy: [0.0, 0.0, 1.570796]}
+    - {asset: chute_slide, name: upper_bin, pos: [6.5, 3.02, 0.0], rpy: [0.0, 0.0, 1.570796],
+       params: {length: 1.0, width: 0.9, height: 1.0, wall: 0.4, slide: 0.6, entry_height: 1.75}}
+line:
+  name: line
+  timestep: 0.002
+  scan: 0.004
+  controllers: [plc.py]
